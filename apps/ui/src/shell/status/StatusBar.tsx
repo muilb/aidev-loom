@@ -7,9 +7,8 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { useEngine } from '../../engine/EngineProvider.tsx';
-import type { ScreenId } from '../../screens/ids.ts';
-import { useShell, type ScreenTarget, type ShellApi } from '../context.tsx';
-import { navigateTarget, windowNavBridge } from '../window-bridge.ts';
+import { useShell } from '../context.tsx';
+import { openFrom } from '../open-from.ts';
 import { shownProjectId } from '../screen-project/useScreenProject.ts';
 import { hasRateLimit, rateLimited, relativeAgo } from './format.ts';
 import { useJevStatus, type JevStatus } from './jev.ts';
@@ -57,17 +56,6 @@ function jevLabel(t: TFunction<'f16'>, jev: JevStatus): string {
   if (jev.mode === 'shadow') return t('statusBar.jevShadow');
   if (jev.mode === 'off') return t('statusBar.jevOff');
   return jev.callsToday === null ? t('statusBar.jevOnNoCount') : t('statusBar.jevOn', { count: jev.callsToday });
-}
-
-/**
- * Mở đúng nơi khi bấm một mục. Cửa sổ phụ (R12) có bridge → mở ở cửa sổ làm việc của project (`focusMain`), trả `true`;
- * không thì điều hướng trong khung này. Bridge chở cả `target` sang cửa sổ chính (T-16-33).
- */
-function openFrom(shell: ShellApi, screen: ScreenId, location?: string, target?: ScreenTarget): boolean {
-  const bridge = shell.windowKind === 'session' ? windowNavBridge() : null;
-  if (bridge) bridge.focusMain(navigateTarget(screen, location, target, screen === 'settings' ? null : shell.windowProjectId));
-  else shell.navigate(screen, location, target);
-  return bridge !== null;
 }
 
 /**

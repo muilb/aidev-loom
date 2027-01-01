@@ -15,6 +15,6 @@ export function dropChatFiles(engine: EngineTransport, sessionId: Id): void {
   store.clear(key);
 }
 
-export function useChatDraft<T>(sessionId: Id, part: 'text' | 'attachments' | 'error', empty: T): Draft<T> {
+export function useChatDraft<T>(sessionId: Id, part: 'text' | 'attachments' | 'error' | 'process', empty: T): Draft<T> {
   return useDraft(`${sessionId}/${part}`, empty, chatDraftStore(useEngine()));
 }

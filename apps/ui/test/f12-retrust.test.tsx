@@ -276,22 +276,25 @@ describe('Tổng quan Phase 2: badge, fetch, namespace (T-12-27)', () => {
     expect(await screen.findByText('Đã fetch.')).toBeTruthy();
   });
 
-  it('T-12-70: danh sách model của hãng trả lời chậm → vẫn báo "Đã fetch" ngay, agent vẫn được đọc lại', async () => {
-    const env = await setup(none, none);
+  it.each([
+    ['Fetch lại', 'Đã fetch.', undefined],
+    ['Đọc lại', 'Đã đọc lại.', { remote: null, baseBranch: 'main' }],
+  ] as const)('T-12-70, T-12-63: danh sách model của hãng trả lời chậm → bấm "%s" vẫn báo xong ngay, agent vẫn được đọc lại', async (button, done, patch) => {
+    const env = await setup(none, none, undefined, patch);
     // Như một phiên chat đã mở ở màn Sessions: query còn gắn; lần đọc lại sau fetch không bao giờ xong.
     let reads = 0;
     const stop = new QueryObserver(env.queryClient, {
       queryKey: ['agents.resolve', API], staleTime: Infinity, queryFn: () => (++reads === 1 ? { roles: [] } : new Promise<never>(() => {})),
     }).subscribe(() => {});
     await waitFor(() => expect(env.queryClient.getQueryData(['agents.resolve', API])).toEqual({ roles: [] }));
-    await env.user.click(screen.getByRole('button', { name: 'Fetch lại' }));
-    expect(await screen.findByText('Đã fetch.')).toBeTruthy();
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Fetch lại' }).disabled).toBe(false);
+    await env.user.click(screen.getByRole('button', { name: button }));
+    expect(await screen.findByText(done)).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: button }).disabled).toBe(false);
     expect(reads).toBe(2);
     stop();
   });
 
-  it('F12 R22, F10 R1c: fetch lỗi → báo lý do, badge "base có thể cũ" hiện ngay; không có remote → không bấm được', async () => {
+  it('F12 R22, F10 R1c: fetch lỗi → báo lý do, badge "base có thể cũ" hiện ngay', async () => {
     const env = await setup(none, none, (s) => ({
       'project.fetch': () => {
         for (const p of s.list()) p.health = { ...p.health, fetchStale: true };
@@ -303,9 +306,42 @@ describe('Tổng quan Phase 2: badge, fetch, namespace (T-12-27)', () => {
     expect(screen.getByText('git fetch origin')).toBeTruthy();
     expect(screen.getByText('Git báo: fatal: could not read Username')).toBeTruthy();
     expect(await screen.findByRole('button', { name: 'api: Base có thể cũ — mở để xử lý' })).toBeTruthy();
-    cleanup();
-    await setup(none, none, undefined, { remote: null });
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Fetch lại' }).disabled).toBe(true);
+  });
+
+  it('T-12-63, F12 R2b: không có remote → "Đọc lại" cấu hình ở branch trên máy; lệnh đổi → màn tin cậy lại mở ra; đọc lỗi → báo mã', async () => {
+    const v1 = [cmd('unit', 'v1')];
+    let broken = false;
+    const env = await setup(v1, v1, (s) => ({
+      'project.trustInfo': (i) => {
+        if (broken) throw new ApiFailure(apiError('internal', 'x'));
+        return s.handlers['project.trustInfo'](i);
+      },
+    }), { remote: null, baseBranch: 'main' });
+    expect(screen.getByText(/Đọc từ branch main trên máy/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Fetch lại' })).toBeNull();
+    broken = true;
+    await env.user.click(screen.getByRole('button', { name: 'Đọc lại' }));
+    expect(await screen.findByText('Không đọc được cấu hình (mã internal).')).toBeTruthy();
+    broken = false;
+    env.store.changeCommands(API, [cmd('unit', 'v2')]);
+    expect(screen.getByText('Đã tin cậy')).toBeTruthy();
+    await env.user.click(screen.getByRole('button', { name: 'Đọc lại' }));
+    expect(cmds(await screen.findByRole('region', { name: 'Đổi (1)' }))).toEqual(['v1', 'v2']);
+    expect(await screen.findByText('Đã đọc lại.')).toBeTruthy();
+  });
+
+  it('T-12-63: không có remote, lệnh đã đổi từ trước → mở Tổng quan là thấy ngay chỗ tin cậy lại, không cần bấm hay bắt đầu session', async () => {
+    const env = await setup([cmd('unit', 'v1')], [cmd('unit', 'v1')], (s) => {
+      let first = true;
+      return { 'project.trustInfo': (i) => {
+        if (first) s.changeCommands(API, [cmd('unit', 'v2')]);
+        first = false;
+        return s.handlers['project.trustInfo'](i);
+      } };
+    }, { remote: null, baseBranch: 'main' });
+    expect(cmds(await screen.findByRole('region', { name: 'Đổi (1)' }))).toEqual(['v1', 'v2']);
+    expect(screen.queryByText('Đã đọc lại.')).toBeNull();
+    expect(env.state()).toBe('needs_retrust');
   });
 
   it('F12 R23: mỗi nguyên nhân fetch lỗi có câu riêng; chỉ lỗi cần terminal mới hiện lệnh; engine không nói lý do → câu chung', async () => {

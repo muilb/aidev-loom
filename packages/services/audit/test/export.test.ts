@@ -70,6 +70,19 @@ describe('service-audit — audit.export (T-13-06)', () => {
     expect(e.events.at(-1)).toMatchObject({ type: 'audit_exported', actor: 'user', payload: { filter: {}, count: 1203, includeTranscripts: false } });
   });
 
+  it('T-12-77: bản xuất giữ số mục chưa ghi (`omitted`); event cũ không có trường này vẫn xuất như cũ', async () => {
+    const e = setup();
+    const projectId = '01JF0000000000000000000002';
+    const old = { projectId, added: [], changed: [], removed: [] };
+    e.services.events.transact((emit) => {
+      emit({ type: 'trust_required', actor: 'system', payload: old });
+      emit({ type: 'trust_required', actor: 'system', payload: { ...old, omitted: 40 } });
+    });
+    const file = path.join(tmp(), 'a.jsonl');
+    await finished(e, (await e.call('audit.export', { path: file, filter: { types: ['trust_required'] } })).jobId);
+    expect(lines(file).map((l) => l['payload'])).toEqual([old, { ...old, omitted: 40 }]);
+  });
+
   it('F13 R6: dùng auditEventQuery — bộ lọc loại + khoảng thời gian; event ghi sau khi bắt đầu không vào bản xuất', async () => {
     const e = setup();
     emitMany(e, 3);

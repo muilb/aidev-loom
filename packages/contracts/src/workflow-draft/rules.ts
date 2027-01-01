@@ -99,8 +99,13 @@ export function aiDraftProblems(w: Checked, cap: BudgetCap, saved?: Checked | nu
   });
 }
 
-/** Bước chắn mà bản sửa bỏ đi, hoặc làm cho có lúc không chạy. Không chặn: màn so sánh nêu tên từng bước. */
-export const LOST_GUARDS = ['guard_removed', 'guard_sometimes'] as const;
+function grantedSkills(w: Steps): 'all' | string[] {
+  const uses = w.steps.flatMap((s) => (isAgentStep(s) && s.with.skills !== undefined && s.with.skills !== 'off' ? [s.with.skills] : []));
+  return uses.includes('all') ? 'all' : [...new Set(uses.flat())];
+}
+
+/** Bước chắn mà bản sửa bỏ đi, làm cho có lúc không chạy, dời ra sau lúc tạo PR, hay cho đi tiếp khi không đạt. Chỉ nhắc: màn so sánh nêu tên từng bước. */
+export const LOST_GUARDS = ['guard_removed', 'guard_sometimes', 'guard_after_pr', 'guard_continues'] as const;
 export interface LostGuard {
   code: (typeof LOST_GUARDS)[number];
   stepId: string;
@@ -109,19 +114,25 @@ export interface LostGuard {
 }
 const guardKind = (s: WorkflowStep) => (CHECKING.has(s.uses) ? 'check' : s.uses === 'approval' ? 'approval' : null);
 
-/** Bước kiểm tra, bước duyệt vốn luôn chạy trong `saved` mà bản này không còn vậy. So theo `id`; đổi sang loại bước khác cũng là bỏ. */
-export function lostGuards(w: Steps, saved: Steps): LostGuard[] {
-  return saved.steps.flatMap((was): LostGuard[] => {
-    if (guardKind(was) === null || was.when !== undefined) return [];
-    const i = w.steps.findIndex((s) => s.id === was.id && guardKind(s) === guardKind(was));
-    if (i < 0) return [{ code: 'guard_removed', stepId: was.id, path: ['steps'] }];
-    return w.steps[i]?.when === undefined ? [] : [{ code: 'guard_sometimes', stepId: was.id, path: ['steps', i, 'when'] }];
-  });
-}
+/** `id` của các bước tạo PR đứng trước bước thứ `i`. */
+const prsBefore = (w: Steps, i: number) => w.steps.slice(0, i).flatMap((s) => (s.uses === 'git.pr' ? [s.id] : []));
 
-function grantedSkills(w: Steps): 'all' | string[] {
-  const uses = w.steps.flatMap((s) => (isAgentStep(s) && s.with.skills !== undefined && s.with.skills !== 'off' ? [s.with.skills] : []));
-  return uses.includes('all') ? 'all' : [...new Set(uses.flat())];
+/** Bước kiểm tra, bước duyệt trong `saved` mà bản này chắn kém hơn. So theo `id`; đổi sang loại bước khác cũng là bỏ. Bỏ hay thêm `when` chỉ tính với bước vốn luôn chạy. */
+export function lostGuards(w: Steps, saved: Steps): LostGuard[] {
+  return saved.steps.flatMap((was, j): LostGuard[] => {
+    if (guardKind(was) === null) return [];
+    const always = was.when === undefined;
+    const i = w.steps.findIndex((s) => s.id === was.id && guardKind(s) === guardKind(was));
+    const now = w.steps[i];
+    if (now === undefined) return always ? [{ code: 'guard_removed', stepId: was.id, path: ['steps'] }] : [];
+    const lost = (code: LostGuard['code'], ...field: string[]): LostGuard => ({ code, stepId: was.id, path: ['steps', i, ...field] });
+    const early = prsBefore(saved, j);
+    return [
+      ...(always && now.when !== undefined ? [lost('guard_sometimes', 'when')] : []),
+      ...(prsBefore(w, i).some((id) => !early.includes(id)) ? [lost('guard_after_pr', 'uses')] : []),
+      ...(now.on_fail === 'continue' && was.on_fail !== 'continue' ? [lost('guard_continues', 'on_fail')] : []),
+    ];
+  });
 }
 
 /** `promptText`: nội dung file prompt theo đường dẫn nguyên văn trong YAML; `undefined` = chưa đọc được. */

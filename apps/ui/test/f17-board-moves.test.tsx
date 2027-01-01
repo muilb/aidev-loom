@@ -4,7 +4,7 @@ import { act, cleanup, createEvent, fireEvent, screen, waitFor, within } from '@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { defaultFakeBoard, FAKE_MEMBERS, fakeBoardStatus, fakeCard, fakeId } from '../src/screens/board/fake-data.ts';
 import { FAKE_PROJECT_IDS } from '../src/screens/projects/fake.ts';
-import { openBoard } from './f17-board-helpers.tsx';
+import { openBoard, WEB } from './f17-board-helpers.tsx';
 import { installDomStubs } from './shell/helpers.tsx';
 
 beforeAll(installDomStubs);
@@ -107,6 +107,185 @@ describe('chuyển thẻ', () => {
     await waitFor(() => expect(codes('Sẵn sàng')).toContain('WS-15'));
     const card = { projectId: FAKE_PROJECT_IDS.webShop, cardId: fakeId('C', 15) };
     expect(moves()).toEqual([{ ...card, afterId: null }, { ...card, expectedRev: 1, to: 'ready' }]);
+  });
+
+  describe('chuyển thêm lúc lệnh trước chưa xong (T-17-97)', () => {
+    const goTo = (user: Env['user'], id: string) => user.selectOptions(screen.getByRole('combobox', { name: 'Project của màn này' }), id);
+    async function leave(user: Env['user']) {
+      await goTo(user, FAKE_PROJECT_IDS.api);
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Chuyển WS-15' })).toBeNull());
+    }
+    async function back(user: Env['user']) {
+      await goTo(user, WEB);
+      await screen.findByRole('button', { name: 'Chuyển WS-15' });
+    }
+
+    /** Mỗi lệnh chuyển chỉ chạy khi test cho phép. */
+    async function held() {
+      const env = await open([16, 17].map((n) => fakeCard(n, { title: `Thẻ bên cạnh ${n}`, assigneeId: FAKE_MEMBERS.an, position: n })));
+      const waits: ((failed?: boolean) => void)[] = [];
+      const move = env.fake.handlers['board.card.move'];
+      env.engine.handle('board.card.move', async (input) => {
+        if (await new Promise<boolean>((go) => waits.push((failed = false) => go(failed)))) throw new Error('trạm từ chối');
+        return move(input) as never;
+      });
+      const next = async (n: number, failed?: boolean) => {
+        await waitFor(() => expect(waits).toHaveLength(n));
+        await act(async () => waits[n - 1]?.(failed));
+      };
+      const tile = (code: string) => menuButton(code).closest('li') as HTMLElement;
+      return { ...env, waits, next, tile };
+    }
+
+    it('kéo thẻ khác → xếp hàng, cả hai đều sang cột mới; mỗi thẻ ghi "Đang lưu…" tới khi xong', async () => {
+      const { column, codes, moves, waits, next, tile } = await held();
+      drag('WS-15', column('Sẵn sàng'));
+      drag('WS-16', column('Sẵn sàng'));
+      await waitFor(() => expect(tile('WS-16').textContent).toContain('WS-16 · Đang lưu…'));
+      expect(tile('WS-15').textContent).toContain('WS-15 · Đang lưu…');
+      // Lệnh sau chờ lệnh trước, không gửi chồng nhau.
+      await waitFor(() => expect(waits).toHaveLength(1));
+      await next(1);
+      await next(2);
+      await waitFor(() => expect(codes('Sẵn sàng')).toEqual(expect.arrayContaining(['WS-15', 'WS-16'])));
+      await waitFor(() => expect(column('Sẵn sàng').textContent).not.toContain('Đang lưu…'));
+      expect(moves()).toMatchObject([{ cardId: fakeId('C', 15), to: 'ready' }, { cardId: fakeId('C', 16), to: 'ready' }]);
+    });
+
+    it('chính thẻ đang lưu thì chưa kéo được nữa, và không gửi thêm lệnh', async () => {
+      const { column, moves, next, tile } = await held();
+      drag('WS-15', column('Sẵn sàng'));
+      await waitFor(() => expect(tile('WS-15').getAttribute('draggable')).toBe('false'));
+      expect(tile('WS-16').getAttribute('draggable')).toBe('true');
+      drag('WS-15', tile('WS-14'));
+      await next(1);
+      await waitFor(() => expect(tile('WS-15').getAttribute('draggable')).toBe('true'));
+      expect(moves()).toHaveLength(1);
+    });
+
+    it('thẻ trước bị từ chối, thẻ sau xong → câu báo lỗi vẫn còn', async () => {
+      const { column, codes, next } = await held();
+      drag('WS-15', column('Sẵn sàng'));
+      drag('WS-16', column('Sẵn sàng'));
+      await next(1, true);
+      await next(2);
+      await waitFor(() => expect(codes('Sẵn sàng')).toContain('WS-16'));
+      expect(codes('Backlog')).toContain('WS-15');
+      expect(screen.getByRole('alert').textContent).toContain('Không chuyển được WS-15 (');
+    });
+
+    it('thẻ đang lưu: menu nói "Đang lưu…" và khoá mọi mục, cả khi bấm phím; thẻ khác vẫn chọn được', async () => {
+      const { user, column, moves, next, waits } = await held();
+      drag('WS-15', column('Sẵn sàng'));
+      await waitFor(() => expect(waits).toHaveLength(1));
+      act(() => menuButton('WS-15').focus());
+      await user.keyboard('{Enter}');
+      const menu = await screen.findByRole('menu');
+      expect(menu.textContent).toContain('Đang lưu…');
+      const items = within(menu).getAllByRole('menuitem');
+      expect(items.length).toBeGreaterThan(2);
+      expect(items.filter((i) => i.getAttribute('aria-disabled') !== 'true')).toEqual([]);
+      await user.keyboard('{ArrowDown}{Enter}');
+      await user.keyboard('{Escape}');
+      expect(screen.queryByRole('dialog')).toBeNull();
+      await user.click(menuButton('WS-16'));
+      expect((await screen.findByRole('menuitem', { name: 'Huỷ việc…' })).getAttribute('aria-disabled')).toBeNull();
+      await user.keyboard('{Escape}');
+      await next(1);
+      await status('WS-15 đã sang Sẵn sàng.');
+      expect(moves()).toHaveLength(1);
+    });
+
+    it('đổi thứ tự cạnh thẻ đang chuyển đi → tới lượt mới tính chỗ, theo thẻ còn ở cột', async () => {
+      const { user, column, codes, moves, next } = await held();
+      expect(codes('Backlog')).toEqual(['WS-14', 'WS-15', 'WS-16', 'WS-17']);
+      drag('WS-16', column('Sẵn sàng'));
+      drag('WS-14', menuButton('WS-17').closest('li') as HTMLElement);
+      await next(1);
+      await next(2);
+      await status('Đã đổi thứ tự WS-14.');
+      expect(moves()[1]).toEqual({ projectId: WEB, cardId: fakeId('C', 14), afterId: fakeId('C', 15) });
+      expect(codes('Backlog')).toEqual(['WS-15', 'WS-14', 'WS-17']);
+      await user.click(menuButton('WS-17'));
+      await user.click(await screen.findByRole('menuitem', { name: 'Lên một chỗ' }));
+      await next(3);
+      await waitFor(() => expect(codes('Backlog')).toEqual(['WS-15', 'WS-17', 'WS-14']));
+    });
+
+    it('rời bảng rồi quay lại → vẫn thấy thẻ nào đang lưu; trình đọc màn hình đọc được', async () => {
+      const { user, column, next, tile } = await held();
+      drag('WS-15', column('Sẵn sàng'));
+      drag('WS-16', column('Sẵn sàng'));
+      await status('WS-15, WS-16 · Đang lưu…');
+      await leave(user);
+      await back(user);
+      await waitFor(() => expect(tile('WS-15').textContent).toContain('WS-15 · Đang lưu…'));
+      expect(tile('WS-16').getAttribute('draggable')).toBe('false');
+      await next(1);
+      await next(2);
+      await waitFor(() => expect(tile('WS-16').textContent).not.toContain('Đang lưu…'));
+    });
+
+    it('đổi thứ tự hai lần liền cùng một thẻ → chỉ gửi lần đầu', async () => {
+      const { codes, moves, next, tile } = await held();
+      drag('WS-16', tile('WS-14'));
+      drag('WS-16', tile('WS-15'));
+      await next(1);
+      await status('Đã đổi thứ tự WS-16.');
+      await waitFor(() => expect(tile('WS-16').getAttribute('draggable')).toBe('true'));
+      expect(moves()).toHaveLength(1);
+      expect(codes('Backlog')).toEqual(['WS-16', 'WS-14', 'WS-15', 'WS-17']);
+    });
+
+    it('lệnh hỏng lúc đang ở project khác → quay lại thì thấy câu lỗi có tên thẻ', async () => {
+      const { user, column, next, tile } = await held();
+      drag('WS-15', column('Sẵn sàng'));
+      await leave(user);
+      await next(1, true);
+      expect(screen.queryByRole('alert')).toBeNull();
+      await back(user);
+      expect((await screen.findByRole('alert')).textContent).toContain('Không chuyển được WS-15 (');
+      expect(tile('WS-15').textContent).not.toContain('Đang lưu…');
+      // Đã thấy rồi thì rời đi lần nữa là hết.
+      await leave(user);
+      await back(user);
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('quay lại lúc thẻ còn đang lưu rồi lệnh mới hỏng → câu lỗi hiện ngay ở bảng đang mở', async () => {
+      const { user, column, next, tile } = await held();
+      drag('WS-15', column('Sẵn sàng'));
+      await leave(user);
+      await back(user);
+      await waitFor(() => expect(tile('WS-15').textContent).toContain('WS-15 · Đang lưu…'));
+      await next(1, true);
+      expect((await screen.findByRole('alert')).textContent).toContain('Không chuyển được WS-15 (');
+      await leave(user);
+      await back(user);
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('rời bảng lúc còn chờ đổi thứ tự → chỗ đứng vẫn tính theo thẻ còn ở cột', async () => {
+      const { user, column, moves, next, waits } = await held();
+      drag('WS-16', column('Sẵn sàng'));
+      drag('WS-14', menuButton('WS-17').closest('li') as HTMLElement);
+      await waitFor(() => expect(waits).toHaveLength(1));
+      await leave(user);
+      await next(1);
+      await next(2);
+      expect(moves()[1]).toEqual({ projectId: WEB, cardId: fakeId('C', 14), afterId: fakeId('C', 15) });
+    });
+
+    it('thẻ chờ đổi thứ tự mà đã rời cột → không gửi, câu báo có tên thẻ', async () => {
+      const { fake, column, moves, next } = await held();
+      drag('WS-15', column('Sẵn sàng'));
+      drag('WS-16', menuButton('WS-14').closest('li') as HTMLElement);
+      // Máy khác vừa đưa WS-16 đi.
+      await fake.handlers['board.card.move']({ projectId: WEB, cardId: fakeId('C', 16), expectedRev: 1, to: 'ready' });
+      await next(1);
+      expect((await screen.findByRole('alert')).textContent).toBe('WS-16 vừa được sửa ở nơi khác. Xem lại bản mới rồi chuyển.');
+      expect(moves()).toHaveLength(1);
+    });
   });
 
   it('"Lên một chỗ" đổi thứ tự trong cột; thẻ ở đầu cột không có mục đó', async () => {

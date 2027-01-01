@@ -144,7 +144,20 @@
         "timeout": "Fetch lỗi: quá thời gian chờ. Mạng chậm hoặc repo lớn thì chạy lệnh dưới đây trong terminal ở thư mục project, xong thì bấm Fetch lại.",
         "other": "Fetch lỗi. Chạy lệnh dưới đây trong terminal ở thư mục project để xem lỗi đầy đủ."
       },
-      "gitSaid": "Git báo: {{text}}"
+      "gitSaid": "Git báo: {{text}}",
+      "config": "Cấu hình",
+      "fromLocal": "Đọc từ branch {{branch}} trên máy",
+      "fromHead": "Đọc từ commit đang mở trên máy",
+      "readAgain": "Đọc lại",
+      "reading": "Đang đọc…",
+      "read": "Đã đọc lại.",
+      "readFailed": "Không đọc được cấu hình (mã {{code}})."
+    },
+    "baseNotice": {
+      "title": "Branch mặc định của remote là \"{{suggested}}\", project này đang dùng \"{{current}}\".",
+      "why": "Lúc thêm project, remote không trả lời nên app chọn branch theo dữ liệu trên máy.",
+      "switch": "Đổi sang {{branch}}",
+      "keep": "Giữ {{branch}}"
     },
     "namespace": {
       "label": "Namespace của branch",
@@ -1065,6 +1078,7 @@
         "ja": "日本語"
       },
       "languageHint": "Đổi có hiệu lực ngay. Ngôn ngữ giao diện không đổi ngôn ngữ agent trả lời.",
+      "languageError": "Không đọc được tệp chữ của ngôn ngữ này nên chưa đổi. Hãy chọn lại. Nếu vẫn lỗi, hãy cài lại app.",
       "theme": "Giao diện",
       "themeMode": {
         "light": "Sáng",
