@@ -154,6 +154,7 @@
       "copiedBody": "PR の本文をコピーしました。",
       "copyContentFailed": "コピーできませんでした。",
       "stderr": "コマンドのエラー出力を見る",
+      "missingEnv": "コマンドに必要な環境変数がこの PC にありません: {{names}}。設定してからアプリを開き直してください。",
       "fallback": {
         "gh_failed": "gh で PR を作成しようとしましたが、できませんでした。",
         "command_failed": "プロジェクトの PR 作成コマンドがエラーになりました。",

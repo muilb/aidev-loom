@@ -154,6 +154,7 @@
       "copiedBody": "Đã sao chép nội dung PR.",
       "copyContentFailed": "Không sao chép được.",
       "stderr": "Xem lỗi lệnh in ra",
+      "missingEnv": "Máy này chưa có biến môi trường mà lệnh cần: {{names}}. Hãy đặt biến rồi mở lại app.",
       "fallback": {
         "gh_failed": "App đã thử tạo PR bằng gh nhưng không được.",
         "command_failed": "Lệnh tạo PR của project chạy lỗi.",

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
   type CheckRunRequest, type CheckRunResult, PrConfigSchema, type TrustCommand, UNTRUSTED_COMMAND, UntrustedCommandSchema, isUntrustedCommand,
@@ -95,6 +96,26 @@ describe('pr.create trong tập lệnh phải tin cậy (F10 R6e; T-10-25)', () 
     const [before, after] = [extractCommands(doc({ create })), extractCommands(doc({ create: [...create, '--yes'] }))];
     expect(commandsHash(after)).not.toBe(commandsHash(before));
     expect(trustDiff('p', before, after)).toEqual({ projectId: 'p', added: [], changed: [{ before: before[0], after: after[0] }], removed: [] });
+  });
+
+  it('AC-10-65 (INV-21): thêm hay bớt tên ở pr.env mà lệnh giữ nguyên → "cần tin cậy lại", có tên cũ và mới; lúc chạy cũng không khớp', () => {
+    const [none, one, two] = [undefined, ['GITLAB_TOKEN'], ['GITLAB_TOKEN', 'CI_JOB']].map((env) => extractCommands(doc({ create, env })));
+    if (!none || !one || !two) throw new Error('thiếu lệnh');
+    expect(two[0]?.env).toEqual(['CI_JOB', 'GITLAB_TOKEN']);
+    for (const [before, after] of [[none, one], [one, two], [two, none]] as const) {
+      expect(commandsHash(after)).not.toBe(commandsHash(before));
+      expect(trustDiff('p', before, after).changed).toEqual([{ before: before[0], after: after[0] }]);
+    }
+    const trust = createRuntimeTrust(() => one);
+    expect(trust.isTrusted('H', prCommand(create, undefined, ['GITLAB_TOKEN']))).toBe(true);
+    expect(trust.isTrusted('H', prCommand(create, undefined, ['GITLAB_TOKEN', 'CI_JOB']))).toBe(false);
+    expect(trust.isTrusted('H', prCommand(create))).toBe(false);
+  });
+
+  it('AC-10-65: đổi thứ tự tên không phải đổi lệnh; không khai pr.env → hash như trước khi có mục này', () => {
+    expect(commandsHash(extractCommands(doc({ create, env: ['B1', 'A1'] })))).toBe(commandsHash(extractCommands(doc({ create, env: ['A1', 'B1'] }))));
+    const old = [['pr.create', 'pr.create', 'glab mr create --title={title} "--label=cần xem"', '.aidev/project.yaml']];
+    expect(commandsHash(extractCommands(doc({ create })))).toBe(createHash('sha256').update(JSON.stringify(old)).digest('hex'));
   });
 
   it('AC-10-28: lệnh dài nhất schema cho phép vẫn vào tập lệnh nguyên vẹn, không bị cắt', () => {

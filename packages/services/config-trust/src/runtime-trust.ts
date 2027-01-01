@@ -25,7 +25,7 @@ export class UntrustedCommandError extends Error implements UntrustedCommand {
 }
 
 export interface RuntimeTrust {
-  /** Lệnh có trong tập đã tin cậy của snapshot với đúng `run` (kind, name, file, run). */
+  /** Lệnh có trong tập đã tin cậy của snapshot với đúng `run` (kind, name, file, run, env). */
   isTrusted(snapshotHash: string, command: TrustCommand): boolean;
   /** Diff các lệnh chưa tin cậy trong `commands` (thêm / đổi; bỏ không tính); null = mọi lệnh đã tin cậy. */
   untrusted(snapshotHash: string, projectId: string, commands: readonly TrustCommand[]): TrustDiff | null;

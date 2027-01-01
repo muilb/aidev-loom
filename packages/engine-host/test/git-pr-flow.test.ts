@@ -14,6 +14,7 @@ import type { GhClient } from '@aidev/adapter-git';
 import type * as AdapterProcess from '@aidev/adapter-process';
 import type { AgentEvent, AgentRunInput, AuditKeyring, ProcessResult } from '@aidev/contracts';
 import { createProviderRegistry } from '@aidev/kernel';
+import { unzip } from '@aidev/kernel/testing';
 import { createFakeProvider, type FakeStep } from '@aidev/provider-fake';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parse } from 'yaml';
@@ -39,6 +40,7 @@ const engines: Engine[] = [];
 const leftovers: number[] = [];
 afterEach(() => {
   delete prLimit.ms;
+  vi.unstubAllEnvs();
   killAll(leftovers.splice(0));
   engines.splice(0).forEach((e) => e.close());
 });
@@ -174,9 +176,11 @@ async function bootEngine(o: BootOpts) {
   const wfDir = tempHome('aidev wf ');
   fs.writeFileSync(path.join(wfDir, 'e2e-pr.yaml'), o.untrusted ? WORKFLOW.replace('uses: check\n    with: { checks: [unit] }', 'uses: review\n    with: { diversity: none }') : WORKFLOW);
   const queue: AgentFn[] = [];
+  const inputs: AgentRunInput[] = [];
   const providers = createProviderRegistry();
   let engine: Engine | null = null;
   providers.register(createFakeProvider({ script(input) {
+    inputs.push(input);
     const calls = queue.shift()?.(input.cwd, p, (engine as Engine).services.db);
     return [...(Array.isArray(calls) ? calls as FakeStep[] : []), ...done(input, 'xong')];
   } }));
@@ -212,7 +216,7 @@ async function bootEngine(o: BootOpts) {
       const n = t.output.projects.flatMap((x) => x.roots).find((x) => x.id === sessionId);
       return n && { branch: n.branch, prUrl: n.prUrl };
     };
-    return { ...p, call, remoteRef, treeNode, gh: fake.calls, real, ...sessionView(eng, sessionId, errors) };
+    return { ...p, call, remoteRef, treeNode, gh: fake.calls, real, home, inputs, errors, ...sessionView(eng, sessionId, errors) };
   };
   return { ...p, call, remoteRef, start, real, gh: fake.calls, db: eng.services.db };
 }
@@ -432,6 +436,111 @@ console.log('${MR_URL}');
     const out = s.run('pr')?.out ?? '{}';
     expect(JSON.parse(out)).toMatchObject({ kind: 'compare', fallbackReason: 'command_failed', commandStderrTail: expect.stringContaining('thiếu quyền') });
     expect(out).not.toContain('a1a1');
+  }, 60_000);
+
+  /** `pr.env` (T-10-52): project khai `name`; chương trình giả và check ghi lại biến mình thấy, rồi in giá trị ra mọi chỗ. */
+  const ENV_NAME = 'T1052_TOKEN';
+  const ENV_VALUE = 'khoá/riêng+1052';
+  const withEnv = (script: string, env: string[] = [ENV_NAME]): BootOpts => ({
+    ...COMMAND, pr: JSON.stringify({ ...SAMPLE, create: ['node', 'pr.mjs', ...SAMPLE.create.slice(3)], env }), prScript: script,
+  });
+  const SEE_ENV = `import fs from 'node:fs';\nfs.writeFileSync(process.argv[1].replace(/\\.mjs$/, '-env.json'), JSON.stringify(process.env.${ENV_NAME} ?? null));\n`;
+  const envSeen = (dir: string, who: string): unknown => JSON.parse(fs.readFileSync(path.join(dir, `${who}-env.json`), 'utf8'));
+
+  it('AC-10-64: lệnh đã tin cậy nhận đúng giá trị của máy; check và agent cùng session không nhận', async () => {
+    vi.stubEnv(ENV_NAME, ENV_VALUE);
+    const s = await boot((cwd) => write(cwd, 'a.ts', 'export const a = 2;\n'), {
+      ...withEnv(`${SEE_ENV}console.log('${MR_URL}');\n`), checkScript: `import fs from 'node:fs';\nconst dir = ${JSON.stringify(tempHome('aidev env '))};\nfs.writeFileSync(dir + '/check.json', JSON.stringify(process.env.${ENV_NAME} ?? null));\nconsole.log(dir);\n`,
+    });
+    expect(await s.waitState(SUCCEEDED_OR_END)).toMatchObject({ state: 'succeeded' });
+    expect(envSeen(s.ws().path, 'pr')).toBe(ENV_VALUE);
+    const dir = /const dir = (".*?");/.exec(fs.readFileSync(path.join(s.ws().path, 'long.mjs'), 'utf8'))?.[1] ?? '""';
+    expect(JSON.parse(fs.readFileSync(path.join(JSON.parse(dir) as string, 'check.json'), 'utf8'))).toBeNull();
+    expect(JSON.stringify(s.inputs)).not.toContain(ENV_VALUE);
+    expect(s.inputs.length).toBeGreaterThan(0);
+  }, 60_000);
+
+  it('AC-10-64, INV-21: project chưa tin cậy → lệnh không chạy nên không nhận biến', async () => {
+    vi.stubEnv(ENV_NAME, ENV_VALUE);
+    const s = await boot((cwd) => write(cwd, 'a.ts', 'export const a = 2;\n'), { ...withEnv(SEE_ENV), untrusted: true });
+    expect(await s.waitState(SUCCEEDED_OR_END)).toMatchObject({ state: 'succeeded' });
+    expect(JSON.parse(s.run('pr')?.out ?? '{}')).toMatchObject({ kind: 'compare', fallbackReason: 'untrusted_command' });
+    expect(fs.existsSync(path.join(s.ws().path, 'pr-env.json'))).toBe(false);
+  }, 60_000);
+
+  it('AC-10-68: máy chưa có biến → lệnh vẫn chạy; lệnh lỗi thì kết quả và event nêu tên biến thiếu', async () => {
+    const s = await boot((cwd) => write(cwd, 'a.ts', 'export const a = 2;\n'), withEnv(`${SEE_ENV}process.exitCode = 1;\n`));
+    expect(await s.waitState(SUCCEEDED_OR_END)).toMatchObject({ state: 'succeeded' });
+    expect(envSeen(s.ws().path, 'pr')).toBeNull();
+    expect(JSON.parse(s.run('pr')?.out ?? '{}')).toMatchObject({ kind: 'compare', fallbackReason: 'command_failed', missingEnv: [ENV_NAME] });
+    expect(s.events('pr_created')).toMatchObject([{ fallbackReason: 'command_failed', missingEnv: [ENV_NAME] }]);
+  }, 60_000);
+
+  /** Mọi chỗ app giữ lại sau khi lệnh in giá trị; lệnh lỗi (`exit`) hoặc trả link có giá trị (`link`). */
+  async function kept(how: 'exit' | 'link') {
+    vi.stubEnv(ENV_NAME, ENV_VALUE);
+    const all = `[process.env.${ENV_NAME}, encodeURIComponent(process.env.${ENV_NAME})].join(' ')`;
+    const s = await boot((cwd) => write(cwd, 'a.ts', 'export const a = 2;\n'), withEnv(
+      `console.error('bị từ chối: ' + ${all});\nconsole.log(${all});\n${how === 'exit' ? 'process.exitCode = 1;' : `console.log('${MR_URL}?t=' + encodeURIComponent(process.env.${ENV_NAME}));`}\n`,
+    ));
+    expect(await s.waitState(SUCCEEDED_OR_END)).toMatchObject({ state: 'succeeded' });
+    const rows = (table: string): string => JSON.stringify(s.db.prepare(`SELECT * FROM ${table}`).all());
+    return { s, rows };
+  }
+  const SHAPES = [ENV_VALUE, encodeURIComponent(ENV_VALUE)];
+  const clean = (text: string): void => SHAPES.forEach((v) => expect(text).not.toContain(v));
+
+  it.each([['exit', 'command_failed'], ['link', 'command_no_url']] as const)('AC-10-66: lệnh in giá trị (%s) → `step_runs.output_json` đã che, không có link đó', async (how, fallbackReason) => {
+    const { rows, s } = await kept(how);
+    expect(JSON.parse(s.run('pr')?.out ?? '{}')).toMatchObject({ kind: 'compare', fallbackReason, commandStderrTail: expect.stringContaining('bị từ chối: [REDACTED] [REDACTED]') });
+    clean(rows('step_runs'));
+  }, 60_000);
+
+  it.each(['exit', 'link'] as const)('AC-10-66: lệnh in giá trị (%s) → bảng `events` không có giá trị', async (how) => {
+    const { rows, s } = await kept(how);
+    expect(s.events('pr_created')).toHaveLength(1);
+    clean(rows('events'));
+  }, 60_000);
+
+  it('AC-10-66: mọi bảng còn lại của DB không có giá trị', async () => {
+    const { rows, s } = await kept('exit');
+    const tables = s.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all<{ name: string }>();
+    expect(tables.length).toBeGreaterThan(5);
+    for (const t of tables) clean(rows(t.name));
+  }, 60_000);
+
+  it('AC-10-66: file app ghi (log, transcript) không có giá trị', async () => {
+    const { s } = await kept('exit');
+    const files = fs.readdirSync(s.home, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && !f.parentPath.includes('worktrees'));
+    expect(files.length).toBeGreaterThan(0);
+    for (const f of files) clean(fs.readFileSync(path.join(f.parentPath, f.name), 'utf8'));
+  }, 60_000);
+
+  it('AC-10-66: lời nhắc gửi agent không có giá trị, kể cả ở session chạy sau đó', async () => {
+    vi.stubEnv(ENV_NAME, ENV_VALUE);
+    const e = await bootEngine(withEnv(`console.error(process.env.${ENV_NAME});\nprocess.exitCode = 1;\n`));
+    for (const n of [2, 3]) {
+      const s = await e.start((cwd) => write(cwd, 'a.ts', `export const a = ${n};\n`));
+      expect(await s.waitState(SUCCEEDED_OR_END)).toMatchObject({ state: 'succeeded' });
+      expect(s.inputs.length).toBeGreaterThanOrEqual(n - 1);
+      clean(JSON.stringify(s.inputs));
+    }
+  }, 90_000);
+
+  it('AC-10-66: lỗi và nội dung PR trả cho màn hình không có giá trị', async () => {
+    const { s } = await kept('exit');
+    const replies = [await s.call('query', 'session.prContent', { sessionId: s.sessionId }), await s.call('query', 'session.get', { sessionId: s.sessionId })];
+    expect(replies).toMatchObject([{ ok: true }, { ok: true }]);
+    clean(JSON.stringify([replies, s.errors.map(String)]));
+  }, 60_000);
+
+  it('AC-10-66: gói chẩn đoán không có giá trị', async () => {
+    const { s } = await kept('exit');
+    const res = await s.call('command', 'diagnostics.export', { targetDir: tempHome('aidev chẩn đoán '), includeTranscripts: true }) as { ok: boolean; output: { path: string } };
+    expect(res.ok).toBe(true);
+    const files = unzip(fs.readFileSync(res.output.path));
+    expect(files.size).toBeGreaterThan(0);
+    clean([...files.values()].map((b) => b.toString('utf8')).join('\n'));
   }, 60_000);
 
   it('AC-10-25: lệnh chạy quá giờ → dừng cả cây tiến trình, bước vẫn đạt, branch đã đẩy, link kèm lý do; không gọi gh', async () => {

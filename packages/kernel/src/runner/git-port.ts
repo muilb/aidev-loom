@@ -9,7 +9,7 @@ export interface PinnedWorktree {
 }
 
 /** Kết quả tạo PR (R6): phần output `git.pr` do cách tạo PR quyết định. */
-export type PrMade = Pick<GitPrOutput, 'kind' | 'url' | 'via' | 'fallbackReason' | 'commandStderrTail'>;
+export type PrMade = Pick<GitPrOutput, 'kind' | 'url' | 'via' | 'fallbackReason' | 'commandStderrTail' | 'missingEnv'>;
 
 export interface CreatePrPortRequest {
   /** Để so `pr.create` với tập đã tin cậy của snapshot (INV-21) và làm sạch cây trước khi chạy (R6e). */

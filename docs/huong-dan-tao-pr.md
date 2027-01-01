@@ -18,6 +18,7 @@ Không khai gì thì app vẫn push branch, rồi đưa link mở trang tạo PR
 | `host` | `auto` (mặc định, đoán theo địa chỉ remote), `github`, `gitlab`, `bitbucket` hoặc `other`. GitLab đặt ở tên miền riêng thì ghi `gitlab` |
 | `new_url` | Mẫu link trang tạo PR, chỉ dùng với `host: other`. Có ba chỗ thế: `{web}`, `{base}`, `{branch}` |
 | `create` | Lệnh tạo PR, viết thành danh sách: tên chương trình, rồi từng đối số |
+| `env` | Tên các biến môi trường mà lệnh `create` cần, tối đa 10. Chỉ ghi tên, xem mục 4 |
 
 Bốn chỗ thế dùng được trong `create`:
 
@@ -40,19 +41,47 @@ Muốn thêm nhãn, người review hay để bản nháp thì thêm đối số
 
 Lệnh chạy trong thư mục làm việc của session. File chưa commit và file git bỏ qua đã được dọn trước đó, nên script riêng của nhóm phải nằm trong repo.
 
-## 4. Khi không ra PR
+## 4. Đăng nhập bằng biến môi trường
+
+`glab auth login` là cách nên dùng. Chỉ cần mục này khi công cụ của nhóm lấy token từ biến môi trường, ví dụ `GITLAB_TOKEN`.
+
+**Trong repo**, thêm **tên** biến vào khối `pr`, rồi đọc và tin cậy lại:
+
+```yaml
+pr:
+  create: [glab, mr, create, ...]
+  env: [GITLAB_TOKEN]
+```
+
+**Trên máy Windows của từng người**, đặt giá trị một lần:
+
+1. Bấm phím Windows, gõ `environment variables` (Windows tiếng Nhật: `環境変数`), mở **Edit environment variables for your account** (`環境変数を編集`).
+2. Ở khung trên, phần **User variables**, bấm **New…** (`新規`).
+3. Ô **Variable name** ghi đúng tên trong `env`, ví dụ `GITLAB_TOKEN`. Ô **Variable value** dán token. Bấm **OK** ở cả hai cửa sổ.
+4. Thoát hẳn app rồi mở lại. App chỉ đọc biến lúc khởi động.
+5. Vào màn Projects, tab **Tổng quan**, dòng **Tạo PR**. Biến phải ghi **đã có trên máy**.
+
+Cần biết thêm:
+
+- Chỉ lệnh tạo PR nhận biến này, và chỉ khi lệnh đã được tin cậy. Agent, check và các bước khác không nhận.
+- App không lưu và không hiện giá trị. Lệnh lỡ in giá trị ra thì app che lại.
+- Thêm hay bớt một tên trong `env` thì app hỏi tin cậy lại.
+- Giá trị ngắn hơn 6 ký tự không được truyền, và app ghi là chưa có.
+- App không nhận khoá của AI (như `ANTHROPIC_API_KEY`), biến bắt đầu bằng `AIDEV_`, và biến làm đổi cách chạy chương trình hay git (như `PATH`, `GIT_SSH_COMMAND`). Khai các tên này thì file cấu hình báo lỗi.
+- Đừng ghi token vào `project.yaml`: file này nằm trong repo.
+
+## 5. Khi không ra PR
 
 Branch vẫn ở trên remote và bước tạo PR vẫn đạt. Đầu trang session có link mở trang tạo PR, hai nút **Sao chép tiêu đề** và **Sao chép nội dung**, cùng lý do:
 
 | Lý do | Làm gì |
 |---|---|
 | Lệnh chưa được tin cậy | Mở màn Projects, tin cậy project rồi tạo session mới |
-| Lệnh chạy lỗi | Mở **Xem lỗi lệnh in ra**. Thường là chưa cài hoặc chưa đăng nhập công cụ |
+| Lệnh chạy lỗi | Mở **Xem lỗi lệnh in ra**. Thường là chưa cài hoặc chưa đăng nhập công cụ. App nêu tên biến mà máy còn thiếu, nếu có |
 | Lệnh không trả về link PR dùng được | Xem lại mục 3: link ở dòng cuối, `https://`, đúng máy chủ |
 | Lệnh chạy quá giờ | Chạy thử lệnh đó trong terminal, xem nó có đang hỏi gì không |
 
-## 5. Giới hạn cần biết
+## 6. Giới hạn cần biết
 
-- **Đăng nhập bằng biến môi trường chưa dùng được.** App chưa truyền `GITLAB_TOKEN` cho lệnh này. Hãy dùng `glab auth login`. Đừng ghi token vào `project.yaml`: file này nằm trong repo.
 - **Công cụ là file `.cmd` hoặc `.bat`** thì tiêu đề hay đối số có `"`, `%` hoặc `!` sẽ bị từ chối, và app đưa link thay cho PR. Nên dùng bản `.exe`.
 - App chưa đọc được trạng thái PR ở host ngoài GitHub.

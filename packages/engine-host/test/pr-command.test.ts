@@ -2,7 +2,7 @@
 import type { ProcessResult, ProcessRunRequest } from '@aidev/contracts';
 import type { SessionGitPort } from '@aidev/kernel';
 import { createRuntimeTrust, prCommand } from '@aidev/service-config';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { withPrCommand } from '../src/pr-command.ts';
 
 const CREATE = ['glab', 'mr', 'create', '--title={title}'];
@@ -11,15 +11,16 @@ const LINK = { kind: 'compare', via: 'link', url: 'https://git.example.test/new'
 const exited = (over: Partial<ProcessResult> = {}): ProcessResult =>
   ({ outcome: 'exited', exitCode: 0, stdout: `${URL}\n`, stderr: '', truncated: false, durationMs: 1, treeKill: 'job-object', ...over });
 
-function setup(o: { trusted?: string[] | null; clean?: () => Promise<void>; result?: ProcessResult; remote?: string; onRun?: () => void } = {}) {
+function setup(o: { trusted?: string[] | null; clean?: () => Promise<void>; result?: ProcessResult; remote?: string; onRun?: () => void; trustedEnv?: string[]; neverPassEnv?: string[] } = {}) {
   const steps: string[] = [];
   const ran: ProcessRunRequest[] = [];
   const linked: Parameters<SessionGitPort['createPr']>[0][] = [];
   const base = { createPr: (r) => (steps.push('link'), linked.push(r), Promise.resolve(LINK)) } as Partial<SessionGitPort> as SessionGitPort;
   const trusted = o.trusted === undefined ? CREATE : o.trusted;
   const port = withPrCommand(base, {
-    trust: createRuntimeTrust((hash) => (hash === 'H' && trusted ? [prCommand(trusted)] : null)),
+    trust: createRuntimeTrust((hash) => (hash === 'H' && trusted ? [prCommand(trusted, undefined, o.trustedEnv)] : null)),
     cleanSession: (id) => (steps.push(`clean ${id}`), o.clean?.() ?? Promise.resolve()),
+    neverPassEnv: () => o.neverPassEnv ?? [],
     remoteUrl: () => Promise.resolve(o.remote ?? 'git@git.example.test:team/app.git'),
     runner: {
       run: (req) => (steps.push('run'), ran.push(req), o.onRun?.(), Promise.resolve(o.result ?? exited())),
@@ -27,7 +28,7 @@ function setup(o: { trusted?: string[] | null; clean?: () => Promise<void>; resu
     },
   });
   const ac = new AbortController();
-  const create = (pr: { host?: 'gitlab'; create?: string[] } | undefined = { host: 'gitlab', create: CREATE }) => port.createPr({
+  const create = (pr: { host?: 'gitlab'; create?: string[]; env?: string[] } | undefined = { host: 'gitlab', create: CREATE }) => port.createPr({
     path: 'D:/wt/1', gitDir: 'C:/r/.git/worktrees/1', session: { id: 'S1', snapshotHash: 'H' }, branch: 'aidev/a/1-x', user: 'a', baseBranch: 'main',
     title: 'Sửa', body: 'b', pr, signal: ac.signal,
   });
@@ -40,6 +41,18 @@ describe('engine-host — lệnh tạo PR của project (T-10-28)', () => {
     expect(await t.create()).toEqual({ kind: 'pr', url: URL, via: 'command' });
     expect(t.steps).toEqual(['clean S1', 'run']);
     expect(t.ran[0]).toMatchObject({ command: 'glab', args: ['mr', 'create', '--title=Sửa'], cwd: 'D:/wt/1' });
+  });
+
+  it('AC-10-64, AC-10-65: truyền đúng tên ở `pr.env`, trừ khoá của app; tin cậy bản không có biến này thì không chạy', async () => {
+    const t = setup({ trustedEnv: ['T1052_A', 'T1052_JEV'], neverPassEnv: ['T1052_JEV'] });
+    for (const n of ['T1052_A', 'T1052_JEV']) vi.stubEnv(n, 'khoarieng-123');
+    try {
+      expect(await t.create({ create: CREATE, env: ['T1052_A', 'T1052_JEV'] })).toEqual({ kind: 'pr', url: URL, via: 'command' });
+      expect(t.ran[0]?.passEnv).toEqual(['T1052_A']);
+      expect(await setup().create({ create: CREATE, env: ['T1052_A'] })).toEqual({ ...LINK, fallbackReason: 'untrusted_command' });
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('project không khai `pr.create` → như cũ, không chạy gì', async () => {

@@ -206,6 +206,8 @@ export const PrContentSchema = z.strictObject({ title: utf8Max(PR_CONTENT_LIMITS
 export type PrContent = z.infer<typeof PrContentSchema>;
 /** 2 KB cuối của stderr, đã che secret; chỉ khi lệnh của project đã chạy mà lỗi. */
 const commandStderrTail = utf8Max(PR_CONTENT_LIMITS.stderrTail).optional();
+/** Tên biến ở `pr.env` mà máy chưa có lúc lệnh của project lỗi (T-10-52). */
+const missingEnv = z.array(z.string().min(1).max(100)).min(1).max(10).optional();
 /** Trả lời của `session.prContent`: nội dung để sao chép, kèm phần cuối stderr để bấm xem (F10 §5). */
 export const PrContentViewSchema = PrContentSchema.extend({ commandStderrTail });
 export type PrContentView = z.infer<typeof PrContentViewSchema>;
@@ -219,10 +221,11 @@ export const GitPrOutputSchema = z
     baseStatus: BaseStatusSchema.optional(),
     // Từ đây là khoá thêm ở Phase 3 (T-10-23); dữ liệu cũ không có vẫn đọc được.
     via: prVia.optional(),
-    /** `title`, `body`, `fallbackReason`, `commandStderrTail` chỉ có khi `compare`. */
+    /** `title`, `body`, `fallbackReason`, `commandStderrTail`, `missingEnv` chỉ có khi `compare`. */
     ...PrContentSchema.partial().shape,
     fallbackReason: prFallbackReason.optional(),
     commandStderrTail,
+    missingEnv,
     /** SHA-256 của khối app vừa viết trong mô tả PR, để lần sau biết khối còn nguyên (R8b). */
     bodyBlockHash: z.string().regex(/^[0-9a-f]{64}$/).optional(),
     /** Đã đẩy tiếp vào PR cũ; `url` là link PR đó. */
@@ -233,7 +236,7 @@ export const GitPrOutputSchema = z
   // `compare` được vắng `url`: đã push mà không suy được trang web của host (R6c).
   .refine((o) => (o.kind === 'pr' ? o.url !== undefined : o.kind === 'compare' || o.url === undefined), { message: 'url_for_kind', path: ['url'] })
   .refine((o) => o.via === undefined || (o.kind !== 'local' && (o.kind === 'compare') === (o.via === 'link')), { message: 'via_for_kind', path: ['via'] })
-  .refine((o) => o.kind === 'compare' || (o.title ?? o.body ?? o.fallbackReason ?? o.commandStderrTail) === undefined, { message: 'compare_only', path: ['kind'] })
+  .refine((o) => o.kind === 'compare' || (o.title ?? o.body ?? o.fallbackReason ?? o.commandStderrTail ?? o.missingEnv) === undefined, { message: 'compare_only', path: ['kind'] })
   .refine((o) => o.commandStderrTail === undefined || ['command_failed', 'command_no_url', 'command_timeout'].includes(o.fallbackReason ?? ''), {
     message: 'stderr_without_command', path: ['commandStderrTail'],
   })
@@ -268,6 +271,7 @@ export const PrCreatedPayloadSchema = z.strictObject({
   baseBranch: BaseBranchSchema,
   via: prVia.optional(),
   fallbackReason: prFallbackReason.optional(),
+  missingEnv,
 });
 export type PrCreatedPayload = z.infer<typeof PrCreatedPayloadSchema>;
 /** Đẩy tiếp vào PR cũ, thay cho `pr_created` (R8b). */

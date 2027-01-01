@@ -68,6 +68,7 @@ export function PrCompare({ sessionId, eventId, pr }: { sessionId: Id; eventId: 
       </span>
       {content && <CopyContent key={eventId} content={content} />}
       {pr.fallbackReason && <span className="sh-git-warn sh-git-reason">{t(REASON[pr.fallbackReason])}</span>}
+      {pr.missingEnv && <span className="sh-git-warn sh-git-reason">{t('header.git.missingEnv', { names: pr.missingEnv.map(visibleCode).join(', ') })}</span>}
       {content?.commandStderrTail && (
         <details className="sh-git-reason">
           <summary>{t('header.git.stderr')}</summary>
