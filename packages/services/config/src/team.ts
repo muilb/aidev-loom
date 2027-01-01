@@ -3,13 +3,13 @@
 // nhóm, AC-12-26). File sai schema / major lạ → ghi vào `problems`; cổng tạo session (T-12-18) chặn project đó (02 §3.9b:
 // không bao giờ âm thầm bỏ một ràng buộc mình không hiểu). `requires` (semver) kiểm theo phiên bản app (T-12-44).
 import {
-  type PrConfig, type ProjectSettingsV2, type ProjectYaml, ProjectYamlSchema, RequiresRangeSchema, type TeamConstraints, type TeamRestrict, type TeamSource, mergeTeamRestrict,
+  CONFIG_FILES, type ConfigFile, type PrConfig, type ProjectSettingsV2, type ProjectYaml, ProjectYamlSchema, RequiresRangeSchema, type TeamConstraints, type TeamRestrict, type TeamSource, mergeTeamRestrict,
   teamRestrictFromYaml,
 } from '@aidev/contracts';
 import { type ConfigDoc, type ConfigGitPort, type ConfigRefInput, configRef, remoteRef } from '@aidev/service-config-trust';
 import { satisfiesRange, validRange } from './requires.ts';
 
-export const PROJECT_YAML = '.aidev/project.yaml';
+export const PROJECT_YAML = CONFIG_FILES.project;
 const SCHEMA_RE = /^aidev\/project@(\d+)$/;
 
 /** Project cần cho việc đọc ràng buộc (engine-host lấy từ `service-project`). */
@@ -39,6 +39,8 @@ export interface TeamConstraintsRead {
   localDiffers: boolean;
   /** Khối `pr` ở commit cấu hình (F10 R6b): không phải ràng buộc nên không hợp, đọc ở đây để không gọi git lần nữa. null = file sai. */
   pr: PrConfig | null;
+  /** File khai khối `pr`, để so `pr.create` với tập đã tin cậy (INV-21); vắng = `project.yaml`. */
+  prFile?: string;
 }
 
 /** Một bản của `project.yaml`: `file` null = vắng hoặc không đọc được; `requires` vẫn có khi chỉ phần khác của file sai. */
@@ -53,7 +55,7 @@ function requiresOfInvalid(data: unknown, major: string | undefined): string | u
 function parseSide(doc: ConfigDoc | null, source: TeamConfigProblem['source'], appVersion: string | undefined, problems: TeamConfigProblem[]): Side {
   if (!doc?.present) return { file: null };
   const fail = (reason: TeamConfigProblem['reason'], message: string): Side => {
-    problems.push({ source, file: PROJECT_YAML, reason, message: message.slice(0, 1000) });
+    problems.push({ source, file: doc.path ?? PROJECT_YAML, reason, message: message.slice(0, 1000) });
     return { file: null };
   };
   const data = doc.data;
@@ -115,13 +117,13 @@ export function teamRef(p: ConfigRefInput): string | null {
  * biết được gần nhất là `origin/<fetchedBase>` (review #216); chưa fetch được lần nào hay bản đó cũng vắng → `origin/HEAD`
  * (branch mặc định của remote, clone luôn có): không để base local-only gỡ ràng buộc nhóm (review #252).
  */
-export function readTeamDoc(git: ConfigGitPort, project: TeamProjectRef, file: string, problems: TeamConfigProblem[]): Promise<ConfigDoc | null> {
+export function readTeamDoc(git: ConfigGitPort, project: TeamProjectRef, file: ConfigFile, problems: TeamConfigProblem[]): Promise<ConfigDoc | null> {
   // Tên base sai (`main~1`) → ném ngay (đồng bộ), không để một promise bị từ chối mà không ai chờ khi `configRef` cũng ném.
   const tRef = teamRef(project);
   return tRef === null ? Promise.resolve(null) : readTeamDocAt(git, project, tRef, file, problems);
 }
 
-async function readTeamDocAt(git: ConfigGitPort, project: TeamProjectRef, tRef: string, file: string, problems: TeamConfigProblem[]): Promise<ConfigDoc | null> {
+async function readTeamDocAt(git: ConfigGitPort, project: TeamProjectRef, tRef: string, file: ConfigFile, problems: TeamConfigProblem[]): Promise<ConfigDoc | null> {
   const primary = await git.readDoc(project.path, tRef, file);
   if (primary !== null) return primary;
   if (project.lastFetchAt !== null && (project.fetchedBase === undefined || project.fetchedBase === project.baseBranch)) {
@@ -164,7 +166,8 @@ export async function readTeamConstraints(
   const localDiffers = opts.compareLocal !== false && teamDoc !== null && localDoc !== null && teamDoc.sha !== localDoc.sha
     ? await git.teamConfigDiffers(project.path, teamDoc.sha, localDoc.sha)
     : false;
-  return { constraints, problems, localDiffers, pr };
+  const prFile = localDoc?.path !== undefined && localDoc.path !== PROJECT_YAML ? { prFile: localDoc.path } : {};
+  return { constraints, problems, localDiffers, pr, ...prFile };
 }
 
 /** Phần sức khoẻ project do `service-config` tính (F12 R22; `service-project` gộp vào `projects.health`). */

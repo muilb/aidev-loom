@@ -4,13 +4,13 @@
 // Mục sai bị bỏ và ghi `errors`; với guard (ràng buộc) mục sai / major lạ còn vào `problems` để cổng T-12-18 chặn
 // tạo session (02 §3.9b: không âm thầm bỏ một ràng buộc mình không hiểu).
 import {
-  ApiFailure, apiError, type ConfigFileError, GuardDefSchema, type GuardDef, type ProjectConfigOutput, type RoleDefinition,
+  ApiFailure, apiError, CONFIG_FILES, type ConfigFileError, type ConfigFileUse, GuardDefSchema, type GuardDef, type ProjectConfigOutput, type RoleDefinition,
   type PrConfig, ROLES_YAML_MAX, RolesYamlSchema, checkSchemaVersion, resolvePrHost, rolesFromYaml,
 } from '@aidev/contracts';
 import { type ConfigDoc, type ConfigGitPort, configRef, GUARDS_YAML } from '@aidev/service-config-trust';
 import { type TeamConfigProblem, type TeamProjectRef, readTeamConstraints, readTeamDoc } from './team.ts';
 
-export const ROLES_YAML = '.aidev/roles.yaml';
+export const ROLES_YAML = CONFIG_FILES.roles;
 const MAX_ERRORS = 100;
 const MAX_FILES = 100;
 
@@ -55,27 +55,34 @@ function unknownKeys(obj: Record<string, unknown>, allowed: readonly string[], f
   }
 }
 
+/** Guard kèm file khai nó, để so đúng tập đã tin cậy (INV-21); vắng = `guards.yaml`. */
+type DeclaredGuard = GuardDef & { file?: string };
+
+/** Nội dung của guard, không tính bản nhóm hay bản local và file khai nó. */
+const contentOf = (g: DeclaredGuard & { source?: GuardSource }): string => JSON.stringify({ ...g, source: undefined, file: undefined });
+
 /** Guard của một bên (bản nhóm hoặc commit cấu hình); mục sai / trùng tên bị bỏ, ghi lỗi + problem. */
-export function parseGuards(doc: ConfigDoc | null, side: Side, issues: ConfigIssues): GuardDef[] {
-  const root = header(doc, GUARDS_YAML, 'guards', issues, side);
+export function parseGuards(doc: ConfigDoc | null, side: Side, issues: ConfigIssues): DeclaredGuard[] {
+  const file = doc?.path ?? GUARDS_YAML;
+  const root = header(doc, file, 'guards', issues, side);
   if (!root) return [];
-  unknownKeys(root, ['schema', 'guards'], GUARDS_YAML, issues, side);
+  unknownKeys(root, ['schema', 'guards'], file, issues, side);
   const list = root['guards'];
   if (!Array.isArray(list)) {
-    issues.add(GUARDS_YAML, ['guards'], 'guards phải là danh sách', { side, reason: 'invalid' });
+    issues.add(file, ['guards'], 'guards phải là danh sách', { side, reason: 'invalid' });
     return [];
   }
-  const out: GuardDef[] = [];
+  const out: DeclaredGuard[] = [];
   list.slice(0, 64).forEach((raw: unknown, i) => {
     const r = GuardDefSchema.safeParse(raw);
     if (!r.success) {
       const issue = r.error.issues[0];
-      issues.add(GUARDS_YAML, ['guards', i, ...(issue?.path ?? []).map((p) => String(p))], issue?.message ?? 'sai schema', { side, reason: 'invalid' });
+      issues.add(file, ['guards', i, ...(issue?.path ?? []).map((p) => String(p))], issue?.message ?? 'sai schema', { side, reason: 'invalid' });
     } else if (out.some((g) => g.name === r.data.name)) {
-      issues.add(GUARDS_YAML, ['guards', i, 'name'], `Trùng tên guard "${r.data.name}"`, { side, reason: 'invalid' });
-    } else out.push(r.data);
+      issues.add(file, ['guards', i, 'name'], `Trùng tên guard "${r.data.name}"`, { side, reason: 'invalid' });
+    } else out.push({ ...r.data, ...(file === GUARDS_YAML ? {} : { file }) });
   });
-  if (list.length > 64) issues.add(GUARDS_YAML, ['guards'], 'Quá 64 guard', { side, reason: 'invalid' });
+  if (list.length > 64) issues.add(file, ['guards'], 'Quá 64 guard', { side, reason: 'invalid' });
   return out;
 }
 
@@ -83,13 +90,13 @@ export function parseGuards(doc: ConfigDoc | null, side: Side, issues: ConfigIss
  * Hợp guard bản nhóm + commit cấu hình (02 §3.9: local chỉ THÊM). Cùng tên, cùng nội dung → một guard nguồn `both`;
  * cùng tên khác nội dung → giữ bản nhóm, ghi lỗi + problem (tên guard phải duy nhất cho event `tool_blocked`).
  */
-export function mergeGuards(team: readonly GuardDef[], local: readonly GuardDef[], issues: ConfigIssues): ProjectGuard[] {
+export function mergeGuards(team: readonly DeclaredGuard[], local: readonly DeclaredGuard[], issues: ConfigIssues): ProjectGuard[] {
   const out: ProjectGuard[] = team.map((g) => ({ ...g, source: 'team' as GuardSource }));
   local.forEach((g) => {
     const same = out.find((t) => t.name === g.name);
     if (!same) out.push({ ...g, source: 'local' });
-    else if (JSON.stringify({ ...same, source: undefined }) === JSON.stringify({ ...g, source: undefined })) same.source = 'both';
-    else issues.add(GUARDS_YAML, ['guards'], `Guard "${g.name}" trùng tên bản nhóm nhưng khác nội dung, giữ bản nhóm`, { side: 'local', reason: 'invalid' });
+    else if (contentOf(same) === contentOf(g)) same.source = 'both';
+    else issues.add(g.file ?? GUARDS_YAML, ['guards'], `Guard "${g.name}" trùng tên bản nhóm nhưng khác nội dung, giữ bản nhóm`, { side: 'local', reason: 'invalid' });
   });
   return out.slice(0, 64);
 }
@@ -107,12 +114,13 @@ export interface ParsedRoles {
 
 /** Vai trò của project (loại chức năng): YAML hỏng, major lạ → bỏ cả file, `unreadable`; mục sai → bỏ mục đó. */
 export function parseRoles(doc: ConfigDoc | null, issues: ConfigIssues): ParsedRoles {
-  const root = header(doc, ROLES_YAML, 'roles', issues, 'local');
+  const file = doc?.path ?? ROLES_YAML;
+  const root = header(doc, file, 'roles', issues, 'local');
   if (!root) return { items: [], rejected: [], ...(doc?.present ? { unreadable: true } : {}) };
-  unknownKeys(root, ['schema', 'roles'], ROLES_YAML, issues, null);
+  unknownKeys(root, ['schema', 'roles'], file, issues, null);
   const roles = root['roles'];
   if (typeof roles !== 'object' || roles === null || Array.isArray(roles)) {
-    issues.add(ROLES_YAML, ['roles'], 'roles phải là bảng id → vai trò');
+    issues.add(file, ['roles'], 'roles phải là bảng id → vai trò');
     return { items: [], rejected: [], unreadable: true };
   }
   const out: ParsedRoles = { items: [], rejected: [] };
@@ -121,11 +129,11 @@ export function parseRoles(doc: ConfigDoc | null, issues: ConfigIssues): ParsedR
     if (r.success) out.items.push(...rolesFromYaml(r.data));
     else {
       const issue = r.error.issues[0];
-      issues.add(ROLES_YAML, (issue?.path ?? ['roles', id]).map((p) => String(p)), issue?.message ?? 'sai schema');
+      issues.add(file, (issue?.path ?? ['roles', id]).map((p) => String(p)), issue?.message ?? 'sai schema');
       if (hasInstructions(entry)) out.rejected.push(id);
     }
   }
-  if (Object.keys(roles).length > ROLES_YAML_MAX) issues.add(ROLES_YAML, ['roles'], `Quá ${ROLES_YAML_MAX} vai trò`);
+  if (Object.keys(roles).length > ROLES_YAML_MAX) issues.add(file, ['roles'], `Quá ${ROLES_YAML_MAX} vai trò`);
   out.rejected.push(...Object.entries(roles).slice(ROLES_YAML_MAX).flatMap(([id, entry]) => (hasInstructions(entry) ? [id] : [])));
   return out;
 }
@@ -140,15 +148,30 @@ export async function readProjectGuards(git: ConfigGitPort, project: TeamProject
   return { items: mergeGuards(team, local, issues), issues };
 }
 
-/** Danh sách file `.aidev/` (bỏ `.aidev/memory/`) ở commit cấu hình + file chưa commit, kèm cờ. */
-async function configFiles(git: ConfigGitPort, project: TeamProjectRef): Promise<ProjectConfigOutput['files']> {
+/** File ràng buộc đang dùng ở bản nhóm; các file khác app chỉ đọc ở commit cấu hình (02 §3.9). */
+async function teamFiles(git: ConfigGitPort, project: TeamProjectRef): Promise<ConfigFileUse[]> {
+  const docs = await Promise.all([CONFIG_FILES.project, CONFIG_FILES.guards, CONFIG_FILES.policy].map(async (file) => ({ file, doc: await readTeamDoc(git, project, file, []) })));
+  return docs.flatMap(({ file, doc }) => (doc?.present ? [{ path: doc.path ?? file, ...(doc.ignored === undefined ? {} : { ignored: doc.ignored }) }] : []));
+}
+
+/** Hai bản dùng cùng file → một mục `both`. */
+function withSource(local: readonly ConfigFileUse[], team: readonly ConfigFileUse[]): NonNullable<ProjectConfigOutput['configFiles']> {
+  const same = (a: ConfigFileUse, b: ConfigFileUse) => a.path === b.path && a.ignored === b.ignored;
+  return [
+    ...local.map((f) => ({ ...f, source: team.some((t) => same(t, f)) ? ('both' as const) : ('local' as const) })),
+    ...team.filter((t) => !local.some((f) => same(t, f))).map((f) => ({ ...f, source: 'team' as const })),
+  ];
+}
+
+/** File cấu hình đang dùng, và danh sách file `.aidev/` (bỏ `.aidev/memory/`) ở commit cấu hình + file chưa commit, kèm cờ. */
+async function configFiles(git: ConfigGitPort, project: TeamProjectRef): Promise<Pick<ProjectConfigOutput, 'files' | 'configFiles'>> {
   const snap = await git.read(project.path, configRef(project));
   const committed = snap?.files ?? [];
   const pending = snap ? ((await git.uncommitted(project.path, snap.configSha, '.aidev')) ?? []) : [];
   const keep = (p: string) => !p.startsWith('.aidev/memory/') && p.length <= 260;
   const paths = [...new Set([...committed, ...pending])].filter(keep).sort();
   const dirty = new Set(pending);
-  return paths.slice(0, MAX_FILES).map((path) => ({ path, uncommitted: dirty.has(path) }));
+  return { files: paths.slice(0, MAX_FILES).map((path) => ({ path, uncommitted: dirty.has(path) })), ...(snap?.configFiles ? { configFiles: withSource(snap.configFiles, await teamFiles(git, project)) } : {}) };
 }
 
 /** Cách tạo PR sẽ thử trước (F10 R6), cho tab Tổng quan. */
@@ -182,6 +205,6 @@ export async function projectConfig(deps: ProjectConfigDeps, projectId: string):
     ...(team.pr ? { pr: prView(team.pr, p.remote) } : {}),
     guards: { items: guards.items, errors: guards.issues.errors.slice(0, MAX_ERRORS) },
     roles: { items: roles.items, errors: roleIssues.errors.slice(0, MAX_ERRORS) },
-    files,
+    ...files,
   };
 }

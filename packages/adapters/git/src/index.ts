@@ -61,7 +61,7 @@ export type { BranchNameRequest, NamespaceRequest, NamespaceSource } from './bra
 export { GH_AUTH_ENV, createGhClient, ghLogin, ghOk } from './gh.ts';
 export type { GhClient, GhClientOptions } from './gh.ts';
 export { createGhLoginReader, ghAccountStamp, type GhLoginReader, type GhLoginStore } from './gh-login.ts';
-export { AIDEV_DIR, MAX_CONFIG_BYTES, TRUST_FILES, aidevDiffers, compareTeamConfig, configCommitOf, listFilesAt, listWorkflowFilesAt, readConfigTree, readFileAt } from './config-read.ts';
+export { AIDEV_DIR, MAX_CONFIG_BYTES, TRUST_FILES, aidevDiffers, compareTeamConfig, configCommitOf, configFileAt, listFilesAt, listWorkflowFilesAt, readConfigTree, readFileAt } from './config-read.ts';
 export type { ConfigTree, FileAt, TeamConfigCompare } from './config-read.ts';
 export { RepoObjectError } from './proven-objects.ts';
 export { sweepDiffStores } from './proven-diff.ts';

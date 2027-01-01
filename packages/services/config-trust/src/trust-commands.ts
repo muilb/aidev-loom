@@ -1,6 +1,6 @@
 // Tập lệnh cần tin cậy (F12 R2, R2b; INV-21; ADR-014 §2 — chuyển từ `service-project` sang đây ở T-12-15): trích toàn bộ
 // lệnh sẽ chạy trên máy (check `run` / `setup`, guard `run`, `pr.create`) từ `.aidev/` ở commit cấu hình, so với tập đã tin cậy.
-import type { TrustCommand, TrustDiff } from '@aidev/contracts';
+import { CONFIG_FILES, configFileOf, type TrustCommand, type TrustDiff } from '@aidev/contracts';
 import type { ConfigSnapshot } from './git-port.ts';
 import { commandsHash, sortCommands } from './trust-hash.ts';
 import { assertBranchName } from './branch-name.ts';
@@ -25,30 +25,31 @@ export function argvText(run: unknown): string | null {
 }
 
 /** Lệnh tạo PR của project (F10 R6e), chưa thế giá trị; dùng cả lúc trích để tin cậy lẫn lúc so trước khi chạy. */
-export const prCommand = (create: readonly string[]): TrustCommand => ({ kind: 'pr.create', name: 'pr.create', run: clip(argvText(create) ?? '', 8000), file: '.aidev/project.yaml' });
+export const prCommand = (create: readonly string[], file: string = CONFIG_FILES.project): TrustCommand => ({ kind: 'pr.create', name: 'pr.create', run: clip(argvText(create) ?? '', 8000), file });
 
 /** Trích lệnh từ `checks.yaml` (02 §6.1), `guards.yaml` (02 §7.3) và `pr.create` của `project.yaml` (02 §12.1). Phần không đúng dạng bị bỏ qua. */
 export function extractCommands(docs: readonly { path: string; data: unknown }[]): TrustCommand[] {
   const out: TrustCommand[] = [];
   for (const d of docs) {
     const file = clip(d.path, 260);
-    if (d.path.endsWith('checks.yaml') && isRecord(d.data) && isRecord(d.data.checks)) {
+    if (configFileOf(d.path) === CONFIG_FILES.checks && isRecord(d.data) && isRecord(d.data.checks)) {
       for (const [name, c] of Object.entries(d.data.checks)) {
         if (!isRecord(c)) continue;
         if (typeof c.run === 'string') out.push({ kind: 'check.run', name: clip(name, 100), run: clip(c.run, 8000), file });
         if (typeof c.setup === 'string') out.push({ kind: 'check.setup', name: clip(name, 100), run: clip(c.setup, 8000), file });
       }
     }
-    if (d.path.endsWith('guards.yaml') && isRecord(d.data) && Array.isArray(d.data.guards)) {
+    if (configFileOf(d.path) === CONFIG_FILES.guards && isRecord(d.data) && Array.isArray(d.data.guards)) {
       for (const g of d.data.guards) {
         const run = isRecord(g) ? argvText(g.run) : null;
         if (isRecord(g) && typeof g.name === 'string' && run !== null) out.push({ kind: 'guard.run', name: clip(g.name, 100), run: clip(run, 8000), file });
       }
     }
   }
-  const pr = docs.find((d) => d.path === '.aidev/project.yaml')?.data;
+  const project = docs.find((d) => configFileOf(d.path) === CONFIG_FILES.project);
+  const pr = project?.data;
   const create = isRecord(pr) && isRecord(pr.pr) ? pr.pr.create : undefined;
-  if (Array.isArray(create) && create.length > 0 && create.every((a) => typeof a === 'string')) out.push(prCommand(create));
+  if (Array.isArray(create) && create.length > 0 && create.every((a) => typeof a === 'string')) out.push(prCommand(create, project?.path));
   return sortCommands(out).slice(0, 500);
 }
 

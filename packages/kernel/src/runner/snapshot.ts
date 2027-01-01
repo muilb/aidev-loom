@@ -122,11 +122,11 @@ async function readRoleInstructions(sources: SnapshotSources | undefined, scope:
   return { texts: Object.fromEntries(texts), errors };
 }
 
-/** Guard của snapshot: chỉ giữ dấu `source: 'app'`; giá trị khác bị bỏ = guard `.aidev/`, phải được tin cậy (INV-21). */
+/** Guard của snapshot: giữ file khai nó và dấu `source: 'app'`; giá trị khác bị bỏ = guard `.aidev/`, phải được tin cậy (INV-21). */
 function parseGuards(raw: readonly unknown[]): SnapshotGuard[] {
   return raw.map((g) => {
-    const { source, ...def } = g as { source?: unknown };
-    return { ...GuardDefSchema.parse(def), ...(source === 'app' ? { source } : {}) };
+    const { source, file, ...def } = g as { source?: unknown; file?: unknown };
+    return { ...GuardDefSchema.parse(def), ...(source === 'app' ? { source } : {}), ...(typeof file === 'string' ? { file } : {}) };
   });
 }
 

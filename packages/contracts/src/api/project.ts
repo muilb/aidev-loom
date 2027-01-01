@@ -122,6 +122,8 @@ export const ProjectChecksOutputSchema = z.strictObject({
   ...ChecksFileViewSchema.shape,
   /** Thư mục repo đã có `.aidev/checks.yaml` (F08 R12). Tuỳ chọn như `message`. */
   inWorkdir: z.boolean().optional(),
+  /** File đó, `checks.yaml` hay `checks.yml` (02 §3.9); vắng = không có, hay engine chưa điền. */
+  workdirFile: z.string().min(1).max(260).optional(),
 });
 
 /**

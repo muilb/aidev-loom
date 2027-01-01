@@ -51,7 +51,7 @@ async function refreshReview(
 function assertTeamReadable(row: ProjectRow): void {
   const reason = row.meta.teamUnreadable;
   if (reason === null) return;
-  const why = reason === 'team_ref_missing' ? 'origin/<base> không còn, cần fetch lại' : '.aidev/guards.yaml của bản nhóm hỏng hoặc quá lớn';
+  const why = reason === 'team_ref_missing' ? 'origin/<base> không còn, cần fetch lại' : 'file guards trong .aidev/ của bản nhóm hỏng hoặc quá lớn';
   throw new ApiFailure(apiError('conflict', `Không đọc được lệnh của bản nhóm: ${why}`, { reason }));
 }
 

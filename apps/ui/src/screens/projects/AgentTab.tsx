@@ -38,7 +38,7 @@ export function AgentTab({ project }: { project: Project }) {
       </Section>
       <Section title={t('projects.agent.roles.title')} hint={t('projects.agent.roles.hint')}>
         <LoadNotice queries={[roles]} />
-        {roles.data && <ProjectRoles list={roles.data} files={config.data?.files} />}
+        {roles.data && <ProjectRoles list={roles.data} config={config.data} />}
       </Section>
       <Section title={t('projects.agent.jev.title')} hint={t('projects.agent.jev.intro')}>
         <ProjectJev project={project} config={config} />

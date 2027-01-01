@@ -18,6 +18,7 @@ export * from './partial-text.ts';
 export * from './decision.ts';
 export * from './decide.ts';
 export * from './checks.ts';
+export * from './config-files.ts';
 export * from './api/audit.ts';
 export * from './workspace.ts';
 export * from './workspace-pin.ts';

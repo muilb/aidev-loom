@@ -3,6 +3,7 @@
 import { z } from 'zod';
 import { CHECK_LIMITS, CHECK_RESULT_STATUSES, CheckNameSchema } from '../checks.ts';
 import { IdSchema } from '../common.ts';
+import { CONFIG_FILES } from '../config-files.ts';
 import { utf8Bytes } from '../memory.ts';
 import { ChecksFileViewSchema } from './checks-view.ts';
 import { endpoint, ProjectRefSchema } from './endpoint.ts';
@@ -11,7 +12,7 @@ import { CommitShaSchema } from './trust.ts';
 /** Trần của bản nháp (bằng trần khi app đọc file ở commit), số lỗi trả về, độ dài nội dung script. */
 export const CHECKS_DRAFT_LIMITS = { maxBytes: 64 * 1024, maxErrors: 100, maxScript: 256 * 1024 } as const;
 /** Đường dẫn duy nhất `project.writeChecksDraft` ghi (R16). */
-export const CHECKS_DRAFT_PATH = '.aidev/checks.yaml';
+export const CHECKS_DRAFT_PATH = CONFIG_FILES.checks;
 
 /** Hệ dò được, cũng là tiền tố tên check khi repo có nhiều hệ (`node-unit`). */
 export const CHECKS_ECOSYSTEMS = ['node', 'php', 'java', 'dotnet', 'python', 'go', 'rust'] as const;

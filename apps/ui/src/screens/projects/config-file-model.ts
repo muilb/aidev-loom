@@ -1,0 +1,27 @@
+// Sáu file cấu hình của nhóm trên các tab của project (02 §3.9; F12 R2; T-05-67), thuần: tên file đang dùng, file trùng tên bị bỏ, file chưa commit.
+import { type ConfigFile, type ConfigFileUse, configFileInUse, configFileOf, type ProjectConfigOutput, ymlTwin } from '@aidev/contracts';
+
+export type ConfigFiles = Pick<ProjectConfigOutput, 'files' | 'configFiles'>;
+
+export interface ConfigFileView {
+  /** File để ghi lên màn: bản ở commit cấu hình, rồi file chưa commit, rồi bản nhóm; chưa có file nào → đuôi `.yaml`. */
+  path: string;
+  /** Có ở commit cấu hình hay thư mục repo (không tính bản nhóm). */
+  present: boolean;
+  /** Có thay đổi chưa commit (AC-12-13). */
+  uncommitted: string[];
+  /** Bản nào có cả hai đuôi: `path` đang dùng, `ignored` bị bỏ. */
+  doubled: (Required<ConfigFileUse> & { team: boolean })[];
+}
+
+export function configFileView(config: ConfigFiles | undefined, file: ConfigFile): ConfigFileView {
+  const uses = (config?.configFiles ?? []).filter((f) => configFileOf(f.path) === file);
+  const listed = (config?.files ?? []).filter((f) => configFileOf(f.path) === file);
+  const own = uses.find((f) => f.source !== 'team') ?? configFileInUse(file, (path) => listed.some((f) => f.path === path));
+  return {
+    path: (own ?? uses[0])?.path ?? file,
+    present: own !== null,
+    uncommitted: [file, ymlTwin(file)].filter((path) => listed.some((f) => f.path === path && f.uncommitted)),
+    doubled: uses.flatMap(({ path, ignored, source }) => (ignored === undefined ? [] : [{ path, ignored, team: source === 'team' }])),
+  };
+}

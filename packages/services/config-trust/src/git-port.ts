@@ -1,6 +1,6 @@
 // Cổng đọc git của `service-config` và gói này (ADR-014 §2: package dịch vụ không import `adapters`). `engine-host` nối bằng
 // `adapters/git` (T-10-03: `readConfigTree`; `lastCommitOf`) + parse YAML. Chỉ đọc commit, không đọc working tree.
-import type { TrustInfo } from '@aidev/contracts';
+import type { ConfigFile, ConfigFileUse, TrustInfo } from '@aidev/contracts';
 
 /** Commit gần nhất đổi file chứa lệnh (contract `TrustLastCommitSchema`). */
 export type TrustLastCommit = NonNullable<TrustInfo['diff']>['added'][number]['lastCommit'];
@@ -9,6 +9,8 @@ export type TrustLastCommit = NonNullable<TrustInfo['diff']>['added'][number]['l
 export interface ConfigSnapshot {
   configSha: string;
   files: string[];
+  /** File cấu hình có mặt, đuôi nào đang dùng (02 §3.9); vắng = bên đọc không cho biết. */
+  configFiles?: ConfigFileUse[];
   documents: { path: string; data: unknown }[];
 }
 
@@ -22,6 +24,10 @@ export interface ConfigReader {
 export interface ConfigDoc {
   sha: string;
   present: boolean;
+  /** File đã đọc (`.yaml` hay `.yml`, 02 §3.9); vắng = đúng tên đã hỏi. */
+  path?: string;
+  /** File `.yml` bị bỏ vì có `.yaml` cùng tên. */
+  ignored?: string;
   data?: unknown;
 }
 
@@ -32,8 +38,8 @@ export interface ConfigDoc {
 export interface ConfigGitPort extends ConfigReader {
   /** Commit gần nhất (tính từ `sha` trở về) đổi `file`, kể cả commit xoá file; không tìm được → null. */
   lastCommit(root: string, sha: string, file: string): Promise<TrustLastCommit | null>;
-  /** File `file` (đường dẫn `/` từ gốc repo) ở `ref`; `ref` không có → null. */
-  readDoc(root: string, ref: string, file: string): Promise<ConfigDoc | null>;
+  /** File cấu hình `file` ở `ref`, đuôi nào đang dùng thì đọc file đó; `ref` không có → null. */
+  readDoc(root: string, ref: string, file: ConfigFile): Promise<ConfigDoc | null>;
   /**
    * `.aidev/` của commit `configSha` khác của commit bản nhóm `teamSha` (so tree hash, 02 §3.9; adapters/git
    * `aidevDiffers`). Hai sha đầy đủ; `teamSha` là commit bản nhóm thật sự áp (cả bản dự phòng).

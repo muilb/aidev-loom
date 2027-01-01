@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathKey } from '@aidev/adapter-process';
-import { CHECKS_DRAFT_PATH } from '@aidev/contracts';
+import { CHECKS_DRAFT_PATH, configFileInUse } from '@aidev/contracts';
 import type { ChecksFilePort } from '@aidev/service-project';
 
 const codeOf = (e: unknown): unknown => (e as { code?: unknown } | null)?.code;
@@ -67,10 +67,12 @@ function writeNew(file: string, text: string): ReturnType<ChecksFilePort['create
 }
 
 export function checksFilePort(): ChecksFilePort {
-  const fileIn = (repo: string): string => path.join(repo, ...CHECKS_DRAFT_PATH.split('/'));
+  const fileIn = (repo: string, file: string = CHECKS_DRAFT_PATH): string => path.join(repo, ...file.split('/'));
+  const existing = (repo: string): string | null => configFileInUse(CHECKS_DRAFT_PATH, (p) => fs.lstatSync(fileIn(repo, p), { throwIfNoEntry: false }) !== undefined)?.path ?? null;
   return {
-    exists: (repo) => fs.lstatSync(fileIn(repo), { throwIfNoEntry: false }) !== undefined,
+    existing,
     create(repo, text) {
+      if (existing(repo) !== null) return 'exists';
       const file = fileIn(fs.realpathSync.native(repo));
       const dir = path.dirname(file);
       const made = makeDir(dir);
