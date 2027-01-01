@@ -10,6 +10,7 @@ import {
 import { type AgentServices, implementerChainCheck, type ProjectAgentConfig, registerAgentsHandlers, registerRolesHandlers } from '@aidev/service-agents';
 import { registerAuditHandlers } from '@aidev/service-audit';
 import { registerDataCleanupHandlers } from '@aidev/service-data-cleanup';
+import { prEnvPresent } from '@aidev/adapter-process';
 import { type DiagnosticsOptions, registerDiagnosticsHandlers } from '@aidev/service-diagnostics';
 import { registerProjectHandlers, type SelfTestPort } from '@aidev/service-project';
 import { registerFindingsHandlers } from '@aidev/service-findings';
@@ -180,6 +181,10 @@ function trustRegistrars({ git, catalog, userTrust, onError }: RegistrarDeps): H
 /** Mục lục của repo cho "Soạn workflow" (F05 R13, T-05-49); vắng git → `unsupported`. */
 const outlineRegistrars = ({ git }: RegistrarDeps): HandlerRegistrar[] => (git ? [(r) => registerRepoOutlineHandlers(r, repoOutlinePort({ git: git.git, db: r.services.db }))] : []);
 
+/** Máy có biến khai ở `pr.env` chưa (F10 R6e); khoá của app thì luôn là chưa, vì lệnh không bao giờ nhận. */
+const envPresent = (d: DiagnosticsOptions | undefined) => (name: string): boolean =>
+  !(d?.secretEnvKeys ?? []).some((k) => k.toLowerCase() === name.toLowerCase()) && prEnvPresent(name);
+
 /** Danh sách đăng ký handler của engine (README §5) với các cổng engine-host đã nối. */
 export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistrar[] {
   const { git, workflows, systemLocales, diagnostics, onError, dispatch } = deps;
@@ -194,7 +199,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
       repo: createRepoInspector({ git: git.git, mutex: git.mutex }),
       config: gitConfigReader(git, onError ?? (() => {})),
       // `requires` của `.aidev/project.yaml` (T-12-44): phiên bản app; `unknown` = không biết.
-      appVersion,
+      appVersion, envPresent: envPresent(diagnostics),
       // Dọn worktree / branch remote (F10 R9, T-10-13): cần workspace git dùng chung.
       cleanup: git.workspace
         ? cleanupPort({ git: git.git, workspace: git.workspace, gh: git.gh ?? null, prHeads: () => prHeadsInUse(r.services.db), onError, beforeGit: deps.beforeGit, worktreesDir: homeRoot && path.join(homeRoot, 'worktrees') })

@@ -58,6 +58,16 @@ describe('dòng "Tạo PR" ở tab Tổng quan (T-10-30)', () => {
     expect(row()?.querySelector('code')?.textContent).toBe('["glab","mr","create","--title={title}","--x=⟨U+202E⟩a"]');
   });
 
+  it('AC-10-68 (UI): mỗi biến ở pr.env một dòng, ghi máy đã có hay chưa', async () => {
+    const env = [{ name: 'GITLAB_TOKEN', present: true }, { name: 'CI_JOB', present: false }];
+    const { git, row } = await rowOf({ host: 'gitlab', resolvedHost: 'gitlab', method: 'command', create: ['glab'], env });
+    await within(git).findByText('GITLAB_TOKEN');
+    expect([...(row()?.querySelectorAll('p') ?? [])].map((p) => p.textContent)).toEqual([
+      'GITLAB_TOKEN đã có trên máy', 'CI_JOB chưa có trên máy, hãy đặt biến rồi mở lại app', expect.stringContaining('thì app chỉ đưa link'),
+      'Lệnh có nhận biến: địa chỉ remote đã đổi từ lúc tạo session thì app cũng chỉ đưa link.',
+    ]);
+  });
+
   it('file project hỏng hoặc không đọc được cấu hình → báo, không ghi cách tạo nào', async () => {
     const broken = await rowOf(undefined);
     expect(await within(broken.git).findByText('Không đọc được file project trong .aidev/.')).toBeTruthy();

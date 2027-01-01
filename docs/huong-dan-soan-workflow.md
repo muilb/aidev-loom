@@ -36,7 +36,28 @@ Workflow là file YAML ghi các bước app chạy: agent viết code, app kiể
 
 Workflow lưu trên máy bạn và dùng được cho mọi project. Muốn cả nhóm dùng chung thì bấm **Xuất YAML**, chọn thư mục `.aidev/workflows/` của repo, commit rồi đưa vào nhánh gốc của project. Sau đó mỗi người mở **Projects**, vào **Tổng quan** của project, bấm **Fetch lại**, rồi xem và tin cậy workflow đó một lần.
 
-## 4. Muốn sửa tay
+## 4. Nhờ AI sửa workflow đã lưu
+
+1. Vào **Workflows**, chọn project, mở workflow của bạn, bấm **Nhờ AI sửa**. Đang sửa dở thì lưu hoặc bỏ phần đó trước, vì AI chỉ thấy bản đang lưu.
+2. App mở hộp **Session mới**, đính kèm sẵn workflow. Nói điều cần đổi, bấm **Bắt đầu**, rồi bấm **Soạn workflow** trong chat.
+3. Bấm **Xem bản nháp**, rồi **So với bản đang lưu**. Dòng có dấu − là của bản đang lưu, dòng có dấu + là của bản AI sửa.
+4. Đồng ý thì bấm **Nhận và mở trong ô soạn**, rồi **Lưu**. Trước lúc bấm **Lưu**, bản đang lưu chưa đổi gì.
+
+Muốn giữ cả hai bản thì bấm **Mở thành workflow mới**.
+
+**Đọc kỹ các dòng nhắc ⚠ ở đầu màn so sánh.** Chúng nêu tên bước kiểm tra hoặc bước duyệt mà bản sửa làm yếu đi:
+
+| Dòng nhắc | Nghĩa là |
+|---|---|
+| **Bản sửa bỏ bước “…”, bước này trước đây luôn chạy.** | Bước đó không còn, hoặc đã đổi sang loại khác hay tên khác |
+| **Bước “…” trước đây luôn chạy, theo bản sửa thì có lúc sẽ không chạy.** | AI thêm điều kiện cho bước đó |
+| **Theo bản sửa, PR được tạo trước khi chạy bước “…”.** | Kiểm tra hoặc duyệt thì PR đã có rồi |
+| **Theo bản sửa, bước “…” không đạt thì workflow vẫn chạy tiếp.** | Bước trượt cũng không dừng workflow |
+| **File workflow đã đổi từ lúc bạn nhờ AI…** | Bản của AI có thể làm mất phần bạn vừa sửa |
+
+Nhắc không phải là lỗi: đúng ý bạn thì cứ nhận. Không đúng ý thì quay lại chat, nói rõ bước cần giữ rồi bấm **Soạn workflow** lần nữa. Nếu bản sửa làm cho PR có thể được tạo trước khi chắc đã kiểm tra hoặc có người duyệt, mà bản đang lưu không như vậy, app coi là lỗi và chưa cho nhận.
+
+## 5. Muốn sửa tay
 
 Mở workflow có sẵn, bấm **Nhân bản** rồi sửa bản sao. Ô soạn gợi ý tên mục khi gõ, **Chạy thử** cho bạn chọn bước nào trượt để xem workflow rẽ đi đâu.
 
@@ -63,5 +84,6 @@ Ví dụ bước phụ viết tóm tắt ở cuối:
 - Bước soát theo luật của nhóm: [Tự viết bước soát](huong-dan-buoc-soat.md).
 - Vai trò có hướng dẫn riêng: [Viết vai trò riêng](huong-dan-vai-tro-rieng.md).
 - Có sẵn nhiều file workflow: [Nhập kit workflow](huong-dan-nhap-kit.md).
+- Cho AI đọc một PR đang mở: [Nhờ AI review một PR](huong-dan-review-pr.md).
 
 <!-- Người sửa sau: chữ đậm chép từ apps/ui/src/locales/vi (f04, f05). Đặc tả: F05 R12, F04 R12. -->

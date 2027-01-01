@@ -36,6 +36,8 @@ export interface ProjectDeps {
   config?: ConfigGitPort;
   /** `app.getVersion()` để kiểm `requires` (T-12-44); vắng → `requires` có khai coi là không thoả (02 §3.9b). */
   appVersion?: string | undefined;
+  /** Máy này có biến khai ở `pr.env` chưa (F10 R6e), cho tab Tổng quan. */
+  envPresent?: ((name: string) => boolean) | undefined;
   /** Dọn worktree / branch remote (F10 R9); vắng → ba lệnh dọn dẹp trả `unsupported` reason `not_configured`. */
   cleanup?: CleanupPort | undefined;
   /** Kiểm ghi đè chuỗi agent trước khi ghi (AC-06-11, T-06-32; `implementerChainCheck`): ném → không ghi gì. Vắng = không kiểm. */
@@ -194,7 +196,7 @@ export function registerProjectHandlers(router: KernelRouter, deps: ProjectDeps 
       const row = store.getActive(id);
       return row && teamRefOf(row);
     };
-    registerConfigHandlers(router, { git: config, appVersion: deps.appVersion, project });
+    registerConfigHandlers(router, { git: config, appVersion: deps.appVersion, envPresent: deps.envPresent, project });
     router.handle('project.checks', ({ projectId }) => projectChecks({ git: config, project, file: deps.checksFile }, projectId));
   }
 }

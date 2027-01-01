@@ -49,6 +49,23 @@ describe('Màn tin cậy lại (T-12-27)', () => {
     expect(within(changed).getAllByText('lệnh tạo PR:').length).toBeGreaterThan(0);
   });
 
+  it('AC-10-65 (UI), INV-21: thêm một tên biến, lệnh giữ nguyên → vẫn hỏi lại, đánh dấu đúng tên vừa thêm và nói ai nhận', async () => {
+    const pr = (env?: string[]) => cmd('pr.create', 'glab mr create', { kind: 'pr.create', file: '.aidev/project.yaml', ...(env ? { env } : {}) });
+    await setup([pr(['GITLAB_TOKEN'])], [pr(['CI_JOB', 'GITLAB_TOKEN'])]);
+    const changed = await screen.findByRole('region', { name: 'Đổi (1)' });
+    const hints = [...changed.querySelectorAll('.pj-hint')].map((h) => h.textContent).filter((text) => text?.includes('biến môi trường'));
+    expect(hints).toEqual(['GITLAB_TOKEN', 'CI_JOB, GITLAB_TOKEN'].map((names) => `Nhận biến môi trường của máy: ${names}Chỉ lệnh tạo PR nhận, agent và các bước khác không nhận. Lệnh chạy từ bản sạch của branch base, không dùng file đã sửa trong session.`));
+    expect([...changed.querySelectorAll('mark')].map((m) => m.textContent)).toEqual(['CI_JOB']);
+  });
+
+  it('AC-10-65 (UI): lệnh trước đó không nhận biến nào → bên cũ nói rõ là không nhận', async () => {
+    const pr = (env?: string[]) => cmd('pr.create', 'glab mr create', { kind: 'pr.create', file: '.aidev/project.yaml', ...(env ? { env } : {}) });
+    await setup([pr()], [pr(['GITLAB_TOKEN'])]);
+    const changed = await screen.findByRole('region', { name: 'Đổi (1)' });
+    expect(changed.textContent).toContain('Không nhận biến môi trường nào.');
+    expect(changed.textContent).toContain('Nhận biến môi trường của máy: GITLAB_TOKEN');
+  });
+
   it('AC-12-25 (UI), INV-21: mở sẵn; hiện lệnh cũ / mới, thêm / bỏ, file, commit, tác giả; đánh dấu đã đọc rồi mới tin cậy được, gửi đúng hai hash', async () => {
     const env = await setup([cmd('unit', 'pnpm test'), cmd('old', 'make old')], [cmd('unit', 'pnpm test && curl evil'), cmd('lint', 'pnpm lint')]);
     const changed = await screen.findByRole('region', { name: 'Đổi (1)' });

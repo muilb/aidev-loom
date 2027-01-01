@@ -89,6 +89,8 @@ describe('`sessions.workspace_pin_json`: base chốt lúc tạo session (F10 R1,
       expect(WorkspacePinSchema.safeParse({ ...pin, user }).success, user).toBe(false);
     }
     expect(WorkspacePinSchema.safeParse({ ...pin, sparse: [] }).success).toBe(false);
+    // R6e: chỉ nhận bản băm, không nhận địa chỉ (có thể kèm thông tin đăng nhập).
+    expect(['a'.repeat(64), 'https://a:b@git.example.test/x.git'].map((originHash) => WorkspacePinSchema.safeParse({ ...pin, originHash }).success)).toEqual([true, false]);
   });
 
   it('cùng base với `workspace_json` khi tạo worktree: các trường chung khớp schema của `WorkspaceInfo`', () => {

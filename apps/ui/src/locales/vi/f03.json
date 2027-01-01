@@ -154,12 +154,14 @@
       "copiedBody": "Đã sao chép nội dung PR.",
       "copyContentFailed": "Không sao chép được.",
       "stderr": "Xem lỗi lệnh in ra",
+      "missingEnv": "Máy này chưa có biến môi trường mà lệnh cần: {{names}}. Hãy đặt biến rồi mở lại app.",
       "fallback": {
         "gh_failed": "App đã thử tạo PR bằng gh nhưng không được.",
         "command_failed": "Lệnh tạo PR của project chạy lỗi.",
         "command_no_url": "Lệnh tạo PR của project đã chạy nhưng không trả về link PR dùng được.",
         "command_timeout": "Lệnh tạo PR của project chạy quá giờ nên đã bị dừng.",
-        "untrusted_command": "Lệnh tạo PR của project chưa được tin cậy nên app không chạy."
+        "untrusted_command": "Lệnh tạo PR của project chưa được tin cậy nên app không chạy.",
+        "remote_changed": "App không chạy lệnh tạo PR vì địa chỉ remote đã đổi từ lúc tạo session, hoặc session này tạo từ bản app cũ. Hãy kiểm lại địa chỉ rồi tạo session mới từ branch base."
       },
       "openFolder": "Mở thư mục",
       "error": {
@@ -198,6 +200,32 @@
       "skipped": "bỏ qua",
       "cancelled": "đã huỷ"
     }
+  },
+  "rounds": {
+    "switch": "Theo vòng",
+    "label": "Các vòng, mới nhất trước",
+    "name": "Vòng {{n}}",
+    "first": "chạy lần đầu",
+    "failed": "vì {{step}} trượt",
+    "asked": "vì bạn yêu cầu sửa",
+    "comment": "Ghi chú của bạn: {{text}}",
+    "given": "Đã đưa cho agent {{count}} vấn đề",
+    "now": "hiện giờ: {{state}}",
+    "moreGiven": "Xem thêm {{count}} vấn đề",
+    "found": "{{count}} mới",
+    "resolved": "{{count}} đã xử lý",
+    "reopened": "{{count}} mở lại",
+    "open": "{{count}} còn mở",
+    "dismissed": "{{count}} bỏ qua",
+    "unchecked": "chưa kiểm lại",
+    "clean": "không có vấn đề",
+    "change": "Thay đổi",
+    "noCommit": "chưa có commit",
+    "diff": "Diff vòng này",
+    "viewing": "Đang xem thay đổi của vòng {{n}}.",
+    "viewAll": "Xem mọi thay đổi",
+    "noChange": "Vòng này không đổi file nào.",
+    "listLabel": "File thay đổi trong vòng {{n}}"
   },
   "gitConfig": {
     "title": "Bước {{step}} dừng vì cấu hình git",
