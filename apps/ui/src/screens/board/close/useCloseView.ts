@@ -144,7 +144,7 @@ export function useCloseView({ projectId, board, sprint, what, readOnly, onClose
     explain: (err: unknown) => {
       const reason = err instanceof Stale ? err.reason : toApiError(err).reason;
       const known = NOTE_ERRORS.find((r) => r === reason);
-      return known ? t(`close.error.${known}`) : refusal(err);
+      return known ? t(`close.error.${known}`) : refusal(err, true);
     },
   };
 }

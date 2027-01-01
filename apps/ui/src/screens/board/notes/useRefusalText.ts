@@ -7,7 +7,7 @@ import { visibleName } from '../../sessions/common/visibleText.ts';
 const NOTE = ['note_changed', 'already_decided', 'limit_reached', 'too_old', 'station_not_found', 'station_reply', 'pr_exists'] as const;
 const LINK = ['station_offline', 'station_version', 'not_joined'] as const;
 
-/** undefined = không phải lỗi trạm từ chối, nơi gọi tự nói. */
+/** undefined = không phải lỗi trạm từ chối, nơi gọi tự nói. `making`: người dùng đang bấm tạo PR chứ không sửa. */
 export function useRefusalText({ members }: BoardSnapshot) {
   const { t } = useTranslation('f17');
   /** Máy đang tạo PR, kèm tên người; máy đã rời nhóm thì không có tên. */
@@ -18,9 +18,9 @@ export function useRefusalText({ members }: BoardSnapshot) {
     }
     return t('notes.refusal.someDevice');
   };
-  return (err: unknown): string | undefined => {
+  return (err: unknown, making = false): string | undefined => {
     const { reason, details } = toApiError(err);
-    if (reason === 'pr_taken' && details?.['prUrl'] === undefined) return t('notes.refusal.pr_taken', { who: deviceOf(details?.['deviceId']) });
+    if (reason === 'pr_taken' && details?.['prUrl'] === undefined) return t(making ? 'notes.refusal.making' : 'notes.refusal.pr_taken', { who: deviceOf(details?.['deviceId']) });
     if (reason === 'station_old') return t('notes.stationOld');
     const link = LINK.find((r) => r === reason);
     if (link) return t(`error.${link}`);
