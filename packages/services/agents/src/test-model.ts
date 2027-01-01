@@ -50,7 +50,7 @@ export async function testModel(
       limits: { maxTurns: 1, timeoutMin: 1 },
       signal: ac.signal,
     })) {
-      if (e.type === 'done') opened = e.sdkSessionId;
+      if (e.type === 'provider_session' || e.type === 'done') opened = e.sdkSessionId;
       if (e.type === 'usage') usage = { input: e.input, output: e.output };
       if (e.type === 'error') return { ...failed(e.code, e.message, services.now() - started, model), usage };
       if (e.type === 'done') return { ok: true, model, latencyMs: Math.max(0, services.now() - started), error: null, usage };
