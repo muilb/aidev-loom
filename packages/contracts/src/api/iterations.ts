@@ -38,6 +38,8 @@ export const SessionIterationSchema = z.strictObject({
   feedback: z.array(IterationFeedbackSchema).max(ITERATION_FEEDBACK_MAX),
   /** `head_before` đầu tiên và `head_after` cuối cùng của vòng, dùng cho `session.diff`. Null khi vòng chưa có commit mới. */
   commits: z.strictObject({ from: CommitShaSchema, to: CommitShaSchema }).nullable(),
+  /** Trong vòng đã có bước kiểm chạy xong: `check`, `review`, hoặc bước có `fail_when`. Chưa có thì bốn số dưới chưa nói lên gì. */
+  checked: z.boolean(),
   /**
    * `found`: thấy lần đầu ở vòng này. `resolved`: được đóng ở vòng này. `open`: được báo ở vòng này, chưa đóng trong vòng. `dismissed`: người
    * đã bỏ qua, tính vào vòng cuối nó được báo. Finding đã gộp vào cái khác không tính.

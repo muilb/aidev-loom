@@ -10,6 +10,7 @@ const finding = (message: string, severity = 'major') => ({ ref: null, file: 'a.
 
 it('AC-03-10: ba vòng (review trượt, rồi người yêu cầu sửa) → mỗi vòng đúng lý do, vấn đề đã đưa cho agent, commit và kết quả; khoá trong lời người được che', { timeout: 180_000 }, async () => {
   const s = await scenario({
+    files: () => ({}),
     workflows: { vong: [agentStep(), commitStep(), REVIEW, APPROVE] },
     agent: (t) => (t.step === 'code' ? { 'a.ts': `export const a = ${t.attempt + 1};\n` } : undefined),
     say: (t) => (t.step !== 'soat' ? undefined : {
@@ -35,6 +36,7 @@ it('AC-03-10: ba vòng (review trượt, rồi người yêu cầu sửa) → m�
   expect(items.map((r) => r.commits)).toEqual([{ from: sha(1), to: sha(0) }, { from: sha(2), to: sha(1) }, { from: sha(3), to: sha(2) }]);
   const diff = await s.call<{ file: { hunks: string } }>('query', 'session.diff', { sessionId: x.id, file: 'a.ts', ...items[1]?.commits });
   expect(diff.file.hunks).toMatch(/-export const a = 2;\n\+export const a = 3;/);
+  expect(items.map((r) => r.checked)).toEqual([true, true, true]);
   expect(items.map((r) => r.findings)).toEqual([
     { found: 0, resolved: 0, open: 0, dismissed: 0 }, { found: 0, resolved: 2, open: 0, dismissed: 0 }, { found: 2, resolved: 0, open: 2, dismissed: 0 },
   ]);

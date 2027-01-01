@@ -89,6 +89,10 @@ Nhìn một session là biết: đang ở bước nào, agent đang làm gì, c�
   - findings đưa cho agent;
   - commit `head_before → head_after`, nút "Diff vòng này";
   - kết quả: số finding mới / đã xử lý / còn mở / bị bỏ qua.
+    - "Còn mở": được báo trong vòng đó và chưa đóng trong vòng. Bị bỏ qua thì tính vào vòng cuối nó được báo. Đã gộp vào finding khác thì không tính.
+    - Vòng chưa chạy xong bước kiểm nào (`check`, `review`, bước có `fail_when`) thì ghi "chưa kiểm lại", không ghi số.
+  - Vòng mở vì người yêu cầu sửa: hiện lời người đó ghi.
+  - Bật công tắc thì xoá bộ lọc theo bước (R2). Session mới có một vòng thì không hiện công tắc.
 
   Số lần goto đã dùng trên `max_attempts` của từng cặp bước hiện cạnh bước đích (ví dụ `code ↺ 2/3`: đã quay lại 2 lần, còn 1).
 - R13. **Tab Kiểm tra › Findings**: bảng finding của session (không phải từng lần chạy).
@@ -136,7 +140,7 @@ Khung chính hẹp hơn 1 100 px, thẻ thành thanh:
 Khi `queued`, dòng trạng thái là: `◌ queued · Chờ slot (2/2 đang chạy)   [Huỷ]`.
 
 ## 6. Dữ liệu và API
-- Query `session.get`, `session.steps`, `session.iterations`, `session.findings({id, state?, cursor})`, `session.transcript({id, stepRunId?, cursor, limit≤200})` (trang mới nhất kèm `live`: khối đang viết và tin chưa chạy, R4d), `session.diff({id, file?})`, `session.checks`, `session.memoryUsage({id, stepRunId?, cursor})` (R14, Owner chốt 2026-12-17), `session.events({cursor, order: asc | desc})`.
+- Query `session.get`, `session.steps`, `session.iterations({sessionId, cursor})` (từng vòng, mới nhất trước, R12), `session.findings({id, state?, cursor})`, `session.transcript({id, stepRunId?, cursor, limit≤200})` (trang mới nhất kèm `live`: khối đang viết và tin chưa chạy, R4d), `session.diff({id, file?})`, `session.checks`, `session.memoryUsage({id, stepRunId?, cursor})` (R14, Owner chốt 2026-12-17), `session.events({cursor, order: asc | desc})`.
 - `SessionDetail` có hai trường tuỳ chọn (02 §11). Vắng = engine chưa biết, UI giữ cách cũ (nút về "Tạm dừng"; tìm approval trong `approvals.pending`):
   - `pausePending`: chờ tạm dừng ở ranh giới bước (R1). Chỉ engine đang chạy session biết; session ở executor khác trả `false`.
   - `pendingApprovalId`: approval đang chờ (R3). `null` khi không chờ người hoặc đã có quyết định; vắng khi engine không có `ReviewPort`.

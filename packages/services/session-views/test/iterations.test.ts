@@ -12,7 +12,7 @@ afterEach(() => h?.db.close());
 function seed(iteration: number) {
   const x = (h = harness());
   registerIterationsViewHandlers(x.router);
-  const wf = WorkflowSchema.parse({ schema: 'aidev/workflow@1', id: 'flow', title: 'Flow', input: { request: 'optional' }, steps: [{ id: 'code', uses: 'test.a' }, { id: 'soat', uses: 'test.b' }] });
+  const wf = WorkflowSchema.parse({ schema: 'aidev/workflow@1', id: 'flow', title: 'Flow', input: { request: 'optional' }, steps: [{ id: 'code', uses: 'test.a' }, { id: 'soat', uses: 'review' }] });
   x.db.prepare('INSERT INTO workflow_snapshots (hash, workflow_json, created_at) VALUES (?, ?, 1)').run('snap-vong', JSON.stringify({ isolationLevel: 'A', source: 'built-in', workflow: wf }));
   x.db.prepare(`INSERT INTO sessions (id, seq, workflow_snapshot, title, params_json, state, iteration, created_at, updated_at) VALUES (?, 1, 'snap-vong', 't', '{}', 'running', ?, 1, 1)`).run(SESSION, iteration);
   let n = 0;
@@ -43,6 +43,13 @@ it('AC-03-10: đếm theo vòng: báo lại thì vẫn còn mở ở cả hai v�
   s.finding('merged_into', [one]);
   s.finding('open', [two]);
   expect((await s.read()).map((r) => r.findings)).toEqual([{ found: 1, resolved: 1, open: 2, dismissed: 1 }, { found: 3, resolved: 0, open: 2, dismissed: 0 }]);
+});
+
+it('vòng chưa chạy tới bước kiểm → `checked` là false', async () => {
+  const s = seed(2);
+  s.run('soat', 1);
+  s.run('code', 2);
+  expect((await s.read()).map((r) => r.checked)).toEqual([false, true]);
 });
 
 it('một vòng có nhiều commit → từ commit đầu tới commit cuối; commit không đổi → không có; lời dài thì cắt; kết quả bước trước hỏng thì bỏ lời người', async () => {
