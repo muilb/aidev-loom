@@ -287,7 +287,9 @@ it('tiếng Nhật', async () => {
 
 it('R52: máy khác đang tạo PR lúc tạo PR, nhận gợi ý hay tách ra → mỗi chỗ đều nêu đúng máy và người, không hiện mã', async () => {
   const taken = (): never => { throw new ApiFailure(apiError('conflict', 'x', { reason: 'pr_taken', details: { deviceId: FAKE_DEVICES.binhPc } })); };
-  const said = async () => expect((await screen.findByRole('alert')).textContent).toMatch(/^Máy PC-BINH của Bình đang tạo PR từ bài học này/);
+  const BINH = 'Máy PC-BINH của Bình đang tạo PR từ bài học này. ';
+  const said = async (then: string) => expect((await screen.findByRole('alert')).textContent).toBe(BINH + then);
+  const [EDIT, MAKE] = ['Chờ xong rồi sửa; nếu đã có PR thì sửa trong PR đó.', 'Chờ máy đó xong; nếu vẫn chưa có PR thì bấm tạo lại.'];
   const r = await openClose();
   await r.user.click(button('Chọn bài học'));
   const content = { ...note(1).content, title: 'Bài gộp', what: 'Chung' };
@@ -299,29 +301,44 @@ it('R52: máy khác đang tạo PR lúc tạo PR, nhận gợi ý hay tách ra �
   let refuse = true;
   r.engine.call = ((...a: Parameters<typeof call>) => (refuse && a[0] === 'board.note.save' ? Promise.resolve().then(taken) : call(...a))) as typeof call;
   await r.user.click(button('Nhận'));
-  await said();
+  await said(EDIT);
   refuse = false;
   await r.user.click(button('Nhận'));
   await screen.findByText('Đã nhận');
   refuse = true;
   await r.user.click(button(/^Bài gộp/));
   await r.user.click(button('Tách ra'));
-  await said();
+  await said(EDIT);
   refuse = false;
 
   await r.user.click(button('Xem trước'));
   await waitFor(() => expect(button('Đóng sprint và tạo PR').disabled).toBe(false));
   r.engine.handle('memory.lessons.createPr', taken);
   await r.user.click(button('Đóng sprint và tạo PR'));
-  await said();
+  await said(MAKE);
   // Đã có commit nhưng chưa đẩy được; lúc làm lại thì máy khác đã có PR.
   r.engine.handle('memory.lessons.createPr', () => { throw new ApiFailure(apiError('conflict', 'x', { reason: 'push_failed', details: { branch: 'b' } })); });
   await waitFor(() => expect(button('Tạo PR bài học').disabled).toBe(false));
   await r.user.click(button('Tạo PR bài học'));
   const again = await screen.findByRole('button', { name: 'Tạo PR lại' });
-  r.engine.handle('memory.lessons.createPr', () => { throw new ApiFailure(apiError('conflict', 'x', { reason: 'pr_exists', details: { prUrl: 'https://github.com/o/r/pull/1' } })); });
+  r.engine.handle('memory.lessons.createPr', taken);
   await r.user.click(again);
+  await said(MAKE);
+  await waitFor(() => expect(button('Tạo PR lại').disabled).toBe(false));
+  r.engine.handle('memory.lessons.createPr', () => { throw new ApiFailure(apiError('conflict', 'x', { reason: 'pr_exists', details: { prUrl: 'https://github.com/o/r/pull/1' } })); });
+  await r.user.click(button('Tạo PR lại'));
   expect((await screen.findByRole('alert')).textContent).toBe('Bài học này đã có PR. Muốn sửa thì sửa trong PR đó.');
+});
+
+it('R52: máy khác đang tạo PR, bấm "Tạo PR bài học" ở máy tiếng Nhật → nói chờ rồi tạo lại, không bảo sửa', async () => {
+  const r = await openBoard({ lng: 'ja', board: closedBoard(), notes: { notes: [note(1, { state: 'chosen' })], closedAt: 1 } });
+  await r.user.click(button('Sprint 3'));
+  await r.user.click(await screen.findByRole('button', { name: /^メモ[ （]/ }));
+  await r.user.click(await screen.findByRole('button', { name: '教訓の PR を作成' }));
+  await waitFor(() => expect(button('教訓の PR を作成').disabled).toBe(false));
+  r.engine.handle('memory.lessons.createPr', () => { throw new ApiFailure(apiError('conflict', 'x', { reason: 'pr_taken', details: { deviceId: FAKE_DEVICES.binhPc } })); });
+  await r.user.click(button('教訓の PR を作成'));
+  expect((await screen.findByRole('alert')).textContent).toBe('Bình さんの PC「PC-BINH」がこの教訓の PR を作成中です。終わるまでお待ちください。PR ができていなければ、もう一度作成してください。');
 });
 
 it('R52: trạm báo bài học chưa chốt lúc tạo PR → ở bước xem trước nói có thứ vừa đổi, dựng lại bản xem trước, không hiện mã', async () => {
