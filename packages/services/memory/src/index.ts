@@ -61,8 +61,9 @@ function createQueries(deps: MemoryDeps, team: TeamSource | undefined, usage: ()
     list: (input: ApiParsedInput<'memory.list'>) => atConfig(commit, input.projectId, onError, (at) => listMemory(browse, at, input)),
     get: (input: ApiParsedInput<'memory.get'>) => atConfig(commit, input.projectId, onError, (at) => getMemory(browse, at, input.id)),
     tryRetrieve: (input: ApiParsedInput<'memory.tryRetrieve'>) => atConfig(commit, input.projectId, onError, async (at) => {
-      const { file, issue } = parseMemoryConfigFile(await configFile(at.root, at.configSha));
-      if (issue !== undefined) onError?.(new Error(`${MEMORY_CONFIG_FILE} ở ${at.configSha.slice(0, 12)} bị bỏ qua (${issue}), dùng cấu hình mặc định`));
+      const read = await configFile(at.root, at.configSha);
+      const { file, issue } = parseMemoryConfigFile(read);
+      if (issue !== undefined) onError?.(new Error(`${read?.path ?? MEMORY_CONFIG_FILE} ở ${at.configSha.slice(0, 12)} bị bỏ qua (${issue}), dùng cấu hình mặc định`));
       return tryRetrieve({ sources, indexes, verify }, at, resolveMemoryConfig(file, at.settings), input);
     }),
   };

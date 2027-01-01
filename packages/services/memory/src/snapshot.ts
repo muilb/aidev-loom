@@ -2,14 +2,14 @@
 // `memoryConfig` (cấu hình đã gộp + chiến lược `active` / `shadow` + `memoryHoldout`). Lõi lưu và băm khe (T-06-45,
 // `runner/snapshot.ts`), không cần cổng lõi riêng. `MemoryService.select` (T-15-10) đọc lại hai khe này để chọn mục đúng
 // phiên bản đã chốt lúc tạo session, kể cả khi resume.
-import { MEMORY_CONFIG_SCHEMA, MemoryConfigFileSchema, resolveMemoryConfig, type MemoryConfigFile, type MemoryLoadRef, type MemorySource, type ProjectMemorySettings } from '@aidev/contracts';
+import { CONFIG_FILES, MEMORY_CONFIG_SCHEMA, MemoryConfigFileSchema, resolveMemoryConfig, type MemoryConfigFile, type MemoryLoadRef, type MemorySource, type ProjectMemorySettings } from '@aidev/contracts';
 import type { SnapshotScope, SnapshotSlot } from '@aidev/kernel';
 import type { MemorySnapshotConfig } from '@aidev/service-memory-retrieval';
 import { parse } from 'yaml';
 import { cleanText } from './entry.ts';
 
 /** File cấu hình memory trong repo (R14). */
-export const MEMORY_CONFIG_FILE = '.aidev/memory.yaml';
+export const MEMORY_CONFIG_FILE = CONFIG_FILES.memory;
 /** Trần cỡ `.aidev/memory.yaml` (spec không nêu): file cấu hình vài dòng; lớn hơn thì bỏ qua như file sai. */
 export const MEMORY_CONFIG_MAX_BYTES = 64 * 1024;
 
@@ -21,11 +21,14 @@ export interface MemoryProjectRef {
   settings: ProjectMemorySettings;
 }
 
+/** `path` = file đã đọc (`.yaml` hay `.yml`, 02 §3.9); vắng = `memory.yaml`. */
+export type MemoryConfigRead = ({ text: string } | { skipped: string }) & { path?: string };
+
 export interface MemorySnapshotDeps {
   /** Project + commit cấu hình (`configAt` của session; vắng → commit cấu hình như ngoài session). null = không có project / chưa có commit. */
   project(projectId: string, configAt: string | undefined): Promise<MemoryProjectRef | null>;
   /** `.aidev/memory.yaml` ở commit: nội dung, hay lý do không đọc (quá lớn, không phải UTF-8, symlink); null = không có file. */
-  configFile(root: string, sha: string): Promise<{ text: string } | { skipped: string } | null>;
+  configFile(root: string, sha: string): Promise<MemoryConfigRead | null>;
   /** Nguồn v1 (R8); `wiki` ở Phase 3. */
   sources: { team: MemorySource; episodes: MemorySource; personal: MemorySource };
   onError?: ((err: unknown) => void) | undefined;
@@ -35,7 +38,7 @@ export interface MemorySnapshotDeps {
 export type MemorySnapshotVersions = Record<string, string>;
 
 /** Đọc `.aidev/memory.yaml`: null = không có file (mặc định); file sai / major lạ → bỏ qua kèm lý do (loại chức năng, 02 §3.9b). */
-export function parseMemoryConfigFile(read: { text: string } | { skipped: string } | null): { file: MemoryConfigFile | null; issue?: string } {
+export function parseMemoryConfigFile(read: MemoryConfigRead | null): { file: MemoryConfigFile | null; issue?: string } {
   if (read === null) return { file: null };
   if ('skipped' in read) return { file: null, issue: cleanText(read.skipped, 40) };
   const { text } = read;
@@ -67,8 +70,9 @@ async function build(deps: MemorySnapshotDeps, scope: SnapshotScope): Promise<Bu
   if (scope.projectId === null) return null;
   const p = await deps.project(scope.projectId, scope.configAt);
   if (!p) return null;
-  const read = parseMemoryConfigFile(await deps.configFile(p.root, p.configSha));
-  if (read.issue) deps.onError?.(new Error(`${MEMORY_CONFIG_FILE} ở ${p.configSha.slice(0, 12)} bị bỏ qua (${read.issue}), dùng cấu hình mặc định`));
+  const found = await deps.configFile(p.root, p.configSha);
+  const read = parseMemoryConfigFile(found);
+  if (read.issue) deps.onError?.(new Error(`${found?.path ?? MEMORY_CONFIG_FILE} ở ${p.configSha.slice(0, 12)} bị bỏ qua (${read.issue}), dùng cấu hình mặc định`));
   const config: MemorySnapshotConfig = { ...resolveMemoryConfig(read.file, p.settings), configSha: p.configSha, memoryHoldout: false, ...(read.issue ? { fileIssue: read.issue } : {}) };
   if (!config.enabled) return { config, versions: null };
   const ref: MemoryLoadRef = { projectId: scope.projectId, root: p.root, configSha: p.configSha };

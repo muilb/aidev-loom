@@ -99,8 +99,8 @@ function sessionWs(row: WsRow | undefined): SessionWs {
 /** `checks.yaml` ở commit cấu hình `configSha` (02 §3.9) → định nghĩa của các tên trong `with.checks`, đúng thứ tự. */
 async function prepareChecks(config: ChecksWiringDeps['config'], root: string, configSha: string, names: readonly string[]): Promise<CheckPrepared> {
   const read = parseChecks(await config.readDoc(root, configSha, CHECKS_YAML));
-  if (!read.file) return { ok: false, message: `${CHECKS_YAML} ở commit cấu hình ${configSha.slice(0, 12)}: ${read.message ?? read.problem ?? ''}` };
-  return planChecks(read.file, names);
+  if (!read.file) return { ok: false, message: `${read.path} ở commit cấu hình ${configSha.slice(0, 12)}: ${read.message ?? read.problem ?? ''}` };
+  return planChecks(read.file, names, read.path);
 }
 
 /** `cache_dirs` khai ở commit cấu hình; project không có `checks.yaml` đọc được → không chừa gì. */

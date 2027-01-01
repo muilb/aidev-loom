@@ -47,8 +47,8 @@ export async function selfTestChecks(
   const headSha = await port.head(project.path);
   if (headSha === null) throw fail('invalid_input', 'Repo chưa có commit nào', { reason: 'no_commits' });
   const read = parseChecks(await config.readDoc(project.path, headSha, CHECKS_YAML));
-  if (!read.file) throw fail('invalid_input', `${CHECKS_YAML} ở HEAD: ${read.message ?? ''}`, { reason: `checks_${read.problem ?? 'missing'}` });
-  const plan = planChecks(read.file, input.checks ?? checkDefs(read.file).map((d) => d.name));
+  if (!read.file) throw fail('invalid_input', `${read.path} ở HEAD: ${read.message ?? ''}`, { reason: `checks_${read.problem ?? 'missing'}` });
+  const plan = planChecks(read.file, input.checks ?? checkDefs(read.file).map((d) => d.name), read.path);
   if (!plan.ok) throw fail('invalid_input', plan.message, { reason: 'check_unknown' });
   // INV-21: lệnh ở HEAD phải nằm trong tập project đang tin cậy (so như lúc chạy session), chưa tin cậy → không chạy gì.
   const trust = createRuntimeTrust(() => project.trusted).untrusted(project.id, project.id, plan.defs.flatMap(checkCommands));
