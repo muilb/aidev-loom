@@ -261,6 +261,7 @@
       "sent": "Đã lên trạm, cả nhóm xem được.",
       "send": "Đưa lên trạm",
       "noOpenSprint": "Trạm chưa có sprint nào đang mở để nhận ghi nhớ này.",
+      "notOpen": "Ghi nhớ này vừa thành bài học hoặc vừa bị bỏ, nên không đưa lên trạm nữa.",
       "why": {
         "queued": "Đang chờ gửi lên trạm.",
         "stationOld": "Trạm cần cập nhật mới nhận được ghi nhớ. Cập nhật xong thì app tự gửi.",
