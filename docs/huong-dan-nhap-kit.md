@@ -44,7 +44,7 @@ App không bao giờ ghi đè workflow hay prompt bạn đang có.
 Cách này không dùng **Nhập kit**, mà đưa file vào repo:
 
 1. Chép file workflow vào **ngay trong** `.aidev/workflows/`. App không đọc file workflow ở thư mục con của nó, nên file đang ở thư mục con thì đưa ra ngoài.
-2. File đuôi `.yml` thì đổi thành `.yaml`. Ở thư mục này app chỉ đọc đuôi `.yaml`.
+2. Đuôi `.yaml` hay `.yml` đều được. Có hai file cùng tên khác đuôi thì app dùng file `.yaml`.
 3. Chép kèm file prompt, giữ đúng đường dẫn tính từ file workflow, ví dụ `.aidev/workflows/prompts/sua-loi/sua.md`.
 4. Commit rồi đưa vào nhánh gốc của project.
 5. Sau đó mỗi người mở **Projects**, vào **Tổng quan** của project, bấm **Fetch lại**, rồi xem và tin cậy từng workflow một lần trên máy mình.

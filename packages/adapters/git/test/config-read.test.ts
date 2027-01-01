@@ -41,7 +41,7 @@ describe('adapters/git — đọc .aidev/ ở commit cấu hình (F12 R2, 02 §3
     expect(await readConfigTree(git, root, 'HEAD')).toMatchObject({ texts: [], tooLarge: ['.aidev/guards.yaml'] });
   }, 60_000);
 
-  it('AC-05-15 (engine), F05 R3: đọc .aidev/workflows/*.yaml ở commit cấu hình, bỏ file > 64 KB, không đọc working tree', async () => {
+  it('AC-05-15, AC-05-36 (engine), F05 R3: đọc workflow .yaml rồi .yml ở commit cấu hình, bỏ file > 64 KB, không đọc working tree', async () => {
     const { git } = makeKit();
     const root = path.join(tmp(), 'repo workflow');
     const big = `# ${'x'.repeat(70 * 1024)}\nid: big\n`;
@@ -50,6 +50,9 @@ describe('adapters/git — đọc .aidev/ ở commit cấu hình (F12 R2, 02 §3
       '.aidev/workflows/a-fix.yaml': 'id: a-fix\n',
       '.aidev/workflows/big.yaml': big,
       '.aidev/workflows/notes.yml': 'id: yml\n',
+      '.aidev/workflows/big.yml': 'id: big\n',
+      '.aidev/workflows/HOA.YML': 'id: hoa\n',
+      '.aidev/workflows/.yml': 'id: trong\n',
       '.aidev/workflows/sub/deep.yaml': 'id: deep\n',
       '.aidev/workflows/thu-muc.yaml/x.yaml': 'id: dir\n',
       '.aidev/workflows.yaml': 'id: not-in-dir\n',
@@ -63,10 +66,11 @@ describe('adapters/git — đọc .aidev/ ở commit cấu hình (F12 R2, 02 §3
     expect(tree?.workflows).toEqual([
       { path: '.aidev/workflows/a-fix.yaml', text: 'id: a-fix\n' },
       { path: '.aidev/workflows/review.yaml', text: 'id: review\n' },
+      { path: '.aidev/workflows/notes.yml', text: 'id: yml\n' },
     ]);
     expect(tree?.tooLarge).toEqual(['.aidev/workflows/big.yaml']);
-    // T-05-59: `.yml` không nạp nhưng phải báo; thư mục con không phải workflow.
-    expect(tree?.notLoaded).toEqual([{ path: '.aidev/workflows/notes.yml', why: 'yml_extension' }]);
+    // AC-05-36: `big.yaml` không đọc được thì `big.yml` cũng không được nạp thay. Thư mục con không phải workflow.
+    expect(tree?.notLoaded).toEqual([{ path: '.aidev/workflows/big.yml', why: 'yml_extension' }]);
     expect(tree?.texts).toEqual([]);
   }, 60_000);
 

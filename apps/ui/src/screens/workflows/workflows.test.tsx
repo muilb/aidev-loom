@@ -151,14 +151,14 @@ describe('File workflow của project bị bỏ qua (02 §3.9b, Owner chốt 202
     expect(within(await group('built-in')).queryByText(/bị bỏ qua/)).toBeNull();
   });
 
-  it('T-05-59: đuôi .yml và phần quá 500 workflow → nói rõ lý do', async () => {
+  it('AC-05-36, T-05-59: hai file cùng tên khác đuôi và phần quá 500 workflow → nói rõ lý do', async () => {
     const t = await open(skipped([
       { file: '.aidev/workflows/a.yml', reason: 'yml_extension', message: 'x' },
       { file: '.aidev/workflows/z.yaml', reason: 'over_limit', message: 'x' },
     ]));
     const toggle = within(await group('project:web-shop')).getByRole('button', { name: '2 file workflow bị bỏ qua' });
     await t.user.click(toggle);
-    expect(lines(toggle)).toEqual(['a.yml Đuôi .yml không được nạp. Đổi đuôi thành .yaml.', 'z.yaml Nằm ngoài 500 workflow đầu nên không có trong danh sách.']);
+    expect(lines(toggle)).toEqual(['a.yml Trùng tên với a.yaml. App đang dùng a.yaml.', 'z.yaml Nằm ngoài 500 workflow đầu nên không có trong danh sách.']);
   });
 
   it('F05 R1: project chỉ có file hỏng → vẫn cảnh báo, không nói là chưa có workflow riêng; [] hoặc vắng → không cảnh báo', async () => {
