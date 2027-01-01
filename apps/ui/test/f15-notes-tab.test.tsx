@@ -180,6 +180,11 @@ it('R39: bỏ dấu một bài thì PR chỉ có bài còn lại, bài kia vẫn
   await t.user.click(box(1));
   await waitFor(() => expect(button('Tạo PR').disabled).toBe(false));
   expect(box(1).checked).toBe(false);
+  // Trang mục lục là bản sẽ vào PR: không kể bài đã bỏ dấu.
+  await t.user.click(screen.getByRole('button', { name: /^auth-moc/ }));
+  const moc = screen.getByRole('heading', { name: '.aidev/memory/auth-moc.md' }).parentElement?.textContent;
+  expect(moc).toContain('[[lesson-2]]');
+  expect(moc).not.toContain('[[lesson-1]]');
   await t.user.click(button('Tạo PR'));
   await screen.findByRole('link', { name: /pull\/815/ });
   expect([1, 2, 3].map((n) => t.at(n).state)).toEqual(['open', 'chosen', 'open']);
@@ -239,6 +244,115 @@ it('R39: đẩy hỏng thì nói commit ở branch nào; làm lại bằng đún
   await t.user.click(button('Tạo PR lại'));
   expect((await screen.findByRole('link', { name: /pull\/new/ })).getAttribute('href')).toBe('https://git.example.com/web-shop/pull/new');
   expect(screen.getByText(/git config --global --list/)).toBeTruthy();
+  expect(button('Tạo PR lại')).toBeTruthy(); // đã đẩy branch mà chưa có PR thì vẫn bấm lại được
   const [first, second] = t.sent('memory.lessons.createPr');
   expect(second).toEqual(first);
+});
+
+const NOTHING = 'Không còn bài học nào để đưa vào PR.';
+const building = () => screen.queryAllByText('Đang dựng bản xem trước…').length;
+
+it('R39: bỏ dấu hết thì nói không còn bài học nào, không báo đang dựng; đánh dấu lại thì tạo PR được', async () => {
+  let give = () => {};
+  const gate = new Promise<void>((done) => (give = done));
+  const real = createFakeNotes({ notes: [note(1), note(2)] }).handlers;
+  const t = await open({ notes: [note(1), note(2)] }, { 'memory.lessons.preview': async (i) => (await gate, real['memory.lessons.preview'](i)) });
+  await t.pickAll('Bài 1', 'Bài 2');
+  await t.user.click(button('Xem trước'));
+  expect([building(), screen.queryByText(NOTHING)]).toEqual([1, null]); // chưa dựng xong thì chưa nói là không còn
+  give();
+  await waitFor(() => expect(button('Tạo PR').disabled).toBe(false));
+  for (const n of [1, 2]) await t.user.click(screen.getByRole('checkbox', { name: `Đưa vào PR: lesson-${n}` }));
+  await screen.findByText(NOTHING);
+  expect([building(), button('Tạo PR').disabled, screen.getByText('0 file sẽ vào PR') !== null]).toEqual([0, true, true]);
+  await t.user.click(screen.getByRole('checkbox', { name: 'Đưa vào PR: lesson-2' }));
+  await waitFor(() => expect(button('Tạo PR').disabled).toBe(false));
+  expect(screen.queryByText(NOTHING)).toBeNull();
+});
+
+it('R39: ghi nhớ đang xem bị bỏ hay thành bài học ở nơi khác thì không còn file nào để tạo, và màn nói ra', async () => {
+  for (const state of ['dropped', 'chosen'] as const) {
+    const t = await open({ notes: [note(1)] }, { 'memory.lessons.createPr': () => {
+      t.fake.put({ ...t.at(1), state });
+      throw new ApiFailure(apiError('internal', 'x'));
+    } });
+    await t.preview('Bài 1');
+    await t.user.click(button('Tạo PR'));
+    await screen.findByText(NOTHING);
+    expect([building(), button('Tạo PR').disabled, screen.queryByText(/file sẽ vào PR/i)]).toEqual([0, true, null]);
+    expect(screen.getByRole('alert').textContent).toMatch(/^Chưa tạo được PR/);
+    cleanup();
+  }
+});
+
+it('R39: đổi từ "Đánh dấu bỏ" sang "Thêm mục mới" khi còn thiếu ô: file cũ mất, ghi nhớ nằm ở phần chưa vào PR được và đổi lại được', async () => {
+  const entry = { action: 'deprecate' as const, id: 'token-refresh' };
+  const t = await open({ notes: [note(1, { content: { why: '' }, lesson: { target: entry } })] });
+  await t.preview('Bài 1');
+  const how = () => screen.getByLabelText<HTMLSelectElement>('Ghi thế nào');
+  await waitFor(() => expect(how().disabled).toBe(false));
+  await t.user.selectOptions(how(), 'Thêm mục mới');
+  await screen.findByText(NOTHING);
+  expect([building(), screen.queryByRole('checkbox')]).toEqual([0, null]);
+  expect(screen.getByRole('region', { name: 'Chưa vào PR được (1)' }).textContent).toContain('Thiếu: Vì sao');
+  await t.user.selectOptions(how(), 'Đánh dấu bỏ mục đã có');
+  await waitFor(() => expect(button('Tạo PR').disabled).toBe(false));
+});
+
+it('R39: "Tạo PR sau" hỏng giữa chừng thì cái đã lưu không bị coi là người khác sửa; bấm lại thì chỉ lưu nốt phần còn lại', async () => {
+  let broken = true;
+  const real = createFakeNotes({ notes: [note(1), note(2)] });
+  const t = await open({}, { ...real.handlers, 'memory.note.save': (i) => {
+    if (broken && 'noteId' in i && i.noteId === id(2)) throw new ApiFailure(apiError('internal', 'x'));
+    return real.handlers['memory.note.save'](i);
+  } });
+  await t.preview('Bài 1', 'Bài 2');
+  for (const n of [1, 2]) {
+    await t.user.click(screen.getByRole('button', { name: new RegExp(`^lesson-${n}`) }));
+    await t.user.type(screen.getByLabelText('Tóm tắt'), ' thêm');
+  }
+  await t.user.click(button('Tạo PR sau'));
+  expect((await screen.findByRole('alert')).textContent).toMatch(/internal/);
+  expect(screen.queryByText(/^Có ghi nhớ vừa đổi/)).toBeNull();
+  await waitFor(() => expect(button('Tạo PR').disabled).toBe(false));
+  broken = false;
+  await t.user.click(button('Tạo PR sau'));
+  await screen.findByText(/^Đã giữ phần sửa/);
+  expect(t.sent('memory.note.save').map((i) => i['noteId'])).toEqual([id(1), id(2), id(2)]);
+});
+
+it('R39: còn chữ chưa lưu ở ghi nhớ đang xem thì nhắc; ở ghi nhớ không chọn thì không', async () => {
+  const t = await open({ notes: [note(1), note(2)] });
+  await t.pickAll('Bài 1');
+  const type = async (n: number) => {
+    await t.user.click(await t.row(`Bài ${n}`));
+    await t.user.click(button('Sửa'));
+    await t.user.type(screen.getByLabelText('Vì sao'), ' đang gõ');
+  };
+  const warn = () => screen.queryByText(/^Còn chữ chưa lưu ở 1 ghi nhớ/);
+  await type(2);
+  await t.user.click(button('Xem trước'));
+  await waitFor(() => expect(button('Tạo PR').disabled).toBe(false));
+  expect(warn()).toBeNull();
+  await t.user.click(button('Quay lại'));
+  await type(1);
+  await t.user.click(button('Xem trước'));
+  await waitFor(() => expect(button('Tạo PR').disabled).toBe(false));
+  expect(warn()).toBeTruthy();
+});
+
+it('R39: ghi nhớ đổi ở nơi khác lúc đang xem, hay kho đổi trong khi ghi nhớ y nguyên, thì bản xem trước được dựng lại', async () => {
+  const t = await open({ notes: [note(1)] }, { 'memory.lessons.createPr': () => {
+    throw new ApiFailure(apiError('conflict', 'kho đã đổi', { reason: 'lessons_changed' }));
+  } });
+  await t.preview('Bài 1');
+  const built = () => t.sent('memory.lessons.preview').length;
+  const first = built();
+  await t.user.click(button('Tạo PR'));
+  await waitFor(() => expect(built()).toBeGreaterThan(first));
+  const second = built();
+  t.fake.put({ ...t.at(1), rev: 2, content: { ...t.at(1).content, next: 'chữ khác' } });
+  act(() => t.engine.emit('board', [{ type: 'changed', projectId: FAKE_PROJECT_IDS.webShop, cardId: id(9) }]));
+  await waitFor(() => expect(built()).toBeGreaterThan(second), { timeout: 3_000 });
+  expect(await screen.findByText(/^Có ghi nhớ vừa đổi/)).toBeTruthy();
 });

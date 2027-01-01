@@ -1,8 +1,10 @@
 // Bước xem trước của "Chọn bài học" ở màn Memory (F15 R38, R39): bản xem trước, "Tạo PR sau", "Tạo PR".
+import type { MemoryNote } from '@aidev/contracts';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LessonPreview, LessonSummary } from '../../../components/notes/LessonPreview.tsx';
 import { editOf, notReady, openRow, pickState, sendableEdit, type LessonEdits, type Pick, type PickNote } from '../../../components/notes/lesson-pick.ts';
+import type { NoteEditing } from '../../../components/notes/NoteForm.tsx';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { toApiError } from '../../../engine/transport.ts';
 import type { Made } from './MadeStep.tsx';
@@ -16,6 +18,10 @@ export interface PreviewStepProps {
   edits: LessonEdits;
   onEdits(next: LessonEdits): void;
   commands: ReturnType<typeof useNoteCommands>;
+  /** Chữ đang gõ dở ở các ghi nhớ; bản xem trước chỉ dùng chữ đã lưu. */
+  drafts: NoteEditing['drafts'];
+  /** Vừa lưu một ghi nhớ: chính mình sửa nên không phải đọc lại. */
+  onSaved(note: MemoryNote): void;
   onEditNote(noteId: string): void;
   onBack(): void;
   /** Đã lưu phần sửa cùng ghi nhớ. */
@@ -37,7 +43,7 @@ function useSendable(edits: LessonEdits) {
   return { sendable: new Map(last.current), bad };
 }
 
-export function PreviewStep({ projectId, notes, pick, edits, onEdits, commands, onEditNote, onBack, onLater, onMade }: PreviewStepProps) {
+export function PreviewStep({ projectId, notes, pick, edits, onEdits, commands, drafts, onSaved, onEditNote, onBack, onLater, onMade }: PreviewStepProps) {
   const { t } = useTranslation('f15');
   const engine = useEngine();
   const entries = useEntries(projectId);
@@ -69,7 +75,7 @@ export function PreviewStep({ projectId, notes, pick, edits, onEdits, commands, 
   const later = () => run('later', async () => {
     for (const { note } of notes) {
       const edit = sendable.get(note.id);
-      if (edit && note.state === 'open' && !equal(edit, note.lesson ?? {})) await commands.save(note.id, note.content, note.rev, Object.keys(edit).length === 0 ? null : edit);
+      if (edit && note.state === 'open' && !equal(edit, note.lesson ?? {})) onSaved(await commands.save(note.id, note.content, note.rev, Object.keys(edit).length === 0 ? null : edit));
     }
     onLater();
   });
@@ -87,21 +93,25 @@ export function PreviewStep({ projectId, notes, pick, edits, onEdits, commands, 
     }
   });
   const shared = p.preview && { preview: p.preview, notes, pick, taken: p.taken, edits: shownEdits };
+  const some = p.preview && (p.preview.files.length > 0 || notReady(pick, notes, p.preview, shownEdits).length > 0);
+  const unsaved = notes.filter(({ note }) => used.has(note.id) && drafts[note.id]?.content).length;
   const blocked = working !== null || bad.length > 0;
   return (
     <div ref={box} className="mm-step" tabIndex={-1} role="group" aria-label={t('notes.previewTitle')}>
-      {shared ? (
+      {shared && some ? (
         <LessonPreview {...shared} openId={openRow(shared.preview, notReady(pick, notes, shared.preview, shownEdits), open)} onOpen={setOpen} onTake={p.take} onEditNote={onEditNote} onEdit={(id, e) => onEdits(new Map(edits).set(id, e))} entries={entries} />
       ) : (
-        <div className="mm-wait">{!p.error && <p role="status">{t('notes.make.building')}</p>}</div>
+        <div className="mm-wait">{!p.error && !p.nothing && <p role="status">{t('notes.make.building')}</p>}</div>
       )}
       <footer className="mm-foot">
         {p.error && <p className="mm-error" role="alert">{t('notes.make.previewFailed', { code: toApiError(p.error).code })} <button type="button" className="sh-btn" onClick={p.again}>{t('list.retry')}</button></p>}
         {error !== null && <p className="mm-error" role="alert">{error}</p>}
+        {p.nothing && <p role="status">{t('notes.make.nothing')}</p>}
+        {unsaved > 0 && <p className="sh-warn-line" role="status">{t('notes.make.unsaved', { count: unsaved })}</p>}
         {state.changed.length > 0 && <p className="sh-warn-line" role="status">{t('notes.make.noteChanged')}</p>}
         <div className="mm-foot-row">
           <button type="button" className="sh-btn" disabled={working !== null} onClick={onBack}>{t('notes.back')}</button>
-          {shared && <LessonSummary {...shared} />}
+          {shared && some && <LessonSummary {...shared} />}
           {shared && p.busy && <span className="sh-hint" role="status">{t('notes.make.building')}</span>}
           <button type="button" className="sh-btn" disabled={blocked} onClick={() => void later()}>{t('notes.make.later')}</button>
           <button type="button" className="sh-btn sh-btn-primary" disabled={blocked || p.batch === null || state.changed.length > 0} onClick={() => void create()}>{t(working === 'pr' ? 'notes.make.creating' : 'notes.make.create')}</button>

@@ -10,6 +10,9 @@ import { useEngine } from '../../../engine/EngineProvider.tsx';
 /** Chờ ngừng gõ ở các ô sửa rồi mới dựng lại. */
 const PREVIEW_DEBOUNCE_MS = 400;
 
+/** Chưa có bài học nào dựng được: màn vẫn hiện các ghi nhớ còn thiếu ô, để sửa hay đổi cách ghi rồi dựng lại. */
+const NOTHING: LessonsPreview = { batchId: null, baseSha: '', contentHash: null, files: [], problems: [] };
+
 /** `lessons` rỗng = không có gì để dựng. `stamp` đổi thì dựng lại dù danh sách y nguyên. */
 function useBuilt(projectId: string, lessons: readonly MemoryLesson[], stamp: string) {
   const engine = useEngine();
@@ -17,7 +20,7 @@ function useBuilt(projectId: string, lessons: readonly MemoryLesson[], stamp: st
     queryKey: ['memory.lessons.preview', projectId, lessons, stamp],
     enabled: lessons.length > 0,
     queryFn: () => engine.call('memory.lessons.preview', { projectId, lessons: [...lessons] }),
-    placeholderData: keepPreviousData,
+    placeholderData: lessons.length > 0 ? keepPreviousData : undefined, // không có gì để dựng thì bản cũ không còn đúng
     gcTime: 0,
   });
 }
@@ -29,20 +32,23 @@ export function usePreview(projectId: string, lessons: readonly MemoryLesson[], 
   const body = JSON.stringify(lessons);
   const settled = useDebounced(body, PREVIEW_DEBOUNCE_MS);
   const stamp = `${round}/${version}`;
-  const sending = JSON.parse(settled) as MemoryLesson[];
+  const sending = JSON.parse(lessons.length === 0 ? body : settled) as MemoryLesson[]; // hết bài học thì không chờ
+  const busy = body !== settled && lessons.length > 0;
   const all = useBuilt(projectId, sending, stamp);
   const safe = all.data ? startTaken(all.data) : new Set<string>();
   const built = new Set(all.data?.files.flatMap((f) => f.noteIds.slice(0, 1)));
   const taken = new Set([...built].filter((id) => ticks.get(id) ?? safe.has(id)));
   const going = taken.size === 0 ? [] : sending.filter((l) => taken.has(l.noteId) || !built.has(l.noteId));
   const final = useBuilt(projectId, going, stamp);
-  const fresh = body === settled && !all.isFetching && !final.isFetching && !all.isPlaceholderData && !final.isPlaceholderData && !all.isError && !final.isError;
+  const fresh = !busy && !all.isFetching && !final.isFetching && !all.isPlaceholderData && !final.isPlaceholderData && !all.isError && !final.isError;
   const sent: LessonsPreview | undefined = taken.size === 0 ? undefined : final.data;
   return {
-    preview: all.data && withLeftOut(all.data, sent, taken),
+    preview: sending.length === 0 ? NOTHING : all.data && withLeftOut(all.data, sent, taken),
     taken,
     take: (noteId: string, on: boolean) => setTicks(new Map(ticks).set(noteId, on)),
     error: all.error ?? final.error,
+    /** Đã dựng xong mà không có bài học nào vào PR. */
+    nothing: fresh && taken.size === 0,
     busy: !fresh && !all.isError && !final.isError,
     /** Đúng bản đang hiện; null = chưa tạo PR được. */
     batch: fresh && sent?.batchId && sent.contentHash ? { batchId: sent.batchId, contentHash: sent.contentHash } : null,

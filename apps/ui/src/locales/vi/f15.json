@@ -241,6 +241,8 @@
     "back": "Quay lại",
     "make": {
       "building": "Đang dựng bản xem trước…",
+      "nothing": "Không còn bài học nào để đưa vào PR.",
+      "unsaved": "Còn chữ chưa lưu ở {{count}} ghi nhớ. Bản xem trước dùng chữ đã lưu.",
       "previewFailed": "Chưa dựng được bản xem trước ({{code}}).",
       "later": "Tạo PR sau",
       "create": "Tạo PR",

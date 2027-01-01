@@ -123,6 +123,7 @@ export function NotesTab({ projectId }: { projectId: string }) {
     return (
       <PreviewStep
         projectId={projectId} notes={notes} pick={pick} edits={edits} onEdits={setEdits} commands={commands}
+        drafts={editing.drafts} onSaved={(note) => setPick((old) => old && review(old, note))}
         onBack={() => setStep({ at: 'choose' })}
         onEditNote={(id) => {
           const note = notes.find((n) => n.note.id === id)?.note;
