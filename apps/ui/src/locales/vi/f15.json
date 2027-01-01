@@ -269,6 +269,7 @@
         "refused": "Trạm không nhận ghi nhớ này.",
         "written": "Chữ do người viết hoặc sửa thì app không tự gửi.",
         "noSprint": "Session không làm thẻ nào trong sprint nên app không tự gửi.",
+        "off": "Project đã tắt ghi nhớ tạm nên app không tự gửi.",
         "read": "Agent đã đọc thêm nội dung khác ngoài thẻ (repo, memory, góp ý, file đính kèm…) nên app không tự gửi. Đọc lại trước khi đưa lên.",
         "unknown": "App không rõ agent đã đọc những gì nên không tự gửi. Đọc lại trước khi đưa lên."
       }
