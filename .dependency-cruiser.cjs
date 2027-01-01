@@ -23,7 +23,9 @@ const SERVICE_DEPS = {
   // ADR-035: phần của màn session tách từ `views`; hai phần không gọi nhau.
   'session-views': [],
   decisions: [],
-  audit: ['views', 'settings', 'diagnostics'],
+  audit: ['views', 'diagnostics'],
+  // ADR-042: phần giữ và dọn dữ liệu tách từ `audit`; dùng bộ chạy job của gói đó.
+  'data-cleanup': ['audit', 'settings'],
   review: [],
   // ADR-028: workflow của người dùng, và Xem trước (T-05-34, cần cài đặt và tầng agent của project); danh mục không import ngược lại.
   'workflow-library': ['workflow-catalog', 'agents', 'settings'],

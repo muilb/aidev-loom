@@ -9,6 +9,7 @@ import {
 } from '@aidev/kernel';
 import { type AgentServices, implementerChainCheck, type ProjectAgentConfig, registerAgentsHandlers, registerRolesHandlers } from '@aidev/service-agents';
 import { registerAuditHandlers } from '@aidev/service-audit';
+import { registerDataCleanupHandlers } from '@aidev/service-data-cleanup';
 import { type DiagnosticsOptions, registerDiagnosticsHandlers } from '@aidev/service-diagnostics';
 import { registerProjectHandlers, type SelfTestPort } from '@aidev/service-project';
 import { registerFindingsHandlers } from '@aidev/service-findings';
@@ -134,8 +135,13 @@ function auditRegistrar({ diagnostics, onError, onClose }: RegistrarDeps): Handl
     const attachments = homeRoot ? attachmentCleanup({ db: r.services.db, home: homeRoot, onError: onError ?? (() => {}) }) : undefined;
     const [prs, kits] = [createPrStore(r.services), createKitStore(r.services)];
     const forget = (sessionId: string) => [prs, kits].forEach((s) => s.forget(sessionId));
-    const jobs = registerAuditHandlers(r, { attachments, ...(onError ? { onError } : {}), ...anchors, ...exportPorts, providers, every: onClose && repeat, forget });
-    onClose?.(() => jobs.close());
+    const report = onError ? { onError } : {};
+    const jobs = registerAuditHandlers(r, { ...report, ...anchors, ...exportPorts });
+    const stopIdle = registerDataCleanupHandlers(r, jobs, { ...report, home: homeRoot, attachments, providers, every: onClose && repeat, forget });
+    onClose?.(() => {
+      stopIdle();
+      jobs.close();
+    });
   };
 }
 
