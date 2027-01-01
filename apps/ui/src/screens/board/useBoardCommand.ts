@@ -13,7 +13,7 @@ type CommandName =
   | 'board.card.start' | 'board.card.release' | 'board.card.setPrLink' | 'board.card.review' | 'board.card.comment' | 'board.card.accept'
   | 'board.pause' | 'board.resume' | 'board.stopAll';
 
-const KNOWN = ['card_changed', 'card_claimed', 'claim_expired', 'transition_not_allowed', 'station_offline', 'sprint_already_open', 'sprint_cards', 'not_implemented', 'fix_running', 'pr_unreadable'] as const;
+const KNOWN = ['card_changed', 'card_claimed', 'claim_expired', 'transition_not_allowed', 'station_offline', 'sprint_already_open', 'sprint_cards', 'not_implemented', 'fix_running', 'pr_unreadable', 'agent_unavailable'] as const;
 
 /** Câu cho lý do bị từ chối của một lệnh ghi. */
 export function refusedText(t: TFunction<'f17'>, { reason, code }: Pick<ApiError, 'reason' | 'code'>): string {

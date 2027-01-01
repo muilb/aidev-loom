@@ -113,15 +113,18 @@ export function advance(services: KernelServices, emit: Emit, row: SessionRow, s
   return false;
 }
 
-/** `when` sai, hoặc bước ghi nhớ không được chạy (`noNotes`: vì sao, F15 R36): step run `skipped` rồi sang bước kế (một transaction). */
-export function skipStep(services: KernelServices, row: SessionRow, snap: Snapshot, step: WorkflowStep, noNotes?: string): boolean {
+/** Bước phụ mà lúc tạo session không có agent cho vai trò của nó (02 §7.2). Không tìm lại agent giữa chừng: session dùng kết quả đã chốt. */
+export const lacksAgent = (step: WorkflowStep, snap: Snapshot): boolean => isAgentStep(step) && step.on_fail === 'ignore' && snap.agents[step.with.role] === undefined;
+
+/** `when` sai, bước ghi nhớ không được chạy (`noNotes`: vì sao, F15 R36), hoặc thiếu agent (`reason`): step run `skipped` rồi sang bước kế (một transaction). */
+export function skipStep(services: KernelServices, row: SessionRow, snap: Snapshot, step: WorkflowStep, { noNotes, ...why }: { noNotes?: string; reason?: 'no_agent' } = {}): boolean {
   return services.events.transact((emit) => {
     const prev = latestStepRun(services.db, row.id, step.id);
     const sr = prev?.state === 'running'
       ? prev
       : startStepRun(services, emit, { sessionId: row.id, stepId: step.id, iteration: row.iteration, ...causeOf(row, prev) });
     if (noNotes !== undefined) emit({ type: 'memory_consolidate_skipped', actor: 'system', sessionId: row.id, payload: { reason: noNotes, stepRunId: sr.id } });
-    finishStepRun(services, emit, sr, 'skipped');
+    finishStepRun(services, emit, sr, 'skipped', why);
     return advance(services, emit, row, snap, step.id);
   });
 }

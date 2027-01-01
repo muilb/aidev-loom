@@ -2,7 +2,7 @@
 // Chỉ đọc: snapshot (qua `readSnapshot` của API công khai lõi, INV-04), step run mới nhất của mỗi bước, `loop_counters`,
 // bản ghi `decisions` của bước `decide` (giá trị lưu, không tính lại, AC-03-09). Mỗi truy vấn ≤ số bước (INV-11).
 import {
-  DecisionLabelSchema, NOTES_OFF_REASONS, SESSION_STEPS_MAX,
+  DecisionLabelSchema, isAgentStep, NOTES_OFF_REASONS, SESSION_STEPS_MAX,
   type ApiOutput, type Db, type StepRunState, type StepView, type WorkflowStep,
 } from '@aidev/contracts';
 import { judgeNote, readSnapshot, requireSessionRow, type KernelRouter, type KernelServices } from '@aidev/kernel';
@@ -12,12 +12,13 @@ interface RunRow {
   stepId: string;
   attempt: number;
   state: StepRunState;
+  reason: string | null;
   startedAt: number | null;
   endedAt: number | null;
 }
 
 // Step run mới nhất của mỗi bước: id tăng theo thời gian tạo (cùng cách `flow.ts` đọc gốc template `steps.*`).
-const LATEST_SQL = `SELECT id, step_id AS stepId, attempt, state, started_at AS startedAt, ended_at AS endedAt FROM step_runs
+const LATEST_SQL = `SELECT id, step_id AS stepId, attempt, state, reason, started_at AS startedAt, ended_at AS endedAt FROM step_runs
   WHERE id IN (SELECT MAX(id) FROM step_runs WHERE session_id = ? GROUP BY step_id)`;
 const COUNTERS_SQL = 'SELECT from_step_id AS f, to_step_id AS t, count FROM loop_counters WHERE session_id = ?';
 const DECISION_SQL = 'SELECT label, probability FROM decisions WHERE step_run_id = ? ORDER BY id DESC LIMIT 1';
@@ -78,6 +79,7 @@ function viewOf(db: Db, step: WorkflowStep, run: RunRow | undefined, loop: Loop 
     loop: loop ?? null,
     decision: step.uses === 'decide' && run ? decisionOf(db, run.id) : null,
     ...(notes ? { notes } : {}),
+    ...(run?.reason === 'no_agent' && isAgentStep(step) ? { noAgent: step.with.role } : {}),
     ...(run ? judgeNote(db, step, run.id) : {}),
   };
 }

@@ -83,6 +83,7 @@ function BoardView({ projectId, data: { board, local }, connected }: { projectId
     if (layout !== 'wide') toggleSidebar(true); // cửa sổ hẹp: nút vừa bấm nằm ở lớp phủ đang che màn này
   };
   const closingSprint = board.sprints.find((s) => s.id === closing?.sprintId);
+  const waiting = waitingForMe(board.cards, local, me);
   useScreenTarget('plan', projectId, () => openPage('plan'));
   const wanted = target?.kind === 'card' ? target.id : '';
   useScreenTarget('card', wanted, () => (closePage(), open(wanted)));
@@ -103,10 +104,10 @@ function BoardView({ projectId, data: { board, local }, connected }: { projectId
               {noteCount === undefined ? t('notes.open') : t('notes.openCount', { count: noteCount })}
             </button>
           )}
-          <button ref={buttons.accept} type="button" className="sh-btn" disabled={!connected} onClick={() => openPage('accept')}>
-            {t('accept.open', { count: waitingForMe(board.cards, local, me) })}
+          <button ref={buttons.accept} type="button" className="sh-btn" aria-label={t('accept.openLabel', { count: waiting })} disabled={!connected} onClick={() => openPage('accept')}>
+            {t('accept.open', { count: waiting })}
           </button>
-          <button type="button" className="sh-btn sh-btn-primary bd-add" aria-label={t('form.addLabel')} disabled={!connected} onClick={() => open(NEW_CARD)}>
+          <button type="button" className="sh-btn sh-btn-primary bd-add" aria-label={t('form.newTitle')} disabled={!connected} onClick={() => open(NEW_CARD)}>
             {t('form.add')}
           </button>
           <AddMenu projectId={projectId} button={buttons.table} onTable={() => openPage('table')} />

@@ -24,8 +24,8 @@ const SCOPE_DRIFT_QUESTION: Question = {
   },
 };
 
-/** Văn bản diff đã commit `from..to` để hỏi phạm vi, đã bỏ nội dung file nhạy cảm; rỗng = không có gì đổi. */
-export type ScopeDiffPort = (from: string, to: string, signal: AbortSignal) => Promise<string>;
+/** Văn bản diff đã commit `from..to` để hỏi phạm vi, đã bỏ nội dung file nhạy cảm; rỗng = không có gì đổi; `null` = Jev tắt nên không đọc. */
+export type ScopeDiffPort = (from: string, to: string, signal: AbortSignal) => Promise<string | null>;
 /** Khai tạm trên `ctx.checks`: `CheckGateway` / `StepContextPorts` của contracts chưa có cổng này. `engine-host` cài. */
 export type ScopeDiffCapable = CheckRunner & { scopeDiff?: ScopeDiffPort };
 
@@ -62,13 +62,14 @@ export async function scopeDriftOf(ctx: StepContext<ApprovalWith>, headSha: stri
     if (diff === '') return null;
     const out = await ctx.decide.ask({
       point: 'approval.scope_drift',
-      state: [{ title: 'Task', text: task }, { title: 'Diff', text: diff, untrusted: true }],
+      state: [{ title: 'Task', text: task }, ...(diff === null ? [] : [{ title: 'Diff', text: diff, untrusted: true }])],
       question: SCOPE_DRIFT_QUESTION,
       rule: { threshold: SCOPE_DRIFT_THRESHOLD },
       onUncertain: 'safe',
       subject: { type: 'step_run', id: ctx.stepRunId },
     }, ctx.signal);
-    if (out.kind !== 'decided' || out.answer?.type !== 'noul') return null;
+    // Không có diff: hỏi chỉ để có dòng "Jev tắt". Jev vừa được bật giữa hai lần đọc cài đặt thì câu trả lời cũng không dùng được.
+    if (diff === null || out.kind !== 'decided' || out.answer?.type !== 'noul') return null;
     const p = out.answer.p;
     if (!IdSchema.safeParse(out.decisionId).success || !Number.isFinite(p) || p < 0 || p > 1) return null;
     return { decisionId: out.decisionId, probability: p };

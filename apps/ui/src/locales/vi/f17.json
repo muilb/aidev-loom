@@ -108,7 +108,6 @@
   },
   "form": {
     "add": "+ Thêm việc",
-    "addLabel": "+ Thêm việc",
     "newTitle": "Thêm việc",
     "newCode": "Việc này",
     "edit": "Sửa",
@@ -380,6 +379,7 @@
     "not_implemented": "Bản app này chưa có chức năng này.",
     "fix_running": "PR của thẻ đang được sửa theo góp ý. Session đó xong thì bắt đầu được.",
     "pr_unreadable": "Chưa đọc lại được PR đang review nên chưa bắt đầu. Kiểm tra kết nối tới GitHub rồi thử lại.",
+    "agent_unavailable": "Máy này chưa có agent cho một bước của workflow, nên chưa bắt đầu. Xem Settings › Agent.",
     "other": "Không thực hiện được ({{code}})."
   },
   "action": {
@@ -489,6 +489,7 @@
   },
   "accept": {
     "open": "Nhận việc của tôi ({{count}})",
+    "openLabel": "Nhận việc của tôi ({{count}})",
     "title": "Nhận việc của tôi",
     "hint": "Khung chữ của mỗi thẻ là đúng chữ sẽ đưa cho agent. Đọc hết rồi chọn thẻ muốn nhận; thẻ có ký tự ẩn không được chọn sẵn. Thẻ bị sửa sau khi nhận thì phải nhận lại.",
     "empty": "Không có việc nào chờ bạn nhận.",

@@ -16,7 +16,7 @@ const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', {
 describe('form thẻ', () => {
   it('thêm việc: thiếu mục thì báo ngay trong form, vẫn lưu được vào Backlog; lưu xong mở thẻ vừa tạo', async () => {
     const { user, sent } = await openBoard();
-    await user.click(button('+ Thêm việc'));
+    await user.click(button('Thêm việc'));
     await user.type(field('Tiêu đề'), 'Thẻ mới');
     await user.type(field('Điều kiện xong'), 'một{Enter}hai');
     await user.selectOptions(field('Cỡ'), 'L');
@@ -94,8 +94,14 @@ describe('form thẻ', () => {
     expect(screen.queryByRole('button', { name: '編集' })).toBeNull();
   });
 
+  it('(ja) chữ trên nút ngắn, trình đọc màn hình vẫn nghe đủ nghĩa', async () => {
+    await openBoard({ lng: 'ja' });
+    expect(button('タスクを追加').textContent).toBe('+ タスク');
+    expect(screen.getByRole('button', { name: /^自分のタスクを引き受ける（\d+）$/ }).textContent).toMatch(/^引き受ける（\d+）$/);
+  });
+
   it.each([
-    ['vi', '+ Thêm việc', 'Tiêu đề', 'Lưu', /đã đủ 5\.000 thẻ/],
+    ['vi', 'Thêm việc', 'Tiêu đề', 'Lưu', /đã đủ 5\.000 thẻ/],
     ['ja', 'タスクを追加', 'タイトル', '保存', /上限の 5,000 件/],
   ] as const)('(%s) project đã đủ số thẻ → nói rõ trần, chữ đã viết còn nguyên', async (lng, add, title, save, message) => {
     const { engine, user } = await openBoard({ lng });
