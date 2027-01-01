@@ -10,7 +10,7 @@ import { pathOidAt } from './tree-read.ts';
 export const AIDEV_DIR = '.aidev';
 /** File cấu hình có lệnh chạy trên máy (check `run` / `setup`, guard `run`, `pr.create`). */
 export const TRUST_FILES = ['.aidev/checks.yaml', '.aidev/guards.yaml', '.aidev/project.yaml'] as const;
-/** Workflow project (F05 R3): `.aidev/workflows/*.yaml`, chỉ file nằm trực tiếp trong thư mục. */
+/** Workflow project (F05 R3): `.aidev/workflows/*.yaml` và `*.yml`, chỉ file nằm trực tiếp trong thư mục. */
 export const WORKFLOWS_DIR = '.aidev/workflows';
 export const MAX_CONFIG_BYTES = 64 * 1024;
 const MAX_TREE_FILES = 500;
@@ -22,11 +22,11 @@ export interface ConfigTree {
   files: string[];
   /** Nội dung thô của `TRUST_FILES` có mặt (≤ 64 KB, file lớn hơn bị bỏ và báo trong `tooLarge`). */
   texts: { path: string; text: string }[];
-  /** Nội dung thô của `.aidev/workflows/*.yaml` (≤ 64 KB mỗi file, F05 R3); parse do engine-host. */
+  /** Nội dung thô của workflow (≤ 64 KB mỗi file, F05 R3): mọi `.yaml` trước, rồi tới `.yml`; parse do engine-host. */
   workflows: { path: string; text: string }[];
   /** File bị bỏ vì lớn hơn 64 KB (cả `TRUST_FILES` lẫn workflow). */
   tooLarge: string[];
-  /** File trong `.aidev/workflows/` không được đọc vì đuôi `.yml`, hoặc nằm ngoài 500 workflow đầu. */
+  /** File trong `.aidev/workflows/` không được đọc: `.yml` có file `.yaml` cùng tên (`yml_extension`), hoặc nằm ngoài 500 workflow đầu. */
   notLoaded: { path: string; why: 'yml_extension' | 'over_limit' }[];
 }
 
@@ -79,16 +79,19 @@ export async function readFileAt(
 }
 
 /**
- * Workflow project ở commit `sha`: chỉ file thường (mode 100644 / 100755, không symlink) `*.yaml` nằm trực tiếp trong `.aidev/workflows/`,
- * liệt kê riêng để kho `.aidev/memory/**` lớn không đẩy workflow ra khỏi giới hạn 500 file của `files`.
+ * Workflow project ở commit `sha`: chỉ file thường (mode 100644 / 100755, không symlink) nằm trực tiếp trong `.aidev/workflows/`. Thứ tự là
+ * luật (F05 R3): `.yaml` đứng trước nên file `.yml` không thay hay đẩy mất nó khi trùng `id` hoặc quá trần. Liệt kê riêng để kho `.aidev/memory/**` lớn không đẩy workflow ra khỏi giới hạn 500 file của `files`.
  */
 async function workflowEntries(git: GitClient, root: string, sha: string, max: number): Promise<{ load: FileEntry[]; notLoaded: ConfigTree['notLoaded'] }> {
   const dir = await entryAt(git, root, sha, WORKFLOWS_DIR);
   if (dir?.mode !== TREE_MODE) return { load: [], notLoaded: [] };
   const files = (await childrenOf(git, root, WORKFLOWS_DIR, dir.oid)).filter(isRegular);
   const yaml = files.filter((f) => hasExt(f.path, '.yaml'));
+  const taken = new Set(yaml.map((f) => f.path));
+  const [same = [], yml = []] = [true, false].map((v) => files.filter((f) => hasExt(f.path, '.yml') && taken.has(f.path.replace(/\.yml$/, '.yaml')) === v));
+  const all = [...yaml, ...yml];
   const why = (list: readonly FileEntry[], reason: ConfigTree['notLoaded'][number]['why']) => list.map((f) => ({ path: f.path, why: reason }));
-  return { load: yaml.slice(0, max), notLoaded: [...why(files.filter((f) => hasExt(f.path, '.yml')), 'yml_extension'), ...why(yaml.slice(max), 'over_limit')] };
+  return { load: all.slice(0, max), notLoaded: [...why(same, 'yml_extension'), ...why(all.slice(max), 'over_limit')] };
 }
 
 /** Đường dẫn các workflow project ở commit `sha` (`workflowEntries`). */
