@@ -20,6 +20,7 @@ export { assertTrusted } from './trust-flow.ts';
 export { configGate, createProjectGate } from './gate.ts';
 export { grantWorkflowTrust, workflowFileTrust, workflowTrustGate, type WorkflowFileRead, type WorkflowFilesPort } from './workflow-trust.ts';
 export { createProjectReadScope, type ReadScopeDeps } from './read-scope.ts';
+export { readTeamLock } from './team-lock.ts';
 export { type CleanupPort, type SessionWs, sessionWorkspaces } from '@aidev/service-project-cleanup';
 export type { ChecksFilePort, RepoRootPort, SelfTestPort } from '@aidev/service-project-checks';
 export type { ProjectGateDeps } from './gate.ts';

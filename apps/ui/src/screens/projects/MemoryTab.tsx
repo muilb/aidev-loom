@@ -1,6 +1,6 @@
 // Tab Memory của project (F12 R3b, F15 R14, R49; T-12-33):
 //   - cấu hình (MemoryConfig.tsx): giá trị hiệu lực + nguồn từ `memory.config`, sửa ghi đè trên máy qua `project.update`;
-//     cảnh báo `CLAUDE.md` / `AGENTS.md` > 8 KB; nguồn `wiki`, consolidator "có ở Phase 3" (Q8 của plan F12);
+//     cảnh báo `CLAUDE.md` / `AGENTS.md` > 8 KB; nguồn `wiki`, bật tắt ghi nhớ tạm (Q8 của plan F12);
 //   - chi phí memory 30 ngày: tổng từ `memory.usage` (R47), theo mức và chiến lược từ `memory.metrics` (R49) khi engine có;
 //   - "Mở màn Memory": màn Memory với project này là project của màn (F16 R5), không đổi project đang chọn của app.
 import { type ApiInput, type MemoryUsageTotals, type Project } from '@aidev/contracts';

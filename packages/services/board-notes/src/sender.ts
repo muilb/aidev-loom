@@ -21,7 +21,7 @@ export interface NotePorts {
   session(sessionId: string): NoteSession;
   /** Project đang ghép với trạm và máy đã tham gia. */
   linked(projectId: string): boolean;
-  /** Project còn bật ghi nhớ tạm; không đọc được thì ném. */
+  /** Project còn bật ghi nhớ tạm và nhóm không cấm; không đọc được thì ném. */
   enabled(projectId: string): Promise<boolean>;
   /** Nơi nhận khi người dùng bấm: sprint của thẻ đó, không có thì sprint đang mở. null = không có sprint nào. */
   place(projectId: string, cardId: string | null): { cardId: string | null; sprintId: string } | null;
@@ -47,19 +47,19 @@ const toInput = (n: MemoryNote, to: { cardId: string | null; sprintId: string })
 export function createNoteSender(services: Pick<KernelRouter['services'], 'db' | 'now' | 'bus' | 'events'>, ports: NotePorts) {
   const { notes } = ports;
   /** Giữa lúc xếp hàng và lúc gửi có thể lâu: project đã bỏ ghép, ghi nhớ đã chốt hay bỏ, hoặc project đã tắt ghi nhớ (chỉ chặn phần tự gửi). */
-  async function allowed(noteId: string): Promise<boolean> {
+  async function allowed(noteId: string, byUser: boolean): Promise<boolean> {
     const n = notes.find(noteId);
     if (!n || n.state !== 'open' || !ports.linked(n.projectId)) return false;
-    if (notes.autoSend(noteId) !== 'ok' || (await ports.enabled(n.projectId))) return true;
+    if (byUser || (await ports.enabled(n.projectId))) return true;
     notes.refused(noteId, 'disabled');
     return false;
   }
   const outbox = createNoteOutbox(services, {
     allowed, send: ports.send, onChange: ports.onChange,
-    onSent(id) {
-      const actor = notes.autoSend(id) === 'ok' ? 'system' : 'user';
+    onSent(id, byUser) {
+      const sessionId = notes.find(id)?.source.sessionId ?? null;
       notes.sent(id);
-      services.events.transact((emit) => emit({ type: 'board_notes_sent', actor, payload: { count: 1 } }));
+      services.events.transact((emit) => emit({ type: 'board_notes_sent', actor: byUser ? 'user' : 'system', ...(sessionId === null ? {} : { sessionId }), payload: { count: 1 } }));
     },
     onRefused: (id, code) => notes.refused(id, REFUSED.has(code) ? code : 'refused'),
   });
@@ -108,7 +108,7 @@ export function createNoteSender(services: Pick<KernelRouter['services'], 'db' |
       const { claim } = sessionOf(note);
       const to = claim?.sprintId ? { cardId: claim.cardId, sprintId: claim.sprintId } : ports.place(note.projectId, note.source.cardId);
       if (to === null) throw boardFail('conflict', 'no_open_sprint');
-      outbox.enqueue(toInput(note, to));
+      outbox.enqueue(toInput(note, to), true);
     },
     hold(note: MemoryNote): MemoryNoteHold | undefined {
       if (note.onStation || note.state !== 'open' || !ports.linked(note.projectId)) return undefined;

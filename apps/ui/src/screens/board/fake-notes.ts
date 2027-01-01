@@ -32,6 +32,9 @@ export function noteHandlers(s: Store, emit: (projectId: string) => void, opts: 
   return {
     /** Người khác sửa ở máy của họ. */
     editElsewhere: (projectId: string, noteId: string, content: Partial<MemoryNoteContent>) => void edit(projectId, noteId, content, FAKE_MEMBERS.binh),
+    /** Người khác chốt: ghi nhớ thành bài học. */
+    decideElsewhere: (projectId: string, noteId: string) =>
+      void put(projectId, { ...find(noteId), state: 'chosen', decidedAt: FAKE_NOW, decidedBy: FAKE_MEMBERS.binh }, 'notes.decide', FAKE_MEMBERS.binh),
     handlers: {
       'board.notes': ({ projectId, sprintId }) => {
         s.boardOf(projectId);

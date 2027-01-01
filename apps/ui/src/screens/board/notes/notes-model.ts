@@ -1,10 +1,9 @@
 // Ghi nhớ trên trạm → dạng mà danh sách và khung chi tiết dùng chung hiểu (F17 R51; F15 §5).
 import type { BoardSnapshot, MemoryNote, StationNote } from '@aidev/contracts';
-import type { NoteDraft, PickNote } from '../../../components/notes/lesson-pick.ts';
+import type { PickNote } from '../../../components/notes/lesson-pick.ts';
 
 /** Mã của ghi nhớ đang thêm, chưa có trên trạm. */
 export const NEW_NOTE = 'new';
-export type Drafts = ReadonlyMap<string, NoteDraft>;
 /** Chữ đang gõ của mỗi sprint để riêng: thêm dở ở sprint này không hiện ở sprint khác. */
 export const newKey = (sprintId: string): string => `${NEW_NOTE}:${sprintId}`;
 
@@ -16,16 +15,18 @@ export const blankNote = (projectId: string, id: string): MemoryNote => ({
   source: { sessionId: null, stepId: null, cardId: null, commit: null, prUrl: null },
 });
 
-const toNote = (n: StationNote, projectId: string): MemoryNote => ({
+export const toNote = (n: StationNote, projectId: string): MemoryNote => ({
   ...empty, id: n.id, projectId, origin: n.origin, state: n.state, rev: n.rev, edited: n.edited, content: n.content, stop: n.stop, lesson: n.lesson,
   source: { sessionId: null, stepId: null, cardId: n.cardId, commit: n.commit, prUrl: n.prUrl }, createdAt: n.createdAt, decidedAt: n.decidedAt,
 });
 
 /** `gone`: chữ thay cho người đã rời nhóm. */
 export function toRows(notes: readonly StationNote[], board: BoardSnapshot, projectId: string, gone: string): PickNote[] {
-  const nameOf = (id: string) => board.members.find((m) => m.id === id)?.name ?? gone;
+  const names = new Map(board.members.map((m) => [m.id, m.name]));
+  const cards = new Map(board.cards.map((c) => [c.card.id, c.card]));
+  const nameOf = (id: string) => names.get(id) ?? gone;
   return notes.map((n) => {
-    const card = board.cards.find((c) => c.card.id === n.cardId)?.card;
+    const card = n.cardId === null ? undefined : cards.get(n.cardId);
     return { note: toNote(n, projectId), wanted: n.wantedBy.map(nameOf), late: n.late, from: [...(card ? [`${board.project.key}-${card.number} ${card.title}`] : []), nameOf(n.memberId)] };
   });
 }

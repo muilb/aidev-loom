@@ -11,7 +11,8 @@ export function useBoardPage() {
   const notes = useRef<HTMLButtonElement>(null);
   const was = useRef<BoardPage | null>(null);
   useEffect(() => {
-    if (page === null && was.current !== null) ({ accept, plan, table, notes })[was.current].current?.focus();
+    // Nút đã mở màn có thể không còn: sprint vừa đóng thì hết nút "Ghi nhớ".
+    if (page === null && was.current !== null) (({ accept, plan, table, notes })[was.current].current ?? plan.current)?.focus();
     was.current = page;
   }, [page]);
   return { page, open: setPage, close: () => setPage(null), buttons: { accept, plan, table, notes } };

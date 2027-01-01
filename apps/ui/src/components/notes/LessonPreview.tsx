@@ -74,10 +74,11 @@ function Missing({ p, rows }: { p: LessonPreviewProps; rows: ReturnType<typeof n
   );
 }
 
+type SummaryProps = { [K in 'preview' | 'notes' | 'pick' | 'taken' | 'edits']: LessonPreviewProps[K] };
 /** Dòng cạnh nút "Tạo PR": bao nhiêu file vào PR, bao nhiêu ghi nhớ chưa vào được và chúng đi đâu. */
-export function LessonSummary({ preview, notes, pick, taken }: Omit<LessonPreviewProps, Exclude<keyof LessonPreviewProps, 'preview' | 'notes' | 'pick' | 'taken'>>) {
+export function LessonSummary({ preview, notes, pick, taken, edits }: SummaryProps) {
   const { t } = useTranslation('f15');
-  const waiting = notReady(pick, notes, preview).length;
+  const waiting = notReady(pick, notes, preview, edits).length;
   return (
     <p className="nt-summary sh-hint" role="status">
       {t('notes.inPr', { count: filesInPr(preview, taken).length })}
@@ -95,7 +96,7 @@ export function LessonPreview(p: LessonPreviewProps) {
   const file = all.find((r) => r.key === p.openId)?.file;
   const item = p.notes.find((n) => n.note.id === p.openId);
   const cuts = (p.preview.cuts ?? []).filter((c) => c.noteId === p.openId);
-  const rows = notReady(p.pick, p.notes, p.preview);
+  const rows = notReady(p.pick, p.notes, p.preview, p.edits);
   const codes = rows.find((r) => r.noteId === p.openId)?.codes ?? [];
   const going = filesInPr(p.preview, p.taken).length;
   return (
@@ -103,7 +104,7 @@ export function LessonPreview(p: LessonPreviewProps) {
       <div className="nt-list">
         <section className="nt-group" aria-label={t('notes.files', { count: going })}>
           <h3>{t('notes.files', { count: going })}</h3>
-          <ul>{all.map((r) => <FileLine key={r.file.path} row={r} p={p} />)}</ul>
+          <ul>{all.map((r) => <FileLine key={r.key} row={r} p={p} />)}</ul>
         </section>
         <Missing p={p} rows={rows} />
       </div>

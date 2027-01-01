@@ -19,7 +19,7 @@ export function useSprintNotes(projectId: string, sprintId: string | undefined, 
 export function useNoteCommands(projectId: string) {
   const engine = useEngine();
   const qc = useQueryClient();
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ noteId: string; code: string } | null>(null);
   /** Xong hay bị từ chối đều chờ đọc lại, để bản mới của người khác hiện ngay cạnh chữ đang gõ. */
   const settled = async <T>(work: Promise<T>): Promise<T> => {
     try {
@@ -29,6 +29,7 @@ export function useNoteCommands(projectId: string) {
     }
   };
   return {
+    /** Lần "Muốn giữ" vừa hỏng, của đúng ghi nhớ nào. */
     error,
     add: (sprintId: string, content: MemoryNoteContent) => settled(engine.call('board.note.add', { projectId, sprintId, content })),
     save: (noteId: string, content: MemoryNoteContent, expectedRev: number) => settled(engine.call('board.note.save', { projectId, noteId, expectedRev, content })),
@@ -36,7 +37,7 @@ export function useNoteCommands(projectId: string) {
     want: (noteId: string, want: boolean): void => {
       setError(null);
       void settled(engine.call('board.note.want', { projectId, noteId, want }))
-        .catch((err: unknown) => setError(toApiError(err).reason ?? toApiError(err).code));
+        .catch((err: unknown) => setError({ noteId, code: toApiError(err).reason ?? toApiError(err).code }));
     },
   };
 }

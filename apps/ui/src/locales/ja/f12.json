@@ -501,7 +501,7 @@
         "providers": "プロバイダー",
         "minReadScope": "読み取り範囲",
         "allowUnscopedProviders": "読み取り範囲を強制できないプロバイダー",
-        "memoryProposals": "メモリの提案"
+        "memoryProposals": "一時メモ"
       },
       "value": {
         "requires": "{{range}} が必要です。",
@@ -510,7 +510,7 @@
         "noProvider": "使用できるプロバイダーがありません。2 つの版のリストに共通のプロバイダーがないためです。",
         "minReadScope": "ワークツリー内のみ。これより広く設定できません。",
         "allowUnscopedProviders": "使用できません。",
-        "memoryProposals": "セッションからメモリを提案しません。既存のメモリは引き続き読み取ります。"
+        "memoryProposals": "セッションからメモを記録しません。既存のメモリは引き続き読み取ります。"
       }
     },
     "memory": {
@@ -521,7 +521,7 @@
       "strategy": "戦略",
       "holdout": "ホールドアウト",
       "wiki": "wiki ソース",
-      "consolidator": "コンソリデーター",
+      "consolidator": "一時メモ",
       "phase3": "Phase 3 で対応します。",
       "coreFiles": "CLAUDE.md / AGENTS.md のサイズ",
       "coreFilesHint": "コアファイルは 8 KB 未満を推奨します。超える場合は一部をメモリストア（.aidev/memory/）へ移してください。",
@@ -531,7 +531,7 @@
       "costHint": "この端末での数値です。「推定」はローカルのカウンターで数えたもので、プロバイダーの課金値ではありません。",
       "inject": "ステップに挿入したメモリブロック",
       "read": "エージェントによるメモリファイルの読み取り",
-      "consolidate": "コンソリデーター",
+      "consolidate": "一時メモ",
       "decisions": "Jev 呼び出し（memory.*）",
       "tokens": "{{n}} トークン",
       "tokensEst": "{{n}} トークン（推定）",
@@ -549,9 +549,7 @@
       "off": "無効",
       "active": "active 戦略",
       "shadow": "shadow：",
-      "consolidateOff": "無効（off）",
-      "consolidatorPhase3": "コンソリデーターは Phase 3 で対応します。値はそのときのために保存されます。",
-      "consolidatorTeamOff": "設定にかかわらずコンソリデーターは実行されません。",
+      "consolidatorTeamOff": "設定にかかわらず一時メモは記録されません。",
       "holdoutInput": "ホールドアウト（%）",
       "holdoutNotNumber": "0〜100 の整数を入力してください。",
       "holdoutWarn": "セッションの {{n}} % がメモリなしで実行されます。",
@@ -567,7 +565,8 @@
       "coreFileTooLarge": "{{n}} バイト（8 KB 超）",
       "configUnsupported": "エンジンはまだメモリ設定を返しません。",
       "configNotFound": "プロジェクトが見つかりません。",
-      "configNoCommit": "この端末にはプロジェクトの設定コミットがまだありません。"
+      "configNoCommit": "この端末にはプロジェクトの設定コミットがまだありません。",
+      "consolidatorHint": "有効にすると、メモのステップがあるワークフローでは、セッションごとにエージェントが学びを記録します。メモリ画面で確認して選べます。無効にすると記録せず、そのためのトークンも使いません。"
     },
     "largeRepo": {
       "sparseTitle": "部分チェックアウト",

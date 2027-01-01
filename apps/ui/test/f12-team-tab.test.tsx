@@ -47,7 +47,7 @@ describe('Tab Ràng buộc nhóm (T-12-28)', () => {
       ['Provider', 'Chỉ dùng được: claude, codex.', 'Cả hai'],
       ['Phạm vi đọc', 'Chỉ trong worktree; không đặt rộng hơn được.', 'Bản trên máy'],
       ['Provider không ép được phạm vi đọc', 'Không cho dùng.', 'Bản nhóm'],
-      ['Đề xuất memory', 'Không đề xuất memory từ session; vẫn đọc memory đã có.', 'Bản trên máy'],
+      ['Ghi nhớ tạm', 'App không ghi nhớ từ session; vẫn đọc memory đã có.', 'Bản trên máy'],
     ]);
     expect(env.panel.textContent).toContain('abcdef012345');
     expect(env.panel.querySelectorAll('button, input, select, textarea')).toHaveLength(0);

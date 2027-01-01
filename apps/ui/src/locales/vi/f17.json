@@ -449,6 +449,7 @@
     "offline": "Đang mất kết nối nên chưa tải được ghi nhớ.",
     "loadError": "Không tải được ({{code}}).",
     "failed": "Chưa gửi được ({{code}}).",
+    "decided": "Ghi nhớ này vừa được chốt nên không lưu được nữa. Chữ bạn gõ vẫn còn ở đây để chép lại.",
     "history": "Lịch sử",
     "did": {
       "add": "thêm ghi nhớ",

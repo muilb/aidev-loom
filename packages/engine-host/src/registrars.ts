@@ -277,7 +277,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     roles,
     ...(deps.decisions ? [deps.decisions] : []),
     ...(deps.guardTest ? [deps.guardTest] : []),
-    ...(deps.stationKey ? [boardRegistrar({ key: deps.stationKey, dispatch, onEdited: (f) => (boardEdited = f), onStopAll: () => void stops++, rework: () => rework, onNotes: (s) => (noteStation = s), onOnline: () => reportLessons(), onClose: deps.onClose, onError })] : []),
+    ...(deps.stationKey ? [boardRegistrar({ key: deps.stationKey, dispatch, config: deps.git ? gitConfigReader(deps.git, onError ?? (() => {})) : undefined, onEdited: (f) => (boardEdited = f), onStopAll: () => void stops++, rework: () => rework, onNotes: (s) => (noteStation = s), onOnline: () => reportLessons(), onClose: deps.onClose, onError })] : []),
     ...prFeedback, ...prReview,
     // audit đứng cuối (test audit-wiring lấy registrar cuối).
     auditRegistrar(deps),

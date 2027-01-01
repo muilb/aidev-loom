@@ -5,7 +5,8 @@ import { forkSession, type HandlerRegistrar, runtimeOf } from '@aidev/kernel';
 import { type BoardDeps, registerBoardHandlers, type ReworkPort, type SessionPort } from '@aidev/service-board';
 import { createNoteStore, type NoteStation } from '@aidev/service-memory-notes';
 import { createPrStore } from '@aidev/service-pr-feedback';
-import { createProjectStore } from '@aidev/service-project';
+import type { ConfigGitPort } from '@aidev/service-config';
+import { createProjectStore, readTeamLock } from '@aidev/service-project';
 import { createSettingsStore } from '@aidev/service-settings';
 import { askShared } from './ask-shared.ts';
 import type { PrCardPort } from '@aidev/service-pr-review';
@@ -32,6 +33,16 @@ export function caller(dispatch: RouterHost['dispatch'] | undefined) {
     if (!res) throw new ApiFailure(apiError('unsupported', 'Chưa nối router của engine', { reason: 'not_configured' }));
     if (!res.ok) throw new ApiFailure(res.error);
     return res.output as ApiOutput<N>;
+  };
+}
+/** Project còn bật ghi nhớ tạm và nhóm không cấm (F15 R36, R37). Chưa đọc được luật của nhóm thì ném: chưa biết, không phải được phép. */
+export function notesEnabled(dispatch: RouterHost['dispatch'] | undefined, config: ConfigGitPort | undefined, projects: Pick<ReturnType<typeof createProjectStore>, 'getActive'>) {
+  const call = caller(dispatch);
+  return async (projectId: string): Promise<boolean> => {
+    const row = projects.getActive(projectId);
+    const [memory, team] = await Promise.all([call('query', 'memory.config', { projectId }), row && config ? readTeamLock(config, row) : null]);
+    if (team === null || team.unreadable) throw new ApiFailure(apiError('conflict', 'Chưa đọc được ràng buộc nhóm', { reason: 'team_config_invalid' }));
+    return memory.effective.consolidate !== 'off' && team.restrict.memoryProposals !== 'deny';
   };
 }
 /** Kết quả của `work`, hoặc `late` khi quá hạn. */
@@ -158,6 +169,8 @@ export function cardForReview(dispatch: RouterHost['dispatch'] | undefined): PrC
 export interface BoardWiring {
   key: StationKeyPort;
   dispatch: RouterHost['dispatch'] | undefined;
+  /** Đọc `.aidev/` của project, để biết luật của nhóm. */
+  config: ConfigGitPort | undefined;
   onEdited(listener: () => void): void;
   /** "Dừng hết" vừa được bấm: phần giao sửa theo góp ý đang chạy dở phải dừng (F17 R17). */
   onStopAll(): void;
@@ -171,16 +184,15 @@ export interface BoardWiring {
   onError: ((err: unknown) => void) | undefined;
 }
 
-export function boardRegistrar({ key, dispatch, onEdited, onStopAll, rework, onNotes, onOnline, onClose, onError }: BoardWiring): HandlerRegistrar {
+export function boardRegistrar({ key, dispatch, config, onEdited, onStopAll, rework, onNotes, onOnline, onClose, onError }: BoardWiring): HandlerRegistrar {
   return (r) => {
     const settings = createSettingsStore(r.services);
     const projects = createProjectStore(r.services.db);
     const feedback = createPrStore(r.services);
     const rt = runtimeOf(r.services);
     const continuePr: ContinuePort | undefined = rt && (async (input, continues) => (await forkSession(r.services, rt, r.publish.bind(r), input, { sha: continues.sha, continues })).id);
-    const call = caller(dispatch);
     const stop = registerBoardHandlers(r, {
-      notes: { store: createNoteStore(r.services), enabled: async (projectId) => (await call('query', 'memory.config', { projectId })).effective.consolidate !== 'off', attach: onNotes, onOnline },
+      notes: { store: createNoteStore(r.services), enabled: notesEnabled(dispatch, config, projects), attach: onNotes, onOnline },
       pr: { look: async (id) => (await rework()?.look(id)) ?? null, refresh: async (id, maxAgeMs) => rework()?.refresh(id, maxAgeMs) },
       key, settings: { get: () => settings.get().board ?? DEFAULT_BOARD_SETTINGS, write: (patch) => settings.writeBoard(patch), onEdited },
       workflow: workflowPort(dispatch), sessions: sessionPort(dispatch, () => settings.get().budget.session.tokens, { ids: () => feedback.fixSessions(), stopStarting: onStopAll }, continuePr), onError,

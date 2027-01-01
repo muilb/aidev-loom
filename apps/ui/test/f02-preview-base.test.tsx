@@ -184,7 +184,7 @@ describe('Base trong Xem trước (F02 R6, R7)', () => {
     await open({ teamRestrictions: { decisions: 'deny', providers: ['claude'], minReadScope: 'worktree', allowUnscopedProviders: false, memoryProposals: 'deny' } });
     const dd = screen.getByText('Ràng buộc nhóm').nextElementSibling as HTMLElement;
     expect(within(dd).getAllByRole('listitem').map((l) => l.textContent)).toEqual([
-      'Jev bị tắt', 'Chỉ dùng provider: claude', 'Agent chỉ đọc trong worktree', 'Không dùng provider không giới hạn được phạm vi đọc', 'Không tạo đề xuất memory',
+      'Jev bị tắt', 'Chỉ dùng provider: claude', 'Agent chỉ đọc trong worktree', 'Không dùng provider không giới hạn được phạm vi đọc', 'Không ghi nhớ tạm',
     ]);
     cleanup();
     await open();

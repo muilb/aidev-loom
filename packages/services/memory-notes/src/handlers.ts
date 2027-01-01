@@ -83,6 +83,8 @@ export function registerMemoryNoteHandlers(router: KernelRouter, { every, onErro
   router.handle('memory.note.restore', decide('open'));
   router.handle('memory.note.toStation', ({ projectId, noteId, rev }) => {
     const [note, to] = [need(projectId, noteId), station()];
+    // Đã chọn hay đã bỏ thì hàng chờ không gửi nữa: báo lỗi, đừng trả thành công.
+    if (note.state !== 'open') throw new ApiFailure(apiError('conflict', 'Ghi nhớ đã thành bài học hoặc đã bỏ', { reason: 'not_open' }));
     fresh(note, rev);
     if (to === null) throw new ApiFailure(apiError('conflict', 'Máy này chưa nối trạm', { reason: 'not_joined' }));
     if (!note.onStation) to.send(note);
