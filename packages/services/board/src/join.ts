@@ -7,12 +7,12 @@ import type { BoardDeps, BoardServices } from './ports.ts';
 import { stationRecorder } from './record.ts';
 
 /**
- * Bản sao bảng và hàng chờ thuộc về lần tham gia cũ: khoá đó không gửi hay đọc được nữa. Việc đã nhận cũng bỏ, để người nối sau trên
+ * Bản sao bảng và hai hàng chờ thuộc về lần tham gia cũ: khoá đó không gửi hay đọc được nữa. Việc đã nhận cũng bỏ, để người nối sau trên
  * máy này không thừa hưởng. Bản nháp kế hoạch sprint thì còn, tới khi nối lại mới biết có phải người khác không (R37).
  */
 function forgetBoard(db: BoardServices['db'], cache: BoardCache): void {
   cache.clear();
-  db.exec('DELETE FROM board_outbox; DELETE FROM board_accept; DELETE FROM board_link;');
+  db.exec('DELETE FROM board_outbox; DELETE FROM board_note_outbox; DELETE FROM board_accept; DELETE FROM board_link;');
 }
 
 export function createMembership(services: BoardServices, deps: BoardDeps, connection: Connection, cache: BoardCache, plans: PlanStore) {

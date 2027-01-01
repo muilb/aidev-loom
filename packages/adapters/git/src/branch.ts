@@ -91,17 +91,30 @@ export async function namespaceTaken(git: GitClient, repo: string, user: string)
   return branch === undefined ? null : { branch, remote: true };
 }
 
+/** Tên branch khớp `names` (có thể có `*`) đang dùng ở local hoặc trên `origin`, hay đang bị khoá. */
+async function takenNames(git: GitClient, { repo, user }: { repo: string; user: string }, names: readonly string[]): Promise<Set<string>> {
+  if (!BranchUserSchema.safeParse(user).success) throw new WorkspaceError('namespace_violation', `Namespace không hợp lệ: ${user}`);
+  const refs = names.map((n) => `refs/heads/${n}`);
+  const local = await git.out(repo, ['for-each-ref', '--format=%(refname:strip=2)', ...refs]);
+  return new Set([...local.split('\n'), ...(await lockedNames(git, repo, user)), ...(await remoteHeads(git, repo, refs))]);
+}
+
 /** `aidev/<user>/<seq>-<slug>`; trùng ở local hoặc trên `origin`, hoặc đang bị khoá → hậu tố `-2`, `-3`… (R1, AC-10-13). */
 export async function branchName(git: GitClient, req: BranchNameRequest): Promise<string> {
-  if (!BranchUserSchema.safeParse(req.user).success) {
-    throw new WorkspaceError('namespace_violation', `Namespace không hợp lệ: ${req.user}`);
-  }
   if (!Number.isSafeInteger(req.seq) || req.seq < 1) throw new WorkspaceError('git_failed', `seq không hợp lệ: ${req.seq}`);
   const base = `aidev/${req.user}/${req.seq}-${sessionSlug(req.title, req.workflowId)}`;
-  const local = await git.out(req.repo, ['for-each-ref', '--format=%(refname:strip=2)', `refs/heads/${base}`, `refs/heads/${base}-*`]);
-  const taken = new Set([...local.split('\n'), ...(await lockedNames(git, req.repo, req.user)), ...(await remoteHeads(git, req.repo, [`refs/heads/${base}`, `refs/heads/${base}-*`]))]);
+  const taken = await takenNames(git, req, [base, `${base}-*`]);
   if (!taken.has(base)) return base;
   let n = 2;
   while (taken.has(`${base}-${n}`)) n++;
   return `${base}-${n}`;
+}
+
+/** `aidev/<user>/memory-<n>` (F15 R39), `n` nhỏ nhất từ `from` chưa ai dùng. */
+export async function memoryBranchName(git: GitClient, req: { repo: string; user: string; from: number }): Promise<string> {
+  const base = `aidev/${req.user}/memory-`;
+  const taken = await takenNames(git, req, [`${base}*`]);
+  let n = Math.max(1, req.from);
+  while (taken.has(`${base}${n}`)) n++;
+  return `${base}${n}`;
 }

@@ -739,11 +739,13 @@ memory_notes(id PK, project_id FK, session_id FK?, step_run_id FK?, origin, note
 memory_batches(id PK, project_id FK, station_sprint_id?, decided_by?, decided_at?, base_sha, content_hash, note_ids_json, branch?, pr_url?, state, created_at)
              -- một lần xem trước và tạo PR bài học (F15 R39); state: draft (lúc xem trước)|committed|pushed|failed
 memory_commits(sha PK, session_id FK?, approval_id FK?, batch_id FK?, content_hash, entry_ids_json, created_at)
+memory_group_runs(id PK, project_id FK, provider, model, input_tokens, output_tokens, cache_read, cache_write, error_code?, created_at)
+             -- một lượt "Nhờ AI gom nhóm" (F15 R38, R47), không thuộc session nào; chỉ số đếm và mã lỗi, không có chữ. Migration 021
              -- đúng một kiểu: (session_id, approval_id) hoặc batch_id
 personal_memory(id PK, project_id FK?, title, summary, body, tags_json, paths_json, created_at, updated_at)
 memory_eval_runs(id PK, project_id FK, strategies_json, dataset_hash, metrics_json, created_at)
 leases(session_id PK FK, executor_id, acquired_at)
-board_link, board_accept, board_outbox, board_cache, board_plan   -- Phase 3 (F17 §6): thẻ ↔ session, nội dung đã nhận (mã băm), hàng chờ gửi trạm, bản sao bảng việc (tải lại được), kế hoạch sprint đang soạn và mã của lần đưa đi (migration 012); cột chốt ở plan F17. Thẻ nháp (F17 R42) không có bảng riêng: thẻ nháp nào đã thành thẻ nào đọc từ event `board_drafts_sent`, `board_draft_created`. Bảng của trạm nằm trong DB riêng của trạm, không ở đây
+board_link, board_accept, board_outbox, board_note_outbox, board_cache, board_plan   -- Phase 3 (F17 §6): thẻ ↔ session, nội dung đã nhận (mã băm), hàng chờ gửi trạm, hàng chờ gửi ghi nhớ (migration 020, kèm `memory_notes.auto_send` là lý do ở lại máy hoặc `ok` và sprint lúc bắt đầu của `board_link`), bản sao bảng việc (tải lại được), kế hoạch sprint đang soạn và mã của lần đưa đi (migration 012); cột chốt ở plan F17. Thẻ nháp (F17 R42) không có bảng riêng: thẻ nháp nào đã thành thẻ nào đọc từ event `board_drafts_sent`, `board_draft_created`. Bảng của trạm nằm trong DB riêng của trạm, không ở đây
 session_inputs   -- Phase 3 (F18 §6): ảnh và file chữ đính kèm, theo yêu cầu của session hoặc theo một tin chat; nội dung ở <AIDEV_HOME>/sessions/<id>/inputs/
 pr_watch(pr_url PK, project_id FK, session_id FK, state, snapshot_json, head_sha, changed_at, approved, changes_requested, new_count, read_at, next_read_at, error)   -- Phase 3 (F10 R11, R12), migration 011: lần đọc gần nhất của PR do máy này tạo
              -- session_id: session đẩy gần nhất lên PR; state: open | merged | closed | unknown; snapshot_json: góp ý đã che secret, mỗi lần đọc thay bản cũ; error: mã lý do, không có thông điệp của `gh`
@@ -855,8 +857,8 @@ Khai báo trong `contracts/api.ts`, mỗi mục có schema input/output (zod). `
 | command | `memory.eval.run` | F15 |
 | command | `memory.note.save / drop / restore / toStation`, `memory.lessons.preview / createPr / group`, `memory.personal.save / remove` | F15 |
 | command | `project.trust({projectId, configSha, commandsHash})` (tin cậy / tin cậy lại; hai hash phải khớp bản người dùng đã xem trong `project.trustInfo`, lệch → `conflict`) | F12 |
-| query | `board.get({projectId})`, `board.card({cardId})`, `board.status()`, `board.plan.get({projectId})`, `board.drafts.get({projectId, source})` (Phase 3) | F17 |
-| command | `board.join / confirmCert / leave / linkProject`, `board.card.save / move / accept / start / release / review`, `board.sprint.open / close`, `board.plan.save / discard / send / resume`, `board.drafts.create`, `board.pause / resume / stopAll` (Phase 3; chỉ từ UI, INV-10; danh sách và schema chốt ở plan F17) | F17 |
+| query | `board.get({projectId})`, `board.card({cardId})`, `board.status()`, `board.plan.get({projectId})`, `board.drafts.get({projectId, source})`, `board.notes({projectId, sprintId})`, `board.note.log({projectId, noteId})` (Phase 3) | F17 |
+| command | `board.join / confirmCert / leave / linkProject`, `board.card.save / move / accept / start / release / review`, `board.sprint.open / close`, `board.plan.save / discard / send / resume`, `board.drafts.create`, `board.note.add / save / want`, `board.pause / resume / stopAll` (Phase 3; chỉ từ UI, INV-10; danh sách và schema chốt ở plan F17) | F17 |
 | query | `pr.feedback({sessionId})` → PR, góp ý đã đọc, số người duyệt / yêu cầu sửa, giờ đọc cuối, lỗi, sửa tiếp được không và vì sao, commit cuối, các commit không do app đẩy và file chúng đổi; `pr.fixSummary({sessionId})` → câu trả lời cuối của lần sửa, đã bị cắt bớt chưa, và commit đã đẩy (F10 R16); `pr.pushBlocked({sessionId})` → vì sao không đẩy tiếp được vào PR cũ, hoặc `null` (F10 R8b); `pr.feedbackSummary({projectId})` → số góp ý mới và session đang sửa theo từng PR (Phase 3) | F10, F03, F17 |
 | command | `pr.feedback.refresh({sessionId})`, `pr.feedback.start({sessionId, headSha, items: [{id, contentHash}], note?, frameId, newPr?})` → `{session}` (Phase 3; chỉ từ UI, INV-10). `session.resume` nhận thêm `newPr?: true` (F10 R8b) | F10, F03 |
 | query | `ping()` → `{pong, apiVersion}` (kiểm kết nối và phiên bản API, 01 §4) | |

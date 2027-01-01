@@ -216,7 +216,7 @@ describe('app tắt hay mất mạng khi trạm vừa cấp mã giữ', () => {
   const reopen = async (t: Awaited<ReturnType<typeof setup>>, before: (db: KernelEnv['db']) => void = () => undefined) => {
     t.stop();
     const { env, until } = engine({ address: t.s.address, cert: t.s.cert, joined: JOINED }, KEY, kernelEnv(), { get: () => ({ remote: null, linkedId: ID }), link: () => true });
-    for (const { id, mark } of t.asking()) env.db.prepare('INSERT INTO board_link VALUES (?, NULL, ?, ?, 1, ?, 1, ?)').run(id, LOCAL, C.cardId, T_NOW, mark);
+    for (const { id, mark } of t.asking()) env.db.prepare('INSERT INTO board_link VALUES (?, NULL, ?, ?, 1, ?, 1, ?, NULL)').run(id, LOCAL, C.cardId, T_NOW, mark);
     before(env.db);
     await until('online');
     return { links: () => env.db.prepare('SELECT claim_token AS token, session_id AS session, closed_at IS NULL AS open FROM board_link').all(), audit: () => env.events.map((x) => [x.type, x.actor, x.payload]) };
@@ -251,7 +251,7 @@ describe('app tắt hay mất mạng khi trạm vừa cấp mã giữ', () => {
       add.run(ID, 1, LOCAL, request, 1);
       add.run(EPOCH, 2, LOCAL, 'việc khác', T_NOW);
       add.run(JOB, 3, LOCAL, request, T_NOW);
-      db.prepare("INSERT INTO board_link VALUES ('khác', ?, ?, 'thẻ khác', 1, 1, 1, NULL)").run(JOB, LOCAL);
+      db.prepare("INSERT INTO board_link VALUES ('khác', ?, ?, 'thẻ khác', 1, 1, 1, NULL, NULL)").run(JOB, LOCAL);
       add.run('01J0000000000000000000000Q', 4, ID, request, T_NOW);
       add.run(SESSION, 5, LOCAL, request, T_NOW);
     });
@@ -293,7 +293,7 @@ describe('app tắt hay mất mạng khi trạm vừa cấp mã giữ', () => {
 
   it('lần xin dở dang không che session của lần trước', async () => {
     const t = await setup();
-    t.env.db.prepare(`INSERT INTO board_link VALUES ('T', '${EPOCH}', ?, ?, 1, 1, 1, NULL)`).run(LOCAL, C.cardId);
+    t.env.db.prepare(`INSERT INTO board_link VALUES ('T', '${EPOCH}', ?, ?, 1, 1, 1, NULL, NULL)`).run(LOCAL, C.cardId);
     t.s.dropReplies = 2;
     await t.refused();
     expect((await t.env.call('board.get', { projectId: LOCAL })).local[0]).toMatchObject({ sessionId: EPOCH });

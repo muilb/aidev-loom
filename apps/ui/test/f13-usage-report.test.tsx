@@ -174,12 +174,12 @@ describe('Báo cáo usage (T-13-17)', () => {
     ]);
   });
 
-  it('AC-15-30: Memory — phần chèn, đọc và tỉ lệ ghi "ước lượng"; consolidator và Jev ghi "đo chính xác"', async () => {
+  it('AC-15-30: Memory — phần chèn, đọc và tỉ lệ ghi "ước lượng"; ghi nhớ tạm và Jev ghi "đo chính xác"', async () => {
     await setup({ data: { turns: [turn()], memory: { injectTokensEst: 18_400, readTokensEst: 5200, consolidateTokens: 700, decisionTokens: 3900, shareOfBudgetTokens: 0.0004 } } });
     expect(cells(await table('Memory'))).toEqual([
       ['Memory chèn vào prompt', '18.400', 'ước lượng'],
       ['Agent đọc file memory', '5.200', 'ước lượng'],
-      ['Bước ghi nhớ', '700', 'đo chính xác'],
+      ['Ghi nhớ tạm', '700', 'đo chính xác'],
       ['Jev cho memory (điểm memory.*)', '3.900', 'đo chính xác'],
       ['Tỉ lệ trên tổng token tính vào budget', '< 0,1%', 'ước lượng'],
     ]);

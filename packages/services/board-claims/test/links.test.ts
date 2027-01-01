@@ -9,7 +9,7 @@ const C = { token: 'T', projectId: '01J0000000000000000000000P', cardId: '01J000
 function setup(returned?: Returned) {
   const env = kernelEnv();
   // Hai bảng của migration 008 tới 010, chỉ phần test này đụng tới.
-  env.db.exec(`CREATE TABLE board_link (claim_token TEXT PRIMARY KEY, session_id TEXT, project_id TEXT, card_id TEXT, attempt INTEGER, created_at INTEGER, closed_at INTEGER, asking_mark TEXT);
+  env.db.exec(`CREATE TABLE board_link (claim_token TEXT PRIMARY KEY, session_id TEXT, project_id TEXT, card_id TEXT, attempt INTEGER, created_at INTEGER, closed_at INTEGER, asking_mark TEXT, sprint_id TEXT);
     CREATE TABLE board_accept (card_id TEXT PRIMARY KEY); INSERT INTO board_accept VALUES ('${C.cardId}');`);
   const drop: Returned = (cardId) => void env.db.prepare('DELETE FROM board_accept WHERE card_id = ?').run(cardId);
   const links = createLinks(env.router.services, (cardId) => (drop(cardId), returned?.(cardId)));

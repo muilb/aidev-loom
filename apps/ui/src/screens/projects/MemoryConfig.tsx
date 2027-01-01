@@ -13,7 +13,7 @@ import { HoldoutEditor, RetrievalEditor } from './MemoryEditors.tsx';
 import { configFileView } from './config-file-model.ts';
 import { ConfigFileNotes } from './ConfigFileNotes.tsx';
 import { MemoryField, SelectEditor } from './MemoryField.tsx';
-import { CONSOLIDATE_OPTIONS, coreFileTooLarge, MEMORY_KEYS, withCurrent, type MemoryKey } from './memory-config-model.ts';
+import { coreFileTooLarge, MEMORY_KEYS, notesOptions, type MemoryKey } from './memory-config-model.ts';
 import { useProjectConfig } from './hooks.ts';
 import { TeamLocked } from './TeamLocked.tsx';
 import { useMemoryForm, type MemoryForm } from './useMemoryForm.ts';
@@ -29,7 +29,6 @@ function Fields({ form, cfg, config }: { form: MemoryForm; cfg: MemoryConfigOutp
   const { enabled, level, retrieval, consolidate } = form.fields;
   const row = (field: MemoryKey) => ({ form, cfg, field });
   const onOff = (v: string) => t(v === 'on' ? 'projects.memory.on' : 'projects.memory.off');
-  const off = (v: string) => (v === 'off' ? t('projects.memory.consolidateOff') : v);
   return (
     <>
       <MemoryField {...row('enabled')} label={t('projects.memory.enabled')}>
@@ -46,8 +45,8 @@ function Fields({ form, cfg, config }: { form: MemoryForm; cfg: MemoryConfigOutp
         <p className="sh-hint">{t('projects.memory.holdoutPhase2')}</p>
       </MemoryField>
       <MemoryField {...row('consolidate')} label={t('projects.memory.consolidator')}>
-        <SelectEditor draft={consolidate} label={t('projects.memory.consolidator')} options={withCurrent(CONSOLIDATE_OPTIONS, cfg.effective.consolidate)} format={off} />
-        <p className="sh-hint">{t('projects.memory.consolidatorPhase3')}</p>
+        <SelectEditor draft={consolidate} label={t('projects.memory.consolidator')} options={notesOptions(cfg.effective.consolidate)} format={(v) => onOff(v === 'off' ? 'off' : 'on')} />
+        <p className="sh-hint">{t('projects.memory.consolidatorHint')}</p>
         {config && (
           <TeamLocked config={config} item="memoryProposals">
             {t('projects.team.value.memoryProposals')} {t('projects.memory.consolidatorTeamOff')}

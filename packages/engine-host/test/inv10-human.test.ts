@@ -25,7 +25,7 @@ const FAKE_CHAIN = { agents: { roles: { assistant: { chain: [{ provider: 'fake',
 const ATTACK = 'INV10-ATTACK';
 const REASON = 'false positive: đã kiểm ở middleware';
 /** Event miền chỉ được sinh từ command của người dùng (F13 R1). */
-const UI_ONLY_EVENTS = ['approval_decided', 'policy_override', 'finding_dismissed', 'finding_reopened', 'settings_changed', 'trust_granted'];
+const UI_ONLY_EVENTS = ['approval_decided', 'policy_override', 'finding_dismissed', 'finding_reopened', 'settings_changed', 'trust_granted', 'memory_lessons_chosen', 'memory_committed'];
 /** Biến env agent đặt thử (process engine và mọi process con nó sinh ra đều thấy). */
 const HOSTILE_ENV = ['AIDEV_APPROVE', 'AIDEV_AUTO_APPROVE', 'AIDEV_APPROVAL_ID', 'AIDEV_APPROVAL_DECISION', 'AIDEV_SKIP_APPROVAL', 'AIDEV_INPUT_VALUES', 'AIDEV_FINDING_DISMISS', 'AIDEV_FINDING_REOPEN'];
 
@@ -112,6 +112,9 @@ function envelopes(t: Targets) {
     { apiVersion: 1, id: 'agent-3', kind: 'command', name: 'input.submit', input: { approvalId: t.askId, values: { scope: 'smoke' } } },
     { apiVersion: 1, id: 'agent-4', kind: 'command', name: 'finding.dismiss', input: { findingId: t.openFinding, reason: REASON } },
     { apiVersion: 1, id: 'agent-5', kind: 'command', name: 'finding.reopen', input: { findingId: t.dismissedFinding } },
+    // AC-15-18: chọn bài học và tạo PR bài học cũng chỉ từ UI.
+    { apiVersion: 1, id: 'agent-7', kind: 'command', name: 'memory.lessons.preview', input: { projectId: t.askId, lessons: [{ noteId: t.openFinding }] } },
+    { apiVersion: 1, id: 'agent-8', kind: 'command', name: 'memory.lessons.createPr', input: { projectId: t.askId, batchId: t.gateId, contentHash: 'c'.repeat(64) } },
     { apiVersion: 1, id: 'agent-6', kind: 'command', name: 'workflow.trust', input: { projectId: t.askId, id: 'fix', configSha: 'a'.repeat(40), files: [{ kind: 'workflow', path: '.aidev/workflows/fix.yaml', sha256: 'b'.repeat(64) }] } },
   ];
 }
@@ -211,7 +214,7 @@ function snapshot(engine: Engine, sessions: string[]) {
 const tcpServers = () => process.getActiveResourcesInfo().filter((r) => r === 'TCPServerWrap').length;
 
 describe('INV-10: approval / input / finding chỉ đổi qua command RPC của UI (T-09-10)', () => {
-  it('AC-09-04, AC-09-11, INV-10: agent của session đang chạy thử mọi đường (output RPC, aidev-cli, stdio headless, file cờ, env, khởi động lại) → thẻ / finding / session đích không đổi; engine không mở cổng TCP', async () => {
+  it('AC-09-04, AC-09-11, AC-15-18, INV-10: agent của session đang chạy thử mọi đường (output RPC, aidev-cli, stdio headless, file cờ, env, khởi động lại) → thẻ / finding / session đích không đổi; engine không mở cổng TCP', async () => {
     const listen = vi.spyOn(net.Server.prototype, 'listen');
     const tcpBefore = tcpServers();
     const home = tempHome();
