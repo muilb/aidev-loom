@@ -53,6 +53,7 @@ import { previewPorts, projectPlugin } from './preview.ts';
 import { lessonGit } from './memory-lessons.ts';
 import { gitMemoryPorts } from './memory-tree.ts';
 import { registerMemoryWithEval } from './memory-eval.ts';
+import { memoryGroupRegistrar } from './memory-group.ts';
 import { engineCatalog } from './project-workflows.ts';
 import { prFeedbackRegistrar } from './pr-feedback.ts';
 import { prReviewRegistrar } from './pr-review.ts';
@@ -187,13 +188,13 @@ function trustRegistrars({ git, catalog, userTrust, onError }: RegistrarDeps): H
 const outlineRegistrars = ({ git }: RegistrarDeps): HandlerRegistrar[] => (git ? [(r) => registerRepoOutlineHandlers(r, repoOutlinePort({ git: git.git, db: r.services.db }))] : []);
 
 /** Ghi nhớ tạm (F15 R35, T-15-36): chỉ dọn định kỳ khi có chỗ đăng ký việc dừng. PR bài học (R39, T-15-37) cần git và `<AIDEV_HOME>`. */
-const notesRegistrar = ({ git, ghLogin, diagnostics, onClose, onError }: RegistrarDeps, appVersion: string | undefined, station: () => NoteStation | null): HandlerRegistrar => (r) => {
+const notesRegistrar = ({ git, ghLogin, diagnostics, onClose, onError }: RegistrarDeps, station: () => NoteStation | null, appVersion: string | undefined): HandlerRegistrar => (r) => {
   const closing = new AbortController();
   const home = diagnostics?.home?.root;
   const lessons = git?.workspace && home
     ? lessonGit(r.services, { git, workspace: git.workspace, config: gitConfigReader(git, onError ?? (() => {})), ghLogin, aidevHome: home, appVersion, neverPassEnv: () => diagnostics.secretEnvKeys ?? [], signal: closing.signal })
     : undefined;
-  const stop = registerMemoryNoteHandlers(r, { every: onClose && repeat, onError, git: lessons, station });
+  const stop = registerMemoryNoteHandlers(r, { every: onClose && repeat, onError, station, git: lessons });
   onClose?.(() => (closing.abort(), stop()));
 };
 
@@ -207,7 +208,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
   const homeRoot = diagnostics?.home?.root;
   // Cấu hình agent của project (T-12-20): một port cho `agents.resolve`, Xem trước và kiểm chuỗi lúc lưu (AC-06-11, T-06-32).
   const appVersion = diagnostics?.versions?.['app'] === 'unknown' ? undefined : diagnostics?.versions?.['app'];
-  const agentConfig = (r: KernelRouter) => projectAgentConfig(r.services, { config: git ? gitConfigReader(git, onError ?? (() => {})) : undefined, appVersion, onError });
+  const agentConfig = (r: Pick<KernelRouter, 'services'>) => projectAgentConfig(r.services, { config: git ? gitConfigReader(git, onError ?? (() => {})) : undefined, appVersion, onError });
   const project: HandlerRegistrar = git
     ? (r) => registerProjectHandlers(r, {
       onError,
@@ -272,7 +273,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     // Hàng / thẻ "Cần bạn" (T-09-07, T-09-13): chỉ đọc DB. `session.steps` / `memoryUsage` / `audit.list` / `usage.report` /
     // `session.checks` đăng ký cùng `tree`; `session.diff` cũng vậy khi có git.
     registerApprovalViewHandlers,
-    memory, notesRegistrar(deps, appVersion, () => noteStation),
+    memory, notesRegistrar(deps, () => noteStation, appVersion), ...(homeRoot ? [memoryGroupRegistrar({ home: homeRoot, agents: agentConfig, onError, onClose: deps.onClose })] : []),
     roles,
     ...(deps.decisions ? [deps.decisions] : []),
     ...(deps.guardTest ? [deps.guardTest] : []),

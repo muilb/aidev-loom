@@ -15,7 +15,7 @@ const WAITING: ReadonlySet<MemoryNoteHold> = new Set(['queued', 'station_old', '
 export function StationLine({ note, busy, onSend }: { note: MemoryNote; busy: boolean; onSend(): void }) {
   const { t } = useTranslation('f15');
   if (note.onStation) return <p className="mm-station sh-hint">{t('notes.station.sent')}</p>;
-  if (note.hold === undefined) return null;
+  if (note.hold === undefined || note.state !== 'open') return null;
   return (
     <p className="mm-station">
       <span className="sh-hint">{t(`notes.station.why.${WHY[note.hold]}`)}</span>

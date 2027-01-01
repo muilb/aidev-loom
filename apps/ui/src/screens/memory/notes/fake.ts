@@ -30,7 +30,7 @@ export interface FakeNotesOptions {
 
 const hex = (text: string, size: number) => [...text].reduce((h, c) => (Math.imul(h, 31) + (c.codePointAt(0) ?? 0)) >>> 0, 7).toString(16).padStart(8, '0').repeat(8).slice(0, size);
 
-export function createFakeNotes({ notes: start = defaultFakeNotes(), pr = () => ({}) }: FakeNotesOptions = {}): { handlers: Handlers; notes(): MemoryNote[] } {
+export function createFakeNotes({ notes: start = defaultFakeNotes(), pr = () => ({}) }: FakeNotesOptions = {}): { handlers: Handlers; notes(): MemoryNote[]; put(n: MemoryNote): void } {
   const notes = new Map(start.map((n) => [n.id, n]));
   const batches = new Map<string, { input: Preview; hash: string }>();
   const need = (id: string): MemoryNote => {
@@ -61,6 +61,7 @@ export function createFakeNotes({ notes: start = defaultFakeNotes(), pr = () => 
   };
   return {
     notes: () => [...notes.values()],
+    put: (n) => void put(n),
     handlers: {
       'memory.notes': ({ projectId, state, cursor, limit }) => {
         const rows = [...notes.values()].filter((n) => n.projectId === projectId && (state === undefined || n.state === state)).sort((a, b) => b.createdAt - a.createdAt);
@@ -78,6 +79,7 @@ export function createFakeNotes({ notes: start = defaultFakeNotes(), pr = () => 
       'memory.note.restore': ({ noteId }) => put({ ...need(noteId), state: 'open', decidedAt: null }),
       'memory.note.toStation': ({ noteId, rev }) => {
         const n = need(noteId);
+        if (n.state !== 'open') throw new ApiFailure(apiError('conflict', 'đã chọn hay đã bỏ', { reason: 'not_open' }));
         fresh(n, rev);
         return put({ ...n, hold: 'queued' });
       },

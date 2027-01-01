@@ -717,6 +717,8 @@ memory_notes(id PK, project_id FK, session_id FK?, step_run_id FK?, origin, note
 memory_batches(id PK, project_id FK, station_sprint_id?, decided_by?, decided_at?, base_sha, content_hash, note_ids_json, branch?, pr_url?, state, created_at)
              -- một lần xem trước và tạo PR bài học (F15 R39); state: draft (lúc xem trước)|committed|pushed|failed
 memory_commits(sha PK, session_id FK?, approval_id FK?, batch_id FK?, content_hash, entry_ids_json, created_at)
+memory_group_runs(id PK, project_id FK, provider, model, input_tokens, output_tokens, cache_read, cache_write, error_code?, created_at)
+             -- một lượt "Nhờ AI gom nhóm" (F15 R38, R47), không thuộc session nào; chỉ số đếm và mã lỗi, không có chữ. Migration 021
              -- đúng một kiểu: (session_id, approval_id) hoặc batch_id
 personal_memory(id PK, project_id FK?, title, summary, body, tags_json, paths_json, created_at, updated_at)
 memory_eval_runs(id PK, project_id FK, strategies_json, dataset_hash, metrics_json, created_at)
@@ -833,8 +835,8 @@ Khai báo trong `contracts/api.ts`, mỗi mục có schema input/output (zod). `
 | command | `memory.eval.run` | F15 |
 | command | `memory.note.save / drop / restore / toStation`, `memory.lessons.preview / createPr / group`, `memory.personal.save / remove` | F15 |
 | command | `project.trust({projectId, configSha, commandsHash})` (tin cậy / tin cậy lại; hai hash phải khớp bản người dùng đã xem trong `project.trustInfo`, lệch → `conflict`) | F12 |
-| query | `board.get({projectId})`, `board.card({cardId})`, `board.status()`, `board.plan.get({projectId})`, `board.drafts.get({projectId, source})` (Phase 3) | F17 |
-| command | `board.join / confirmCert / leave / linkProject`, `board.card.save / move / accept / start / release / review`, `board.sprint.open / close`, `board.plan.save / discard / send / resume`, `board.drafts.create`, `board.pause / resume / stopAll` (Phase 3; chỉ từ UI, INV-10; danh sách và schema chốt ở plan F17) | F17 |
+| query | `board.get({projectId})`, `board.card({cardId})`, `board.status()`, `board.plan.get({projectId})`, `board.drafts.get({projectId, source})`, `board.notes({projectId, sprintId})`, `board.note.log({projectId, noteId})` (Phase 3) | F17 |
+| command | `board.join / confirmCert / leave / linkProject`, `board.card.save / move / accept / start / release / review`, `board.sprint.open / close`, `board.plan.save / discard / send / resume`, `board.drafts.create`, `board.note.add / save / want`, `board.pause / resume / stopAll` (Phase 3; chỉ từ UI, INV-10; danh sách và schema chốt ở plan F17) | F17 |
 | query | `pr.feedback({sessionId})` → PR, góp ý đã đọc, số người duyệt / yêu cầu sửa, giờ đọc cuối, lỗi, sửa tiếp được không và vì sao, commit cuối, các commit không do app đẩy và file chúng đổi; `pr.fixSummary({sessionId})` → câu trả lời cuối của lần sửa, đã bị cắt bớt chưa, và commit đã đẩy (F10 R16); `pr.pushBlocked({sessionId})` → vì sao không đẩy tiếp được vào PR cũ, hoặc `null` (F10 R8b); `pr.feedbackSummary({projectId})` → số góp ý mới và session đang sửa theo từng PR (Phase 3) | F10, F03, F17 |
 | command | `pr.feedback.refresh({sessionId})`, `pr.feedback.start({sessionId, headSha, items: [{id, contentHash}], note?, frameId, newPr?})` → `{session}` (Phase 3; chỉ từ UI, INV-10). `session.resume` nhận thêm `newPr?: true` (F10 R8b) | F10, F03 |
 | query | `ping()` → `{pong, apiVersion}` (kiểm kết nối và phiên bản API, 01 §4) | |

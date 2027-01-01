@@ -50,7 +50,7 @@ export interface NoteHandlerDeps {
 const PURGE_EVERY_MS = 24 * 3_600_000;
 
 /** Trả hàm dừng. */
-export function registerMemoryNoteHandlers(router: KernelRouter, { every, onError, git, station = () => null }: NoteHandlerDeps = {}): () => void {
+export function registerMemoryNoteHandlers(router: KernelRouter, { every, onError, station = () => null, git }: NoteHandlerDeps = {}): () => void {
   const { services } = router;
   const store = createNoteStore(services);
   const need = (projectId: string, id: string): MemoryNote => store.get(projectId, id) ?? notFound(`ghi nhớ ${id}`);
@@ -91,6 +91,8 @@ export function registerMemoryNoteHandlers(router: KernelRouter, { every, onErro
   router.handle('memory.note.restore', decide('open'));
   router.handle('memory.note.toStation', ({ projectId, noteId, rev }) => {
     const [note, to] = [need(projectId, noteId), station()];
+    // Đã chọn hay đã bỏ thì hàng chờ không gửi nữa: báo lỗi, đừng trả thành công.
+    if (note.state !== 'open') throw new ApiFailure(apiError('conflict', 'Ghi nhớ đã thành bài học hoặc đã bỏ', { reason: 'not_open' }));
     fresh(note, rev);
     if (to === null) throw new ApiFailure(apiError('conflict', 'Máy này chưa nối trạm', { reason: 'not_joined' }));
     if (!note.onStation) to.send(note);

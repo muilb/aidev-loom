@@ -10,6 +10,8 @@ import { shown, useNoteText } from './note-text.ts';
 
 /** Do `useNoteDrafts` tạo. */
 export interface NoteEditing {
+  /** Câu nói vì sao lúc này không lưu được: khoá nút Lưu, vẫn giữ ô và chữ đang gõ. Chưa mở ô sửa thì không mở được. */
+  locked?: string | undefined;
   drafts: Readonly<Record<string, NoteDraft>>;
   /** null = đóng ô sửa. */
   onDraft(noteId: string, draft: NoteDraft | null): void;
@@ -36,6 +38,8 @@ export function NoteForm({ note, edit, editing }: { note: MemoryNote; edit: Note
   const setDraft = (content: MemoryNoteContent) => editing.onDraft(note.id, { ...edit, content });
   // `rev` là bản người dùng đang dựa vào. Có bản mới hơn thì hiện bản đó, người sửa đọc rồi lưu lại.
   const { rev, toMissing = false } = edit;
+  const { locked } = editing;
+  const stuck = locked !== undefined;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [refused, setRefused] = useState(false);
@@ -65,7 +69,7 @@ export function NoteForm({ note, edit, editing }: { note: MemoryNote; edit: Note
     }
   };
   return (
-    <form ref={form} className="nt-form" onSubmit={(e) => { e.preventDefault(); if (!bad && !busy && !newer) void save(); }}>
+    <form ref={form} className="nt-form" onSubmit={(e) => { e.preventDefault(); if (!bad && !busy && !newer && !stuck) void save(); }}>
       <fieldset className="sh-field">
         <legend>{t('notes.kind')}</legend>
         {MEMORY_NOTE_OUTCOMES.map((o) => <label key={o}><input type="radio" name="outcome" checked={draft.outcome === o} onChange={() => setDraft({ ...draft, outcome: o })} /> {t(`notes.outcome.${o}`)}</label>)}
@@ -83,12 +87,13 @@ export function NoteForm({ note, edit, editing }: { note: MemoryNote; edit: Note
           <p><bdi className="nt-title">{shown(note.content.title)}</bdi></p>
           {LESSON_PARTS.map((p) => <p key={p}>{t(`notes.part.${p}`)}: <bdi>{shown(note.content[p])}</bdi></p>)}
           {note.content.paths.length > 0 && <p>{t('detail.paths')}: <bdi>{shown(note.content.paths.join(', '))}</bdi></p>}
-          <button type="button" className="sh-btn" onClick={() => editing.onDraft(note.id, { ...edit, content: draft, rev: note.rev })}>{t('notes.keepMine')}</button>
+          <button type="button" className="sh-btn" disabled={stuck} onClick={() => editing.onDraft(note.id, { ...edit, content: draft, rev: note.rev })}>{t('notes.keepMine')}</button>
         </div>
       )}
+      {stuck && <p className="sh-warn-line" role="status">{locked}</p>}
       {error !== null && <p className="sh-error-line" role="alert">{error}</p>}
       <div className="nt-actions">
-        <button type="submit" className="sh-btn sh-btn-primary" disabled={bad || busy || newer}>{t('notes.save')}</button>
+        <button type="submit" className="sh-btn sh-btn-primary" disabled={bad || busy || newer || stuck}>{t('notes.save')}</button>
         <button type="button" className="sh-btn" disabled={busy} onClick={() => editing.onDraft(note.id, null)}>{t('notes.cancel')}</button>
       </div>
     </form>

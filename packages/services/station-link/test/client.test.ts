@@ -118,6 +118,7 @@ describe('T-17-100 — gửi ghi nhớ', () => {
     const s = await station((r, res) => json(res, r.path === '/v1/hello' ? HELLO : { ok: true, seq: 1, result: {} }));
     const c = client(s.address, s.cert);
     expect(await c.note(ID, NOTE)).toBeNull();
+    expect(await c.sprintNotes(ID)).toBeNull();
     expect(new Set(s.paths())).toEqual(new Set(['/v1/hello']));
     await problem(c.command(ID, COMMENT));
     expect(s.paths().at(-1)).toBe('/v1/commands');
