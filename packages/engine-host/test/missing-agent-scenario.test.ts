@@ -72,12 +72,15 @@ describe('thiếu agent lúc tạo session', { timeout: 120_000 }, () => {
     const s = await start(steps, [role]);
     const key = role === 'reviewer' ? 'soat#1' : role;
     expect(Object.keys((await s.refused())?.agentErrors ?? {})).toEqual([key]);
-    expect(unresolved(await s.preview())).toEqual([`${key}:chặn`]);
+    const seen = await s.preview();
+    // Đang bị chặn thì không nói là "sẽ bị bỏ qua".
+    expect([unresolved(seen), notices(seen)]).toEqual([[`${key}:chặn`], []]);
     expect(s.db.prepare('SELECT COUNT(*) AS n FROM sessions').get()).toEqual({ n: 0 });
   });
 
   it('T-06-70: bước review tắt bằng tham số → thiếu reviewer vẫn tạo được', async () => {
     const s = await start([agentStep(), commitStep(), review({ when: 'params.x' })], ['reviewer']);
+    expect(unresolved(await s.preview({ x: false }))).toEqual(['soat#1:bỏ qua được']);
     const x = await s.create('rieng', { params: { x: false } });
     expect(await x.settled(), s.errors.join('; ')).toBe('succeeded');
     expect(x.states('soat')).toEqual(['1:skipped']);

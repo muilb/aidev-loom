@@ -1,7 +1,7 @@
 // T-17-32: mức 0 với trạm thật và agent giả (F17 R7, R10, R11, R15, R16; INV-22, INV-24): nhận, bấm "Bắt đầu", duyệt; nội dung đổi sau khi
 // nhận; hai máy cùng xin một thẻ; việc lỗi hoặc bị từ chối (R20).
 import { expect, it } from 'vitest';
-import { NEWS, NO_AGENT, PR_URL, SLOW, stationBytes, team } from './agents.ts';
+import { git, NEWS, NO_AGENT, PR_URL, SLOW, stationBytes, team } from './agents.ts';
 
 it.skipIf(NO_AGENT)('AC-17-03, AC-17-22: đã nhận thì chưa chạy, kể cả mở lại app; bấm "Bắt đầu" → agent nhận đúng chữ đã hiện, qua hai lần duyệt thì có PR và thẻ sang "Chờ review"', async () => {
   const { station, a, desk, ready } = await team();
@@ -97,12 +97,30 @@ it.skipIf(NO_AGENT)('R15: giữ được thẻ nhưng không tạo được sess
   const b = await desk();
   const id = await ready([b]);
   await b.accept();
-  await b.app.command('settings.update', { agents: { roles: { implementer: { chain: [{ provider: 'fake', model: 'khong-co' }] } } } });
-  await expect(b.start(id)).rejects.toThrow('agent_unavailable');
+  // Base của session biến mất sau khi nhận: chỉ lúc tạo session mới biết.
+  const repo = b.app.engine().services.db.prepare('SELECT path FROM projects WHERE id = ?').get<{ path: string }>(b.projectId)?.path ?? '';
+  git(repo, 'remote', 'remove', 'origin');
+  git(repo, 'branch', '-m', 'main', 'khac');
+  await expect(b.start(id)).rejects.toThrow('base_unavailable');
   const reason = () => a.app.query<{ log: unknown }>('board.card', { projectId: a.projectId, cardId: id }).then((c) => JSON.stringify(c.log));
-  await expect.poll(reason).toContain('App không tạo được session (agent_unavailable)');
+  await expect.poll(reason).toContain('App không tạo được session (base_unavailable)');
   await a.sees(id, { state: 'ready' });
   expect([(await a.card(id))?.claim, b.sessions()]).toEqual([null, 0]);
+}, SLOW);
+
+it.skipIf(NO_AGENT)('T-06-70: máy thiếu agent cho một bước phải chạy → nói lý do, không hỏi trạm nên thẻ không đổi gì; đặt agent lại thì bắt đầu được', async () => {
+  const { a, desk, ready } = await team();
+  const b = await desk();
+  const id = await ready([b]);
+  await b.accept();
+  const agent = (model: string) => b.app.command('settings.update', { agents: { roles: { implementer: { chain: [{ provider: 'fake', model }] } } } });
+  const before = await a.card(id);
+  await agent('khong-co');
+  await expect(b.start(id)).rejects.toThrow('agent_unavailable');
+  expect([await a.card(id), b.sessions()]).toEqual([before, 0]);
+  await agent('fake-large');
+  await b.start(id);
+  await a.sees(id, { state: 'doing' });
 }, SLOW);
 
 it.skipIf(NO_AGENT)('AC-17-32: yêu cầu gần chạm trần, có ký tự đổi hướng chữ → agent nhận đúng từng ký tự như màn nhận đã hiện', async () => {

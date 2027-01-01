@@ -170,6 +170,14 @@ it('T-06-70: cùng workflow, máy thiếu agent chỉ với thẻ cỡ M → l�
   }
 });
 
+it('T-06-70: thẻ S đứng trên thẻ M cùng workflow, máy chỉ thiếu agent với cỡ M → mỗi thẻ xét riêng, vẫn lấy thẻ S', async () => {
+  const t = await setup({ [LOCAL]: [card(1, { ...READY, position: 1 }), card(2, { ...READY, size: 'M', position: 2 })] }, { level: 0 });
+  t.flow.lacks = 'M';
+  t.set({ level: 1 });
+  await t.again();
+  expect(t.started()).toEqual([id(1)]);
+});
+
 it('AC-17-07: ba việc đang chờ duyệt → không lấy; một việc được duyệt thì lấy ngay', async () => {
   const t = await setup({ [LOCAL]: [card(1, READY)] }, { level: 0 });
   for (let n = 1; n <= 3; n++) t.env.db.prepare("INSERT INTO approvals VALUES (?, ?, NULL, 'plan', 'pending', '{}')").run(`a${n}`, t.session('waiting'));

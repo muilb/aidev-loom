@@ -164,6 +164,14 @@ it('AC-17-13, R23: máy này có session trước → session mới tách từ s
   expect(t.links()).toContainEqual({ token: T0, session: SESSION, open: 1 });
 });
 
+it('T-06-70: lần sửa tách từ session trước mà bản hiện tại thiếu agent → không chặn sớm, `session.fork` tự kiểm bản của nó', async () => {
+  const env = kernelEnv();
+  const t = await setup({ rework: REWORK }, { env, before: () => madeSession(env.db, { id: EPOCH, projectId: LOCAL, cardId: C.cardId, pr: REWORK[0]?.prUrl ?? '' }) });
+  t.flow.now = { version: V1, blocked: null, params: {}, agentReady: false };
+  await t.start();
+  expect(t.sessions.create).toHaveBeenCalledWith(expect.anything(), EPOCH, null);
+});
+
 it.each([1, 9])('R23b: đã nhận để tách từ session trước mà nay không tách được (%i lần tra) → không tự chạy từ base, không xin giữ thẻ', async (times) => {
   const env = kernelEnv();
   const t = await setup({ rework: REWORK }, { env, before: () => madeSession(env.db, { id: EPOCH, projectId: LOCAL, cardId: C.cardId, pr: REWORK[0]?.prUrl ?? '' }) });
