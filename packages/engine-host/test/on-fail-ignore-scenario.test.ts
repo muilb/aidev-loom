@@ -30,6 +30,15 @@ describe('on_fail: ignore trong workflow tự viết', { timeout: 120_000 }, () 
     expect(x.states('tom-tat')).toEqual(['1:failed:agent_quota']);
   });
 
+  it('T-15-31: người dùng huỷ giữa bước phụ → session huỷ, bước sau không chạy', async () => {
+    const s = await start([agentStep(), tomTat, commitStep()], () => ({ text: '', hang: true }));
+    const x = await s.create('rieng');
+    await expect.poll(() => s.turns.filter((t) => t.step === 'tom-tat').length, { timeout: 60_000 }).toBe(1);
+    await s.call('command', 'session.cancel', { sessionId: x.id });
+    expect(await x.settled(), s.errors.join('; ')).toBe('cancelled');
+    expect(x.states('commit')).toEqual([]);
+  });
+
   it('app đóng lúc bước phụ đang chạy → session dừng như mọi bước, Tiếp tục thì chạy lại bước đó', async () => {
     const s = await start([agentStep(), commitStep(), tomTat], (t) => (t.attempt === 1 ? { text: '', hang: true } : { text: 'xong' }), true);
     const { id } = await s.create('rieng');

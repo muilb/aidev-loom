@@ -78,6 +78,9 @@ export type Skills = z.infer<typeof SkillsSchema>;
 /** Phần code đã commit mà app đưa vào prompt (F06 R19): cả session, từ lần chạy trước của chính bước này, hoặc cả hai. */
 export const StepChangesSchema = z.enum(['off', 'session', 'round', 'both']);
 
+/** Tóm tắt session mà app dựng từ dữ liệu có sẵn rồi đưa vào prompt (F06 R21). */
+export const StepSummarySchema = z.enum(['off', 'session']);
+
 /**
  * `with` của bước `agent` (F06 §4.1). Đúng một trong `prompt` / `prompt_file`. `output_schema` là JSON Schema; kiểm
  * tập con strict (02 §3.8 quy tắc 9) ở T-06-15. `task_budget` chưa có (Q7-F06-7, đề xuất chưa thêm).
@@ -94,9 +97,12 @@ export const AgentStepWithSchema = z
     memory: StepMemorySchema.optional(),
     continue_session: z.boolean().optional(),
     output_schema: z.record(z.string(), z.unknown()).optional(),
+    /** Thêm khoá `notes` vào `output_schema` (F15 R34, `stepOutputSchema`). Khuôn tự viết có `notes` đúng dạng thì không cần. */
+    notes: z.boolean().optional(),
     skills: SkillsSchema.optional(),
     project_instructions: z.boolean().optional(),
     changes: StepChangesSchema.optional(),
+    summary: StepSummarySchema.optional(),
   })
   .refine((w) => (w.prompt === undefined) !== (w.prompt_file === undefined), { message: 'prompt_xor_prompt_file' });
 
@@ -165,6 +171,8 @@ export const WorkflowStepSchema = z
       for (const i of r.success ? [] : r.error.issues) ctx.addIssue({ code: 'custom', message: i.message, path: ['with', ...i.path], params: { fault: workflowFault(i, s.with ?? {}) } });
       // Quy tắc 11; phần `workspace` kiểm ở `workflowAgentIssues`.
       if (s.loop !== undefined && r.success && (r.data.changes ?? 'off') !== 'off') ctx.addIssue({ code: 'custom', message: 'changes_no_loop', path: ['with', 'changes'] });
+      if (s.loop !== undefined && r.success && r.data.notes === true) ctx.addIssue({ code: 'custom', message: 'notes_no_loop', path: ['with', 'notes'] });
+      if (s.loop !== undefined && r.success && (r.data.summary ?? 'off') !== 'off') ctx.addIssue({ code: 'custom', message: 'summary_no_loop', path: ['with', 'summary'] });
     } else if (s.loop !== undefined) ctx.addIssue({ code: 'custom', message: 'loop_agent_only', path: ['loop'] });
     const ignored = s.on_fail === 'ignore' ? ignoreProblem(s) : null;
     if (ignored) ctx.addIssue({ code: 'custom', message: ignored, path: ['on_fail'] });

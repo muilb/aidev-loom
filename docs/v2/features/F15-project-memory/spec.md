@@ -238,8 +238,9 @@ refresh dùng chung, các request khác chờ promise đó… Xem [[auth-moc]].
     2. bước có `profile: none`;
     3. bước có `memory: off`;
     4. bước không có `changes`, không có `continue_session`, không có `skills` hay `project_instructions`;
-    5. prompt không có khối finding: không được nhảy tới từ `on_fail.feedback`, và `summary: session` đã bỏ finding cùng lý do lúc duyệt (F06 R21);
+    5. prompt không có finding và không có lời người duyệt: bước không được nhảy tới từ `on_fail.feedback`, không nhận lời "Yêu cầu sửa", và `summary: session` đã bỏ finding cùng lý do lúc duyệt (F06 R21);
     6. prompt không lấy `steps.<id>.output` của bước nào.
+  - Xét theo **đúng những gì đã vào prompt ở lần chạy đó**, không xét lại theo workflow hay trạng thái lúc gửi. App ghi kết quả ngay lúc bước chạy, nên session gắn vào thẻ sau khi bước đã chạy vẫn xét đúng.
   - Ghi nhớ R35 của session làm thẻ cũng tự gửi, vì chỉ có tên bước, mã lý do và số đếm. Khoá nào thêm vào bước `agent` sau này mà đưa dữ liệu vào prompt thì mặc định **không** tự gửi, cho tới khi được ghi vào danh sách này.
   - Mọi trường hợp khác ở lại máy. Người dùng đọc rồi bấm **"Đưa lên trạm"** cho từng ghi nhớ.
 - R38. **Chọn bài học**: có trạm thì chọn khi đóng sprint (F17 R52). Không có trạm hay không có sprint → tab "Ghi nhớ tạm" ở màn Memory có cùng danh sách và nút **"Chọn bài học"**, dùng lúc nào cũng được; một người quyết.
@@ -392,8 +393,8 @@ Thử truy xuất:
   - `workflow_snapshots.memory_tree_hash` → `memory_versions_json`.
 - `kernel`: `MemoryUnit`, `MemorySource`, `MemoryIndex`, `RetrievalStrategy`, `Packer`, `Consolidator`, `MemoryEval`, registry chiến lược; `MemoryService.select(stepCtx)`, phần ghi nhớ và bài học ở package dịch vụ riêng (ADR-043); step type nhận kết quả qua `ctx.memory` (02 §4).
 - Query: `memory.list({projectId, filter, cursor})`, `memory.get({projectId, id})`, `memory.usage({projectId, entryId?, range})`, `memory.notes({projectId, sessionId?, state?, cursor})`, `memory.tryRetrieve({projectId, request, files, level?, strategies?})`, `memory.metrics({projectId, range})`, `memory.lint({projectId})`, `memory.config({projectId})` (cấu hình R14 đã gộp ở commit cấu hình: mặc định ← `.aidev/memory.yaml` ← ghi đè `settings.memory` của project trên máy; kèm cỡ file lõi M0 R1 cho cảnh báo > 8 KB, không trả nội dung; ràng buộc nhóm R36 đọc ở `project.config`; F12 R3b, T-12-33).
-- Command: `memory.note.save / drop / restore / toStation`, `memory.lessons.preview({projectId, lessons})` → `{batchId, files, contentHash}` (lưu một batch `draft` trên máy này; batch `draft` quá 24 giờ thì xoá), `memory.lessons.createPr({projectId, batchId, contentHash})` (lệch → `conflict`), `memory.lessons.group({projectId, noteIds})` ("Nhờ AI gom nhóm"), `memory.personal.save / remove`, `memory.dataset.add({stepRunId, expected, stale?})`, `memory.eval.run({projectId, strategies, levels?})`.
-- Event (F13): `memory_noted {sessionId, count, by: agent|engine|user}`, `memory_lessons_chosen {noteIds, dropped}`, `memory_committed {sha, entryIds}`, `memory_consolidate_skipped {sessionId, reason}`.
+- Command: `memory.note.save / drop / restore / toStation` (sửa và đưa lên trạm gửi kèm số bản `rev` đang thấy, có bản mới hơn → `conflict`), `memory.lessons.preview({projectId, sprintId?, lessons})` → `{batchId, baseSha, files, contentHash, problems}` (`sprintId`: lấy ghi nhớ của sprint đó trên trạm; `problems`: bài học chưa dựng được và vì sao; lưu một batch `draft` trên máy này; batch `draft` quá 24 giờ thì xoá), `memory.lessons.createPr({projectId, batchId, contentHash})` (lệch → `conflict`), `memory.lessons.group({projectId, sprintId?, noteIds})` ("Nhờ AI gom nhóm"), `memory.personal.save / remove`, `memory.dataset.add({stepRunId, expected, stale?})`, `memory.eval.run({projectId, strategies, levels?})`.
+- Event (F13): `memory_noted {count, by: agent|engine|user}`, `memory_lessons_chosen {batchId?, chosen, dropped}`, `memory_committed {sha, entryIds, batchId?}`, `memory_consolidate_skipped {reason}`; chỉ có mã và số đếm, session nằm ở cột của event.
 - CLI: `aidev-cli memory lint`, `aidev-cli memory eval`.
 
 ## 7. Tiêu chí chấp nhận

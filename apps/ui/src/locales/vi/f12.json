@@ -1551,6 +1551,10 @@
       "round": "App đưa vào prompt phần code đổi từ lần chạy trước của bước; lần đầu thì toàn bộ từ đầu session (changes: round)",
       "both": "App đưa vào prompt cả code đã đổi từ đầu session và phần đổi từ lần chạy trước (changes: both)"
     },
+    "summary": {
+      "off": "Không đưa tóm tắt session vào prompt (summary: off)",
+      "session": "App đưa vào prompt một bản tóm tắt session: bước đã chạy, check, finding, yêu cầu sửa và tên file đã đổi, không có code (summary: session)"
+    },
     "promptFile": "Prompt lấy từ file",
     "prompts": "File prompt",
     "commands": "File lệnh mà prompt gọi",

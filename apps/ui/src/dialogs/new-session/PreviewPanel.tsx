@@ -53,6 +53,7 @@ export function NoticeLine({ n }: { n: PreviewNotice }) {
   }
   if (n.code === 'pr_without_approval') return <>{t('notice.prWithoutApproval', { step: visibleName(n.stepId) })}</>;
   if (n.code === 'findings_not_used') return <>{t('notice.findingsNotUsed', { step: visibleName(n.stepId) })}</>;
+  if (n.code === 'notes_not_used') return <>{t('notice.notesNotUsed', { step: visibleName(n.stepId) })}</>;
   if (n.code === 'changes_not_committed') return <>{t('notice.changesNotCommitted', { step: visibleName(n.stepId), after: visibleName(n.after) })}</>;
   const more = n.total - n.files.length;
   return (
