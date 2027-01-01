@@ -222,7 +222,7 @@ describe('NewSessionDialog (T-02-03)', () => {
   });
 
   it.each([
-    ['vi', 'Bước tom-tat sẽ bị bỏ qua vì chưa có agent cho vai trò assistant. Các bước khác vẫn chạy. Muốn chạy bước này thì chọn agent ở Cài đặt › Agent.'],
+    ['vi', 'Bước tom-tat sẽ bị bỏ qua vì chưa có agent cho vai trò assistant. Các bước khác vẫn chạy. Muốn chạy bước này thì chọn agent ở Settings › Agent.'],
     ['ja', '役割 assistant のエージェントがないため、ステップ tom-tat はスキップされます。ほかのステップは実行されます。このステップも実行するには「設定 › エージェント」でエージェントを選んでください。'],
   ] as const)('T-06-70 (%s): vai trò chỉ dùng ở bước bỏ qua được mà thiếu agent → vẫn bắt đầu được, lưu ý nêu đúng bước', async (lng, line) => {
     const env = setup({ unresolvedRoles: ['assistant'], optionalRoles: true, notices: [{ code: 'step_without_agent', stepId: 'tom-tat', role: 'assistant' }] });
