@@ -106,7 +106,7 @@ Nên để ghi nhớ ở một bước riêng có `on_fail: ignore` như trên: 
 - Session làm lại bước thì ghi nhớ mới thay ghi nhớ cũ, trừ cái bạn đã sửa.
 - Session thất bại trước khi tạo PR thì app tự ghi một dòng "dừng ở bước nào, vì sao", không gọi AI.
 - Bước khác tự viết `output_schema` có khoá `notes` đúng khuôn cũng được lưu.
-- `implement` và `implement-review` của app có sẵn bước này sau khi tạo PR. Không muốn dùng cho một session thì đặt tham số "Ghi nhớ tạm sau khi xong" là `false` lúc tạo. Workflow bạn tự viết hay đã nhân bản từ trước không tự có thêm bước: muốn có thì chép đoạn yml ở trên vào.
+- `implement` và `implement-review` của app có sẵn bước này sau khi tạo PR. Không muốn dùng cho một session thì tắt công tắc "Ghi nhớ tạm sau khi xong" lúc tạo. Workflow bạn tự viết hay đã nhân bản từ trước không tự có thêm bước: muốn có thì chép đoạn yml ở trên vào.
 - Tắt cho cả project: `consolidate: off` trong `.aidev/memory.yaml`. Tắt cho cả nhóm: `memory_proposals: deny` trong phần `restrict` của `.aidev/project.yaml`. Khi tắt, bước có `notes: true` được bỏ qua và không tốn token.
 - Bản này mới lưu ghi nhớ. Màn để xem và chọn thành bài học sẽ có ở bản sau.
 
