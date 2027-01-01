@@ -47,7 +47,7 @@ export function PrPicker({ open, onReload, onChoose }: { open: FromPr['open']; o
   return (
     <>
       <div className="fp-line">
-        <input type="search" className="sh-input" aria-label={t('start.find')} placeholder={t('start.find')} value={query} spellCheck={false} onChange={(e) => setQuery(e.target.value)} onKeyDown={onKeyDown} />
+        <input type="search" className="sh-input" aria-label={t('start.find')} placeholder={t('start.findShort')} value={query} spellCheck={false} onChange={(e) => setQuery(e.target.value)} onKeyDown={onKeyDown} />
         <button type="button" className="sh-btn" disabled={open.isFetching} onClick={onReload}>{t('picker.reload')}</button>
       </div>
       <p className="ns-hint" role="status">{open.isFetching ? t('start.listing') : list && t('start.count', { count: shown.length })}</p>

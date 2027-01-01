@@ -140,6 +140,7 @@
     "dropCard": "Chỉ dùng PR, bỏ nội dung thẻ",
     "claudeOnly": "Review PR đang mở hiện chỉ dùng Claude. Codex tạm chưa dùng được ở đây; các session khác không đổi.",
     "find": "Tìm theo số, tiêu đề, người viết, hoặc dán link PR",
+    "findShort": "Tìm PR hoặc dán link",
     "listing": "Đang đọc danh sách PR…",
     "count": "{{count}} PR đang mở",
     "list": "Các PR đang mở",
