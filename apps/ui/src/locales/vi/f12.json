@@ -1146,6 +1146,7 @@
         "attachments": "Xoá ảnh và file đính kèm của session đã kết thúc quá {{days}} ngày"
       },
       "gzipSize": "Dung lượng của phần nén là cỡ trước khi nén.",
+      "copies": "Bản sao dữ liệu mà aidev giữ lúc cập nhật không được dọn ở đây. Bản đó có thể còn thứ bạn đã xoá trong app; quá 30 ngày thì aidev xoá khi mở app.",
       "irreversible": "Phần bị xoá không khôi phục được.",
       "cancel": "Huỷ",
       "close": "Đóng",

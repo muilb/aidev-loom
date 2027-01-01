@@ -111,9 +111,12 @@ export const WhenSchema = z
   .max(200)
   .refine((s) => parseWhen(s) !== null, { message: 'when_syntax' });
 
-/** `on_fail` (02 §3.3, §3.7): `stop` (mặc định) | `continue` | nhảy lùi kèm số lần tối đa và feedback. */
+/**
+ * `on_fail` (02 §3.3, §3.7): `stop` (mặc định) | `continue` | `ignore` (bước phụ: hỏng vì lý do nào của chính bước cũng đi tiếp) | nhảy lùi
+ * kèm số lần tối đa và feedback.
+ */
 export const OnFailSchema = z.union([
-  z.enum(['stop', 'continue']),
+  z.enum(['stop', 'continue', 'ignore']),
   z.strictObject({ goto: StepIdSchema, max_attempts: z.number().int().positive().max(20), feedback: z.enum(['findings', 'none']) }),
 ]);
 export type OnFail = z.infer<typeof OnFailSchema>;
@@ -139,6 +142,13 @@ const envelope = {
   loop: z.literal('input').optional(),
 };
 
+/** Quy tắc 12 (02 §3.8), phần thấy được ở chính bước; phần bước sau lấy output ở `validateWorkflow`. */
+function ignoreProblem(s: { uses: string; loop?: unknown; fail_when?: unknown; with?: Record<string, unknown> | undefined }): string | null {
+  if (s.uses !== 'agent' || s.loop !== undefined) return 'ignore_agent_only';
+  if (s.with?.['profile'] === 'workspace-write') return 'ignore_no_writes';
+  return s.fail_when === undefined ? null : 'ignore_no_fail_when';
+}
+
 /** Bước `agent` với `with` đã có kiểu (F06 §4.1). */
 export const AgentStepSchema = z.strictObject({ ...envelope, uses: z.literal('agent'), with: AgentStepWithSchema });
 export type AgentStep = z.infer<typeof AgentStepSchema>;
@@ -156,6 +166,8 @@ export const WorkflowStepSchema = z
       // Quy tắc 11; phần `workspace` kiểm ở `workflowAgentIssues`.
       if (s.loop !== undefined && r.success && (r.data.changes ?? 'off') !== 'off') ctx.addIssue({ code: 'custom', message: 'changes_no_loop', path: ['with', 'changes'] });
     } else if (s.loop !== undefined) ctx.addIssue({ code: 'custom', message: 'loop_agent_only', path: ['loop'] });
+    const ignored = s.on_fail === 'ignore' ? ignoreProblem(s) : null;
+    if (ignored) ctx.addIssue({ code: 'custom', message: ignored, path: ['on_fail'] });
     if (s.fail_when === undefined) return;
     const rule = s.uses !== 'agent' || s.loop !== undefined ? 'fail_when_agent_only' : s.with?.['output_schema'] === undefined ? 'fail_when_needs_schema' : null;
     if (rule) ctx.addIssue({ code: 'custom', message: rule, path: ['fail_when'] });

@@ -5,6 +5,7 @@ import type { ZodType } from 'zod';
 import { patternOk } from './json-schema-strict.ts';
 import { deepStrings, parseWhen, templatePaths } from './workflow-expr.ts';
 import { workflowFault, type WorkflowFault } from './workflow-fault.ts';
+import { stepTextFiles } from './workflow-refs.ts';
 import { WORKFLOW_LIMITS, WorkflowSchema, type Workflow, type WorkflowStep } from './workflow.ts';
 
 /** Loại file `.aidev/*` (02 §3.9, §3.9b): chức năng → bỏ qua file khi không hỗ trợ; ràng buộc → không tạo session. */
@@ -43,7 +44,7 @@ export function checkSchemaVersion(raw: unknown, kind: AidevFileKind): SchemaVer
   return { ok: false, reason: 'unsupported_major', major, effect: AIDEV_FILE_KINDS[kind] === 'constraint' ? 'block_project' : 'skip_file' };
 }
 
-export type WorkflowRule = 1 | 2 | 3 | 4 | 6 | 7;
+export type WorkflowRule = 1 | 2 | 3 | 4 | 6 | 7 | 12;
 export interface WorkflowIssue {
   rule: WorkflowRule;
   code: string;
@@ -142,7 +143,24 @@ function stepIssues(s: WorkflowStep, i: number, w: Workflow, before: ReadonlySet
 const patternIssues = (w: Workflow): WorkflowIssue[] => Object.entries(w.params ?? {}).flatMap(([name, d]) => (d.type !== 'string' || d.pattern === undefined || patternOk(d.pattern)
   ? [] : [{ rule: 1, code: 'bad_pattern', path: ['params', name, 'pattern'], message: `tham số ${name}: pattern "${d.pattern}" không phải biểu thức hợp lệ` }]));
 
-/** 02 §3.8 quy tắc 1–4, 6 (một phần), 7. `ok` → `workflow` đã parse (chưa render template). */
+/**
+ * Quy tắc 12: bước `on_fail: ignore` có thể không có kết quả, nên bước sau không được lấy `output` của nó. `status` thì được. `textOf` trả nội dung
+ * `prompt_file`, `criteria_file`; vắng, hay trả undefined (chưa đọc được) → chỉ xét chữ trong YAML.
+ */
+export function ignoredOutputIssues(w: Workflow, textOf: (file: string) => string | undefined = () => undefined): WorkflowIssue[] {
+  const files = stepTextFiles(w);
+  const reads = (s: WorkflowStep): string[] => [
+    ...(s.when === undefined ? [] : [parseWhen(s.when)?.path ?? '']),
+    ...[...deepStrings(s.with ?? {}).map((t) => t.text), ...files.flatMap((f) => (f.stepId === s.id ? [textOf(f.path) ?? ''] : []))].flatMap((text) => templatePaths(text).paths),
+  ];
+  return w.steps.flatMap((s, i) => {
+    if (s.on_fail !== 'ignore') return [];
+    const user = w.steps.slice(i + 1).find((later) => reads(later).some((p) => p === `steps.${s.id}.output` || p.startsWith(`steps.${s.id}.output.`)));
+    return user ? [{ rule: 12 as const, code: 'ignore_output_used', path: ['steps', i, 'on_fail'], message: `bước ${s.id} có on_fail ignore nhưng bước sau lấy output của nó: ${user.id}` }] : [];
+  });
+}
+
+/** 02 §3.8 quy tắc 1–4, 6 (một phần), 7, 12. `ok` → `workflow` đã parse (chưa render template). */
 export function validateWorkflow(raw: unknown, o: ValidateWorkflowOptions): { ok: true; workflow: Workflow } | { ok: false; issues: WorkflowIssue[] } {
   const issues: WorkflowIssue[] = [];
   if (o.fileBytes !== undefined && o.fileBytes > WORKFLOW_LIMITS.maxFileBytes) {
@@ -163,5 +181,6 @@ export function validateWorkflow(raw: unknown, o: ValidateWorkflowOptions): { ok
     issues.push(...stepIssues(s, i, w, before, o));
     before.add(s.id);
   });
+  issues.push(...ignoredOutputIssues(w));
   return issues.length ? { ok: false, issues } : { ok: true, workflow: w };
 }

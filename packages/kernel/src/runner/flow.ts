@@ -102,7 +102,7 @@ export function openStepRun(services: KernelServices, row: SessionRow, step: Wor
 }
 
 /** Sang bước kế (cập nhật `current_step_id`), hết bước → `succeeded`. Trả `true` nếu còn bước. */
-function advance(services: KernelServices, emit: Emit, row: SessionRow, snap: Snapshot, stepId: string): boolean {
+export function advance(services: KernelServices, emit: Emit, row: SessionRow, snap: Snapshot, stepId: string): boolean {
   const steps = snap.workflow.steps;
   const next = steps[steps.findIndex((s) => s.id === stepId) + 1];
   if (next) {
@@ -282,7 +282,9 @@ export function settleStep(services: KernelServices, emit: Emit, settle: Settle)
   // Output của bước trượt vẫn lưu (vd. kết quả `check`): `steps.<id>.output` và `session.checks` đọc từ đó.
   emitStepResult(emit, step.uses, sr, 'failed', result.output);
   finishStepRun(services, emit, sr, 'failed', { reason, ...(result.output !== undefined ? { output: result.output } : {}) });
-  let onFail = HALTING.has(reason) || reason === 'stuck' ? 'stop' : (step.on_fail ?? 'stop');
+  // Bước phụ (02 §3.7): lỗi nào của chính bước cũng không dừng session. `interrupted` là người hoặc app dừng, không phải lỗi của bước.
+  if (step.on_fail === 'ignore' && reason !== 'interrupted') return advance(services, emit, row, s.snap, step.id);
+  let onFail = HALTING.has(reason) || reason === 'stuck' || step.on_fail === 'ignore' ? 'stop' : (step.on_fail ?? 'stop');
   // Tiến trình AI chết là lỗi hệ thống như không khởi động được: chưa ai chấm thì không đi tiếp (F07 R3b).
   if (result.cutOff === 'died' && onFail === 'continue') onFail = 'stop';
   if (onFail === 'continue') return advance(services, emit, row, s.snap, step.id);
