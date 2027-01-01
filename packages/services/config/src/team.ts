@@ -26,7 +26,7 @@ export interface TeamConfigProblem {
   /** Bản nhóm (`origin/<base>`) hay commit cấu hình. */
   source: Exclude<TeamSource, 'both'>;
   file: string;
-  /** `team_ref_missing`: đã fetch được base mà `origin/<base>` không còn → cần fetch lại base. */
+  /** `unsupported_major`: cần app mới hơn (major lạ, hoặc có khoá lạ mà `requires` không thoả). `team_ref_missing`: đã fetch được base mà `origin/<base>` không còn → cần fetch lại base. */
   reason: 'unsupported_major' | 'invalid' | 'team_ref_missing';
   message: string;
 }
@@ -65,7 +65,7 @@ function parseSide(doc: ConfigDoc | null, source: TeamConfigProblem['source'], a
   const parsed = ProjectYamlSchema.safeParse(data);
   if (!parsed.success) {
     const requires = requiresOfInvalid(data, major);
-    if (requires !== undefined && !satisfiesRange(appVersion, requires)) return { ...fail('invalid', `Cần aidev ${requires}`), requires };
+    if (requires !== undefined && !satisfiesRange(appVersion, requires)) return { ...fail('unsupported_major', `Cần aidev ${requires}`), requires };
     const issue = parsed.error.issues[0];
     return fail('invalid', data === undefined ? 'YAML không đọc được' : `${issue?.path.join('.') ?? ''}: ${issue?.message ?? 'sai schema'}`);
   }

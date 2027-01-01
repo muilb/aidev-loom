@@ -1,3 +1,4 @@
+import { ProjectConfigOutputSchema } from '@aidev/contracts';
 import type { KernelRouter } from '@aidev/kernel';
 import { describe, expect, it, vi } from 'vitest';
 import { type ConfigDoc, type ConfigGitPort, ConfigIssues, parseRoles, type TeamProjectRef, projectConfig, readProjectGuards, registerConfigHandlers } from '../src/index.ts';
@@ -112,6 +113,21 @@ describe('service-config — project.config (Q3 của plan F12, AC-12-13 engine;
       { path: '.aidev/roles.yaml', uncommitted: false },
     ]);
     expect(out.teamConstraints).toMatchObject({ requires: null, teamConfigSha: TEAM });
+  });
+
+  it('T-12-81: trả policy đang áp và lỗi của ba file ràng buộc, mỗi lỗi kèm đúng file và bản; đọc được hết → problems rỗng', async () => {
+    const bad = { sha: TEAM, docs: { '.aidev/project.yaml': { schema: 'aidev/project@9' }, '.aidev/policy.yaml': { schema: 'aidev/policy@1', protected_paths: 'x' }, ...guards({ name: 'thiếu run' }) } };
+    const ok = { sha: LOCAL, docs: { '.aidev/policy.yaml': { schema: 'aidev/policy@1', protected_paths: ['infra/**'] } } };
+    const read = (team: typeof bad | typeof ok) => projectConfig({ git: fakeGit({ 'origin/main': team, main: ok }), project: () => project }, 'p1');
+    const out = await read(bad);
+    expect(out.problems?.map((p) => [p.source, p.file, p.reason])).toEqual([['team', '.aidev/project.yaml', 'unsupported_major'], ['team', '.aidev/policy.yaml', 'invalid'], ['team', '.aidev/guards.yaml', 'invalid']]);
+    expect(out.policy?.protected_paths).toContain('infra/**');
+    expect(ProjectConfigOutputSchema.safeParse(out).success).toBe(true);
+    expect((await read(ok)).problems).toEqual([]);
+    // Quá nhiều guard sai cũng không vượt trần và không che lỗi của hai file kia.
+    const many = await read({ sha: TEAM, docs: { ...bad.docs, ...guards(...Array.from({ length: 64 }, (_, i) => ({ name: `sai ${i}` }))) } });
+    expect(ProjectConfigOutputSchema.safeParse(many).success).toBe(true);
+    expect(many.problems?.slice(0, 2).map((p) => p.file)).toEqual(['.aidev/project.yaml', '.aidev/policy.yaml']);
   });
 
   it('roles.yaml major lạ → bỏ cả file với lỗi "cần aidev hỗ trợ"; project không có → not_found', async () => {
