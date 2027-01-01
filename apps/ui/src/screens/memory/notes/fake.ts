@@ -26,6 +26,8 @@ export function fakeNote(id: string, { content, ...o }: Partial<Omit<MemoryNote,
 export interface FakeNotesOptions {
   notes?: MemoryNote[];
   /** Kết quả của `createPr`; ném lỗi để thử đẩy hỏng. */
+  /** Ghi nhớ trên trạm, để xem trước và tạo PR của một sprint. */
+  station?: { find(id: string): MemoryNote | undefined; made(ids: readonly string[], prUrl: string | null): void };
   /** Câu trả lời của AI; ném lỗi để thử từng mã. */
   group?: (i: Group) => ApiOutput<'memory.lessons.group'>['groups'] | Promise<ApiOutput<'memory.lessons.group'>['groups']>;
   pr?: (batchId: string) => Partial<ApiOutput<'memory.lessons.createPr'>>;
@@ -54,11 +56,11 @@ function groupHandlers(group: Ask): Pick<Handlers, 'memory.lessons.group' | 'mem
   };
 }
 
-export function createFakeNotes({ notes: start = defaultFakeNotes(), pr = () => ({}), group = fakeGroups }: FakeNotesOptions = {}): { handlers: Handlers; notes(): MemoryNote[] } {
+export function createFakeNotes({ notes: start = defaultFakeNotes(), pr = () => ({}), group = fakeGroups, station }: FakeNotesOptions = {}): { handlers: Handlers; notes(): MemoryNote[] } {
   const notes = new Map(start.map((n) => [n.id, n]));
   const batches = new Map<string, { input: Preview; hash: string }>();
   const need = (id: string): MemoryNote => {
-    const n = notes.get(id);
+    const n = notes.get(id) ?? station?.find(id);
     if (!n) throw new ApiFailure(apiError('not_found', id));
     return n;
   };
@@ -116,8 +118,11 @@ export function createFakeNotes({ notes: start = defaultFakeNotes(), pr = () => 
         if (!batch) throw new ApiFailure(apiError('not_found', batchId));
         if (build(batch.input).contentHash !== contentHash) throw new ApiFailure(apiError('conflict', 'đã đổi', { reason: 'lessons_changed' }));
         const out = pr(batchId);
-        for (const l of batch.input.lessons) for (const id of [l.noteId, ...(l.merged ?? [])]) put({ ...need(id), state: 'chosen', decidedAt: 2 });
-        return { branch: 'aidev/an/memory-1', commitSha: 'c'.repeat(40), prUrl: 'https://git.example.com/web-shop/pull/815', ...out };
+        const made = { branch: 'aidev/an/memory-1', commitSha: 'c'.repeat(40), prUrl: 'https://git.example.com/web-shop/pull/815', ...out };
+        const ids = batch.input.lessons.flatMap((l) => [l.noteId, ...(l.merged ?? [])]);
+        if (batch.input.sprintId !== undefined) station?.made(ids, made.prUrl);
+        else for (const id of ids) put({ ...need(id), state: 'chosen', decidedAt: 2 });
+        return made;
       },
       ...groupHandlers(group),
     },

@@ -18,7 +18,7 @@ export interface LessonPreviewProps extends LessonEditing {
   openId: string;
   onOpen(key: string): void;
   /** Về danh sách, mở đúng ghi nhớ này với ô sửa mở sẵn (`draftToFill`). Giữ nguyên `pick`, `edits`, `taken`. */
-  onEditNote(noteId: string): void;
+  onEditNote?: ((noteId: string) => void) | undefined;
 }
 
 /** Mục cũ có thể nằm trong thư mục con: giữ phần đó để không lẫn hai file cùng tên. */
@@ -113,7 +113,7 @@ export function LessonPreview(p: LessonPreviewProps) {
         {item && codes.length > 0 && <p className="sh-warn-line">{reasons(codes)}</p>}
         {cuts.length > 0 && <p className="sh-warn-line">{t('notes.cut.line', { items: cuts.map((c) => t(`notes.cut.${c.field}`, { count: c.count })).join(', ') })}</p>}
         {item && !file && <Parts note={item.note} />}
-        {item && (fixInNote(codes) || file?.hidden === true) && <div className="nt-actions"><button type="button" className="sh-btn" onClick={() => p.onEditNote(item.note.id)}>{t('notes.editThis')}</button></div>}
+        {item && p.onEditNote && (fixInNote(codes) || file?.hidden === true) && <div className="nt-actions"><button type="button" className="sh-btn" onClick={() => p.onEditNote?.(item.note.id)}>{t('notes.editThis')}</button></div>}
         {item && <LessonFields key={item.note.id} item={item} file={file?.path} codes={codes} p={p} />}
         {file && (
           <section className="nt-file">

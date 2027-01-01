@@ -30,6 +30,9 @@ export function noteHandlers(s: Store, emit: (projectId: string) => void, opts: 
     return put(projectId, { ...old, content: { ...old.content, ...content }, rev: old.rev + 1, edited: true }, 'note.save', memberId);
   };
   return {
+    notes: (): readonly StationNote[] => notes,
+    /** Một máy vừa tạo xong PR bài học. */
+    lessonPr: (projectId: string, ids: readonly string[], lessonPrUrl: string | null) => ids.forEach((id) => put(projectId, { ...find(id), lessonPrUrl }, 'lessons.end')),
     /** Người khác sửa ở máy của họ. */
     editElsewhere: (projectId: string, noteId: string, content: Partial<MemoryNoteContent>) => void edit(projectId, noteId, content, FAKE_MEMBERS.binh),
     handlers: {
@@ -43,15 +46,25 @@ export function noteHandlers(s: Store, emit: (projectId: string) => void, opts: 
         s.writable();
         return put(projectId, { ...fakeStationNote(0, { sprintId, origin: 'user', content }), id: s.newId('T') }, 'note.add');
       },
-      'board.note.save': ({ projectId, noteId, expectedRev, content }) => {
+      'board.note.save': ({ projectId, noteId, expectedRev, content, lesson }) => {
         s.writable();
         if (find(noteId).rev !== expectedRev) fail('note_changed');
-        return edit(projectId, noteId, content);
+        const saved = edit(projectId, noteId, content);
+        return lesson === undefined ? saved : put(projectId, { ...saved.note, lesson }, 'note.save');
       },
       'board.note.want': ({ projectId, noteId, want }) => {
         s.writable();
         const old = find(noteId);
         return put(projectId, { ...old, wantedBy: [...old.wantedBy.filter((m) => m !== ME), ...(want ? [ME] : [])] }, 'note.want');
+      },
+      'board.notes.decide': ({ projectId, chosen, dropped }) => {
+        s.writable();
+        const all = [...chosen.flatMap((c) => [c, ...c.merged]), ...dropped].map(({ noteId, rev }) => ({ note: find(noteId), rev }));
+        if (all.some((n) => n.note.state !== 'open')) fail('already_decided');
+        if (all.some((n) => n.note.rev !== n.rev)) fail('note_changed');
+        const into = new Map(chosen.flatMap((c) => c.merged.map((m) => [m.noteId, c.noteId] as const)));
+        const out = new Set(dropped.map((d) => d.noteId));
+        return { notes: all.map(({ note }) => put(projectId, { ...note, state: out.has(note.id) ? 'dropped' : 'chosen', mergedInto: into.get(note.id) ?? null, decidedBy: ME, decidedAt: FAKE_NOW }, 'notes.decide').note) };
       },
     } satisfies Partial<Handlers>,
   };

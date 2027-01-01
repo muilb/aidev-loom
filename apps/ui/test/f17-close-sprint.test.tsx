@@ -1,0 +1,177 @@
+// @vitest-environment jsdom
+// Đóng sprint ba phần (F17 R52, AC-17-65, 66, 67; T-17-102), trong app thật với engine giả. Người dùng máy này là An.
+import { ApiFailure, apiError } from '@aidev/contracts';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeAll, expect, it } from 'vitest';
+import { defaultFakeBoard, FAKE_MEMBERS, fakeId } from '../src/screens/board/fake-data.ts';
+import { fakeStationNote } from '../src/screens/board/fake-notes.ts';
+import { openBoard, WEB } from './f17-board-helpers.tsx';
+import { installDomStubs } from './shell/helpers.tsx';
+
+beforeAll(installDomStubs);
+afterEach(cleanup);
+
+const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>('button', { name });
+const box = (title: string) => screen.getByRole<HTMLInputElement>('checkbox', { name: new RegExp(title) });
+const S3 = fakeId('S', 3);
+const id = (n: number) => fakeId('T', 900 + n);
+const note = (n: number, over: Parameters<typeof fakeStationNote>[1] = {}) => fakeStationNote(n, { ...over, content: { paths: ['src/a.ts'], ...over.content } });
+/** 1: An muốn giữ. 2: Bình muốn giữ. 3: không ai. 4: có người muốn giữ nhưng đến muộn. */
+const four = () => [note(1, { wantedBy: [FAKE_MEMBERS.an] }), note(2, { wantedBy: [FAKE_MEMBERS.binh], content: { outcome: 'failure' } }), note(3), note(4, { wantedBy: [FAKE_MEMBERS.binh], late: true })];
+const closedBoard = () => ({ ...defaultFakeBoard(), sprints: defaultFakeBoard().sprints.map((s) => ({ ...s, state: 'closed' as const })) });
+type Opened = Awaited<ReturnType<typeof openBoard>>;
+const order = ({ engine }: Opened) => engine.calls.map((c) => c.name).filter((n) => ['board.sprint.close', 'board.note.save', 'board.notes.decide', 'memory.lessons.createPr'].includes(n));
+
+async function openClose(notes = four()) {
+  const r = await openBoard({ notes: { notes } });
+  await screen.findByRole('button', { name: /^Ghi nhớ \(/ });
+  await r.user.click(button('Đóng sprint…'));
+  return r;
+}
+async function toPreview(r: Opened) {
+  await r.user.click(button('Chọn bài học'));
+  await r.user.click(button('Xem trước'));
+  await waitFor(() => expect(button('Đóng sprint và tạo PR').disabled).toBe(false));
+}
+async function openClosed(notes: ReturnType<typeof four>) {
+  const r = await openBoard({ board: closedBoard(), notes: { notes, closedAt: 1 } });
+  await r.user.click(button('Sprint 3'));
+  await r.user.click(await screen.findByRole('button', { name: /^Ghi nhớ/ }));
+  return r;
+}
+
+it('AC-17-65: ghi nhớ có người "Muốn giữ" được đánh dấu sẵn, cái đến muộn thì không; đóng, chốt rồi mới tạo PR', async () => {
+  const r = await openClose();
+  await r.user.click(button('Chọn bài học'));
+  expect([1, 2, 3, 4].map((n) => box(`Ghi nhớ ${n}`).checked)).toEqual([true, true, false, false]);
+  expect(screen.getByText(/Đã chọn 2 · 2 ghi nhớ còn lại bị xoá sau 30 ngày/)).toBeTruthy();
+  await r.user.click(box('Ghi nhớ 2'));
+  await r.user.click(button('Xem trước'));
+  await waitFor(() => expect(button('Đóng sprint và tạo PR').disabled).toBe(false));
+  await r.user.click(button('Đóng sprint và tạo PR'));
+  expect((await screen.findByRole('link', { name: /pull/ })).getAttribute('href')).toContain('/pull/815');
+  expect(screen.getByText('Sprint 3 đã đóng.')).toBeTruthy();
+  expect(order(r)).toEqual(['board.sprint.close', 'board.notes.decide', 'memory.lessons.createPr']);
+  expect(r.sent('board.notes.decide')).toEqual([{ projectId: WEB, sprintId: S3, chosen: [{ noteId: id(1), rev: 1, merged: [] }], dropped: [2, 3, 4].map((n) => ({ noteId: id(n), rev: 1 })) }]);
+  expect(r.fake.stationNotes().map((n) => [n.state, n.decidedBy, n.lessonPrUrl !== null])).toEqual([['chosen', FAKE_MEMBERS.an, true], ...[2, 3, 4].map(() => ['dropped', FAKE_MEMBERS.an, false])]);
+});
+
+it('AC-17-65: "Đóng sprint, chọn sau" bấm được ngay ở phần đầu; ghi nhớ còn nguyên và chốt được sau từ "Ghi nhớ"', async () => {
+  const r = await openClose();
+  await r.user.click(button('Đóng sprint, chọn sau'));
+  await waitFor(() => expect(screen.queryByRole('heading', { name: 'Đóng Sprint 3' })).toBeNull());
+  expect(order(r)).toEqual(['board.sprint.close']);
+  cleanup();
+  const later = await openClosed(four());
+  await later.user.click(await screen.findByRole('button', { name: 'Chọn bài học' }));
+  expect(screen.queryByRole('button', { name: /Thẻ chưa xong/ })).toBeNull();
+  await later.user.click(button('Xem trước'));
+  await later.user.click(await screen.findByRole('button', { name: 'Chốt, tạo PR sau' }));
+  expect(await screen.findByText('2 bài học đã chốt, chưa có PR.')).toBeTruthy();
+  expect(order(later)).toEqual(['board.notes.decide']);
+});
+
+it('AC-17-66: tạo PR hỏng thì sprint vẫn đóng, bài học vẫn chốt; bấm lại không đóng hay chốt lần hai', async () => {
+  const r = await openClose();
+  await toPreview(r);
+  r.engine.handle('memory.lessons.createPr', () => { throw new ApiFailure(apiError('internal', 'x')); });
+  await r.user.click(button('Đóng sprint và tạo PR'));
+  expect(await screen.findByRole('alert')).toBeTruthy();
+  const again = await screen.findByRole<HTMLButtonElement>('button', { name: 'Tạo PR bài học' });
+  await waitFor(() => expect(again.disabled).toBe(false));
+  await r.user.click(again);
+  await waitFor(() => expect(order(r)).toEqual(['board.sprint.close', 'board.notes.decide', 'memory.lessons.createPr', 'memory.lessons.createPr']));
+});
+
+it('AC-17-66: máy khác tạo PR thay cho phần đã chốt, kèm đúng cái đã gộp; có link rồi thì không còn nút', async () => {
+  const by = { decidedBy: FAKE_MEMBERS.binh, decidedAt: 1 };
+  const r = await openClosed([note(1, { state: 'chosen', ...by }), note(2, { state: 'chosen', mergedInto: id(1), ...by }), note(3, { state: 'dropped', ...by })]);
+  await r.user.click(await screen.findByRole('button', { name: 'Tạo PR bài học' }));
+  await waitFor(() => expect(button('Tạo PR bài học').disabled).toBe(false));
+  expect(r.sent('memory.lessons.preview').at(-1)).toEqual({ projectId: WEB, sprintId: S3, lessons: [{ noteId: id(1), merged: [id(2)] }] });
+  await r.user.click(button('Tạo PR bài học'));
+  await r.user.click(await screen.findByRole('button', { name: 'Xong' }));
+  expect(await screen.findByText(/PR bài học:/)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Tạo PR bài học' })).toBeNull();
+  expect(order(r)).toEqual(['memory.lessons.createPr']);
+});
+
+it('AC-17-66: máy khác đang tạo PR thì nút khoá và nói rõ; quá hạn giữ thì bấm được', async () => {
+  const making = (until: number) => [note(1, { state: 'chosen', decidedBy: FAKE_MEMBERS.binh, decidedAt: 1, making: { deviceId: fakeId('D', 2), until } })];
+  await openClosed(making(Date.now() + 60_000));
+  expect(await screen.findByText(/Một máy khác đang tạo PR/)).toBeTruthy();
+  expect(button('Tạo PR bài học').disabled).toBe(true);
+  cleanup();
+  await openClosed(making(1));
+  expect((await screen.findByRole<HTMLButtonElement>('button', { name: 'Tạo PR bài học' })).disabled).toBe(false);
+});
+
+it('AC-17-67: ghi nhớ đã chọn bị sửa ở nơi khác → chưa chốt được tới khi xem bản mới; vẫn đóng sprint được', async () => {
+  const r = await openClose();
+  await toPreview(r);
+  act(() => r.fake.editNoteElsewhere(WEB, id(1), { why: 'Vì Bình sửa' }));
+  await waitFor(() => expect(button('Đóng sprint và tạo PR').disabled).toBe(true));
+  await r.user.click(button('Đóng sprint, tạo PR sau'));
+  expect(await screen.findByText(/Có ghi nhớ vừa đổi ở nơi khác nên chưa chốt/)).toBeTruthy();
+  expect(order(r)).toEqual(['board.sprint.close']);
+  await waitFor(() => expect(button('Quay lại').disabled).toBe(false));
+  await r.user.click(button('Quay lại'));
+  await r.user.click(button(/^Ghi nhớ 1/));
+  await r.user.click(button('Đã đọc lại'));
+  await r.user.click(button('Xem trước'));
+  await r.user.click(await screen.findByRole('button', { name: 'Chốt, tạo PR sau' }));
+  await waitFor(() => expect(r.sent('board.notes.decide')).toEqual([expect.objectContaining({ chosen: expect.arrayContaining([{ noteId: id(1), rev: 2, merged: [] }]) })]));
+});
+
+it('R52: người khác chốt trong lúc đang chọn → thấy ngay, không chốt lần hai, vẫn đóng được sprint', async () => {
+  const r = await openClose();
+  await r.user.click(button('Chọn bài học'));
+  await act(async () => void (await r.fake.handlers['board.notes.decide']({ projectId: WEB, sprintId: S3, chosen: [], dropped: [1, 2, 3, 4].map((n) => ({ noteId: id(n), rev: 1 })) })));
+  await waitFor(() => expect(screen.queryByRole('button', { name: /Bài học/ })).toBeNull());
+  await r.user.click(button('Đóng và mở sprint sau'));
+  await waitFor(() => expect(order(r)).toEqual(['board.sprint.close']));
+});
+
+it('R52: trạm từ chối đóng vì thẻ vừa đổi → chưa chốt gì, về lại phần "Thẻ chưa xong" và nói lý do', async () => {
+  const r = await openClose();
+  await toPreview(r);
+  r.engine.handle('board.sprint.close', () => { throw new ApiFailure(apiError('conflict', 'x', { reason: 'sprint_cards' })); });
+  await r.user.click(button('Đóng sprint và tạo PR'));
+  expect((await screen.findByRole('alert')).textContent).toContain('vừa đổi ở nơi khác');
+  expect(await screen.findByRole('list', { name: 'Thẻ chưa xong' })).toBeTruthy();
+  expect(order(r)).toEqual(['board.sprint.close']);
+});
+
+it('R39: phần sửa ở màn xem trước lưu lên trạm trước khi chốt, và chốt trên đúng bản vừa lưu', async () => {
+  const r = await openClose();
+  await toPreview(r);
+  const name = screen.getByRole('textbox', { name: 'Tên file' });
+  await r.user.clear(name);
+  await r.user.type(name, 'ten-moi');
+  await r.user.click(button('Đóng sprint, tạo PR sau'));
+  await waitFor(() => expect(order(r)).toEqual(['board.sprint.close', 'board.note.save', 'board.notes.decide']));
+  expect(r.sent('board.note.save')).toEqual([expect.objectContaining({ noteId: id(1), lesson: { id: 'ten-moi' } })]);
+  expect(r.sent('board.notes.decide')).toEqual([expect.objectContaining({ chosen: [{ noteId: id(1), rev: 2, merged: [] }, { noteId: id(2), rev: 1, merged: [] }] })]);
+});
+
+it('sprint không có ghi nhớ thì chỉ có phần thẻ', async () => {
+  const r = await openBoard();
+  await r.user.click(button('Đóng sprint…'));
+  expect(screen.queryByRole('list', { name: 'Các phần' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Đóng sprint, chọn sau' })).toBeNull();
+  expect(button('Đóng và mở sprint sau').disabled).toBe(false);
+});
+
+it('mất nối: không đóng, không chốt được, nói rõ vì sao', async () => {
+  const r = await openClose();
+  act(() => r.fake.setStatus({ connection: 'offline' }));
+  await waitFor(() => expect(button('Đóng sprint, chọn sau').disabled).toBe(true));
+  expect(within(screen.getByRole('region', { name: 'Đóng Sprint 3' })).getByText(/Đang mất kết nối/)).toBeTruthy();
+});
+
+it('tiếng Nhật', async () => {
+  const { user } = await openBoard({ notes: { notes: four() }, lng: 'ja' });
+  await screen.findByRole('button', { name: 'メモ（4）' });
+  await user.click(button('スプリントを終了…'));
+  expect(button('スプリントを終了し、後で選ぶ')).toBeTruthy();
+});

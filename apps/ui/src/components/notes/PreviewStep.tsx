@@ -19,7 +19,8 @@ export interface PreviewStepProps {
   pick: Pick;
   edits: LessonEdits;
   onEdits(next: LessonEdits): void;
-  onEditNote(noteId: string): void;
+  /** Vắng = chữ của ghi nhớ không sửa được nữa. */
+  onEditNote?: ((noteId: string) => void) | undefined;
   onBack(): void;
   /** Vắng = không có nút này. */
   later?: PreviewAction | undefined;
@@ -68,7 +69,8 @@ export function PreviewStep({ projectId, sprintId, notes, pick, edits, onEdits, 
     setWorking(kind);
     setError(null);
     try {
-      await action.run({ batch: p.batch, sendable, taken: p.taken });
+      // Chưa dựng được bản xem trước thì chưa bỏ dấu cái nào.
+      await action.run({ batch: p.batch, sendable, taken: p.preview ? p.taken : new Set(state.lessons.map((l) => l.noteId)) });
     } catch (err) {
       const { code, reason } = toApiError(err);
       setError(explain?.(err) ?? (reason === 'lessons_changed' ? t('notes.make.changed') : t(kind === 'pr' ? 'notes.make.failed' : 'notes.saveFailed', { code })));

@@ -1,11 +1,12 @@
 // Hộp hỏi trước khi đưa kế hoạch đi (F17 R40, AC-17-50; T-17-80): vào sprint nào, và hai cách bỏ một thẻ đã "Sẵn sàng".
-import type { ApiError, BoardSnapshot, Sprint } from '@aidev/contracts';
+import { STATION_NOTE_LIMITS, type ApiError, type BoardSnapshot, type Sprint } from '@aidev/contracts';
 import { Dialog } from 'radix-ui';
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { DialogFrame } from '../../../components/DialogFrame.tsx';
 import { shortDay } from '../../../i18n/day.ts';
 import { visibleName } from '../../sessions/common/visibleText.ts';
+import { useSprintNotes } from '../notes/useSprintNotes.ts';
 import { useSprintPlaces } from '../SprintPlaces.tsx';
 import type { PlanRowData } from './plan-model.ts';
 import { canSendPlan } from './plan-ready.ts';
@@ -14,6 +15,9 @@ import type { PlanState } from './usePlan.ts';
 import { useSendReason } from './useSendReason.ts';
 
 export interface SendPlanDialogProps {
+  projectId: string;
+  /** Mở phần chọn bài học của sprint sắp đóng. */
+  onLessons(sprintId: string): void;
   state: PlanState;
   rows: readonly PlanRowData[];
   board: BoardSnapshot;
@@ -25,7 +29,7 @@ export interface SendPlanDialogProps {
 type Into = Exclude<StartWhat, 'resume'>;
 
 /** Đang có sprint mở thì người lập phải tự chọn: một trong hai cách sẽ đóng sprint của cả nhóm. */
-function useInto(board: BoardSnapshot, sprint: Sprint | undefined, next: string) {
+function useInto(board: BoardSnapshot, sprint: Sprint | undefined, next: string, lessons: ReactNode) {
   const { t } = useTranslation('f17');
   const name = useId();
   /** Chọn cho đúng sprint đang hiện; sprint khác vừa được mở thì phải chọn lại. */
@@ -46,13 +50,21 @@ function useInto(board: BoardSnapshot, sprint: Sprint | undefined, next: string)
       {option('open', t('send.intoOpen', { name: open }))}
       {kind === 'open' && <p className="sh-hint">{t('send.intoOpenHint')}</p>}
       {option('new', t('send.intoNew', { name: open, next }))}
-      {kind === 'new' && list}
+      {kind === 'new' && <>{list}{lessons}</>}
     </fieldset>
   );
   return { into, fields };
 }
 
-export function SendPlanDialog({ state, rows, board, offline, onClose, onReturnFocus }: SendPlanDialogProps) {
+/** Đóng sprint cũ từ đây cũng chọn được bài học (F17 R52), nhưng không bắt buộc: ghi nhớ còn ở "Ghi nhớ" của sprint đó. */
+function LessonsFirst({ projectId, sprintId, offline, onOpen }: { projectId: string; sprintId: string; offline: boolean; onOpen(): void }) {
+  const { t } = useTranslation('f17');
+  const count = useSprintNotes(projectId, sprintId, !offline).data?.sprint?.notes.filter((n) => n.state === 'open').length ?? 0;
+  if (count === 0) return null;
+  return <p>{t('send.hasNotes', { count, days: STATION_NOTE_LIMITS.keepDays })} <button type="button" className="sh-btn" disabled={offline} onClick={onOpen}>{t('close.choose')}</button></p>;
+}
+
+export function SendPlanDialog({ projectId, onLessons, state, rows, board, offline, onClose, onReturnFocus }: SendPlanDialogProps) {
   const { t, i18n } = useTranslation('f17');
   const { plan, locked, start } = state;
   /** Lệnh đang chờ engine trả lời: chưa huỷ được nữa, nên hộp ở lại để báo kết quả. */
@@ -60,7 +72,8 @@ export function SendPlanDialog({ state, rows, board, offline, onClose, onReturnF
   const [failed, setFailed] = useState<ApiError | null>(null);
   const reasonText = useSendReason();
   const name = visibleName(plan.sprint.name.trim());
-  const { into, fields } = useInto(board, board.sprints.find((s) => s.state === 'open'), name);
+  const old = board.sprints.find((s) => s.state === 'open');
+  const { into, fields } = useInto(board, old, name, old && <LessonsFirst projectId={projectId} sprintId={old.id} offline={offline} onOpen={() => onLessons(old.id)} />);
   const ready = canSendPlan(plan, rows);
   const { startsOn, endsOn } = plan.sprint;
   const submit = async () => {

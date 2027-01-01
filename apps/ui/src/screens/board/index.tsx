@@ -18,7 +18,8 @@ import { BoardSidebar } from './BoardSidebar.tsx';
 import { ConnectGuide } from './ConnectGuide.tsx';
 import { ConnectionBand } from './ConnectionBand.tsx';
 import { TableDrafts } from './drafts/TableDrafts.tsx';
-import { notesSprint, type Drafts } from './notes/notes-model.ts';
+import { notesSprint } from './notes/notes-model.ts';
+import { CloseView, type CloseWhat } from './close/CloseView.tsx';
 import { NotesView } from './notes/NotesView.tsx';
 import { useSprintNotes } from './notes/useSprintNotes.ts';
 import { PlanView } from './plan/PlanView.tsx';
@@ -29,7 +30,7 @@ import { OpenCard } from './OpenCard.tsx';
 import { NEW_CARD, useOpenCard } from './useOpenCard.ts';
 import { visibleCards, type BoardFilter } from './model.ts';
 import { useBoard, useBoardEvents, useBoardStatus } from './useBoard.ts';
-import { useBoardPage } from './useBoardPage.ts';
+import { useBoardPage, type BoardPage } from './useBoardPage.ts';
 import './board.css';
 
 function LoadError({ error }: { error: unknown }) {
@@ -70,14 +71,21 @@ function BoardView({ projectId, data: { board, local }, connected }: { projectId
   const sprint = notesSprint(board, filter.sprintId);
   const notes = useSprintNotes(projectId, sprint?.id, connected);
   const noteCount = notes.data?.sprint?.notes.filter((n) => n.state === 'open').length;
-  const [drafts, setDrafts] = useState<Drafts>(new Map());
+  const { target, layout, toggleSidebar } = useShell();
+  /** Màn đóng sprint giữ sprint của nó: đóng xong thì bảng chuyển sang sprint mới. */
+  const [closing, setClosing] = useState<{ sprintId: string; what: CloseWhat; from: BoardPage | null } | null>(null);
+  const openClose = (sprintId: string, what: CloseWhat, from: BoardPage | null = null) => {
+    setClosing({ sprintId, what, from });
+    openPage('close');
+    if (layout !== 'wide') toggleSidebar(true); // cửa sổ hẹp: nút vừa bấm nằm ở lớp phủ đang che màn này
+  };
+  const closingSprint = board.sprints.find((s) => s.id === closing?.sprintId);
   useScreenTarget('plan', projectId, () => openPage('plan'));
-  const { target } = useShell();
   const wanted = target?.kind === 'card' ? target.id : '';
   useScreenTarget('card', wanted, () => (closePage(), open(wanted)));
   return (
     <>
-      <BoardSidebar board={{ sprints: board.sprints, filter, onChange: setFilter, sprintButton: <SprintButton projectId={projectId} board={board} readOnly={!connected} /> }} />
+      <BoardSidebar board={{ sprints: board.sprints, filter, onChange: setFilter, sprintButton: <SprintButton projectId={projectId} board={board} readOnly={!connected} button={buttons.close} onCloseSprint={(id) => openClose(id, 'close')} /> }} />
       {head && page === null && createPortal(
         <div className="bd-actions">
           <button ref={buttons.plan} type="button" className="sh-btn" onClick={() => openPage('plan')}>
@@ -100,8 +108,9 @@ function BoardView({ projectId, data: { board, local }, connected }: { projectId
       )}
       <RenderGuard area="main" resetKey={`${page ?? ''}:${openId ?? ''}`}>
         {page === 'accept' && <AcceptView projectId={projectId} board={board} readOnly={!connected} onClose={closePage} />}
-        {page === 'plan' && <PlanView projectId={projectId} board={board} local={local} me={me} offline={!connected} onClose={closePage} />}
-        {page === 'notes' && sprint && <NotesView key={sprint.id} projectId={projectId} board={board} sprint={sprint} me={me} readOnly={!connected} q={notes} drafts={drafts} setDrafts={setDrafts} onClose={closePage} />}
+        {page === 'plan' && <PlanView projectId={projectId} board={board} local={local} me={me} offline={!connected} onLessons={(id) => openClose(id, 'choose', 'plan')} onClose={closePage} />}
+        {page === 'notes' && sprint && <NotesView key={sprint.id} projectId={projectId} board={board} sprint={sprint} me={me} readOnly={!connected} q={notes} onLessons={(what) => openClose(sprint.id, what, 'notes')} onClose={closePage} />}
+        {page === 'close' && closing && closingSprint && <CloseView key={closing.sprintId} projectId={projectId} board={board} sprint={closingSprint} what={closing.what} readOnly={!connected} onClose={() => (closing.from === null ? closePage() : openPage(closing.from))} />}
         {page === 'table' && <TableDrafts projectId={projectId} members={board.members} onClose={closePage} />}
         {page === null && (
         <div className={isOpen ? 'bd-body bd-body-open' : 'bd-body'} onKeyDown={onKeyDown}>

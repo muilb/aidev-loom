@@ -6,14 +6,14 @@ import { DRAFT_LIMITS, DraftIndexSchema, DraftSourceSchema } from '../board/draf
 import { PLAN_MAX, SprintPlanSchema } from '../board/plan.ts';
 import { REWORK_BLOCKS, ReworkChoiceSchema, ReworkPrSchema } from '../board/rework.ts';
 import { CertFingerprintSchema, Sha256Schema, StationAddressSchema } from '../board/settings.ts';
-import { SprintNotesSchema, StationNoteLogSchema, StationNoteSchema } from '../board/station-notes.ts';
+import { SprintNotesSchema, StationNoteDecideSchema, StationNoteLogSchema, StationNoteSchema } from '../board/station-notes.ts';
 import { InviteCodeSchema } from '../board/station-api.ts';
 import {
   BoardCardSchema, BoardSnapshotSchema, CardLogSchema, ProjectKeySchema, STATION_LIMITS, StationMemberSchema, StationNameSchema,
   StationProjectSchema,
 } from '../board/station-view.ts';
 import { IdSchema, TimestampSchema } from '../common.ts';
-import { MemoryNoteContentSchema } from '../memory-notes.ts';
+import { MemoryLessonEditSchema, MemoryNoteContentSchema } from '../memory-notes.ts';
 import { MAX_REQUEST_CHARS, WorkflowIdSchema } from '../workflow.ts';
 import { EmptyInputSchema, OkOutputSchema, ProjectRefSchema, endpoint } from './endpoint.ts';
 import { ExpectedWorkflowSchema } from './session.ts';
@@ -36,7 +36,7 @@ export const BOARD_ERROR_REASONS = [
   'not_joined', 'project_not_linked', 'cert_not_confirmed', 'cert_changed', 'invite_invalid', 'too_many_attempts', 'key_storage_unavailable',
   'not_accepted', 'sprint_already_open', 'sprint_cards', 'project_exists', 'limit_reached', 'board_too_large',
   'plan_changed', 'plan_not_ready', 'plan_sending', 'draft_same_title', 'drafts_sending', 'no_open_sprint',
-  'note_changed', 'already_decided', 'too_old', 'station_old', ...REWORK_BLOCKS,
+  'note_changed', 'already_decided', 'pr_taken', 'too_old', 'station_old', ...REWORK_BLOCKS,
 ] as const;
 
 export const STATION_CONNECTIONS = ['not_joined', 'connecting', 'online', 'offline', 'version_mismatch', 'cert_changed', 'revoked'] as const;
@@ -265,7 +265,9 @@ export const boardCommands = {
   /** Thêm một ghi nhớ bằng tay vào sprint (R51). */
   'board.note.add': endpoint(z.strictObject({ projectId: IdSchema, sprintId: IdSchema, content: MemoryNoteContentSchema }), NoteOutputSchema),
   /** Trạm đã có bản mới hơn `expectedRev` → `note_changed`, không lưu gì (R52). */
-  'board.note.save': endpoint(z.strictObject({ ...note, ...rev, content: MemoryNoteContentSchema }), NoteOutputSchema),
+  'board.note.save': endpoint(z.strictObject({ ...note, ...rev, content: MemoryNoteContentSchema, lesson: MemoryLessonEditSchema.nullable().optional() }), NoteOutputSchema),
+  /** Chốt bài học của sprint (R52). Ghi nhớ không nêu thì để nguyên. Có bản mới hơn, hoặc đã có người chốt → từ chối cả lần chốt. */
+  'board.notes.decide': endpoint(StationNoteDecideSchema.safeExtend({ projectId: IdSchema }), z.strictObject({ notes: z.array(StationNoteSchema) })),
   /** "Muốn giữ" của người đang dùng máy này; không tính là sửa. */
   'board.note.want': endpoint(z.strictObject({ ...note, want: z.boolean() }), NoteOutputSchema),
   /** Thay cả bản đang soạn. `planRev` khác bản đang lưu → `plan_changed`. */
