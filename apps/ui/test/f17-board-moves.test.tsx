@@ -252,6 +252,19 @@ describe('chuyển thẻ', () => {
       expect(screen.queryByRole('alert')).toBeNull();
     });
 
+    it('quay lại lúc thẻ còn đang lưu rồi lệnh mới hỏng → câu lỗi hiện ngay ở bảng đang mở', async () => {
+      const { user, column, next, tile } = await held();
+      drag('WS-15', column('Sẵn sàng'));
+      await leave(user);
+      await back(user);
+      await waitFor(() => expect(tile('WS-15').textContent).toContain('WS-15 · Đang lưu…'));
+      await next(1, true);
+      expect((await screen.findByRole('alert')).textContent).toContain('Không chuyển được WS-15 (');
+      await leave(user);
+      await back(user);
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
     it('rời bảng lúc còn chờ đổi thứ tự → chỗ đứng vẫn tính theo thẻ còn ở cột', async () => {
       const { user, column, moves, next, waits } = await held();
       drag('WS-16', column('Sẵn sàng'));

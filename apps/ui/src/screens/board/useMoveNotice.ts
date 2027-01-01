@@ -1,7 +1,7 @@
 // Câu báo kết quả lần chuyển thẻ gần nhất trên bảng (F17 R9).
 import type { ReadyGap } from '@aidev/contracts';
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Column } from './model.ts';
 import { useGapsText } from './useGapsText.ts';
@@ -35,27 +35,41 @@ function useNoticeText() {
   };
 }
 
-/** Câu báo của lệnh xong sau khi người dùng đã rời bảng, theo project; quay lại thì hiện một lần. */
-const missed = new WeakMap<QueryClient, Map<string, Notice>>();
+/** `show`: hàm đặt của bảng đang mở. `missed`: câu lỗi của lệnh hỏng lúc không mở bảng, quay lại thì hiện một lần. */
+interface BoardNotice {
+  show?: (next: Notice) => void;
+  missed?: Notice;
+}
+const boards = new WeakMap<QueryClient, Map<string, BoardNotice>>();
+function boardNotice(qc: QueryClient, projectId: string): BoardNotice {
+  const all = boards.get(qc) ?? new Map<string, BoardNotice>();
+  const entry = all.get(projectId) ?? {};
+  boards.set(qc, all.set(projectId, entry));
+  return entry;
+}
 
 /** Câu báo ở tiếng đang dùng, và hàm đặt. Đổi `sprintId` thì bỏ câu báo cũ. Mỗi project một lần dựng màn, nên `projectId` không đổi. */
 export function useMoveNotice(projectId: string, sprintId: string | null) {
   const text = useNoticeText();
   const qc = useQueryClient();
-  const here = useRef(true);
-  const [notice, show] = useState<Notice | null>(() => missed.get(qc)?.get(projectId) ?? null);
+  const board = useMemo(() => boardNotice(qc, projectId), [qc, projectId]);
+  const [notice, show] = useState<Notice | null>(() => board.missed ?? null);
+  // Lệnh gửi từ lần mở bảng trước báo vào bảng đang mở, không phải bảng đã đóng.
   const setNotice = useCallback((next: Notice) => {
-    // Thẻ trước trong hàng vừa báo lỗi thì câu lỗi phải còn đó.
-    if (here.current) return show((old) => (isDone(next) && old !== null && !isDone(old) ? old : next));
+    if (board.show) board.show(next);
     // Việc đã xong thì nhìn bảng là biết; chỉ giữ câu báo lỗi.
-    if (!isDone(next)) missed.set(qc, (missed.get(qc) ?? new Map<string, Notice>()).set(projectId, next));
-  }, [qc, projectId]);
+    else if (!isDone(next)) board.missed = next;
+  }, [board]);
   const clearNotice = useCallback(() => show(null), []);
   useEffect(() => {
-    here.current = true;
-    missed.get(qc)?.delete(projectId);
-    return () => void (here.current = false);
-  }, [qc, projectId]);
+    // Thẻ trước trong hàng vừa báo lỗi thì câu lỗi phải còn đó.
+    const mine = (next: Notice) => show((old) => (isDone(next) && old !== null && !isDone(old) ? old : next));
+    board.show = mine;
+    delete board.missed;
+    return () => {
+      if (board.show === mine) delete board.show;
+    };
+  }, [board]);
   const [sprint, setSprint] = useState(sprintId);
   if (sprint !== sprintId) {
     setSprint(sprintId);
