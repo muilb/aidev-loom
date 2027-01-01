@@ -20,7 +20,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function setup(o: { notes?: [MemoryNote, string | null][]; session?: NoteSession; linked?: boolean; place?: string | null; reply?: StationNoteReply | null } = {}) {
+function setup(o: { notes?: [MemoryNote, string | null][]; session?: NoteSession; linked?: boolean; enabled?: boolean; place?: string | null; reply?: StationNoteReply | null } = {}) {
   const { db, router } = kernelEnv();
   db.exec(`CREATE TABLE board_note_outbox (seq INTEGER PRIMARY KEY AUTOINCREMENT, command_id TEXT NOT NULL UNIQUE, note_id TEXT NOT NULL,
     input_json TEXT NOT NULL, created_at INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0, last_error TEXT);`);
@@ -28,13 +28,14 @@ function setup(o: { notes?: [MemoryNote, string | null][]; session?: NoteSession
   const sent: StationNoteCommandInput<'note.add'>[] = [];
   const sender = createNoteSender({ db, now: () => Date.now(), bus: router.services.bus }, {
     notes: {
+      find: (x) => all.get(x)?.n ?? (x === id(1) ? made(1) : undefined),
       sendable: (onStation) => [...all.values()].filter(({ n, auto }) => auto === 'ok' && n.onStation === onStation).map(({ n }) => n),
       autoSend: (x) => all.get(x)?.auto ?? null,
       sent: (x) => void all.set(x, { n: { ...(all.get(x)?.n ?? made(0)), onStation: true }, auto: 'ok' }),
       refused: (x, auto) => void all.set(x, { n: all.get(x)?.n ?? made(0), auto }),
     },
     send: (_id, command) => (sent.push(command.input as never), Promise.resolve(o.reply === undefined ? { ok: true, notes: [] } : o.reply)),
-    session: () => o.session ?? { claim: CLAIM, fromPr: false }, linked: () => o.linked ?? true,
+    session: () => o.session ?? { claim: CLAIM, fromPr: false }, linked: () => o.linked ?? true, enabled: () => Promise.resolve(o.enabled ?? true),
     place: (_p, cardId) => (o.place === null ? null : { cardId, sprintId: o.place ?? OPEN }), onChange: () => undefined, onError: (e) => { throw e; },
   });
   open.push(sender);
@@ -43,7 +44,8 @@ function setup(o: { notes?: [MemoryNote, string | null][]; session?: NoteSession
     const old = all.get(id(n));
     if (old) old.n.source.prUrl = PR;
   };
-  return { sender, sent, emit, link, hold: (n: number) => sender.hold(all.get(id(n))?.n ?? made(n)), run: () => vi.advanceTimersByTimeAsync(0) };
+  const set = (n: number, over: Partial<MemoryNote>) => void Object.assign(all.get(id(n))?.n ?? {}, over);
+  return { sender, sent, emit, link, set, o, hold: (n: number) => sender.hold(all.get(id(n))?.n ?? made(n)), run: () => vi.advanceTimersByTimeAsync(0) };
 }
 
 it('AC-17-64: mở app thì gửi nốt ghi nhớ đủ điều kiện; đang chờ thì nói đang chờ, lên rồi thì không nói gì', async () => {
@@ -57,7 +59,7 @@ it('AC-17-64: mở app thì gửi nốt ghi nhớ đủ điều kiện; đang ch
 it.each<[string | null, string]>([
   ['memory', 'memory'], ['memoryBlock', 'memory'], ['profile', 'repo'], ['skills', 'repo'], ['project_instructions', 'repo'], ['command', 'repo'], ['changes', 'repo'],
   ['continue_session', 'output'], ['output', 'output'], ['loop', 'output'], ['resumeNote', 'output'], ['summary', 'feedback'], ['feedback', 'feedback'], ['humanFeedback', 'feedback'],
-  ['attachments', 'attachments'], ['edited', 'edited'], ['constructor', 'output'], [null, 'unknown'],
+  ['attachments', 'attachments'], ['edited', 'edited'], ['disabled', 'disabled'], ['constructor', 'output'], [null, 'unknown'],
 ])('bước ghi `%s` → màn hình nói `%s`, và không gửi gì', async (auto, hold) => {
   const t = setup({ notes: [[made(1), auto]] });
   await t.run();
@@ -109,4 +111,29 @@ it('AC-17-64: bước chạy xong rồi session mới được gắn vào thẻ 
   t.emit('session_state', { from: 'running', to: 'succeeded' });
   await t.run();
   expect(t.sent.slice(2).map((n) => [n.noteId, n.prUrl])).toEqual([[id(1), PR]]);
+});
+
+it('R37: lúc gửi mà project đã bỏ ghép, ghi nhớ đã chốt thành bài học hay đã bỏ → không gửi; project tắt ghi nhớ → không tự gửi, người dùng bấm thì vẫn gửi', async () => {
+  for (const over of [{ state: 'chosen' }, { state: 'dropped' }] as const) {
+    const t = setup({ notes: [[made(1), 'ok']] });
+    t.set(1, over);
+    await t.run();
+    expect(t.sent).toEqual([]);
+  }
+  const off = setup({ notes: [[made(1), 'ok']] });
+  off.o.linked = false;
+  await off.run();
+  expect(off.sent).toEqual([]);
+  // Ghép lại thì gửi tiếp.
+  off.o.linked = true;
+  off.sender.sync();
+  await off.run();
+  expect(off.sent).toHaveLength(1);
+
+  const t = setup({ notes: [[made(1), 'ok']], enabled: false });
+  await t.run();
+  expect([t.hold(1), t.sent]).toEqual(['disabled', []]);
+  t.sender.send(made(1));
+  await t.run();
+  expect(t.sent).toHaveLength(1);
 });

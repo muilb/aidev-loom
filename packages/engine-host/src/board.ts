@@ -176,8 +176,9 @@ export function boardRegistrar({ key, dispatch, onEdited, onStopAll, rework, onN
     const feedback = createPrStore(r.services);
     const rt = runtimeOf(r.services);
     const continuePr: ContinuePort | undefined = rt && (async (input, continues) => (await forkSession(r.services, rt, r.publish.bind(r), input, { sha: continues.sha, continues })).id);
+    const call = caller(dispatch);
     const stop = registerBoardHandlers(r, {
-      notes: { store: createNoteStore(r.services), attach: onNotes },
+      notes: { store: createNoteStore(r.services), enabled: async (projectId) => (await call('query', 'memory.config', { projectId })).effective.consolidate !== 'off', attach: onNotes },
       pr: { look: async (id) => (await rework()?.look(id)) ?? null, refresh: async (id, maxAgeMs) => rework()?.refresh(id, maxAgeMs) },
       key, settings: { get: () => settings.get().board ?? DEFAULT_BOARD_SETTINGS, write: (patch) => settings.writeBoard(patch), onEdited },
       workflow: workflowPort(dispatch), sessions: sessionPort(dispatch, () => settings.get().budget.session.tokens, { ids: () => feedback.fixSessions(), stopStarting: onStopAll }, continuePr), onError,
