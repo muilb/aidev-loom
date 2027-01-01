@@ -5,7 +5,7 @@
 import { isAgentStep, type Db, type WorkflowStep, type WorkspaceInfo } from '@aidev/contracts';
 import type { KernelServices } from '../services.ts';
 import { recordedHead } from '../session/resume.ts';
-import type { SessionWorktreePort } from '../session/runtime.ts';
+import type { SessionWorktreePort } from '../session/worktree-port.ts';
 import { resumeChain, type StepRunRow } from './step-runs.ts';
 import { type FileStates, pendingStates } from './workspace.ts';
 

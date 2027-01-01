@@ -1,7 +1,7 @@
 // Các đường của trạm sau `hello` (plan F17 §5.1). Mọi đường trừ `join` xác thực khoá máy trước khi làm gì khác (AC-17-17).
 import type { Db } from '@aidev/adapter-store';
-import { CardLogQuerySchema, STATION_PATHS } from '@aidev/contracts';
-import { applyCommand, type CommandContext, lastSeq, projectExists, readCard, readCardLog, readEpoch, readProjects, readSnapshot } from '@aidev/station-board';
+import { CardLogQuerySchema, STATION_NOTE_PATHS, STATION_PATHS } from '@aidev/contracts';
+import { applyCommand, applyNoteCommand, type CommandContext, lastSeq, projectExists, readCard, readCardLog, readEpoch, readNoteLog, readProjects, readSnapshot, readSprintNotes } from '@aidev/station-board';
 import { authenticate } from '../access/auth.ts';
 import { joinRoute } from '../access/join-route.ts';
 import { readJson } from './body.ts';
@@ -35,6 +35,12 @@ export function stationRoutes(db: Db, streams: ChangeStreams, clock: () => numbe
       streams.push();
     }
   } });
+  /** Đọc thân có thể lâu: lấy lại giờ, và kiểm lại khoá phòng khi vừa bị thu hồi. */
+  const posted = async (req: StationRequest['req'], ctx: CommandContext): Promise<[CommandContext, unknown]> => {
+    const body = await readJson(req);
+    const now = clock();
+    return [{ ...ctx, now, author: authenticate(db, req, now) }, body];
+  };
   return [
     thenPush(joinRoute(db, clock)),
     authed('GET', STATION_PATHS.projects, ({ res }) => sendJson(res, readProjects(db))),
@@ -54,12 +60,17 @@ export function stationRoutes(db: Db, streams: ChangeStreams, clock: () => numbe
       streams.open({ req, res, projectId, deviceId: author.deviceId, after });
     }),
     thenPush(authed('POST', STATION_PATHS.commands, async ({ req, res }, ctx) => {
-      const body = await readJson(req);
-      // Đọc thân có thể lâu: lấy lại giờ, và kiểm lại khoá phòng khi vừa bị thu hồi.
-      const now = clock();
-      const reply = applyCommand({ ...ctx, now, author: authenticate(db, req, now) }, body);
+      const reply = applyCommand(...(await posted(req, ctx)));
       if (reply.ok) sendJson(res, reply);
       else sendError(res, reply.error);
     })),
+    authed('GET', pathPattern(STATION_NOTE_PATHS.sprint), ({ res }, _ctx, id) => sendJson(res, found(readSprintNotes(db, id)))),
+    authed('GET', pathPattern(STATION_NOTE_PATHS.log), ({ res }, _ctx, id) => sendJson(res, found(readNoteLog(db, id)))),
+    authed('POST', STATION_NOTE_PATHS.commands, async ({ req, res }, ctx) => {
+      const { reply, projectId } = applyNoteCommand(...(await posted(req, ctx)));
+      // Bị từ chối vẫn là 200: câu trả lời mang bản hiện tại của ghi nhớ, không phải dạng lỗi chung của trạm.
+      sendJson(res, reply);
+      if (projectId !== undefined) streams.notesChanged(projectId);
+    }),
   ];
 }

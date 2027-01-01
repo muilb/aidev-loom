@@ -83,9 +83,10 @@ function list(db: Db, input: ApiParsedInput<'decisions.list'>): ApiOutput<'decis
 function get(db: Db, ports: DecisionsApiPorts, { id }: ApiParsedInput<'decisions.get'>): DecisionGetOutput {
   const row = db.prepare(`${LIST_SQL} WHERE id = ?`).get<ListRow>(id);
   if (!row) throw new ApiFailure(apiError('not_found', `decision ${id} không tồn tại`, { reason: 'decision_not_found' }));
-  const { statePath, sessionId } = row;
+  const { statePath, sessionId, latencyMs } = row;
   const read: Pick<DecisionGetOutput, 'state' | 'stateUnavailable'> =
-    statePath === null ? { state: null, stateUnavailable: 'not_sent' }
+    // Lần hỏi không có session không giữ nội dung (F14 R12); có `latency_ms` = đã gọi provider.
+    statePath === null ? { state: null, stateUnavailable: sessionId === null && latencyMs !== null ? 'not_kept' : 'not_sent' }
     : (ports.readState?.({ decisionId: id, sessionId, statePath }) ?? { state: null, stateUnavailable: 'unreadable' });
   return { ...itemOf(row), ...read };
 }

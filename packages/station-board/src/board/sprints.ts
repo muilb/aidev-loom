@@ -35,7 +35,7 @@ export function closeSprint(ctx: CommandContext, { sprintId, toBacklog, toNext, 
   if (sprint?.state !== 'open') throw new StationRefusal({ code: 'not_found' });
   if (!everyCardPlaced(readUnfinished(ctx.db, sprintId), toBacklog, toNext)) throw new StationRefusal({ code: 'sprint_cards' });
   const { projectId } = sprint;
-  markSprintClosed(ctx.db, sprintId);
+  markSprintClosed(ctx.db, sprintId, ctx.now);
   appendChange(ctx.db, ctx.author, ctx.now, { kind: 'sprint', projectId, sprintId, action: 'sprint.close', fields: ['state'] });
   const nextId = next && start(ctx, projectId, next);
   // Đưa về backlog là phần của R8, không phải một lần chuyển trong bảng R9, nên không hỏi `checkMove`.

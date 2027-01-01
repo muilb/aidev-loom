@@ -24,10 +24,11 @@ export { currentReadScope, runsUnscoped, scopeRefusal, sessionReadScope, teamRea
 export { conflict, transition, transitionIn } from './transition.ts';
 export type { TransitionOptions } from './transition.ts';
 export type {
-  AgentResolution, AgentResolver, CreatedWorktree, ExecutedToolCall, KernelRuntime, ProjectGate, ProjectGateCheckRequest, ProjectGatePinned, ProjectGatePinRequest, ProjectInfo, ProjectLookup,
-  OpenedPr, PrSourcePort, PrTarget, ReadScopeInfo, ResolveSkip, SessionBasePin, SessionWorktreePort, SnapshotScope, SnapshotSlot, SnapshotSlotKey,
+  AgentResolution, AgentResolver, ExecutedToolCall, KernelRuntime, ProjectGate, ProjectGateCheckRequest, ProjectGatePinned, ProjectGatePinRequest, ProjectInfo, ProjectLookup,
+  OpenedPr, PrSourcePort, PrTarget, ReadScopeInfo, ResolveSkip, SessionBasePin, SnapshotScope, SnapshotSlot, SnapshotSlotKey,
   SnapshotSources, StepWaits, TeamConstraintsPort, WorkflowEntry, WorkflowLookup,
 } from './runtime.ts';
+export type { CreatedWorktree, SessionWorktreePort } from './worktree-port.ts';
 
 /** Đăng ký handler command / query của module (README §5). Chưa gắn runtime → không đăng ký gì. */
 export function registerSessionHandlers(router: KernelRouter): void {

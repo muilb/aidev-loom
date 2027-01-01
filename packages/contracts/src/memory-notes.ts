@@ -111,6 +111,11 @@ export const MEMORY_NOTES_JSON_SCHEMA = {
   },
 } as const;
 
+const words = z.array(z.string()).nullish().transform((v) => v ?? []);
+const maybe = z.string().nullish().transform((v) => v ?? '');
+/** Một mục `notes` AI trả về, trước khi app làm sạch. Khoá thừa bị bỏ, kể cả "nguồn" AI tự ghi (AC-15-21). Độ dài không xét: app tự cắt (R36). */
+export const MemoryAgentNoteSchema = z.object({ outcome: MemoryNoteOutcomeSchema, title: z.string(), what: z.string(), why: maybe, next: maybe, paths: words, tags: words });
+
 /**
  * Khoá `notes` của khuôn tự viết: `none` = không có; `usable` = đọc được thành ghi nhớ (R34); `other` = có nhưng khác khuôn, app không lưu.
  * Bắt buộc `outcome`, `title`, `what`; các khoá còn lại bỏ được, khoá riêng thêm được.

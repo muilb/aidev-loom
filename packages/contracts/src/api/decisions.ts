@@ -122,9 +122,10 @@ export const DecisionGetInputSchema = z.strictObject({ id: IdSchema });
 
 /**
  * Vì sao `decisions.get` không có state: `not_sent` = không gửi state (người chọn, mặc định, memo, tắt Jev, hết ngân sách);
- * `missing` = file không còn; `unreadable` = đọc lỗi, hỏng, hoặc không đúng chỗ engine ghi; `too_large` = vượt `DECISION_STATE_CHARS.max`.
+ * `missing` = file không còn; `unreadable` = đọc lỗi, hỏng, hoặc không đúng chỗ engine ghi; `too_large` = vượt `DECISION_STATE_CHARS.max`;
+ * `not_kept` = đã gửi nhưng app không lưu nội dung (gợi ý workflow, F14 R12).
  */
-export const DECISION_STATE_UNAVAILABLE = ['not_sent', 'missing', 'unreadable', 'too_large'] as const;
+export const DECISION_STATE_UNAVAILABLE = ['not_sent', 'missing', 'unreadable', 'too_large', 'not_kept'] as const;
 
 /**
  * `decisions.get` (F03 R11 "Xem state đã gửi"): một bản ghi cùng dạng dòng `decisions.list`, kèm `state` = nguyên văn state đã

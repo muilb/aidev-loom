@@ -109,6 +109,11 @@ export class JevDecisionProvider implements DecisionProvider {
     return k && k.trim() ? k.trim() : undefined;
   }
 
+  /** Máy có khoá không; không gọi mạng, không trả giá trị khoá. */
+  hasKey(): boolean {
+    return this.#key() !== undefined;
+  }
+
   /** R2: `GET /v1/models` (không tốn token) → ok / missing (chưa có khoá) / invalid (khoá sai) / unknown (không kết nối được). */
   async status(): Promise<AuthStatus> {
     const key = this.#key();
