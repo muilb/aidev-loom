@@ -45,7 +45,7 @@ Mỗi task một PR. T-15-31 (#1251) và T-15-34 (#1258) đã vào `int`. Thứ 
 
 | Việc | Người dùng được gì | Mức | Độ lớn |
 |---|---|---|---|
-| T-14-19: Jev tắt thì không đọc diff. Đang có PR | Thẻ duyệt hiện sớm hơn, tới 5 giây trên máy chậm | 2 | nhỏ |
+| T-14-19 (#1289, đang review): Jev tắt thì không đọc diff | Thẻ duyệt hiện sớm hơn, tới 5 giây trên máy chậm | 2 | nhỏ |
 | T-08-38: bớt lệnh git của một lần đọc diff. Làm sau đợt ba và đợt bốn | Máy chậm ít mất gợi ý phạm vi hơn | 2 | nhỏ |
 
 ## 2. Chờ Owner quyết
