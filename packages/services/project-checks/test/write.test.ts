@@ -7,7 +7,7 @@ import { type ChecksFilePort, projectChecks, writeChecksDraft } from '../src/ind
 const YAML = 'schema: aidev/checks@1\nchecks:\n  unit: { run: x, timeout: 60 }\n';
 function portOf(result: ReturnType<ChecksFilePort['create']> = 'created') {
   const calls: [string, string][] = [];
-  const port: ChecksFilePort = { exists: () => result === 'exists', create: (repo, text) => (calls.push([repo, text]), result) };
+  const port: ChecksFilePort = { existing: () => (result === 'exists' ? '.aidev/checks.yaml' : null), create: (repo, text) => (calls.push([repo, text]), result) };
   return { port, calls };
 }
 const hashOf = (yaml: string) => createHash('sha256').update(yaml, 'utf8').digest('hex');

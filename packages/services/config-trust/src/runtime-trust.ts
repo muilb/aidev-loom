@@ -61,17 +61,17 @@ export function createRuntimeTrust(trustedOf: TrustedOf): RuntimeTrust {
   };
 }
 
-/** Lệnh sẽ chạy của một check (`setup` trước `run`), cùng dạng `extractCommands` trích từ `checks.yaml`. */
-export function checkCommands(def: Pick<CheckDef, 'name' | 'run' | 'setup'>): TrustCommand[] {
+/** Lệnh sẽ chạy của một check (`setup` trước `run`), cùng dạng `extractCommands` trích từ file checks; `file` = file đã đọc, vắng = `checks.yaml`. */
+export function checkCommands({ file = CHECKS_YAML, ...def }: Pick<CheckDef, 'name' | 'run' | 'setup' | 'file'>): TrustCommand[] {
   const out: TrustCommand[] = [];
-  if (def.setup !== undefined) out.push({ kind: 'check.setup', name: def.name, run: def.setup, file: CHECKS_YAML });
-  out.push({ kind: 'check.run', name: def.name, run: def.run, file: CHECKS_YAML });
+  if (def.setup !== undefined) out.push({ kind: 'check.setup', name: def.name, run: def.setup, file });
+  out.push({ kind: 'check.run', name: def.name, run: def.run, file });
   return out;
 }
 
-/** Lệnh của một guard khai trong `.aidev/guards.yaml` (guard cấp app không cần tin cậy, không gọi hàm này). */
-export function guardCommand(def: Pick<GuardDef, 'name' | 'run'>): TrustCommand {
-  return { kind: 'guard.run', name: def.name, run: argvText(def.run) ?? '', file: GUARDS_YAML };
+/** Lệnh của một guard khai trong `.aidev/`; `file` = file đã đọc, vắng = `guards.yaml` (guard cấp app không cần tin cậy, không gọi hàm này). */
+export function guardCommand(def: Pick<GuardDef, 'name' | 'run'> & { file?: string }): TrustCommand {
+  return { kind: 'guard.run', name: def.name, run: argvText(def.run) ?? '', file: def.file ?? GUARDS_YAML };
 }
 
 /**

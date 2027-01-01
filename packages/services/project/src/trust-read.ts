@@ -1,7 +1,7 @@
 // Tập lệnh cần tin cậy của project (F12 R2b, 02 §7.3, INV-21; T-12-50): lệnh ở commit cấu hình ∪ lệnh guard chỉ có ở bản
 // nhóm. Một cách tính duy nhất cho `commandsHash`, `project.register`, `project.trustInfo`, `project.trust` và cổng tạo
 // session. Bản nhóm đọc bằng `readTeamDoc`, đúng ref mà session đọc guard để chạy (`readProjectGuards`).
-import type { TrustCommand, TrustDiff, TrustInfo } from '@aidev/contracts';
+import { type TrustCommand, type TrustDiff, type TrustInfo, configFileInUse } from '@aidev/contracts';
 import {
   type ConfigDoc, GUARDS_YAML, type TeamConfigProblem, type TeamProjectRef, commandsHash, configRef, readTeamDoc, sortCommands, teamRef,
   trustInfoDiff,
@@ -47,13 +47,14 @@ export async function readTrustReview(config: ConfigGitPort | undefined, project
   const own = reviewOf(snap);
   // Commit cấu hình chính là bản nhóm → đã có đủ trong snapshot, không đọc lần hai (hai lần đọc có thể rơi vào hai commit).
   if (snap && ref === teamRef(project)) {
-    const broken = snap.files.includes(GUARDS_YAML) && !readable(snap.documents.find((d) => d.path === GUARDS_YAML)?.data);
+    const file = configFileInUse(GUARDS_YAML, (p) => snap.files.includes(p))?.path;
+    const broken = file !== undefined && !readable(snap.documents.find((d) => d.path === file)?.data);
     return { ...own, teamGuards: [], teamSha: own.configSha, teamUnreadable: broken ? 'team_config_invalid' : null };
   }
   const { doc, unreadable } = await teamGuardDoc(config, project);
   const base = { ...own, teamGuards: [], teamSha: doc?.sha ?? null, teamUnreadable: unreadable };
   if (!doc?.present || unreadable !== null || doc.sha === own.configSha) return base;
-  const team = extractCommands([{ path: GUARDS_YAML, data: doc.data }]);
+  const team = extractCommands([{ path: doc.path ?? GUARDS_YAML, data: doc.data }]);
   const names = new Set(team.map((c) => c.name));
   const sameAsOwn = (c: TrustCommand) => own.commands.some((o) => o.kind === 'guard.run' && o.name === c.name && o.run === c.run);
   const commands = sortCommands([...own.commands.filter((c) => c.kind !== 'guard.run' || !names.has(c.name)), ...team]).slice(0, MAX_COMMANDS);
