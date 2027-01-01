@@ -123,7 +123,7 @@ it('R38: nhận rồi sửa tiếp thì Tách ra giữ chữ vừa sửa; ghi nh
   await t.user.click(screen.getAllByRole('button', { name: 'Tách ra' })[0] as HTMLElement);
   await waitFor(() => expect(box(4)).toBeTruthy());
   expect(t.at(3)?.content.what).toBe('Sửa tiếp');
-  expect(screen.getByText('Đã tách ra. Ghi nhớ nhận giữ chữ bạn đã sửa sau đó.')).toBeTruthy();
+  expect(screen.getByText('Đã tách ra. Ghi nhớ còn lại vẫn giữ phần chữ bạn đã sửa sau khi gom.')).toBeTruthy();
 });
 
 it('R38: ghi nhớ trong gợi ý vừa đổi chữ thì gợi ý đó mất và màn nói ra; Bỏ qua thì không đổi gì', async () => {
@@ -228,7 +228,7 @@ it('R38: hai lượt cùng ghi vào một ghi nhớ → phải tách nhóm nhậ
   await t.user.click(button('Nhận'));
   await waitFor(() => expect(t.at(1)?.content).toEqual(second));
   await waitFor(() => expect(screen.getAllByRole<HTMLButtonElement>('button', { name: 'Tách ra' }).map((b) => b.disabled)).toEqual([true, false]));
-  expect(screen.getByText(/^Ghi nhớ này còn nhận chữ của một gợi ý sau/)).toBeTruthy();
+  expect(screen.getByText(/^Ghi nhớ này đã nhận thêm chữ từ một gợi ý sau/)).toBeTruthy();
   await t.user.click(screen.getAllByRole('button', { name: 'Tách ra' })[1] as HTMLElement);
   await waitFor(() => expect(t.at(1)?.content).toEqual(merged));
   await waitFor(() => expect(button('Tách ra').disabled).toBe(false));
