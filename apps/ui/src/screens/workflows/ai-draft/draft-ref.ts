@@ -4,14 +4,10 @@ import { readWorkflowBlock, type TranscriptEntry, type WorkflowDraftBlock } from
 import type { EngineTransport } from '../../../engine/transport.ts';
 import type { AiDraft } from './useDraftReview.ts';
 
-export interface DraftRef {
-  sessionId: string;
-  stepRunId: string;
-  turn: number;
-}
+export type DraftRef = NonNullable<AiDraft['from']>;
 
 /** Khuôn khối cắt khoảng trắng hai đầu; file lưu ra vẫn phải hết dòng ở cuối. */
-export const draftOf = ({ yaml, prompts, why, missing, map, added, fit }: WorkflowDraftBlock): AiDraft => ({ yaml: `${yaml.trimEnd()}\n`, prompts, missing, mapping: { map, added, fit }, reasons: new Map(why.map((w) => [w.step, w.reason])) });
+export const draftOf = ({ yaml, prompts, why, missing, map, added, fit }: WorkflowDraftBlock, from: DraftRef): AiDraft => ({ from, yaml: `${yaml.trimEnd()}\n`, prompts, missing, mapping: { map, added, fit }, reasons: new Map(why.map((w) => [w.step, w.reason])) });
 
 /** Main chỉ cho 64 ký tự: từng này là đủ để biết bản đang lưu còn đúng bản đã so hay không. */
 const HASH_PART = 16;
@@ -35,5 +31,5 @@ export async function readDraft(engine: EngineTransport, { sessionId, stepRunId,
   } while (cursor !== null && (entries[0]?.turn ?? 0) >= turn);
   const read = readWorkflowBlock(entries.flatMap((e) => (e.turn === turn && e.item.type === 'text' ? [e.item.text] : [])).join('\n\n'));
   if (read.state !== 'ready') throw new Error('no_block');
-  return draftOf(read.draft);
+  return draftOf(read.draft, { sessionId, stepRunId, turn });
 }

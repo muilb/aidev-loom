@@ -724,6 +724,7 @@ pr_watch(pr_url PK, project_id FK, session_id FK, state, snapshot_json, head_sha
              -- session_id: session đẩy gần nhất lên PR; state: open | merged | closed | unknown; snapshot_json: góp ý đã che secret, mỗi lần đọc thay bản cũ; error: mã lý do, không có thông điệp của `gh`
 pr_feedback_given(session_id FK, pr_url, remote_id, content_hash, PRIMARY KEY(session_id, remote_id))   -- Phase 3 (F10 R13), migration 011: góp ý nào đã giao cho session nào, ở bản nào (`remote_id` rỗng = chỉ giao ý ghi thêm); không có chữ của góp ý
 pr_review_posts(id, session_id FK, pr_url, account, state, review_url, finding_ids_json, created_at, updated_at)   -- Phase 3 (F10 R23), migration 017: mỗi lần bấm "Đăng lên PR" một dòng, ghi trước khi gửi; `state` = `sending | posted | unknown | failed`; `account` = tài khoản GitHub đã gửi; không có chữ đã đăng
+workflow_kits(session_id FK, step_run_id, turn, files_json, items_json, created_at, updated_at, PRIMARY KEY(session_id, step_run_id, turn))   -- Phase 3 (F05 R14), migration 018: danh sách workflow AI đọc ra từ một kit; `files_json` = file trong repo kèm mã băm, `items_json` = trạng thái từng mục; dọn cùng transcript của chat; không có nội dung file
 settings(key PK, value_json)
 schema_meta(version)
 ```
@@ -799,6 +800,7 @@ Khai báo trong `contracts/api.ts`, mỗi mục có schema input/output (zod). `
 | command | `workflow.save({yaml, prompts, expectedHash, opened?})`, `workflow.delete({id, expectedHash})`, `workflow.export({id, source, projectId?, targetDir})` (chỉ từ UI, INV-10; Phase 3) | F05 |
 | query | `workflow.kitCheck({dir, projectId?})` → `{hash, items, left, existing}` (chỉ từ UI; không ghi gì; Phase 3) | F05 R14 |
 | query | `workflow.repoSources({projectId})` → `{configSha, files, left}`, `workflow.repoOutline({projectId, paths})` → `{configSha, files, missing, hooks}` (mục lục lệnh, skill, tài liệu ở commit cấu hình; chỉ từ UI; không ghi gì; Phase 3) | F05 R13 |
+| query, command | `workflow.kitStates({sessionId})` → `{kits}`; `workflow.kitStart({sessionId, stepRunId, turn, files, items})`, `workflow.kitMark({…, item})`, `workflow.kitContinue({…})` → `{kit}` (trạng thái từng mục của kit đi qua AI và file nào của kit đã đổi; chỉ từ UI; không ghi file; Phase 3) | F05 R14 |
 | command | `workflow.kitImport({dir, hash, items: [{path, id}]})` → `{imported, skipped}`; kit khác lúc kiểm → `conflict` / `kit_changed` (chỉ từ UI, INV-10; Phase 3) | F05 R14 |
 | topic | `workflows` → `{ids}` (thư mục workflow của người dùng vừa đổi; phải đăng ký, không có push ban đầu; Phase 3) | F05 |
 | command | `settings.update`, `role.save / remove`, `agent.testModel({provider, model})` (tốn token, có xác nhận) | F12 |

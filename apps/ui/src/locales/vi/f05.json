@@ -588,6 +588,28 @@
     },
     "draft": "Soạn",
     "draftOne": "Soạn {{title}}",
+    "draftAgain": "Soạn lại",
+    "draftAgainOne": "Soạn lại {{title}}",
+    "skip": "Bỏ qua",
+    "skipOne": "Bỏ qua {{title}}",
+    "restore": "Đưa lại",
+    "restoreOne": "Đưa lại {{title}}",
+    "state": {
+      "todo": "Chưa soạn",
+      "draft": "Đang soạn",
+      "skipped": "Đã bỏ qua",
+      "saved": "Đã lưu",
+      "savedAs": "Đã lưu với id {{id}}"
+    },
+    "progressFailed": "Chưa đọc hay ghi được tiến độ của danh sách (mã {{code}}).",
+    "changedTitle": "File của kit đã đổi sau khi AI đọc.",
+    "fileNow": {
+      "changed": "{{file}}: nội dung đã đổi",
+      "missing": "{{file}}: không còn trong repo"
+    },
+    "changedHint": "Workflow đã lưu vẫn giữ nguyên. Đọc lại kit thì AI viết danh sách mới; làm tiếp thì dùng danh sách này với file hiện tại.",
+    "readAgain": "Đọc lại kit…",
+    "keepGoing": "Làm tiếp",
     "itemTooLong": "Mục này dựa vào quá nhiều file nên không gửi được trong một tin. Hãy nhờ AI tách mục này ra.",
     "checkFailed": "Chưa kiểm được file nguồn của danh sách (mã {{code}}).",
     "sending": "Đang gửi…",
@@ -607,7 +629,7 @@
       "shape": "Danh sách không đúng khuôn."
     },
     "message": {
-      "draft": "Soạn workflow \"{{title}}\" (id: {{id}}) theo danh sách vừa rồi. {{does}}",
+      "draft": "(id: {{id}}) Soạn workflow \"{{title}}\" theo danh sách vừa rồi. {{does}}",
       "attached": "Dựa vào file đính kèm: {{files}}.",
       "after": "Ghi trong mô tả của workflow: chạy sau {{ids}}, và cần kết quả gì từ đó."
     }

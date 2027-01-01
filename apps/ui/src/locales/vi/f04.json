@@ -99,6 +99,7 @@
     },
     "will": "\"Soạn workflow\" sẽ dựa vào: {{files}}",
     "gone": "Chưa gửi gì: {{files}} không còn trong repo. Hãy sửa lại câu rồi gửi lại.",
+    "miscased": "Viết sai chữ hoa, chữ thường nên \"Soạn workflow\" chưa dùng được. Tên đúng trong repo: {{files}}",
     "unusable": "\"Soạn workflow\" chưa dùng được: {{files}}. App chỉ dùng file .md đã commit vào branch base."
   }
 }

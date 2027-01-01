@@ -25,6 +25,7 @@ import type { TopicEvent } from './topics.ts';
 import { workflowQueries } from './workflow.ts';
 import { workflowEditCommands, workflowEditQueries } from './workflow-edit.ts';
 import { workflowKitCommands, workflowKitQueries } from './workflow-kit.ts';
+import { workflowKitStateCommands, workflowKitStateQueries } from './workflow-kit-state.ts';
 import { workflowTrustCommands, workflowTrustQueries } from './workflow-trust.ts';
 
 /** Command: đổi trạng thái (đi qua kernel, trong transaction — INV-03). */
@@ -43,6 +44,7 @@ export const ENGINE_COMMANDS = {
   ...workflowTrustCommands,
   ...workflowEditCommands,
   ...workflowKitCommands,
+  ...workflowKitStateCommands,
   ...boardCommands,
   ...prFeedbackCommands,
   ...prReviewPostCommands,
@@ -62,6 +64,7 @@ export const ENGINE_QUERIES = {
   ...workflowTrustQueries,
   ...workflowEditQueries,
   ...workflowKitQueries,
+  ...workflowKitStateQueries,
   ...repoOutlineQueries,
   ...appQueries,
   ...decisionQueries,
