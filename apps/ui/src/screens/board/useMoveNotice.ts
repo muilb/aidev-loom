@@ -8,11 +8,10 @@ import { useGapsText } from './useGapsText.ts';
 /** Kết quả lần chuyển gần nhất. Giữ dữ kiện chứ không giữ câu chữ, để đổi tiếng là câu báo đổi theo. */
 export type Notice =
   | { kind: 'moved'; card: string; column: Column }
-  | { kind: 'cancelledDone' | 'reordered'; card: string }
-  | { kind: 'changed' }
-  | { kind: 'failed'; code: string }
+  | { kind: 'cancelledDone' | 'reordered' | 'changed'; card: string }
+  | { kind: 'failed'; card: string; code: string }
   | { kind: 'refused'; card: string; column: Column; gaps: readonly ReadyGap[] | null; own: boolean };
-const isDone = (n: Notice) => n.kind === 'moved' || n.kind === 'cancelledDone' || n.kind === 'reordered';
+export const isDone = (n: Notice) => n.kind === 'moved' || n.kind === 'cancelledDone' || n.kind === 'reordered';
 /** Câu báo đã làm xong tự mất sau chừng này; câu báo lỗi thì ở lại tới thao tác sau. */
 const DONE_MS = 10_000;
 
@@ -24,13 +23,11 @@ function useNoticeText() {
       case 'moved':
         return t('move.moved', { card: n.card, column: t(`column.${n.column}`) });
       case 'failed':
-        return t('move.failed', { code: n.code });
+        return t('move.failed', { card: n.card, code: n.code });
       case 'refused': {
         const text = n.gaps ? gapsText(n.card, n.gaps) : t('move.notHere', { card: n.card, column: t(`column.${n.column}`) });
         return n.own ? `${text} ${t('action.waitsForOther')}` : text;
       }
-      case 'changed':
-        return t('move.changed');
       default:
         return t(`move.${n.kind}`, { card: n.card });
     }

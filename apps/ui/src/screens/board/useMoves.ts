@@ -1,14 +1,14 @@
 // Chuyển thẻ trên bảng (F17 R9): menu và kéo thả cùng dùng các hàm ở đây.
-import type { ApiInput, BoardCard, BoardSnapshot } from '@aidev/contracts';
+import type { BoardCard, BoardSnapshot } from '@aidev/contracts';
 import { useEffect, useRef, useState } from 'react';
 import { toApiError } from '../../engine/transport.ts';
-import { moveTargets, type Column, type MoveTarget } from './model.ts';
+import { aboveIn, moveTargets, type Column, type MoveTarget } from './model.ts';
 import { useMoveCard } from './useMoveCard.ts';
-import { useMoveNotice, type Notice } from './useMoveNotice.ts';
+import { isDone, useMoveNotice, type Notice } from './useMoveNotice.ts';
 
 /** Các lần chuyển thẻ của bảng: gọi lệnh, câu báo kết quả, trả focus về thẻ vừa chuyển sang cột khác. Đổi `sprintId` thì bỏ câu báo cũ. */
 export function useMoves(projectId: string, board: BoardSnapshot, me: string | null, sprintId: string | null) {
-  const mutation = useMoveCard(projectId);
+  const { saving, send: call } = useMoveCard(projectId);
   const [notice, setNotice] = useMoveNotice(sprintId);
   const [cancelling, setCancelling] = useState<BoardCard | null>(null);
   const [finishing, setFinishing] = useState<string | null>(null);
@@ -36,23 +36,25 @@ export function useMoves(projectId: string, board: BoardSnapshot, me: string | n
   /** Gọi lúc thẻ còn ở cột cũ. */
   const moved = (row: BoardCard, done: Notice, near = neighbour(row)) => {
     refocus.current = { id: row.card.id, near };
-    setNotice(done);
+    // Thẻ trước trong hàng vừa báo lỗi thì câu lỗi phải còn đó.
+    setNotice((old) => (old === null || isDone(old) ? done : old));
   };
-  const send = (row: BoardCard, input: ApiInput<'board.card.move'>, done: Notice) => {
-    if (mutation.isPending) return;
-    setNotice(null);
+  const send = (row: BoardCard, input: Parameters<typeof call>[0], done: Notice) => {
     const near = neighbour(row);
-    mutation.mutate(input, {
-      onSuccess: () => moved(row, done, near),
-      onError: (e) => {
+    const sent = call(input);
+    if (!sent) return;
+    setNotice(null);
+    sent.then(
+      () => moved(row, done, near),
+      (e: unknown) => {
         const { code: error, reason } = toApiError(e);
-        setNotice(reason === 'card_changed' ? { kind: 'changed' } : { kind: 'failed', code: reason ?? error });
+        setNotice(reason === 'card_changed' ? { kind: 'changed', card: code(row) } : { kind: 'failed', card: code(row), code: reason ?? error });
       },
-    });
+    );
   };
   const base = ({ card }: BoardCard) => ({ projectId, cardId: card.id, expectedRev: card.rev });
   return {
-    root, cancelling, code, hasOpenSprint,
+    root, cancelling, code, hasOpenSprint, saving,
     notice,
     /** Người dùng làm việc khác: câu báo của lần trước hết ý nghĩa. */
     clearNotice: () => setNotice(null),
@@ -68,7 +70,8 @@ export function useMoves(projectId: string, board: BoardSnapshot, me: string | n
       setCancelling(null);
       send(row, { ...base(row), to: 'cancelled', confirmed: true }, { kind: 'cancelledDone', card: code(row) });
     },
-    reorder: (row: BoardCard, afterId: string | null) => send(row, { projectId, cardId: row.card.id, afterId }, { kind: 'reordered', card: code(row) }),
+    reorder: (row: BoardCard, afterId: string | null) =>
+      send(row, { projectId, cardId: row.card.id, column: row.card.state, above: aboveIn(board.cards, row.card, afterId) }, { kind: 'reordered', card: code(row) }),
     moveTo: (row: BoardCard, to: MoveTarget) => {
       setNotice(null);
       if (to === 'cancelled') setCancelling(row);
