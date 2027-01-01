@@ -1,6 +1,7 @@
 // Danh sách gợi ý `@` (F04 R4): listbox gắn với ô nhập qua `aria-controls` / `aria-activedescendant` (NFR-09).
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { visibleCode } from '../common/visibleText.ts';
 import './mention.css';
 import type { MentionState } from './useMention.ts';
 
@@ -30,8 +31,8 @@ export function MentionList({ mention, label, id = MENTION_LIST_ID }: { mention:
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => mention.choose(i)}
         >
-          {it.process && it.process.kind !== 'doc' && <b>{`${t(`process.kind.${it.process.kind}`)} /${it.process.name ?? ''} `}</b>}
-          {it.kind === 'dir' ? `${it.path.replace(/\/+$/, '')}/` : it.path}
+          {it.process && it.process.kind !== 'doc' && <b>{`${t(`process.kind.${it.process.kind}`)} /${visibleCode(it.process.name ?? '')} `}</b>}
+          {visibleCode(it.kind === 'dir' ? `${it.path.replace(/\/+$/, '')}/` : it.path)}
         </li>
       ))}
     </ul>

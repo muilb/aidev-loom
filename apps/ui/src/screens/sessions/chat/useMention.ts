@@ -30,6 +30,7 @@ export function useMention(
   setText: (t: string) => void,
   ref: RefObject<HTMLTextAreaElement | null>,
   sources: readonly RepoSource[] = [],
+  onPicked?: (path: string) => void,
 ): MentionState {
   const [caret, setCaret] = useState(0);
   const [dismissedAt, setDismissedAt] = useState<number | null>(null);
@@ -52,6 +53,7 @@ export function useMention(
     if (!live || !item) return;
     const r = insertPath(text, live, caret, item);
     setText(r.text);
+    onPicked?.(item.path);
     setCaret(r.caret);
     setActive(0);
     setDismissedAt(r.keepOpen ? null : live.start);
