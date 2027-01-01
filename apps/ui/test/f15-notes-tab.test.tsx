@@ -76,7 +76,7 @@ it('R37: mỗi lý do chưa lên trạm là một câu, không hiện mã; đang
     expect(line.textContent).not.toMatch(/_|notes\./);
     if (!within(line).queryByRole('button')) noButton.push(hold);
   }
-  expect([lines.size, noButton]).toEqual([9, ['queued', 'station_old', 'too_old']]);
+  expect([lines.size, noButton]).toEqual([10, ['queued', 'station_old', 'too_old']]);
   await t.user.click(await t.row('Bài 1'));
   expect(document.querySelector('.mm-station')).toBeNull();
   await t.user.click(await t.row('Bài 2'));

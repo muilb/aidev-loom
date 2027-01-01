@@ -18,7 +18,8 @@ const ENDINGS: readonly AgentEvent[] = [TEXT, err('aborted')];
 
 // Secret giả ghép lúc chạy để cổng secret-scan không bắt nhầm.
 const j = (...p: string[]): string => p.join('');
-const KEYS = [j('sk', '-ant-api03-', 'Kx7Lm9Pq'.repeat(5)), j('gh', 'p_', 'Kx7Lm9Pq'.repeat(5)), j('AK', 'IA', 'KXLMPQRS12345678')];
+/** Khoá đầu dài đúng như khoá thật: loại này không biết trước độ dài, ngắn hơn thì bộ che chờ thêm vài chữ sau nó mới hiện tiếp. */
+const KEYS = [j('sk', '-ant-api03-', 'Kx7Lm9Pq'.repeat(11), 'Kx7Lm9P'), j('gh', 'p_', 'Kx7Lm9Pq'.repeat(5)), j('AK', 'IA', 'KXLMPQRS12345678')];
 const PEM = j('-----BEGIN ', 'EC PRIVATE KEY-----\n', 'MHcCAQEEI', 'W'.repeat(60), '\n-----END ', 'EC PRIVATE KEY-----');
 const SAMPLES = [
   ...KEYS.map((k) => `Khoá là ${k} nhé.`),

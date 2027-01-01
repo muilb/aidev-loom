@@ -6,7 +6,7 @@ import { EditorView } from '@codemirror/view';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { installDomStubs, renderShellApp } from '../../../../test/shell/helpers.tsx';
+import { installDomStubs, preloadEditor, renderShellApp } from '../../../../test/shell/helpers.tsx';
 import { createFakeNewSession, FAKE_CHAT_WORKFLOW } from '../../../dialogs/new-session/fake.ts';
 import { createFakeEngine } from '../../../dev/fake-engine.ts';
 import { createFakeProjects, defaultFakeProjects, FAKE_PROJECT_IDS } from '../../projects/fake.ts';
@@ -36,6 +36,7 @@ const KIT: FakeKit = {
   texts: { 'tot.yaml': textOf('tot'), 'implement.yaml': textOf('implement') },
 };
 
+beforeAll(preloadEditor, 20_000);
 beforeAll(() => {
   installDomStubs();
   Range.prototype.getClientRects = () => [] as unknown as DOMRectList;

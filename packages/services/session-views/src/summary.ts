@@ -8,6 +8,8 @@ export interface SummaryDeps {
   db: Db;
   /** File đã commit trong session so với lúc bắt đầu. Session không có worktree → mảng rỗng; không đọc được → null. */
   files(sessionId: string): Promise<SessionSummary['files']>;
+  /** Tiêu đề bài học đã có về các file này; không có kho, memory đang tắt hay không đọc được → mảng rỗng. */
+  lessons(sessionId: string, paths: readonly string[]): Promise<readonly string[]>;
   /** Cùng hàm với query `session.findings` (`service-findings`). */
   findings(input: ApiParsedInput<'session.findings'>): ApiOutput<'session.findings'>;
 }
@@ -42,13 +44,15 @@ const findingsOf = (d: SummaryDeps, sessionId: string): SessionSummary['findings
 export async function sessionSummary(d: SummaryDeps, at: { sessionId: string; stepRunId: string }): Promise<SessionSummary> {
   const { db } = d;
   const uses = new Map(readSnapshot(db, requireSessionRow(db, at.sessionId).snapshot).workflow.steps.map((s) => [s.id, s.uses]));
+  const files = await d.files(at.sessionId);
   const steps = db.prepare(STEPS_SQL).all<StepRow>(at.sessionId, at.stepRunId);
   return {
     steps: steps.map((s) => ({ id: s.id, uses: uses.get(s.id) ?? '', runs: s.runs, state: s.state, reason: s.reason })),
     checks: checksOf(db, steps.filter((s) => uses.get(s.id) === 'check')),
     changeRequests: db.prepare(REQUESTS_SQL).all<{ comment: string }>(at.sessionId).map((r) => r.comment),
     findings: findingsOf(d, at.sessionId),
-    files: await d.files(at.sessionId),
+    files,
+    lessons: files?.length ? await d.lessons(at.sessionId, files.map((f) => f.path)) : [],
     onCard: db.prepare('SELECT 1 FROM board_link WHERE session_id = ? LIMIT 1').get(at.sessionId) !== undefined,
   };
 }
