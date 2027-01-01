@@ -62,6 +62,7 @@ it('R51, F15 R36: chữ gửi thẳng lên trạm cũng qua luật của ghi nh�
       await expect(a.app.command(`board.note.${name}`, { projectId: a.projectId, ...input, content: typed }), `${name} ${bad}`).rejects.toThrow('not_in_repo');
     }
   }
+  await expect(a.app.command('board.note.save', { projectId: a.projectId, noteId: made.id, expectedRev: 1, content: content('hai'), lesson: { source: '../a' } })).rejects.toThrow('bad_source');
   expect((await read(a))?.notes).toEqual([made]);
 });
 
