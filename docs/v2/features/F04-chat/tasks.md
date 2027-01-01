@@ -51,6 +51,6 @@ Mỗi task ≤ ~400 dòng thay đổi, một PR, tiêu đề `T-04-xx: …`. Lu�
 | T-04-38 | UI: hai lỗi thấy khi thử Claude thật trên Windows (`docs/plans/phase2/claude-that-windows-dot-2.md`, PR #675; Owner giao 2026-12-28). (1) Gửi tin ngay sau khi đổi agent thì tin vẫn chạy bằng agent cũ, vì `chat.setAgent` mất 1 đến 2,6 giây: trong lúc đó hiện "Đang đổi agent…", tin (và "Tiếp tục chat") đợi đổi xong mới tới engine; không đổi được thì tin về lại ô nhập (R4b), không gửi bằng agent cũ. (2) Tự bấm Dừng lượt mà hiện dòng lỗi đỏ: lượt `aborted` hiện "Đã dừng lượt." như dòng ghi chú; `timeout` và lỗi khác vẫn là dòng lỗi. Chỉ giao diện, không đổi lõi, contracts, spec | F04 R4b, R5, R6, R9b | T-04-21, T-04-33 | Duet | duet | 1 | done (#676) |
 | T-04-39 | Chọn model trong khung ô nhập của chat. Đã xong (#733) | — | T-03-34, T-16-52 | Local mạnh | — | 1 | done |
 | T-04-40 | Danh sách Chats: tóm tắt và tìm kiếm chỉ lấy câu người dùng gõ | — | — | — | cloud | 1 | done (#1074) |
-| T-04-41 | Agent hết hạn mức thì báo bằng câu kèm giờ dùng lại được, không thử lại vô ích | — | — | — | cloud | 2 | doing (xong ở nhánh `p3/ghep/chuyen-d`) |
+| T-04-41 | Agent hết hạn mức thì báo bằng câu kèm giờ dùng lại được, không thử lại vô ích | — | — | — | cloud | 2 | done (#1129, #1227) |
 
 Mã T-04-30 bỏ trống: chạy thật Codex trên máy Owner (AC-04-07, phần đổi sang `codex`) gộp vào T-06-34 của nhóm engine (PR #148), chạy một lần chung với AC-06-12.
