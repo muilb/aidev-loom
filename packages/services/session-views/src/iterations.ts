@@ -44,7 +44,7 @@ function commitsOf(runs: readonly RunRow[]): SessionIteration['commits'] {
   return from && to && from !== to ? { from, to } : null;
 }
 
-const judges = (s: WorkflowStep): boolean => s.uses === 'check' || s.uses === 'review' || s.with?.['fail_when'] !== undefined;
+const judges = (s: WorkflowStep): boolean => s.uses === 'check' || s.uses === 'review' || s.fail_when !== undefined;
 
 const feedbackOf = (db: Db, stepRunId: string): IterationFeedback[] =>
   db.prepare(FEEDBACK_SQL).all<IterationFeedback>(stepRunId).map((f) => ({
