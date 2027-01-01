@@ -232,7 +232,8 @@ void _providerQuestionMatches;
 
 /** Lỗi provider trong bản ghi: không bao giờ có body (R8, ADR-010). */
 export const DecisionRecordErrorSchema = z.strictObject({
-  code: z.enum(DECISION_ERROR_CODES),
+  /** Mã của provider, hoặc `cancelled`: app huỷ một lần hỏi đã gửi mà không thuộc bước nào (F14 R12). */
+  code: z.enum([...DECISION_ERROR_CODES, 'cancelled']),
   status: z.number().int().min(100).max(599).nullable(),
   requestId: z.string().max(200).nullable(),
   /** ≤ 200 ký tự đầu, đã che secret. */

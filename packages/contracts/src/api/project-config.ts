@@ -51,8 +51,10 @@ export const ProjectSettingsV2Schema = z.strictObject({
   allowUnscopedProviders: z.boolean(),
   agents: ProjectAgentsSettingsSchema,
   decisions: ProjectDecisionsSettingsSchema,
-  /** "Gợi ý workflow bằng Jev" trong hộp thoại Session mới (R19, F02 R10), mặc định tắt. */
+  /** Khoá cũ của gợi ý workflow: vẫn đọc và lưu được, không còn tác dụng (F02 R10e). Dùng `suggestWorkflow`. */
   workflowSuggest: z.boolean(),
+  /** "Gợi ý workflow bằng Jev" trong hộp thoại Session mới (R19, F02 R10); vắng = tắt. */
+  suggestWorkflow: z.boolean().optional(),
   /** Ghi đè memory của project (tab Memory, R3b; F15 R14): khoá vắng = theo `.aidev/memory.yaml` / mặc định. */
   memory: ProjectMemorySettingsSchema,
   /** Project tương ứng trên trạm (F17 R3); `null` = chưa ghép. Chỉ `board.linkProject` ghi, `project.update` không nhận khoá này. */
@@ -95,6 +97,7 @@ export const ProjectSettingsPatchSchema = z.strictObject({
   agents: z.strictObject({ roles: z.partialRecord(RoleKeySchema, RoleAssignmentSchema.nullable()).optional() }).nullable().optional(),
   decisions: z.strictObject({ mode: z.enum(['on', 'off']).optional(), shadow: z.boolean().optional() }).nullable().optional(),
   workflowSuggest: z.boolean().nullable().optional(),
+  suggestWorkflow: z.boolean().nullable().optional(),
   memory: ProjectMemorySettingsPatchSchema.nullable().optional(),
 });
 export type ProjectSettingsPatch = z.infer<typeof ProjectSettingsPatchSchema>;
@@ -123,6 +126,7 @@ export function applyProjectSettingsPatch(cur: ProjectSettingsV2, patch: Project
     if (v === null) Reflect.deleteProperty(memory, k);
     else if (v !== undefined) memory[k] = v;
   }
+  const suggest = patch.suggestWorkflow === undefined ? cur.suggestWorkflow : (patch.suggestWorkflow ?? undefined);
   return {
     namespace: pick('namespace'),
     sparse: pick('sparse'),
@@ -132,6 +136,7 @@ export function applyProjectSettingsPatch(cur: ProjectSettingsV2, patch: Project
     agents: { roles },
     decisions,
     workflowSuggest: pick('workflowSuggest'),
+    ...(suggest === undefined ? {} : { suggestWorkflow: suggest }),
     memory: memory as ProjectMemorySettings,
     board: cur.board,
   };

@@ -35,6 +35,8 @@ const SERVICE_DEPS = {
   'workflow-dry-run': ['workflow-library'],
   // ADR-037: nhập kit, tách từ `workflow-library`; gói đó không import ngược lại.
   'workflow-kit': ['workflow-library'],
+  // ADR-045: hỏi Jev khi chưa có session; dùng cách dựng câu hỏi và cách đọc câu trả lời của `decisions`.
+  'workflow-suggest': ['decisions'],
   // ADR-040: mục lục của repo; đọc git qua cổng do engine-host nối.
   'repo-outline': [],
   // ADR-027: phần finding tách từ `review`; hai phần không gọi nhau.
@@ -340,7 +342,7 @@ module.exports = {
       name: 'decision-no-node-core',
       comment: 'INV-15, AC-14-10: code quyết định không tự ghi file, chạy lệnh hay mở DB; chỉ được dùng crypto (hash, seed).',
       severity: 'error',
-      from: { path: '^packages/(kernel/src/decider|services/decisions/src|steps/src/decide)/|^packages/steps/src/review/ask-yes\\.ts$' },
+      from: { path: '^packages/(kernel/src/decider|services/(decisions|workflow-suggest)/src|steps/src/decide)/|^packages/steps/src/review/ask-yes\\.ts$' },
       to: { dependencyTypes: ['core'], pathNot: '^(node:)?crypto$' },
     },
     {
