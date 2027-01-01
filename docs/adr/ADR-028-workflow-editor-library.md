@@ -1,5 +1,5 @@
 # ADR-028 — Soạn workflow: CodeMirror, trần giao diện 2,25 MiB và gói `service-workflow-library`
-Trạng thái: proposed (Owner duyệt plan F05 Phase 3 ngày 2026-12-30, báo qua #748; accepted khi merge PR này)      Ngày: 2026-12-30
+Trạng thái: proposed (Owner duyệt plan F05 Phase 3 ngày 2026-12-30, báo qua #748; accepted khi merge PR này); quyết định 3 superseded by [ADR-039](ADR-039-two-bundle-budgets.md)      Ngày: 2026-12-30
 
 Thay thế (supersedes): ADR-021 (bundle renderer 1,75 MiB), từ PR của T-05-27. Bổ sung: bảng trần ADR-014 §4, một hàng cho gói mới.
 
