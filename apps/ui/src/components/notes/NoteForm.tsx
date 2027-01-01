@@ -26,7 +26,7 @@ const filled = (paths: readonly string[]): string[] => paths.map((p) => p.trim()
 function PathsField({ paths, refused, onChange }: { paths: readonly string[]; refused: boolean; onChange(next: string[]): void }) {
   const { t } = useTranslation('f15');
   const error = tooMany(paths) ? t('notes.paths.over', { max: MAX.paths, chars: MAX.path }) : refused ? t('notes.paths.bad') : undefined;
-  return <DialogField label={t('detail.paths')} hint={t('notes.paths.hint')} error={error}>{(c) => <textarea {...c} name="paths" rows={2} placeholder="src/auth/**" value={paths.join('\n')} onChange={(e) => onChange(e.target.value.split('\n'))} />}</DialogField>;
+  return <DialogField label={t('detail.paths')} hint={t('notes.paths.hint')} error={error}>{(c) => <textarea {...c} name="paths" rows={2} value={paths.join('\n')} onChange={(e) => onChange(e.target.value.split('\n'))} />}</DialogField>;
 }
 const tooMany = (paths: readonly string[]): boolean => filled(paths).length > MAX.paths || paths.some((p) => p.trim().length > MAX.path);
 

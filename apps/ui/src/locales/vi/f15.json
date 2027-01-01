@@ -169,7 +169,7 @@
       "deprecateHint": "Chỉ đánh dấu bỏ mục đó. Bài học này không được ghi vào kho."
     },
     "paths": {
-      "hint": "Không bắt buộc. Mỗi dòng một file, thư mục hay mẫu trong repo.",
+      "hint": "Không bắt buộc. Mỗi dòng một file, thư mục hay mẫu trong repo, ví dụ src/auth/**.",
       "over": "Tối đa {{max}} đường dẫn, mỗi đường dẫn {{chars}} ký tự.",
       "bad": "Có đường dẫn không dùng được. Chỉ nhận đường dẫn trong repo, không có .. và không nằm trong .aidev/."
     },
