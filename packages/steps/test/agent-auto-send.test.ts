@@ -34,6 +34,7 @@ async function seen(keys: Partial<AgentStepConfig> = {}, over: Over = {}, summar
 it('AC-17-64: bước chỉ thấy đề bài thì được tự gửi; bước không trả ghi nhớ thì không ghi gì', async () => {
   expect(await seen()).toBe('ok');
   expect(await seen({ prompt: '{{ params.a }} {{project.name}} {{steps.code.status}}' })).toBe('ok');
+  expect(await seen({ prompt: '{{\n\tparams.a\n}}' })).toBe('ok');
   expect(await seen({ summary: 'off', changes: 'off', skills: 'off', continue_session: false, project_instructions: false })).toBe('ok');
   expect(await seen({ notes: false })).toBeUndefined();
 });
@@ -42,6 +43,7 @@ it.each<[string, Partial<AgentStepConfig>]>([
   ['profile', { profile: 'read-only' }], ['memory', { memory: undefined }], ['memory', { memory: { level: 'lean' } }],
   ['continue_session', { continue_session: true }], ['skills', { skills: ['x'] }], ['project_instructions', { project_instructions: true }],
   ['output', { prompt: 'xem {{steps.review.output.finalText}}' }], ['output', { prompt: '{{ steps.code.output }}' }],
+  ['output', { prompt: 'xem {{\n  steps.review.output.finalText\n}}' }], ['output', { prompt: 'xem {{\tsteps.review.output\t}}' }], ['output', { prompt: '{{ params.a }} {{ steps.review.output || 1 }}' }],
   ['command', { prompt: '/ghi lại' }],
   ['khoa_moi', { khoa_moi: true } as never],
 ])('AC-17-64: %s → không tự gửi', async (why, keys) => expect(await seen(keys)).toBe(why));
@@ -49,6 +51,7 @@ it.each<[string, Partial<AgentStepConfig>]>([
 it('AC-17-64: prompt lấy từ file và chữ trong khuôn trả lời cũng được xét', async () => {
   const notes = { type: 'array', items: { type: 'object', properties: { outcome: { type: 'string', enum: ['success', 'failure'] }, title: { type: 'string' }, what: { type: 'string' } }, required: ['outcome', 'title', 'what'], additionalProperties: false } };
   expect(await seen({}, { promptText: 'theo {{steps.review.output}}' })).toBe('output');
+  expect(await seen({}, { promptText: 'theo {{\r\n\tsteps.review.output\r\n}}' })).toBe('output');
   expect(await seen({ output_schema: { type: 'object', description: '{{steps.review.output}}', properties: { notes }, required: ['notes'], additionalProperties: false } } as never)).toBe('output');
 });
 

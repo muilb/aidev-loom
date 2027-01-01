@@ -9,6 +9,8 @@ type Refusal = (typeof STATION_NOTE_ERRORS)[number];
 interface Row { seq: number; commandId: string; noteId: string; input: string; tries: number }
 
 export interface NoteOutboxHooks {
+  /** Hỏi ngay trước khi gửi: ghi nhớ này còn được rời máy không. Ném lỗi = chưa biết, lát nữa hỏi lại. */
+  allowed(noteId: string): Promise<boolean>;
   /** `null` = trạm cũ chưa nhận ghi nhớ: giữ nguyên hàng chờ. */
   send(commandId: string, command: OutgoingNote): Promise<StationNoteReply | null>;
   /** Trạm đã có ghi nhớ này. Gọi trong transaction bỏ lệnh khỏi hàng chờ. */
@@ -26,18 +28,19 @@ function createQueue({ db, now }: Pick<KernelRouter['services'], 'db' | 'now'>) 
     count: (): number => db.prepare('SELECT count(DISTINCT note_id) AS n FROM board_note_outbox').get<{ n: number }>()?.n ?? 0,
     /** Lệnh đầu của mỗi ghi nhớ. */
     heads: (): Row[] => db.prepare(`SELECT ${ROW} FROM board_note_outbox WHERE seq IN (SELECT min(seq) FROM board_note_outbox GROUP BY note_id) ORDER BY seq`).all<Row>(),
-    /** Ghi trước khi gửi: lệnh đã thử có thể đã tới trạm, nên không được đổi nội dung của nó nữa. */
-    tried: (row: Row): void => void db.prepare('UPDATE board_note_outbox SET tries = tries + 1 WHERE seq = ?').run(row.seq),
+    /** Ghi trước khi gửi: lệnh đã thử có thể đã tới trạm, nên không được đổi nội dung của nó nữa. Trả chữ mới nhất; undefined = lệnh vừa bị huỷ. */
+    take: (row: Row): string | undefined => db.prepare('UPDATE board_note_outbox SET tries = tries + 1 WHERE seq = ? RETURNING input_json AS i').get<{ i: string }>(row.seq)?.i,
     failed: (row: Row, reason: string): void => void db.prepare('UPDATE board_note_outbox SET last_error = ? WHERE seq = ?').run(reason, row.seq),
-    remove: (row: Row): void => void db.prepare('DELETE FROM board_note_outbox WHERE seq = ?').run(row.seq),
+    /** `false` = lệnh đã bị huỷ trong lúc gửi. */
+    remove: (row: Row): boolean => db.prepare('DELETE FROM board_note_outbox WHERE seq = ?').run(row.seq).changes > 0,
     has: (noteId: string): boolean => db.prepare('SELECT 1 AS x FROM board_note_outbox WHERE note_id = ?').get(noteId) !== undefined,
     /** Chữ mới thay chữ chưa gửi lần nào của cùng ghi nhớ. */
     put(noteId: string, input: string): void {
       const changed = db.prepare('UPDATE board_note_outbox SET input_json = ? WHERE note_id = ? AND tries = 0').run(input, noteId).changes;
       if (changed === 0) db.prepare('INSERT INTO board_note_outbox (command_id, note_id, input_json, created_at) VALUES (?, ?, ?, ?)').run(newId(), noteId, input, now());
     },
-    /** Bỏ lệnh chưa gửi lần nào. Lệnh đã thử thì để nguyên, vì có thể nó đã ở trên trạm. */
-    forget: (noteId: string): void => void db.prepare('DELETE FROM board_note_outbox WHERE note_id = ? AND tries = 0').run(noteId),
+    /** Huỷ mọi lệnh của ghi nhớ, kể cả lệnh đã thử gửi: chữ cũ không được lên trạm nữa. Lần thử trước đã tới trạm thì bản đó ở lại trạm. */
+    forget: (noteId: string): void => void db.prepare('DELETE FROM board_note_outbox WHERE note_id = ?').run(noteId),
   };
 }
 
@@ -45,8 +48,12 @@ function createQueue({ db, now }: Pick<KernelRouter['services'], 'db' | 'now'>) 
 function createDelivery(services: Pick<KernelRouter['services'], 'db' | 'now'>, queue: ReturnType<typeof createQueue>, hooks: NoteOutboxHooks) {
   const retryAt = new Map<string, number>();
 
+  function postpone(row: Row): 'next' {
+    retryAt.set(row.noteId, services.now() + (RETRY_MS[Math.min(row.tries, RETRY_MS.length - 1)] ?? 0));
+    return 'next';
+  }
   function refused(row: Row, code: Refusal): 'next' {
-    services.db.tx(() => (queue.remove(row), hooks.onRefused(row.noteId, code)));
+    services.db.tx(() => queue.remove(row) && hooks.onRefused(row.noteId, code));
     return 'next';
   }
   function failed(row: Row, err: unknown): 'next' | 'stop' {
@@ -56,20 +63,25 @@ function createDelivery(services: Pick<KernelRouter['services'], 'db' | 'now'>, 
     queue.failed(row, reason);
     // Mất nối: giữ nguyên hàng chờ, gửi tiếp khi nối lại được. Lỗi khác thì thử lại thưa dần, ghi nhớ khác vẫn đi.
     if (disconnected(err)) return 'stop';
-    retryAt.set(row.noteId, services.now() + (RETRY_MS[Math.min(row.tries, RETRY_MS.length - 1)] ?? 0));
-    return 'next';
+    return postpone(row);
   }
   return {
     /** Còn bao lâu nữa tới lượt ghi nhớ này. */
     wait: (row: Row): number => (retryAt.get(row.noteId) ?? 0) - services.now(),
     async send(row: Row, closed: () => boolean): Promise<'next' | 'stop' | 'later'> {
+      const allowed = await hooks.allowed(row.noteId).catch(() => null);
+      if (closed()) return 'stop';
+      // Chưa biết thì hỏi lại ở nhịp thưa nhất, không gửi.
+      if (allowed === null) return postpone({ ...row, tries: RETRY_MS.length });
+      if (!allowed) return queue.forget(row.noteId), 'next';
+      const input = queue.take(row);
+      if (input === undefined) return 'next';
       let command: OutgoingNote;
       try {
-        command = outgoingNote('note.add', JSON.parse(row.input) as Input);
+        command = outgoingNote('note.add', JSON.parse(input) as Input);
       } catch {
         return refused(row, 'invalid_input');
       }
-      queue.tried(row);
       try {
         const reply = await hooks.send(row.commandId, command);
         if (closed()) return 'stop';

@@ -225,7 +225,7 @@ refresh dùng chung, các request khác chờ promise đó… Xem [[auth-moc]].
     | cả nhóm | `restrict.memory_proposals: deny` (02 §12.1); không ai bật lại được trên máy mình |
   - **Hỏng thì sao**: `on_fail: ignore` đỡ cả hết hạn mức, mất đăng nhập, chạm budget và AI dừng. PR đã tạo thì session vẫn xong; bước hiện lý do, không có ghi nhớ, và R35 không ghi gì.
 - R35. **Ghi nhớ từ lần thất bại**: session kết thúc `failed` khi **chưa tạo PR** → engine tự tạo **một** ghi nhớ loại `failure`, không gọi AI, gồm: tên bước dừng, mã lý do (`stateReason` hoặc `reason` của bước) và số lần quay lại. App đổi mã thành chữ lúc hiện. "Vì sao" và "Lần sau làm gì" để trống cho người điền.
-  - Chỉ tạo khi workflow có bước ghi nhớ đang bật. Chạy tiếp mà xong thì ghi nhớ này tự bỏ, trừ khi đã có người sửa. Session bị người dùng huỷ thì không tạo.
+  - Chỉ tạo khi workflow có bước ghi nhớ đang bật. Chạy tiếp mà xong thì ghi nhớ này tự bỏ, trừ khi đã có người sửa. Giới hạn đã biết: bản đã lên trạm thì ở lại trạm, nhóm bỏ nó lúc đóng sprint. Session bị người dùng huỷ thì không tạo.
   - Người dùng cũng tự thêm được ghi nhớ bằng tay, từ một session hoặc một thẻ.
 - R36. **Một ghi nhớ gồm**: `outcome` (`success` cách làm tốt, `failure` điều đã hỏng), `title` ≤ 80 ký tự, `what` (chuyện gì), `why` (vì sao), `next` (lần sau làm gì), mỗi ô ≤ 500 ký tự, `paths` ≤ 20, `tags` ≤ 8, và nguồn (thẻ, session, commit, PR) do **engine** điền.
   - Chữ của AI dài quá thì cắt kèm "…"; chữ người gõ quá thì báo, không tự cắt.
@@ -241,10 +241,11 @@ refresh dùng chung, các request khác chờ promise đó… Xem [[auth-moc]].
     5. prompt không có finding và không có lời người duyệt: bước không được nhảy tới từ `on_fail.feedback`, không nhận lời "Yêu cầu sửa", và `summary: session` đã bỏ finding cùng lý do lúc duyệt (F06 R21);
     6. prompt không lấy `steps.<id>.output` của bước nào;
     7. session không có file đính kèm vào prompt, và bước không gọi lệnh `/…` của repo.
+  - File hướng dẫn của vai trò trong repo nằm trong prompt thì vẫn được tự gửi: đó là nội dung nhóm đã có.
   - Xét theo **đúng những gì đã vào prompt ở lần chạy đó**, không xét lại theo workflow hay trạng thái lúc gửi. App ghi kết quả ngay lúc bước chạy, nên session gắn vào thẻ sau khi bước đã chạy vẫn xét đúng.
   - Ghi nhớ R35 của session làm thẻ cũng tự gửi, vì chỉ có tên bước, mã lý do và số đếm. Khoá nào thêm vào bước `agent` sau này mà đưa dữ liệu vào prompt thì mặc định **không** tự gửi, cho tới khi được ghi vào danh sách này.
-  - Mọi trường hợp khác ở lại máy. Người dùng đọc rồi bấm **"Đưa lên trạm"** cho từng ghi nhớ. Người dùng đã sửa chữ hoặc đã bỏ trước khi gửi thì cũng không tự gửi nữa.
-  - Ghi nhớ chưa lên trạm thì app **nói vì sao**: đang chờ gửi, trạm cần cập nhật, trạm không nhận, hoặc điều nào ở trên chưa đủ.
+  - Mọi trường hợp khác ở lại máy. Người dùng đọc rồi bấm **"Đưa lên trạm"** cho từng ghi nhớ. Người dùng đã sửa chữ, đã bỏ hoặc đã chọn thành bài học trước khi gửi thì cũng không tự gửi nữa, và bản cũ đang chờ bị huỷ. Ngay trước khi gửi app hỏi lại: project còn ghép với trạm và còn bật ghi nhớ tạm thì mới tự gửi.
+  - Ghi nhớ chưa lên trạm thì app **nói vì sao**: đang chờ gửi, trạm cần cập nhật, trạm không nhận, project đã tắt ghi nhớ tạm, hoặc điều nào ở trên chưa đủ.
 - R38. **Chọn bài học**: có trạm thì chọn khi đóng sprint (F17 R52). Không có trạm hay không có sprint → tab "Ghi nhớ tạm" ở màn Memory có cùng danh sách và nút **"Chọn bài học"**, dùng lúc nào cũng được; một người quyết.
   - Với mỗi ghi nhớ: giữ, sửa, gộp vào ghi nhớ khác, hoặc bỏ. Hai nhóm **Thành công** và **Thất bại** tách riêng; nhóm nào chưa có bài học thì có dòng nhắc, không chặn.
   - Ghi nhớ thiếu "vì sao" hay "lần sau làm gì" vẫn chọn được và sprint vẫn đóng được, nhưng chưa vào PR cho tới khi điền đủ.

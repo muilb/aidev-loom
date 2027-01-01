@@ -13,6 +13,7 @@ export function createBoardNotes(services: BoardServices, deps: BoardDeps, { con
     send: (id, command) => connection.use((c) => c.note(id, command)),
     session: (sessionId) => ({ claim: links.cardOf(sessionId), fromPr: deps.sessions.fixes.ids().includes(sessionId) }),
     linked: (projectId) => deps.settings.get().joined !== null && (deps.projects.get(projectId)?.linkedId ?? null) !== null,
+    enabled: deps.notes.enabled,
     place(projectId, cardId) {
       const board = mirror.last(projectId);
       const card = board?.cards.find((c) => c.card.id === cardId)?.card;

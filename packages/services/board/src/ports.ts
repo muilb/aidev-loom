@@ -48,8 +48,8 @@ export interface BoardDeps {
   sessions: SessionPort;
   /** Vắng: máy không đọc được PR nào, lần sửa luôn mở PR mới. */
   pr?: ReworkPort | undefined;
-  /** Ghi nhớ trên máy (R50); `attach` nhận phần gửi để màn Memory dùng. Vắng = không gửi ghi nhớ nào. */
-  notes?: { store: SendableNotes; attach(sender: NoteSender): void } | undefined;
+  /** Ghi nhớ trên máy (R50); `enabled`: project còn bật ghi nhớ tạm; `attach` nhận phần gửi để màn Memory dùng. Vắng = không gửi ghi nhớ nào. */
+  notes?: { store: SendableNotes; enabled(projectId: string): Promise<boolean>; attach(sender: NoteSender): void } | undefined;
   /** Lỗi không của lệnh nào đang chờ trả lời. */
   onError?: ((err: unknown) => void) | undefined;
   projects: {
