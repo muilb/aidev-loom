@@ -5,7 +5,7 @@ import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, expect, it } from 'vitest';
 import { defaultFakeBoard, FAKE_MEMBERS, fakeId } from '../src/screens/board/fake-data.ts';
 import { fakeStationNote } from '../src/screens/board/fake-notes.ts';
-import { openBoard, WEB } from './f17-board-helpers.tsx';
+import { closeElsewhere, openBoard, WEB } from './f17-board-helpers.tsx';
 import { boardWith } from './f17-plan-helpers.tsx';
 import { installDomStubs } from './shell/helpers.tsx';
 
@@ -131,6 +131,58 @@ it('R52: người khác chốt trong lúc đang chọn → thấy ngay, không c
   await waitFor(() => expect(screen.queryByRole('button', { name: /Bài học/ })).toBeNull());
   await r.user.click(button('Đóng và mở sprint sau'));
   await waitFor(() => expect(order(r)).toEqual(['board.sprint.close']));
+});
+
+const NEXT = { name: 'Sprint 4', goal: '', startsOn: '2027-01-04', endsOn: '2027-01-15' };
+const YIELD = /Người khác vừa chốt/;
+
+it.each([[null], [NEXT]])('R52: máy khác đóng sprint lúc đang chọn (sprint sau: %o) → màn vẫn ở sprint đó và nói đã đóng, lựa chọn còn, chốt được mà không đóng lần hai', async (next) => {
+  const r = await openClose();
+  await r.user.click(button('Chọn bài học'));
+  await r.user.click(box('Ghi nhớ 2'));
+  await closeElsewhere(r, next);
+  expect(await screen.findByText('Sprint 3 đã đóng.')).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'Đóng Sprint 3' })).toBeTruthy();
+  expect([1, 2, 3, 4].map((n) => box(`Ghi nhớ ${n}`).checked)).toEqual([true, false, false, false]);
+  expect(screen.queryByRole('button', { name: 'Đóng sprint, chọn sau' })).toBeNull();
+  await r.user.click(button('Xem trước'));
+  await r.user.click(await screen.findByRole('button', { name: 'Chốt, tạo PR sau' }));
+  await waitFor(() => expect(r.fake.stationNotes()[0]?.state).toBe('chosen'));
+  expect(order(r)).toEqual(['board.sprint.close', 'board.notes.decide']); // lần đóng là của máy kia
+});
+
+it('R52: máy khác đóng sprint không có ghi nhớ nào → chỉ nói đã đóng, không nói có người chốt bài học', async () => {
+  const r = await openBoard();
+  await r.user.click(button('Đóng sprint…'));
+  await closeElsewhere(r, NEXT);
+  expect(await screen.findByText('Sprint 3 đã đóng.')).toBeTruthy();
+  expect([screen.getByRole('heading', { name: 'Đóng Sprint 3' }) !== null, screen.queryByText(YIELD)]).toEqual([true, null]);
+});
+
+it('R39, R52: bỏ dấu hết ở màn xem trước → nói không còn bài học nào, không báo đang dựng; vẫn đóng sprint được', async () => {
+  const r = await openClose();
+  await toPreview(r);
+  for (const n of [1, 2]) await r.user.click(screen.getByRole('checkbox', { name: `Đưa vào PR: ghi-nho-${n}` }));
+  expect(await screen.findByText('Không còn bài học nào để đưa vào PR.')).toBeTruthy();
+  expect([screen.queryByText('Đang dựng bản xem trước…'), button('Đóng sprint và tạo PR').disabled, button('Đóng sprint, tạo PR sau').disabled]).toEqual([null, true, false]);
+});
+
+it('NFR-09: đổi phần, tạo PR xong, xem gợi ý: con trỏ vào phần vừa mở; xong thì về nút đã mở màn', async () => {
+  const r = await openClose();
+  const at = () => document.activeElement;
+  const title = () => screen.getByRole('heading', { name: 'Đóng Sprint 3' });
+  expect(at()).toBe(title());
+  await r.user.click(button('Chọn bài học'));
+  expect(at()).toBe(title());
+  await r.user.click(button('Xem trước'));
+  expect(at()).toBe(title());
+  await waitFor(() => expect(button('Đóng sprint và tạo PR').disabled).toBe(false));
+  await r.user.click(button('Đóng sprint và tạo PR'));
+  await screen.findByRole('link', { name: /pull/ });
+  expect(at()?.contains(button('Xong'))).toBe(true);
+  expect(at()).not.toBe(document.body);
+  await r.user.click(button('Xong'));
+  await waitFor(() => expect(at()?.tagName).toBe('BUTTON'));
 });
 
 it('R52: trạm từ chối đóng vì thẻ vừa đổi → chưa chốt gì, về lại phần "Thẻ chưa xong" và nói lý do', async () => {

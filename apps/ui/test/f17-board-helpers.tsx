@@ -1,9 +1,9 @@
 // Mở màn Bảng việc trong app thật với engine giả, dùng chung cho các test F17.
 import { DEFAULT_BOARD_SETTINGS, type ApiName, type BoardSnapshot, type UiSettingsPatch } from '@aidev/contracts';
-import { screen } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { createDevEngine } from '../src/dev/fake-engine.ts';
-import { defaultFakeBoard } from '../src/screens/board/fake-data.ts';
+import { defaultFakeBoard, fakeId } from '../src/screens/board/fake-data.ts';
 import type { FakeNotes } from '../src/screens/board/fake-store.ts';
 import { createFakeBoard } from '../src/screens/board/fake.ts';
 import { toNote } from '../src/screens/board/notes/notes-model.ts';
@@ -37,4 +37,16 @@ export async function openBoard({ board = defaultFakeBoard(), lng = 'vi', ui = {
   await screen.findByText(shown, undefined, { timeout: 5000 });
   const sent = (name: ApiName) => engine.calls.filter((c) => c.name === name).map((c) => c.input);
   return { engine, fake, user, sent, i18n };
+}
+
+/** Người khác đóng Sprint 3 ở máy của họ; `next`: mở luôn sprint sau. */
+export async function closeElsewhere({ engine, fake }: Awaited<ReturnType<typeof openBoard>>, next: { name: string; goal: string; startsOn: string; endsOn: string } | null) {
+  const { board } = (await engine.call('board.get', { projectId: WEB })) as { board: BoardSnapshot };
+  const left = board.cards.filter((c) => c.card.sprintId === fakeId('S', 3) && !['done', 'cancelled'].includes(c.card.state)).map((c) => c.card);
+  const stay = (state: string) => state !== 'doing' && state !== 'review';
+  // Thẻ đang làm phải sang sprint sau; không mở sprint sau thì cho chúng xong trước.
+  for (const c of next ? [] : left.filter((c) => !stay(c.state))) fake.editElsewhere(WEB, c.id, { state: 'done' });
+  await act(async () => {
+    await engine.call('board.sprint.close', { projectId: WEB, sprintId: fakeId('S', 3), next, toBacklog: left.filter((c) => stay(c.state)).map((c) => c.id), toNext: next ? left.filter((c) => !stay(c.state)).map((c) => c.id) : [] });
+  });
 }

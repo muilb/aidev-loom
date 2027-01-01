@@ -117,7 +117,7 @@ export function CloseView(props: CloseViewProps) {
         : v.part === 'lessons' ? <LessonsPart v={v} />
         : v.part === 'preview' ? <PreviewPart projectId={projectId} sprintId={sprint.id} v={v} />
         : v.loading ? <p role="status">{t('common:status.loading')}</p>
-        : <p className="sh-warn-line" role="status">{t(v.notesFailed ? 'notes.offline' : 'close.error.already_decided')}</p>}
+        : !v.empty && <p className="sh-warn-line" role="status">{t(v.notesFailed ? 'notes.offline' : 'close.error.already_decided')}</p>}
     </section>
   );
 }

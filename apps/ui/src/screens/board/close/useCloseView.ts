@@ -124,6 +124,8 @@ export function useCloseView({ projectId, board, sprint, what, readOnly, onClose
   return {
     parts, part, go, pick, setPick, rows, held, state: pick && pickState(pick, rows, edits), edits, setEdits, openId, setOpenId, editing, ai, closing, made, setMade, busy, readOnly,
     loading: q.isPending && q.fetchStatus !== 'idle',
+    /** Sprint không có ghi nhớ nào: không có gì để chọn, cũng không có gì bị ai chốt mất. */
+    empty: onStation?.length === 0,
     notesFailed: q.data === undefined && (q.isError || readOnly),
     blocked: busy || readOnly || closing.bad,
     again: commands.again,

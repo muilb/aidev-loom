@@ -1,12 +1,11 @@
 // @vitest-environment jsdom
 // "Ghi nhớ (n)" của sprint (F17 R50–R52, AC-17-67; T-17-101), trong app thật với engine giả. Người dùng máy này là An.
-import type { BoardSnapshot } from '@aidev/contracts';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { FAKE_MEMBERS, fakeId } from '../src/screens/board/fake-data.ts';
 import { fakeStationNote } from '../src/screens/board/fake-notes.ts';
 import type { FakeNotes } from '../src/screens/board/fake-store.ts';
-import { openBoard, WEB } from './f17-board-helpers.tsx';
+import { closeElsewhere, openBoard, WEB } from './f17-board-helpers.tsx';
 import { installDomStubs } from './shell/helpers.tsx';
 
 beforeAll(installDomStubs);
@@ -144,18 +143,6 @@ it('R50: trạm cũ thì nói cần cập nhật và không thêm được; spri
   expect(screen.getByText(/sau 30 ngày/)).toBeTruthy();
   expect(screen.getByText('Đến muộn')).toBeTruthy();
 });
-
-/** Người khác đóng Sprint 3 ở máy của họ; `next`: mở luôn sprint sau. */
-async function closeElsewhere({ engine, fake }: Awaited<ReturnType<typeof openNotes>>, next: { name: string; goal: string; startsOn: string; endsOn: string } | null) {
-  const { board } = (await engine.call('board.get', { projectId: WEB })) as { board: BoardSnapshot };
-  const left = board.cards.filter((c) => c.card.sprintId === fakeId('S', 3) && !['done', 'cancelled'].includes(c.card.state)).map((c) => c.card);
-  const stay = (state: string) => state !== 'doing' && state !== 'review';
-  // Thẻ đang làm phải sang sprint sau; không mở sprint sau thì cho chúng xong trước.
-  for (const c of next ? [] : left.filter((c) => !stay(c.state))) fake.editElsewhere(WEB, c.id, { state: 'done' });
-  await act(async () => {
-    await engine.call('board.sprint.close', { projectId: WEB, sprintId: fakeId('S', 3), next, toBacklog: left.filter((c) => stay(c.state)).map((c) => c.id), toNext: next ? left.filter((c) => !stay(c.state)).map((c) => c.id) : [] });
-  });
-}
 
 it.each([[null], [{ name: 'Sprint 4', goal: '', startsOn: '2027-01-04', endsOn: '2027-01-15' }]])('R51: người khác đóng sprint lúc đang gõ (sprint sau: %o) → màn vẫn ở sprint đó, chữ còn, quay lại được', async (next) => {
   const r = await openNotes();
