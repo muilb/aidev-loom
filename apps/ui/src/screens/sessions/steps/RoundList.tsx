@@ -12,7 +12,7 @@ import './rounds.css';
 
 /** Số vấn đề hiện trước khi bấm "xem thêm". */
 const FEEDBACK_SHOWN = 5;
-const RESULTS = ['found', 'resolved', 'open', 'dismissed'] as const;
+const RESULTS = ['found', 'resolved', 'reopened', 'open', 'dismissed'] as const;
 
 interface RoundStep { stepId: string; state: StepViewState; approving: boolean; loop: StepView['loop'] }
 

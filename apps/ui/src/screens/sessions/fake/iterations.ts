@@ -14,7 +14,7 @@ const sha = (n: number) => (n % 16).toString(16).repeat(40);
 /** `steps` viết gọn `code:passed`. Commit mặc định: vòng n đi từ commit n tới n + 1. */
 export function fakeIteration(n: number, steps: readonly `${string}:${SessionIteration['steps'][number]['state']}`[], patch: Partial<SessionIteration> = {}): SessionIteration {
   return {
-    iteration: n, opened: null, feedback: [], commits: { from: sha(n), to: sha(n + 1) }, checked: true, findings: { found: 0, resolved: 0, open: 0, dismissed: 0 },
+    iteration: n, opened: null, feedback: [], commits: { from: sha(n), to: sha(n + 1) }, checked: true, findings: { found: 0, resolved: 0, reopened: 0, open: 0, dismissed: 0 },
     steps: steps.map((s, i) => { const [stepId = '', state = 'passed'] = s.split(':'); return { stepId, stepRunId: fakeId(n * 100 + i, '01R'), state: state as 'passed' }; }), ...patch,
   };
 }
@@ -24,10 +24,10 @@ export function fakeThreeIterations(text = { first: 'Email thiếu tên miền c
   return [
     fakeIteration(3, ['code:running'], { opened: { by: 'request_changes', stepId: 'approve', comment: text.comment }, commits: null, checked: false }),
     fakeIteration(2, ['code:passed', 'test:passed', 'review:passed', 'approve:failed'], {
-      opened: { by: 'goto', stepId: 'review', comment: null }, findings: { found: 1, resolved: 2, open: 1, dismissed: 0 },
+      opened: { by: 'goto', stepId: 'review', comment: null }, findings: { found: 1, resolved: 2, reopened: 0, open: 1, dismissed: 0 },
       feedback: [fakeFeedback(12, text.first), fakeFeedback(4, text.second, { severity: 'minor', file: 'test/email.test.ts', line: null, state: 'open' })],
     }),
-    fakeIteration(1, ['plan:passed', 'code:passed', 'test:passed', 'review:failed'], { findings: { found: 2, resolved: 0, open: 2, dismissed: 0 } }),
+    fakeIteration(1, ['plan:passed', 'code:passed', 'test:passed', 'review:failed'], { findings: { found: 2, resolved: 0, reopened: 0, open: 2, dismissed: 0 } }),
   ];
 }
 

@@ -211,6 +211,7 @@
     "moreGiven": "Xem thêm {{count}} vấn đề",
     "found": "{{count}} mới",
     "resolved": "{{count}} đã xử lý",
+    "reopened": "{{count}} mở lại",
     "open": "{{count}} còn mở",
     "dismissed": "{{count}} bỏ qua",
     "unchecked": "chưa kiểm lại",

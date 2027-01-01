@@ -119,6 +119,13 @@ it('một vòng → không có công tắc; chưa bước nào chạy lại → 
   await toggle();
 });
 
+it('vấn đề đóng rồi bị mở lại → vòng đó ghi "mở lại"', async () => {
+  const [now, ...old] = fakeThreeIterations();
+  const { user } = setup([{ ...(now as SessionIteration), checked: true, findings: { found: 0, resolved: 0, reopened: 1, open: 2, dismissed: 0 } }, ...old]);
+  await user.click(await toggle());
+  expect((await head(3)).textContent).toMatch(/1 mở lại · 2 còn mở$/);
+});
+
 it('session đã kết thúc → vòng mới nhất không thêm bước "chưa chạy"', async () => {
   const { user } = setup(fakeThreeIterations(), STEPS, { ...S, state: 'cancelled' });
   await user.click(await toggle());

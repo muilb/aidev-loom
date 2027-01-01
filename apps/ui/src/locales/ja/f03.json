@@ -211,6 +211,7 @@
     "moreGiven": "さらに {{count}} 件を表示",
     "found": "新規 {{count}}",
     "resolved": "対応済み {{count}}",
+    "reopened": "再オープン {{count}}",
     "open": "未対応 {{count}}",
     "dismissed": "無視 {{count}}",
     "unchecked": "再確認前",
