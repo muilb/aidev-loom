@@ -15,6 +15,8 @@ import { type MappingState, useMapping } from './useMapping.ts';
 
 /** Khối AI trả về, đã đúng khuôn. */
 export interface AiDraft {
+  /** Chỗ của khối trong chat. */
+  from?: { sessionId: string; stepRunId: string; turn: number };
   yaml: string;
   prompts: readonly WorkflowPromptDraft[];
   /** Bước → lý do, chữ của AI. */

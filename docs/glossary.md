@@ -217,7 +217,8 @@ Báo cáo usage của màn Audit (F13 R7, §5; T-13-17). Loại token, "tính v�
 | cost (estimate) | Chi phí (ước tính) | 費用（概算） | `costUsdEstimate`; không có số → "—" |
 | excluding N turns without cost | chưa gồm N lượt không có chi phí | 費用不明の N ターンを含まない | AC-13-14 |
 | estimated / measured | ước lượng / đo chính xác | 推定 / 実測 | cách tính từng khoản Memory (F15 R48) |
-| consolidator | Consolidator | コンソリデーター | lượt gom memory (F15 R34) |
+| temporary note | Ghi nhớ tạm | 一時メモ | điều rút ra từ session, chưa ai duyệt (F15 §4.5). **JA: Cần Owner duyệt.** |
+| lesson | Bài học | 教訓 | ghi nhớ tạm đã được chọn, vào kho qua PR (F15 R39). **JA: Cần Owner duyệt.** |
 | holdout | Holdout | ホールドアウト | % session chạy không memory để đo (F15 R52); tab Memory của project (T-12-33) |
 | wiki source | Nguồn wiki | wiki ソース | nguồn memory chỉ đọc, Phase 3 (F15 R6) |
 | memory store | Kho memory | メモリストア | `.aidev/memory/` (F15 R2); gợi ý khi `CLAUDE.md` / `AGENTS.md` > 8 KB |
@@ -322,7 +323,7 @@ Tab Ràng buộc nhóm của màn Projects (F12 R2c; T-12-28). **JA: Cần Owner
 |---|---|---|---|
 | rule (column) / source | Quy định / Nguồn | 規定 / 定義元 | cột của bảng ràng buộc |
 | team version / local version / both | Bản nhóm / Bản trên máy / Cả hai | チーム版 / このマシンの版 / 両方 | nguồn của một mục, như bảng guard |
-| memory proposals | Đề xuất memory | メモリの提案 | `restrict.memory_proposals` |
+| temporary notes (rule) | Ghi nhớ tạm | 一時メモ | `restrict.memory_proposals`; trước 2027-01 là "Đề xuất memory" |
 
 Tab Repo lớn của màn Projects (F12 R3d, F10 R1d, R9; T-12-32). **JA: Cần Owner duyệt.**
 

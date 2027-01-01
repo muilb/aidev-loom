@@ -13,7 +13,8 @@ import { fakeSession } from '../fake/sessions.ts';
 import { fakeId, registerFakeTranscript } from '../fake/transcript.ts';
 import { installFakeLayout, renderWithEngine } from '../test-utils.tsx';
 import { ChatPane } from './ChatView.tsx';
-import { matching, namedIn } from './process.ts';
+import { matching } from './process.ts';
+import { namedIn } from './process-names.ts';
 
 beforeAll(() => installFakeLayout());
 afterEach(cleanup);
@@ -26,9 +27,10 @@ async function setup() {
   const engine = createFakeEngine();
   const s = fakeSession({ chat: true, state: 'waiting', waitingFor: 'input', projectId: fakeId(77) });
   let repo = SOURCES;
+  let disk = ['docs/nhap.md'];
   let ready: Promise<void> | undefined;
   engine.handle('session.get', () => s);
-  engine.handle('project.files', ({ prefix }) => ({ items: [...SOURCES.map((f) => f.path), 'src/release.ts', 'docs/nhap.md'].filter((p) => p.includes(prefix ?? '')).map((path) => ({ path, kind: 'file' as const })) }));
+  engine.handle('project.files', ({ prefix }) => ({ items: [...SOURCES.map((f) => f.path), 'src/release.ts', ...disk].filter((p) => p.toLowerCase().includes((prefix ?? '').toLowerCase())).map((path) => ({ path, kind: 'file' as const })) }));
   engine.handle('workflow.repoSources', async () => (await ready, { configSha: 'c'.repeat(40), files: repo, left: 0 }));
   engine.handle('projects.list', () => ({ items: [{ project: fakeProject({ id: fakeId(77), name: 'web-shop', path: 'D:\\repos\\web shop' }), running: 0, waiting: 0 }] }));
   engine.handle('workflow.repoOutline', ({ paths }: ApiInput<'workflow.repoOutline'>) => ({
@@ -59,6 +61,8 @@ async function setup() {
       return () => go();
     },
     setRepo: (files: RepoSource[]) => (repo = files),
+    /** File có trên máy mà chưa commit. */
+    setDisk: (files: string[]) => (disk = files),
     draft: () => screen.getByRole('button', { name: 'Soạn workflow' }),
     sent: () => calls('input.submit').map((c) => splitDraftMessage((c.input as { text: string }).text)),
   };
@@ -178,6 +182,59 @@ describe('gõ @ rồi "Soạn workflow" (T-05-50)', () => {
     await waitFor(() => expect(sent()).toHaveLength(1));
     expect(sent()[0]?.attachment ?? '').not.toContain('docs/nhap.md');
     expect(screen.queryByText(/chưa dùng được/)).toBeNull();
+  });
+
+  it.each([
+    ['dán', 'theo docs/nhap.md', 'docs/nhap.md'],
+    ['dán, sai hoa thường', 'theo "Docs\\Nhap.md".', 'docs/nhap.md'],
+    ['dán, chữ Nhật viết liền', '次のdocs/nhap.mdを使って', 'docs/nhap.md'],
+    ['dán, tên có dấu', 'theo tài-liệu/nháp.md', 'tài-liệu/nháp.md'],
+  ])('T-05-68: %s đường dẫn của file chưa commit → nói chưa dùng được; gửi không kèm file đó', async (_, text, path) => {
+    const { user, box, draft, sent, setDisk } = await setup();
+    setDisk(['docs/nhap.md', 'tài-liệu/nháp.md']);
+    await user.click(box);
+    await user.paste(text);
+    expect(await screen.findByText(`"Soạn workflow" chưa dùng được: ${path}. App chỉ dùng file .md đã commit vào branch base.`)).toBeTruthy();
+    await user.click(draft());
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    expect(processPart(sent()[0]?.attachment)).toEqual([]);
+  });
+
+  it('T-05-68: file sắp tạo, file là đuôi của đường dẫn khác, file không bao giờ là nguồn → không báo', async () => {
+    const { user, box, calls, setDisk } = await setup();
+    setDisk(['docs/nhap.md', 'docs/nhap.md.bak', '.claude/agents/tim.md']);
+    await user.click(box);
+    await user.paste('viết docs/moi.md, xem apps/docs/nhap.md và .claude/agents/tim.md, theo README.md');
+    await screen.findByText('"Soạn workflow" sẽ dựa vào: README.md');
+    await waitFor(() => expect(calls('project.files').map((c) => (c.input as { prefix: string }).prefix)).toEqual(['docs/moi.md', 'apps/docs/nhap.md']));
+    await act(async () => void (await new Promise((r) => setTimeout(r, 20))));
+    expect(screen.queryByText(/chưa dùng được/)).toBeNull();
+  });
+
+  it('T-05-68: viết sai hoa thường → nêu tên đúng trong repo và không coi là sẽ dùng; sửa lại thì dùng', async () => {
+    const { user, box, draft, sent } = await setup();
+    await user.click(box);
+    await user.paste('theo Docs/Quy-Trinh.md và README.md, readme.md');
+    expect(await screen.findByText('Viết sai chữ hoa, chữ thường nên "Soạn workflow" chưa dùng được. Tên đúng trong repo: docs/quy-trinh.md')).toBeTruthy();
+    expect(screen.getByText('"Soạn workflow" sẽ dựa vào: README.md')).toBeTruthy();
+    expect(screen.queryByText(/đã commit vào branch base/)).toBeNull();
+    await user.clear(box);
+    await user.paste('theo docs/quy-trinh.md');
+    expect(await screen.findByText('"Soạn workflow" sẽ dựa vào: docs/quy-trinh.md')).toBeTruthy();
+    expect(screen.queryByText(/Viết sai/)).toBeNull();
+    await user.click(draft());
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    expect(processPart(sent()[0]?.attachment)).toEqual(['docs/quy-trinh.md']);
+  });
+
+  it('T-05-68: ký tự ẩn trong danh sách @ thì thấy được, ở tên lệnh, đường dẫn lệnh và file thường; chọn thì chèn đúng đường dẫn thật', async () => {
+    const { user, box, setRepo, setDisk } = await setup();
+    setRepo([src('.claude/commands/a\u202eb.md', 'command', 'a\u202eb')]);
+    setDisk(['docs/a\u200bc.md']);
+    await user.type(box, '@a');
+    await waitFor(() => expect([options()[0], options().at(-1)]).toEqual(['Lệnh /a⟨U+202E⟩b .claude/commands/a⟨U+202E⟩b.md', 'docs/a⟨U+200B⟩c.md']));
+    await user.keyboard('{Enter}');
+    expect(box.value).toBe('.claude/commands/a\u202eb.md ');
   });
 
   it('đường dẫn đầy đủ kiểu Windows trong thư mục của project → nhận ra file; tên có ký tự ẩn thì thấy được', async () => {
