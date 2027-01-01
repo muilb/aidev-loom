@@ -101,7 +101,7 @@ test('AC-17-46, AC-17-49, AC-17-50: soạn kế hoạch, mở lại app vẫn c�
     await test.step('về bảng: chín thẻ ở "Sẵn sàng", chờ An nhận', async () => {
       await win.getByRole('button', { name: 'Quay lại bảng', exact: true }).click();
       await expect(column(win, 'Sẵn sàng')).toHaveAccessibleName(`Sẵn sàng ${COUNT}`);
-      await expect(win.getByRole('button', { name: `Nhận các việc của tôi (${COUNT})` })).toBeVisible();
+      await expect(win.getByRole('button', { name: `Nhận việc của tôi (${COUNT})` })).toBeVisible();
     });
   } finally {
     await app.close();

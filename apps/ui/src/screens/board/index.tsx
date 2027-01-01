@@ -96,7 +96,7 @@ function BoardView({ projectId, data: { board, local }, connected }: { projectId
           <button ref={buttons.accept} type="button" className="sh-btn" disabled={!connected} onClick={() => openPage('accept')}>
             {t('accept.open', { count: waitingForMe(board.cards, local, me) })}
           </button>
-          <button type="button" className="sh-btn sh-btn-primary bd-add" disabled={!connected} onClick={() => open(NEW_CARD)}>
+          <button type="button" className="sh-btn sh-btn-primary bd-add" aria-label={t('form.addLabel')} disabled={!connected} onClick={() => open(NEW_CARD)}>
             {t('form.add')}
           </button>
           <AddMenu projectId={projectId} button={buttons.table} onTable={() => openPage('table')} />
