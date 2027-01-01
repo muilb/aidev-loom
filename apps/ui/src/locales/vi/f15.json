@@ -224,7 +224,7 @@
     "stays": "Ghi nhớ chưa vào PR vẫn còn trong danh sách sau khi tạo PR.",
     "unsigned": "Commit bài học không ký và không chạy hook của repo. Repo bắt buộc chữ ký thì phải ký lại mới gộp được.",
     "problem": {
-      "on_station": "Đã lên trạm, chọn ở màn Đóng sprint",
+      "on_station": "Đã lên trạm nên chọn ở Bảng việc: lúc đóng sprint, hoặc ở màn Ghi nhớ của sprint đã đóng",
       "missing_what": "Thiếu: Chuyện gì",
       "missing_why": "Thiếu: Vì sao",
       "missing_next": "Thiếu: Lần sau làm gì",

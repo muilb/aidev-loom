@@ -72,10 +72,14 @@ export function createFakeNotes({ notes: start = defaultFakeNotes(), pr = () => 
   const fresh = (n: MemoryNote, rev: number): void => {
     if (n.rev !== rev) throw new ApiFailure(apiError('conflict', 'rev', { reason: 'state' }));
   };
-  const build = ({ lessons }: Preview): Omit<ApiOutput<'memory.lessons.preview'>, 'batchId'> => {
+  const build = ({ lessons, sprintId }: Preview): Omit<ApiOutput<'memory.lessons.preview'>, 'batchId'> => {
     const files: ApiOutput<'memory.lessons.preview'>['files'] = [];
     const problems: ApiOutput<'memory.lessons.preview'>['problems'] = [];
     for (const { noteId, merged = [], edit = {} } of lessons) {
+      if (sprintId === undefined && [noteId, ...merged].some((id) => need(id).onStation)) {
+        problems.push({ noteId, code: 'on_station' });
+        continue;
+      }
       const { content: c, source } = need(noteId);
       if (source.sessionId === null && source.prUrl === null && c.paths.length === 0 && !edit.source) {
         problems.push({ noteId, code: 'missing_source' });

@@ -40,7 +40,7 @@ async function setup(agent?: () => Answer) {
   };
   const choice = { chosen: [{ ...pick(notes[0]), merged: [pick(notes[1])] }], dropped: [pick(notes[2])] };
   const lesson = { noteId: notes[0]?.id ?? '', merged: [notes[1]?.id ?? ''] };
-  return { station, a, b, c, sprintId, notes, choice, lesson, B: on(b), C: on(c) };
+  return { station, a, b, c, sprintId, notes, choice, lesson, A: on(a), B: on(b), C: on(c) };
 }
 const links = (station: Station) => station.db().prepare('SELECT lesson_pr_url AS url, making_json IS NOT NULL AS making FROM notes ORDER BY rowid').all<{ url: string | null; making: number }>().map((r) => [r.url, r.making]);
 /** Máy này không đẩy được lên remote, tới khi gọi hàm trả về. */
@@ -77,6 +77,30 @@ it.skipIf(NO_AGENT)('AC-17-66: một máy chốt, máy khác tạo PR → bài h
   expect(links(station).slice(0, 1)).toEqual([[PR_URL, 0]]);
   expect(await B.why(mine)).toMatchObject({ reason: 'pr_exists', details: { prUrl: PR_URL } });
   expect(await C.make(other)).toEqual(made);
+});
+
+it.skipIf(NO_AGENT)('AC-17-65, AC-17-67: hai người muốn giữ → người thứ ba đóng sprint thấy cả hai dấu, chọn sau; ghi nhớ vừa bị sửa thì chưa chốt được, xem bản mới thì được; trạm ghi đúng người chốt', OPTS, async () => {
+  const { station, a, b, c, sprintId, notes, A, B, C } = await setup();
+  const [one, two, three] = notes.map((n) => n.id) as [string, string, string];
+  const want = (s: Seat, noteId: string) => s.app.command('board.note.want', { projectId: s.projectId, noteId, want: true });
+  await want(b, one);
+  await want(c, two);
+  expect((await A.read()).map((n) => [n.id, n.wantedBy.length])).toEqual([[one, 1], [two, 1], [three, 0]]);
+
+  // "Đóng sprint, chọn bài học sau": sprint đóng mà chưa ghi nhớ nào được chốt.
+  await a.app.command('board.sprint.close', { projectId: a.projectId, sprintId, next: null, toBacklog: [], toNext: [] });
+  expect((await C.read()).map((n) => n.state)).toEqual(['open', 'open', 'open']);
+
+  await B.edit(one, 1, 'vì vừa nghĩ lại');
+  const choice = (rev: number) => ({ chosen: [{ noteId: one, rev, merged: [] }], dropped: [{ noteId: two, rev: 1 }] });
+  await expect(A.decide(choice(1))).rejects.toThrow('note_changed');
+  expect((await A.read()).map((n) => [n.state, n.rev])).toEqual([['open', 2], ['open', 1], ['open', 1]]);
+  await A.decide(choice(2));
+  await expect(C.decide(choice(2))).rejects.toThrow('already_decided');
+  const states = (await C.read()).map((n) => [n.state, n.content.why]);
+  expect(states).toEqual([['chosen', 'vì vừa nghĩ lại'], ['dropped', 'vì thế'], ['open', 'vì thế']]);
+  const who = station.db().prepare('SELECT m.name FROM notes n JOIN members m ON m.id = n.decided_by WHERE n.id IN (?, ?)').all<{ name: string }>(one, two).map((m) => m.name);
+  expect(who).toEqual(['An', 'An']);
 });
 
 it.skipIf(NO_AGENT)('R52: máy khác đang tạo PR → chờ; quá 15 phút thì tạo thay được; không tạo được thì nhường ngay', OPTS, async () => {

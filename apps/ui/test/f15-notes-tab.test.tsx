@@ -83,6 +83,21 @@ it('R37: mỗi lý do chưa lên trạm là một câu, không hiện mã; đang
   expect(screen.getByText('Đã lên trạm, cả nhóm xem được.')).toBeTruthy();
 });
 
+it('R38: chọn ghi nhớ đã lên trạm ở Memory → không vào PR, nói chọn ở đâu; ghi nhớ khác vẫn vào; chỉ có nó thì không tạo PR được', async () => {
+  const t = await open({ notes: [note(1), note(2, { onStation: true })] });
+  const WHERE = 'Đã lên trạm nên chọn ở Bảng việc: lúc đóng sprint, hoặc ở màn Ghi nhớ của sprint đã đóng';
+  await t.user.click(button('Chọn bài học'));
+  for (const n of [1, 2]) await t.user.click(screen.getByRole('checkbox', { name: new RegExp(`Bài ${n}$`) }));
+  await t.user.click(button('Xem trước'));
+  expect(within(await screen.findByRole('region', { name: 'Chưa vào PR được (1)' })).getByText(WHERE)).toBeTruthy();
+  await waitFor(() => expect(button('Tạo PR').disabled).toBe(false));
+  await t.user.click(button('Quay lại'));
+  await t.user.click(screen.getByRole('checkbox', { name: /Bài 1$/ }));
+  await t.user.click(button('Xem trước'));
+  expect((await screen.findAllByText(WHERE)).length).toBeGreaterThan(0);
+  expect(button('Tạo PR').disabled).toBe(true);
+});
+
 it('R37: "Đưa lên trạm" gửi đúng bản đã đọc rồi chuyển sang chờ gửi; không có sprint đang mở thì nói rõ', async () => {
   let fail = true;
   const t = await open({ notes: [note(1, { hold: 'edited', rev: 3 })] });
