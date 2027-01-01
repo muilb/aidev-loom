@@ -143,6 +143,8 @@ export const CheckRunResultSchema = z.strictObject({
   flaky: z.boolean().default(false),
 });
 export type CheckRunResult = z.infer<typeof CheckRunResultSchema>;
+/** Check đã chạy xong (02 §10.3): pass, hoặc trượt theo exit code. Quá giờ, quá output, lỗi môi trường, bị huỷ là chưa xong. */
+export const checkCompleted = (r: Pick<CheckRunResult, 'status' | 'reason'>): boolean => r.status === 'passed' || (r.status === 'failed' && r.reason === undefined);
 
 /**
  * Output `check` = `step_runs.output_json` (F08 §6). `untrustedCommand`: chỉ khi bước `failed: config_error` vì
