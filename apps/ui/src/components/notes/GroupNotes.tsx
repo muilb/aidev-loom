@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../engine/transport.ts';
 import type { PickNote } from './lesson-pick.ts';
 import { Parts } from './NoteDetail.tsx';
+import type { Explain } from './NoteForm.tsx';
 import { shown, useNoteText } from './note-text.ts';
 import { isUnder, type GroupingApi, type NoteGroup } from './useGrouping.ts';
 import './notes.css';
@@ -42,7 +43,7 @@ export function GroupAsk({ api, notes, groups, gone, onShow }: { api: GroupingAp
           {news?.at === 'kept' && t('notes.ai.kept')}
         </span>
       </div>
-      {news?.at === 'failed' && <p className="sh-error-line" role="alert">{t('notes.ai.acceptFailed', { code: news.code })}</p>}
+      {news?.at === 'failed' && <p className="sh-error-line" role="alert">{news.text ?? t('notes.ai.acceptFailed', { code: news.code })}</p>}
       {state.at === 'failed' && <p className="sh-error-line" role="alert">{t(`notes.ai.error.${state.error.kind}`, { code: state.error.code })}</p>}
     </div>
   );
@@ -57,12 +58,13 @@ interface GroupCardProps {
   under: boolean;
   /** Ở màn Đóng sprint: các nút làm mất chữ cũ khác tab Ghi nhớ tạm. */
   inSprint: boolean;
+  explain?: Explain | undefined;
   onAccept(group: NoteGroup): Promise<void>;
   onUndo(group: NoteGroup): Promise<void>;
   onSkip(group: NoteGroup): void;
 }
 
-function GroupCard({ group, notes, target, under, inSprint, onAccept, onUndo, onSkip }: GroupCardProps) {
+function GroupCard({ group, notes, target, under, inSprint, explain, onAccept, onUndo, onSkip }: GroupCardProps) {
   const { t } = useTranslation('f15');
   const textOf = useNoteText();
   const [busy, setBusy] = useState(false);
@@ -73,7 +75,7 @@ function GroupCard({ group, notes, target, under, inSprint, onAccept, onUndo, on
     try {
       await work(group);
     } catch (err) {
-      setError(toApiError(err).code);
+      setError(explain?.(err) ?? t('notes.ai.acceptFailed', { code: toApiError(err).code }));
     } finally {
       setBusy(false);
     }
@@ -94,7 +96,7 @@ function GroupCard({ group, notes, target, under, inSprint, onAccept, onUndo, on
         <p><bdi className="nt-title">{shown(content.title)}</bdi></p>
         {target && <Parts note={{ ...target, content, stop: null }} />}
         {group.undo === undefined && target && <p className="sh-hint">{t('notes.ai.acceptHint', { title: shown(textOf(target).title) })} {t(inSprint ? 'notes.ai.lostSprint' : 'notes.ai.lostTab')}</p>}
-        {error !== null && <p className="sh-error-line" role="alert">{t('notes.ai.acceptFailed', { code: error })}</p>}
+        {error !== null && <p className="sh-error-line" role="alert">{error}</p>}
         <div className="nt-actions">
           {group.undo ? (
             <>

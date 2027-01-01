@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 // "Ghi nhớ (n)" của sprint (F17 R50–R52, AC-17-67; T-17-101), trong app thật với engine giả. Người dùng máy này là An.
+import { ApiFailure, apiError } from '@aidev/contracts';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
-import { FAKE_MEMBERS, fakeId } from '../src/screens/board/fake-data.ts';
+import { FAKE_DEVICES, FAKE_MEMBERS, fakeId } from '../src/screens/board/fake-data.ts';
 import { fakeStationNote } from '../src/screens/board/fake-notes.ts';
 import type { FakeNotes } from '../src/screens/board/fake-store.ts';
 import { closeElsewhere, openBoard, WEB } from './f17-board-helpers.tsx';
@@ -260,4 +261,45 @@ it('mất nối: vẫn đọc được bản đã tải, không sửa và không
 it('tiếng Nhật', async () => {
   await openNotes({ notes: [one()] }, 'メモ（1）', 'ja');
   expect(screen.getByRole('heading', { name: 'Sprint 3 のメモ' })).toBeTruthy();
+});
+
+const refuse = (reason: string, details?: Record<string, string>) => () => { throw new ApiFailure(apiError('conflict', 'x', { reason, ...(details && { details }) })); };
+const BINH_MAKES = { deviceId: FAKE_DEVICES.binhPc };
+it.each<[string, Record<string, string> | undefined, RegExp, RegExp]>([
+  ['pr_taken', BINH_MAKES, /^Máy PC-BINH của Bình đang tạo PR từ bài học này\. Chờ xong rồi sửa/, /^Bình さんの PC「PC-BINH」がこの教訓の PR を作成中です。終わってから編集/],
+  ['pr_taken', { deviceId: 'da-roi-nhom' }, /^Một máy trong nhóm đang tạo PR/, /^チームの PC がこの教訓/],
+  ['pr_taken', undefined, /^Một máy trong nhóm đang tạo PR/, /^チームの PC がこの教訓/],
+  ['pr_taken', { prUrl: 'https://github.com/o/r/pull/1' }, /^Bài học này đã có PR/, /^この教訓にはすでに PR/],
+  ['pr_exists', undefined, /^Bài học này đã có PR/, /^この教訓にはすでに PR/],
+  ['note_changed', undefined, /^Ghi nhớ này vừa đổi ở nơi khác/, /^このメモは別の場所で変更/],
+  ['already_decided', undefined, /^Ghi nhớ này vừa được chốt\.$/, /^このメモはすでに確定/],
+  ['limit_reached', undefined, /đã đủ 500 ghi nhớ/, /上限の 500 件/],
+  ['too_old', undefined, /đóng quá 30 ngày/, /30 日を過ぎた/],
+  ['station_not_found', undefined, /không còn trên trạm/, /ステーションにありません/],
+  ['station_reply', undefined, /không hiểu nhau/, /バージョンが違う/],
+  ['station_old', undefined, /^Trạm cần cập nhật/, /更新が必要/],
+  ['station_offline', undefined, /^Không liên lạc được với trạm/, /接続できません/],
+])('R50, R52: trạm từ chối lưu vì %s (%o) → nói đúng chuyện bằng VI và JA, chữ đang gõ còn', async (reason, details, vi, ja) => {
+  for (const [lng, open, edit, save, why, said] of [['vi', /^Ghi nhớ \(/, 'Sửa', 'Lưu', 'Vì sao', vi], ['ja', /^メモ（/, '編集', '保存', 'なぜか', ja]] as const) {
+    const { user, engine } = await openNotes(undefined, open, lng);
+    await user.click(button(/Sửa ở server trước/));
+    await user.click(button(edit));
+    await user.type(field(why), '!');
+    engine.handle('board.note.save', refuse(reason, details));
+    await user.click(button(save));
+    expect((await screen.findByRole('alert')).textContent).toMatch(said);
+    expect(field(why).value).toBe('Vì!');
+    cleanup();
+  }
+});
+
+it('R51: "Muốn giữ" bị từ chối → nói đúng lý do; lỗi không phải của trạm thì hiện mã', async () => {
+  const { user, engine } = await openNotes();
+  await user.click(button(/Sửa ở server trước/));
+  engine.handle('board.note.want', refuse('already_decided'));
+  await user.click(button('Muốn giữ'));
+  expect((await screen.findByRole('alert')).textContent).toBe('Ghi nhớ này vừa được chốt.');
+  engine.handle('board.note.want', () => { throw new ApiFailure(apiError('internal', 'x')); });
+  await user.click(button('Muốn giữ'));
+  await screen.findByText('Chưa gửi được (internal).');
 });

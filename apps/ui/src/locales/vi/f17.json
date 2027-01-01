@@ -456,8 +456,7 @@
     "chooseTitle": "Bài học của {{name}}",
     "error": {
       "note_changed": "Có ghi nhớ vừa đổi ở nơi khác nên chưa chốt. Xem lại rồi bấm lần nữa.",
-      "already_decided": "Người khác vừa chốt bài học của sprint này. Danh sách đang hiện bản mới.",
-      "pr_taken": "Máy khác đang tạo PR bài học, hoặc đã có PR."
+      "already_decided": "Người khác vừa chốt bài học của sprint này. Danh sách đang hiện bản mới."
     }
   },
   "notes": {
@@ -479,6 +478,18 @@
     "loadError": "Không tải được ({{code}}).",
     "failed": "Chưa gửi được ({{code}}).",
     "decided": "Ghi nhớ này vừa được chốt nên không lưu được nữa. Chữ bạn gõ vẫn còn ở đây để chép lại.",
+    "refusal": {
+      "note_changed": "Ghi nhớ này vừa đổi ở nơi khác. Xem bản mới rồi làm lại.",
+      "already_decided": "Ghi nhớ này vừa được chốt.",
+      "limit_reached": "Sprint này đã đủ {{max}} ghi nhớ nên không thêm được.",
+      "too_old": "Sprint đã đóng quá {{days}} ngày nên không thêm ghi nhớ được.",
+      "station_not_found": "Ghi nhớ hoặc sprint này không còn trên trạm.",
+      "station_reply": "App và trạm không hiểu nhau, có thể vì khác bản. Cập nhật cả hai rồi thử lại.",
+      "pr_taken": "{{who}} đang tạo PR từ bài học này. Chờ xong rồi sửa; nếu đã có PR thì sửa trong PR đó.",
+      "pr_exists": "Bài học này đã có PR. Muốn sửa thì sửa trong PR đó.",
+      "device": "Máy {{device}} của {{member}}",
+      "someDevice": "Một máy trong nhóm"
+    },
     "history": "Lịch sử",
     "did": {
       "add": "thêm ghi nhớ",

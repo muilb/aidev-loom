@@ -23,7 +23,7 @@ interface Suggestions {
   kept: readonly NoteGroup[];
 }
 /** Kết quả của lần tách gần nhất, khi không chỉ là "chữ cũ trở lại". */
-export type UndoNews = { at: 'kept' } | { at: 'failed'; code: string } | null;
+export type UndoNews = { at: 'kept' } | { at: 'failed'; code: string; text?: string | undefined } | null;
 
 const accepted = (run: Grouping): readonly NoteGroup[] => (run.at === 'done' ? run.groups.filter((g) => g.undo !== undefined) : []);
 /** Nhận xong lúc lượt khác đã chạy thì nhóm không còn trong `run`: vẫn phải giữ. */

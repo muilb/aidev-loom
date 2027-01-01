@@ -14,9 +14,15 @@ export interface SprintNotePorts {
   lesson(edited: MemoryLessonEdit): MemoryLessonEdit;
 }
 
-function refused(code: (typeof STATION_NOTE_ERRORS)[number]): ApiFailure {
+/** `notes`: bản hiện tại trạm trả kèm. Bài học đang có máy tạo PR thì nêu máy đó; đã có PR thì nêu link. */
+function refused(code: (typeof STATION_NOTE_ERRORS)[number], notes: readonly StationNote[] = []): ApiFailure {
   if (code === 'not_found') return new ApiFailure(apiError('not_found', 'Trạm không có ghi nhớ này', { reason: 'station_not_found' }));
   if (code === 'note_changed' || code === 'already_decided' || code === 'limit_reached' || code === 'too_old') return boardFail('conflict', code);
+  if (code === 'pr_taken') {
+    const prUrl = notes.find((n) => n.lessonPrUrl !== null)?.lessonPrUrl;
+    const deviceId = notes.find((n) => n.making !== null)?.making?.deviceId;
+    return boardFail('conflict', 'pr_taken', prUrl ? { prUrl } : deviceId ? { deviceId } : undefined);
+  }
   return new ApiFailure(apiError('internal', 'Trạm trả lời không đúng', { reason: 'station_reply' }));
 }
 
@@ -26,7 +32,7 @@ export function registerSprintNotes(router: KernelRouter, { use, linked, changed
     if (reply === null) throw boardFail('unsupported', 'station_old');
     // Bị từ chối cũng báo: trạm đang có bản khác với bản trên màn.
     changed(projectId);
-    if (!reply.ok) throw refused(reply.error.code);
+    if (!reply.ok) throw refused(reply.error.code, reply.notes);
     return reply.notes;
   }
   async function send(projectId: string, noteId: string, command: OutgoingNote): Promise<{ note: StationNote }> {

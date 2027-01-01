@@ -76,3 +76,26 @@ it('INV-23: khoá bị che trước khi rời máy; project chưa ghép, mất n
   await station.stop();
   expect(await a.app.refused('command', 'board.note.add', { projectId: a.projectId, sprintId, content: content('hai') })).toBe('station_offline');
 });
+
+it('R50, R52: trạm từ chối vì đã chốt, sprint đóng quá lâu, đủ chỗ hay có máy tạo PR → mỗi chuyện một mã, không mã nào thành "trả lời không đúng"', async () => {
+  const { station, a, b, sprintId, read, send } = await setup();
+  const [x, y] = [await send(a, 'add', { sprintId, content: content('một') }), await send(a, 'add', { sprintId, content: content('hai') })];
+  await a.app.command('board.notes.decide', { projectId: a.projectId, sprintId, chosen: [{ noteId: x.id, rev: 1, merged: [] }], dropped: [{ noteId: y.id, rev: 1 }] });
+  const refused = (name: string, input: object) => b.app.refused('command', `board.${name}`, { projectId: b.projectId, ...input });
+  const save = (noteId: string) => refused('note.save', { noteId, expectedRev: 1, content: content('mới') });
+  expect([await save(y.id), await refused('note.want', { noteId: x.id, want: true })]).toEqual(['already_decided', 'already_decided']);
+  station.db().prepare('UPDATE notes SET making_json = ? WHERE id = ?').run(JSON.stringify({ deviceId: x.deviceId, until: station.now() + 60_000 }), x.id);
+  expect(await save(x.id)).toBe('pr_taken');
+  // Hết hạn giữ thì sửa được: câu "chờ xong rồi sửa" là đúng.
+  station.db().prepare('UPDATE notes SET making_json = ? WHERE id = ?').run(JSON.stringify({ deviceId: x.deviceId, until: station.now() - 1 }), x.id);
+  await send(b, 'save', { noteId: x.id, expectedRev: 1, content: content('mới') });
+  expect((await read(a))?.notes.find((n) => n.id === x.id)?.content.title).toBe('mới');
+
+  const add = () => refused('note.add', { sprintId, content: content('ba') });
+  const columns = station.db().prepare('SELECT name FROM pragma_table_info(?)').all<{ name: string }>('notes').map((c) => c.name);
+  const copy = columns.map((c) => (c === 'id' ? "'N' || n" : c)).join(', ');
+  station.db().prepare(`WITH RECURSIVE k(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM k WHERE n < 498) INSERT INTO notes (${columns.join(', ')}) SELECT ${copy} FROM notes, k WHERE id = ?`).run(y.id);
+  expect(await add()).toBe('limit_reached');
+  station.db().prepare('UPDATE sprints SET closed_at = ? WHERE id = ?').run(station.now() - 31 * 86_400_000, sprintId);
+  expect(await add()).toBe('too_old');
+});

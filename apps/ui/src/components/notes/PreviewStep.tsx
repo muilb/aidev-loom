@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LessonPreview, LessonSummary } from './LessonPreview.tsx';
 import { editOf, notReady, openRow, pickState, sendableEdit, type LessonEdits, type Pick, type PickNote } from './lesson-pick.ts';
-import type { NoteEditing } from './NoteForm.tsx';
+import type { Explain, NoteEditing } from './NoteForm.tsx';
 import { toApiError } from '../../engine/transport.ts';
 import { useEntries, usePreview, type Batch } from './usePreview.ts';
 
@@ -29,7 +29,7 @@ export interface PreviewStepProps {
   later?: PreviewAction | undefined;
   create: PreviewAction;
   /** Câu cho lỗi của riêng nơi gọi; undefined = dùng câu chung. */
-  explain?(err: unknown): string | undefined;
+  explain?: Explain;
   /** Đọc lại ghi nhớ sau khi lệnh hỏng. */
   again(): Promise<unknown>;
   /** Không gửi được gì lúc này. */
@@ -76,7 +76,7 @@ export function PreviewStep({ projectId, sprintId, notes, pick, edits, onEdits, 
       await action.run({ batch: p.batch, sendable, taken: p.preview ? p.taken : new Set(state.lessons.map((l) => l.noteId)) });
     } catch (err) {
       const { code, reason } = toApiError(err);
-      setError(explain?.(err) ?? (reason === 'lessons_changed' ? t('notes.make.changed') : t(kind === 'pr' ? 'notes.make.failed' : 'notes.saveFailed', { code })));
+      setError(explain?.(err) ?? (reason === 'lessons_changed' || reason === 'not_decided' ? t('notes.make.changed') : t(kind === 'pr' ? 'notes.make.failed' : 'notes.saveFailed', { code })));
       await again();
       p.again();
     } finally {

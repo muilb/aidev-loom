@@ -112,7 +112,7 @@ export function CloseView(props: CloseViewProps) {
       </div>
       {!v.made && <Parts v={v} />}
       {what === 'close' && !v.closing.todo && <p role="status">{t('close.closed', { name })}</p>}
-      {v.made ? <MadeStep projectId={projectId} made={v.made} onMade={v.setMade} onDone={onClose} />
+      {v.made ? <MadeStep projectId={projectId} made={v.made} explain={v.refusal} onMade={v.setMade} onDone={onClose} />
         : v.part === 'cards' ? <CardsPart v={v} />
         : v.part === 'lessons' ? <LessonsPart v={v} />
         : v.part === 'preview' ? <PreviewPart projectId={projectId} sprintId={sprint.id} v={v} />
