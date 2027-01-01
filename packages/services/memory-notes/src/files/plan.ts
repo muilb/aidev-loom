@@ -3,12 +3,12 @@
 import { memoryBodyIssue, type MemoryFrontmatter, redactSecrets } from '@aidev/contracts';
 import { MEMORY_DIR, parseEntry, type TeamEntry } from '@aidev/service-memory';
 import { lessonBody, mocText, unlink } from './body.ts';
-import { bodyBytes, entryText, hasHidden, mergePaths, mergeSources, mocLine, withLine, withStatus } from './entry-text.ts';
+import { bodyBytes, entryText, hasHidden, mergePaths, mergeSources, mocLine, plainBlocks, withLine, withStatus } from './entry-text.ts';
 import { isListed, LESSON_MOC, matchingMocs } from './moc.ts';
 import { repoPath } from './paths.ts';
 import { lessonSources, typedSource } from './sources.ts';
 import { lessonTags, oneLine, suggestId, suggestSummary, suggestType, validId } from './suggest.ts';
-import type { LessonAction, LessonChoice, LessonFile, LessonIssue, LessonPlan, LessonStamp, LessonStore } from './types.ts';
+import type { LessonAction, LessonChoice, LessonCut, LessonFile, LessonIssue, LessonPlan, LessonStamp, LessonStore } from './types.ts';
 
 const NEW: LessonAction = { kind: 'new' };
 const idOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/i, '').toLowerCase();
@@ -96,16 +96,18 @@ function assignIds(choices: readonly LessonChoice[], d: Draft, date: string): { 
   return { ids, issues };
 }
 
-function frontmatter({ choice, action, id, summary, target }: Ready, { date, repo }: LessonStamp): MemoryFrontmatter {
+function frontmatter({ choice, action, id, summary, target }: Ready, { date, repo }: LessonStamp): { f: MemoryFrontmatter; cuts: LessonCut[] } {
   const { note, type } = choice;
   const old = action.kind === 'update' ? target?.frontmatter : undefined;
-  return {
-    related: [], created: date, ...old, id, title: oneLine(note.title), summary, type: type ?? suggestType(note), status: 'active',
-    paths: mergePaths(note.paths.flatMap((p) => repoPath(p) ?? []), old?.paths ?? []),
-    tags: lessonTags([...note.tags, ...(old?.tags ?? [])], note.outcome),
+  const paths = mergePaths(note.paths.flatMap((p) => repoPath(p) ?? []), old?.paths ?? []);
+  const tags = lessonTags([...note.tags, ...(old?.tags ?? [])], note.outcome);
+  const sources = mergeSources(old?.sources ?? [], lessonSources(choice, repo));
+  const f: MemoryFrontmatter = {
+    related: [], created: date, ...old, id, title: oneLine(note.title), summary, type: type ?? old?.type ?? suggestType(note), status: 'active',
+    paths: paths.kept, tags: tags.kept, sources: sources.kept, updated: date,
     supersedes: action.kind === 'supersede' ? [action.id] : old?.supersedes ?? [],
-    sources: mergeSources(old?.sources ?? [], lessonSources(choice, repo)), updated: date,
   };
+  return { f, cuts: Object.entries({ tags, paths, sources }).flatMap(([field, { cut }]) => (cut === 0 ? [] : [{ key: choice.key, field: field as LessonCut['field'], count: cut }])) };
 }
 
 /** Thêm dòng vào trang mục lục. Trang đầy hay không thêm được thì sang `lesson-moc` kế tiếp còn chỗ. */
@@ -132,7 +134,7 @@ function list(d: Draft, r: Ready, paths: readonly string[], { date, lang }: Less
 }
 
 /** Ghi một bài học vào bản đang dựng. Có lỗi thì không đổi file nào. */
-function write(d: Draft, r: Ready, stamp: LessonStamp): LessonIssue[] {
+function write(d: Draft, r: Ready, stamp: LessonStamp, cuts: LessonCut[]): LessonIssue[] {
   const { choice: { key }, action, target } = r;
   const retired = target && action.kind !== 'update' ? withStatus(d.textOf(target), action.kind === 'supersede' ? 'superseded' : 'deprecated') : undefined;
   if (target && retired !== undefined) {
@@ -141,11 +143,12 @@ function write(d: Draft, r: Ready, stamp: LessonStamp): LessonIssue[] {
   }
   if (action.kind !== 'deprecate') {
     if (memoryBodyIssue('howto', r.body) !== null) return [{ key, code: 'body_too_large', bytes: bodyBytes(r.body) }];
-    const f = frontmatter(r, stamp);
+    const { f, cuts: mine } = frontmatter(r, stamp);
     const text = entryText(f, r.body);
     if (redactSecrets(text) !== text) return [{ key, code: 'secret' }];
     const field = d.put(action.kind === 'update' && target ? target.path : `${MEMORY_DIR}/${r.id}.md`, text, key, text);
     if (field !== null) return [{ key, code: 'invalid', field }];
+    cuts.push(...mine);
     list(d, r, f.paths, stamp);
   }
   if (target && retired !== undefined) d.put(target.path, retired, key, '');
@@ -161,16 +164,17 @@ export function buildLessonFiles(choices: readonly LessonChoice[], store: Lesson
   const issues: LessonIssue[] = [];
   const bytes: Record<string, number> = {};
   const ready: Ready[] = [];
+  const cuts: LessonCut[] = [];
   for (const choice of choices) {
     const { key, note, action = NEW } = choice;
     const found = check(choice, d, targets, stamp.repo);
     const all = found.some((i) => i.code === 'id_taken') ? found : [...found, ...clashes.filter((i) => i.key === key)];
-    const body = action.kind === 'deprecate' ? '' : unlink(lessonBody(choice, stamp), (id) => d.taken.has(id));
+    const body = action.kind === 'deprecate' ? '' : plainBlocks(unlink(lessonBody(choice, stamp), (id) => d.taken.has(id)));
     if (action.kind !== 'deprecate') bytes[key] = bodyBytes(body);
     issues.push(...all);
     if (all.length === 0) ready.push({ choice, action, id: ids.get(key) ?? '', summary: oneLine(choice.summary ?? suggestSummary(note)), body, target: action.kind === 'new' ? undefined : d.byId.get(action.id) });
   }
-  for (const r of ready) issues.push(...write(d, r, stamp));
+  for (const r of ready) issues.push(...write(d, r, stamp, cuts));
   const files = [...d.files.values()].filter((f) => f.content !== f.before).sort((a, b) => (a.path < b.path ? -1 : 1));
-  return { files, bodyBytes: bytes, issues };
+  return { files, bodyBytes: bytes, issues, cuts };
 }

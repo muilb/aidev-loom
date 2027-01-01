@@ -69,4 +69,7 @@ export interface LessonPlan {
   /** Số byte thân của mỗi bài học có mục riêng, để hiện phần còn lại tới trần 2 KB. */
   bodyBytes: Record<string, number>;
   issues: LessonIssue[];
+  /** Bài học vẫn dựng được nhưng mục đầy: bỏ bao nhiêu tag, đường dẫn hay nguồn. */
+  cuts: LessonCut[];
 }
+export interface LessonCut { key: string; field: 'tags' | 'paths' | 'sources'; count: number }
