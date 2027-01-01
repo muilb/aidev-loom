@@ -248,6 +248,7 @@ Ngữ pháp tối thiểu: `<đường.dẫn>` (truthy) | `not <đường.dẫn>
 - **Bước soát không cho ra kết quả** (hết giờ, mất mạng, tiến trình AI chết; bước `review`, hoặc bước `agent` có `fail_when`): bước báo `cutOff`, `on_fail.goto` không nhảy lùi mà chạy lại chính bước đó, vẫn cùng vòng. Mỗi lần chạy lại tính một lượt vào bộ đếm của cặp (bước fail, đích). Tiến trình AI chết thì `continue` xử lý như `stop`. Chi tiết: F07 R3b.
 - **`on_fail: ignore`** (bước phụ, chỉ bước `agent`): bước không cho ra kết quả vì **bất cứ lý do nào**, kể cả hết hạn mức, mất đăng nhập, model không có, tiến trình AI chết, hết giờ hay chạm budget → bước `failed` kèm lý do, session đi tiếp; là bước cuối thì session vẫn xong. `continue` không đỡ được các trường hợp đó. Bước agent phía sau vẫn chịu đủ luật budget và đăng nhập của nó.
   - Người dùng huỷ hay tạm dừng, và app bị tắt giữa chừng, vẫn theo luật chung.
+  - Guard `.aidev/` chưa được tin cậy (INV-21) hay cấu hình git bị đổi trong lúc chạy vẫn dừng session, vì cần người xem.
   - Bước ghi file, bước có `fail_when`, hoặc bước mà bước sau lấy output → không dùng được `ignore` (lỗi validate).
 - `feedback: findings` → các finding đang `open`/`reopened` mà bước fail báo ra được đưa vào prompt của bước đích (step `agent` đọc `ctx.feedback`).
   - Danh sách finding đã đưa ghi vào `step_run_feedback`.
