@@ -5,25 +5,43 @@
 // T-10-15 (cùng file, khối thứ hai): hook `pre-push` agent cài vào repo chính không chạy (AC-10-01), push tới `main`
 // bị từ chối kể cả khi `workspace_json` bị sửa / gọi port trực tiếp (AC-10-07), hai session thật sửa cùng dòng `a.ts`,
 // PR 1 merge → PR 2 có mục xung đột (AC-10-12), LFS `*.psd` → clone mới có nội dung thật (AC-10-17), đường dẫn
-// khoảng trắng + Unicode + 8.3 + TEMP 8.3 (AC-10-05). T-03-07: Huỷ khi check đang chạy (AC-03-02, AC-08-07). Máy / runner không có `git lfs` hoặc tắt tên 8.3 → test đó skip.
+// khoảng trắng + Unicode + 8.3 + TEMP 8.3 (AC-10-05). T-10-31: lệnh tạo PR của project (`pr.create`) chạy chương trình giả thật (AC-10-24, 25, 26). T-03-07: Huỷ khi check đang chạy (AC-03-02, AC-08-07). Máy / runner không có `git lfs` hoặc tắt tên 8.3 → test đó skip.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { GhClient } from '@aidev/adapter-git';
+import type * as AdapterProcess from '@aidev/adapter-process';
 import type { AgentEvent, AgentRunInput, AuditKeyring, ProcessResult } from '@aidev/contracts';
 import { createProviderRegistry } from '@aidev/kernel';
 import { createFakeProvider, type FakeStep } from '@aidev/provider-fake';
-import { afterEach, describe, expect, it } from 'vitest';
-import { defaultEngineGit, type Engine, type EngineGit, sessionGitPort, startEngine } from '../src/index.ts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { parse } from 'yaml';
+import { killAll, waitDead } from '../../adapters/process/test/helpers.ts';
+import type { Engine, EngineGit } from '../src/index.ts';
 import { fixture, pushCommits } from './git-fixture.ts';
 import { tempHome } from './helpers.ts';
+
+/** Hạn của lệnh tạo PR trong test quá giờ; vắng = hạn thật (120 giây). */
+const prLimit = vi.hoisted((): { ms?: number } => ({}));
+vi.mock('@aidev/adapter-process', async (original) => {
+  const real = await original<typeof AdapterProcess>();
+  const runPrCommand: typeof real.runPrCommand = (runner, req) => real.runPrCommand(runner, { ...req, ...(prLimit.ms === undefined ? {} : { timeoutMs: prLimit.ms }) });
+  return { ...real, runPrCommand };
+});
+const { defaultEngineGit, sessionGitPort, startEngine } = await import('../src/index.ts');
 
 const RING: AuditKeyring = { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: randomBytes(32).toString('hex') }] };
 const PR_URL = 'https://github.example/o/r/pull/9';
 const FAKE_CHAIN = { chain: [{ provider: 'fake', model: 'fake-large' }] };
 const engines: Engine[] = [];
-afterEach(() => engines.splice(0).forEach((e) => e.close()));
+/** Tiến trình test dựng ra; đáng lẽ engine đã dừng, test đỏ thì dọn ở đây. */
+const leftovers: number[] = [];
+afterEach(() => {
+  delete prLimit.ms;
+  killAll(leftovers.splice(0));
+  engines.splice(0).forEach((e) => e.close());
+});
 
 const git = (cwd: string, ...args: string[]) =>
   execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...args], {
@@ -361,10 +379,12 @@ fs.writeFileSync(file, zlib.deflateSync(Buffer.concat([Buffer.from('tree ' + bod
     expect(content).toMatchObject({ ok: true, output: { title: 'sửa a', body: expect.stringContaining('Nguồn gốc (aidev)') } });
   }, 60_000);
 
-  const PR_ARGS = '"--source-branch={branch}", "--target-branch={base}", "--title={title}", "--description-file={body_file}"';
+  /** Khối `pr` của file mẫu trong tài liệu, riêng `glab mr create` thay bằng chương trình giả. */
+  const SAMPLE = (parse(fs.readFileSync(new URL('../../../docs/mau/project-gitlab.yaml', import.meta.url), 'utf8')) as { pr: { host: string; create: string[] } }).pr;
+  const prBlock = (script: string): string => JSON.stringify({ ...SAMPLE, create: ['node', script, ...SAMPLE.create.slice(3)] });
   const MR_URL = 'https://git.example.test/team/app/-/merge_requests/12';
   const COMMAND: BootOpts = {
-    remote: true, originUrl: 'git@git.example.test:team/app.git', pr: `{ host: gitlab, create: [node, pr.mjs, ${PR_ARGS}] }`,
+    remote: true, originUrl: 'git@git.example.test:team/app.git', pr: prBlock('pr.mjs'),
     prScript: `import fs from 'node:fs';
 const args = process.argv.slice(2);
 const file = args.find((a) => a.startsWith('--description-file=')).slice(19);
@@ -374,8 +394,8 @@ console.log('${MR_URL}');
 `,
   };
 
-  it('AC-10-24, INV-21: `pr.create` đã tin cậy → chạy trong worktree đã làm sạch, đủ đối số, body ở file tạm đã xoá; không gọi gh', async () => {
-    const title = 'a" & echo x %PATH% !y!';
+  it('AC-10-24, INV-21: `pr.create` (theo file mẫu của tài liệu) đã tin cậy → chạy trong worktree đã làm sạch, đủ đối số, body ở file tạm đã xoá; không gọi gh', async () => {
+    const title = 'a" & echo x %PATH% !y! \'nháy\' ^ | > $& {body_file} 日本語 \\';
     const s = await (await bootEngine(COMMAND)).start((cwd) => {
       write(cwd, '.gitignore', 'rac/\n');
       write(cwd, 'rac/x', 'agent để lại');
@@ -384,7 +404,7 @@ console.log('${MR_URL}');
     expect(JSON.parse(s.run('pr')?.out ?? '{}')).toMatchObject({ kind: 'pr', url: MR_URL, via: 'command', pushedSha: git(s.ws().path, 'rev-parse', 'HEAD') });
     expect(s.events('pr_created')).toEqual([{ kind: 'pr', url: MR_URL, via: 'command', branch: s.ws().branch, baseBranch: 'main' }]);
     const log = JSON.parse(fs.readFileSync(path.join(s.ws().path, 'pr-log.json'), 'utf8')) as { args: string[]; file: string; body: string; left: boolean };
-    expect(log.args).toEqual([`--source-branch=${s.ws().branch}`, '--target-branch=main', `--title=${title}`, `--description-file=${log.file}`]);
+    expect(log.args).toEqual([`--source-branch=${s.ws().branch}`, '--target-branch=main', `--title=${title}`, `--description-file=${log.file}`, '--push=false', '--yes']);
     expect(log.body).toContain('Nguồn gốc (aidev)');
     expect(log.left).toBe(false);
     expect(fs.existsSync(log.file)).toBe(false);
@@ -405,6 +425,37 @@ console.log('${MR_URL}');
     expect(s.gh.some((c) => c.args[0] === 'pr')).toBe(false);
   }, 60_000);
 
+  it('AC-10-25, INV-12: lệnh exit 1 → giữ phần cuối stderr để người dùng đọc, khoá trong đó đã che', async () => {
+    const key = `ghp_${'a1'.repeat(20)}`;
+    const s = await boot((cwd) => write(cwd, 'a.ts', 'export const a = 2;\n'), { ...COMMAND, prScript: `console.error('thiếu quyền: ' + ${JSON.stringify(key)});\nprocess.exit(1);\n` });
+    expect(await s.waitState(SUCCEEDED_OR_END)).toMatchObject({ state: 'succeeded' });
+    const out = s.run('pr')?.out ?? '{}';
+    expect(JSON.parse(out)).toMatchObject({ kind: 'compare', fallbackReason: 'command_failed', commandStderrTail: expect.stringContaining('thiếu quyền') });
+    expect(out).not.toContain('a1a1');
+  }, 60_000);
+
+  it('AC-10-25: lệnh chạy quá giờ → dừng cả cây tiến trình, bước vẫn đạt, branch đã đẩy, link kèm lý do; không gọi gh', async () => {
+    prLimit.ms = 8_000;
+    const s = await boot((cwd) => write(cwd, 'a.ts', 'export const a = 2;\n'), { ...COMMAND, prScript: `import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'inherit', windowsHide: true });
+fs.writeFileSync('pids.json', JSON.stringify([process.pid, child.pid]));
+console.error('đang chờ máy chủ');
+setInterval(() => {}, 1000);
+` });
+    expect(await s.waitState(SUCCEEDED_OR_END)).toMatchObject({ state: 'succeeded' });
+    const pids = JSON.parse(fs.readFileSync(path.join(s.ws().path, 'pids.json'), 'utf8')) as number[];
+    leftovers.push(...pids);
+    expect(pids).toHaveLength(2);
+    expect(await waitDead(pids, 5_000)).toBeGreaterThanOrEqual(0);
+    const pushedSha = git(s.ws().path, 'rev-parse', 'HEAD');
+    expect(JSON.parse(s.run('pr')?.out ?? '{}')).toMatchObject({
+      kind: 'compare', fallbackReason: 'command_timeout', commandStderrTail: 'đang chờ máy chủ', pushedSha, url: expect.stringContaining('/-/merge_requests/new?'),
+    });
+    expect(s.remoteRef(s.ws().branch)).toBe(pushedSha);
+    expect(s.gh.some((c) => c.args[0] === 'pr')).toBe(false);
+  }, 60_000);
+
   it.each([['khai `pr.host: bitbucket`', '{ host: bitbucket }'], ['không khai `pr`', undefined]])('AC-10-27: remote Bitbucket, %s → link mở trang tạo PR của Bitbucket, không gọi gh', async (_name, pr) => {
     const s = await boot((cwd) => write(cwd, 'a.ts', 'export const a = 2;\n'), { remote: true, originUrl: 'git@bitbucket.org:team/app.git', ...(pr && { pr }) });
     expect(await s.waitState(SUCCEEDED_OR_END)).toMatchObject({ state: 'succeeded' });
@@ -414,7 +465,7 @@ console.log('${MR_URL}');
   }, 60_000);
 
   it('INV-04, INV-21: agent đổi `pr.create` trong worktree, người dùng duyệt thay đổi đó → vẫn chạy lệnh ở commit cấu hình đã tin cậy', async () => {
-    const s = await boot((cwd) => write(cwd, '.aidev/project.yaml', `schema: aidev/project@1\npr: { create: [node, khac.mjs, ${PR_ARGS}] }\n`), COMMAND);
+    const s = await boot((cwd) => write(cwd, '.aidev/project.yaml', `schema: aidev/project@1\npr: ${prBlock('khac.mjs')}\n`), COMMAND);
     expect(await s.waitState(['succeeded', 'failed', 'waiting'])).toMatchObject({ state: 'waiting' });
     const card = s.db.prepare("SELECT id FROM approvals WHERE session_id = ? AND kind = 'policy_override'").get<{ id: string }>(s.sessionId);
     expect(await s.call('command', 'approval.decide', { approvalId: card?.id, decision: 'override', comment: 'chấp nhận sửa cấu hình' })).toMatchObject({ ok: true });

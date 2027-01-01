@@ -112,6 +112,6 @@ A ─► 63 ─► 64 ─► 65 ─► 66 = B
 | T-10-70 | Đọc hết danh sách file PR đổi theo trang; chưa đủ thì khoá ô đồng ý | `adapters/git`, `apps/ui` | R17 | T-10-69 | — | 2 | doing (xong ở nhánh `p3/ghep/chuyen-d`) |
 | T-10-71 | "Fetch lại" lỗi thì nói rõ nguyên nhân và cách sửa | `adapters/git`, `apps/ui` | — | — | — | 2 | doing (xong ở nhánh `p3/ghep/chuyen-d`) |
 | T-10-73 | "Chạy lại" session bắt đầu từ thẻ: mang theo cả nội dung thẻ. Nay hộp chỉ mở lại với PR, agent không nhận yêu cầu và bình luận trên thẻ. Thẻ không còn "Chờ review" với PR đó thì báo như ở T-10-60 | `apps/ui/src/dialogs/new-session/**`, nơi lưu nguồn của session | AC-17-62 | T-10-60 | 120 | 2 | doing (chờ trần dung lượng #1138) |
-| T-10-72 | Mỗi loại bước tự khai có dùng được với PR hay không, thay danh sách cấm trong lõi; loại chưa khai thì không dùng được. Hộp chọn workflow ghi tên bước chưa dùng được | `contracts/src/{pr-source,workflow-steps}.ts` (PR vào `main`), `kernel/src/session/pr-start.ts`, `apps/ui/src/dialogs/new-session/**` | AC-10-52 | T-10-58, 59 | 150 | 2 | todo |
+| T-10-72 | Mỗi loại bước tự khai có dùng được với PR hay không, thay danh sách cấm trong lõi; loại chưa khai thì không dùng được. Hộp chọn workflow ghi tên bước chưa dùng được | `contracts/src/{pr-source,workflow-steps}.ts` (PR vào `main`), `kernel/src/session/pr-start.ts`, `apps/ui/src/dialogs/new-session/**` | AC-10-52 | T-10-58, 59 | 150 | 2 | done (#1227) |
 
 Mọi AC mới (AC-10-45 … 63, AC-02-15, AC-17-62, 63) có ít nhất một task ở bảng trên. AC-10-53 ở T-10-62.
