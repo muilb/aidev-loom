@@ -162,8 +162,8 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
   router.handle('board.linkProject', async (input) => {
     await projects.link(input);
     mirror.close(input.projectId);
-    publishChanged(input.projectId, null);
-    return OK;
+    notes?.sync();
+    return publishChanged(input.projectId, null), OK;
   });
   registerViewHandlers(router, view, accept, publishChanged);
   registerCardHandlers(router, createEdits(deps, send), self, control, mirror.settled);
