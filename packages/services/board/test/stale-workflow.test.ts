@@ -6,7 +6,7 @@ import type { WorkflowVersion } from '../src/index.ts';
 import { ID, JOINED, KEY, LOCAL, board, card, engine, station } from './setup.ts';
 
 const READY: Partial<Card> = { mode: 'agent', state: 'ready', assigneeId: ID, request: 'Thêm nút', criteria: ['Có nút'], size: 'S' };
-const version = (n: number): WorkflowVersion => ({ version: { source: 'project', hash: String(n).repeat(64) }, blocked: null, agentReady: true });
+const version = (n: number): WorkflowVersion => ({ version: { source: 'project', hash: String(n).repeat(64) }, blocked: null, params: {}, agentReady: true });
 const [ONE, TWO] = [card(1).card.id, card(2).card.id];
 
 it('hai thẻ đã nhận, workflow của từng thẻ đổi lần lượt → mỗi lần báo đúng thẻ đó một lần, thẻ "Cần nhận lại" và số thẻ cần nhận đều đúng', async () => {

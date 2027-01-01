@@ -1,6 +1,7 @@
 // T-06-70 (02 §7.2): workflow tự viết thiếu agent cho một vai trò, trên engine thật + git thật, provider giả. Chỉ chặn khi bước chắc chắn có thể phải chạy.
 import type { ApiError, StepView, WorkflowPreview } from '@aidev/contracts';
 import { describe, expect, it } from 'vitest';
+import { sessionPort, workflowPort } from '../src/board.ts';
 import { type Agent, agentStep, checkStep, checksYaml, commitStep, type Reply, scenario, type Turn } from './check-scenario.ts';
 
 const write: Agent = (t) => (t.step === 'code' ? { 'a.ts': `export const a = ${t.attempt + 1};\n` } : undefined);
@@ -14,9 +15,9 @@ const FAKE = { chain: [{ provider: 'fake', model: 'fake-large' }] };
 const NONE = { chain: [{ provider: 'fake', model: 'khong-co' }] };
 
 /** `missing`: các vai trò không còn agent nào dùng được. */
-async function start(steps: readonly object[], missing: readonly string[] = ['assistant'], say?: (t: Turn) => Reply | undefined) {
+async function start(steps: readonly object[], missing: readonly string[] = ['assistant'], say?: (t: Turn) => Reply | undefined, params: object = X) {
   const s = await scenario({
-    files: () => checksYaml({ unit: { run: 'git --version', timeout: 60 } }), workflows: { rieng: steps }, params: X, agent: write, remote: true, ...(say ? { say } : {}),
+    files: () => checksYaml({ unit: { run: 'git --version', timeout: 60 } }), workflows: { rieng: steps }, params, agent: write, remote: true, ...(say ? { say } : {}),
   });
   await s.call('command', 'settings.update', { agents: { roles: { assistant: FAKE, ...Object.fromEntries(missing.map((r) => [r, NONE])) } } });
   const refused = async (extra: object = {}): Promise<ApiError | undefined> => (await s.send('command', 'session.create', s.input('rieng', extra))).error;
@@ -80,6 +81,23 @@ describe('thiếu agent lúc tạo session', { timeout: 120_000 }, () => {
     const x = await s.create('rieng', { params: { x: false } });
     expect(await x.settled(), s.errors.join('; ')).toBe('succeeded');
     expect(x.states('soat')).toEqual(['1:skipped']);
+  });
+
+  it('T-06-70, F17 R7: bước lập plan chỉ chạy khi bật duyệt plan, máy thiếu agent cho bước đó → thẻ cỡ M không nhận được, thẻ cỡ S nhận và chạy', async () => {
+    const s = await start([phu({ when: 'params.approvePlan' }, 'plan'), agentStep(), commitStep()], ['assistant'], undefined, { approvePlan: { type: 'boolean', default: false } });
+    const sessions = sessionPort(s.engine.dispatch, () => 1, { ids: () => [], stopStarting: () => undefined });
+    const card = async (size: 'S' | 'M') => {
+      const seen = await workflowPort(s.engine.dispatch)(s.projectId, 'rieng', null, size);
+      if (seen === 'fork_lost') throw new Error(seen);
+      const made = sessions.create({ projectId: s.projectId, workflowId: 'rieng', request: 'Việc', params: seen.params }, null, null);
+      return { ...seen, made: await made.then((id) => id, (e: unknown) => (e as { error: ApiError }).error.reason) };
+    };
+    expect(await card('M')).toMatchObject({ params: { approvePlan: true }, agentReady: false, made: 'agent_unavailable' });
+    const small = await card('S');
+    expect(small).toMatchObject({ params: {}, agentReady: true });
+    const x = s.view(String(small.made));
+    expect(await x.settled(), s.errors.join('; ')).toBe('succeeded');
+    expect(x.states('plan')).toEqual(['1:skipped']);
   });
 
   it('T-06-70: session đã tạo giữ kết quả lúc tạo: mất agent sau đó thì vẫn chạy với agent đã chọn, có agent sau đó thì vẫn bỏ qua', async () => {
