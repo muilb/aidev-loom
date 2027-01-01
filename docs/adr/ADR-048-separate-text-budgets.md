@@ -1,7 +1,7 @@
 # ADR-048 — Gói giao diện: trần riêng cho code và cho chữ của từng ngôn ngữ
-Trạng thái: **đề nghị** (proposed). Owner chưa chọn cách này; accepted khi Owner đồng ý và merge PR      Ngày: 2027-01-01
+Trạng thái: **đã duyệt** (accepted). Owner đồng ý 2027-01-02: đếm riêng code và chữ của từng ngôn ngữ, nới tổng 40 960 byte (1,6 %) (báo qua #748, PR #1310)      Ngày: 2027-01-01
 
-Nếu được chọn, ADR này thay thế (supersedes) **trần "Tổng" 2,5 MiB** ở quyết định 1 của [ADR-039](ADR-039-two-bundle-budgets.md). Trần nạp lúc mở app 1,5 MiB và các quyết định khác của ADR-039 giữ nguyên.
+ADR này thay thế (supersedes) **trần "Tổng" 2,5 MiB** ở quyết định 1 của [ADR-039](ADR-039-two-bundle-budgets.md). Trần nạp lúc mở app 1,5 MiB và các quyết định khác của ADR-039 giữ nguyên.
 
 ## Bối cảnh
 - Sau đợt sáu và đợt bảy, gói giao diện dùng 2 614 944 B trên trần 2 621 440 B, còn **6 496 B**. Một màn mới là chạm trần.
@@ -15,7 +15,7 @@ JS + CSS trong `apps/ui/dist`, đo bằng `scripts/size-check.ts`. "Code" là t�
 | `main` `b3a9cedc` | khoảng 1 559 300 B | khoảng 109 100 B | khoảng 142 500 B | 1 810 975 B |
 | `int` `5d956c31` | 2 185 229 B | 177 503 B | 233 293 B | 2 596 025 B |
 | sau đợt sáu, `ba0be200` | 2 197 229 B | 179 386 B | 235 807 B | 2 612 422 B |
-| sau đợt bảy, `ddc5ac4b` | 2 198 359 B | 179 961 B | 236 624 B | 2 614 944 B |
+| sau đợt bảy, `ddc5ac4b`; đo lại ở `int` `d928d842` ra đúng số này | 2 198 359 B | 179 961 B | 236 624 B | 2 614 944 B |
 
 Ở `main`, chữ còn nằm chung tệp với code nên hai cột chữ là số tính lại từ tệp ngôn ngữ bằng cách tách của `int`. Cách tính này lệch dưới 200 B ở ba bản kia.
 
@@ -24,12 +24,12 @@ JS + CSS trong `apps/ui/dist`, đo bằng `scripts/size-check.ts`. "Code" là t�
 ## Phương án
 | Cách | Được gì, mất gì |
 |---|---|
-| **Trần riêng cho code và từng ngôn ngữ** (đề nghị) | Biết ngay phần nào phình ra; thêm ngôn ngữ không lấy chỗ của code. Chỉ tách thôi thì **không có thêm chỗ nào**: muốn làm tiếp vẫn phải nới, và phần nới được nói rõ ở dưới |
+| **Trần riêng cho code và từng ngôn ngữ** (chọn) | Biết ngay phần nào phình ra; thêm ngôn ngữ không lấy chỗ của code. Chỉ tách thôi thì **không có thêm chỗ nào**: muốn làm tiếp vẫn phải nới, và phần nới được nói rõ ở dưới |
 | Giữ một trần, nâng con số | Ít việc hơn, cùng số byte thêm thì cùng chỗ trống. Vẫn không biết phần nào tăng, và ngôn ngữ thứ ba lại phải xin nâng |
 | Giữ một trần, không nâng | Mỗi màn mới phải cắt được chừng đó ở chỗ khác. Lần cắt gần nhất (T-16-75) được 8 032 B |
 | Giữ một trần, làm gọn chữ lúc đóng gói | Bớt 135 tới 228 KB, nhưng người dùng không được gì: lúc mở app vẫn dựng lại chữ, và chữ trong bản đóng gói khó tìm hơn |
 
-## Quyết định (đề nghị)
+## Quyết định
 1. Ba trần thay cho trần tổng:
 
    | Trần | Con số | Đang dùng (`ddc5ac4b`) | Còn trống |
@@ -50,4 +50,3 @@ JS + CSS trong `apps/ui/dist`, đo bằng `scripts/size-check.ts`. "Code" là t�
 - Nhịp như ngày 2027-01-01 thì trần code lại đầy sau vài đợt. Cách này không thay cho việc cắt bớt.
 - Dung lượng cài đặt tăng tối đa 40 KiB so với trần cũ. Thời gian mở app không đổi, vì trần của phần đó giữ nguyên.
 - Cùng PR: `scripts/size-check.ts`, `scripts/lib/opening-size.ts`, `scripts/test/gates.test.ts`, ghi chú đầu `apps/ui/vite.config.ts`, 01 §3.2, 02 NFR-10, 03 §5, `README.md`.
-- Nếu Owner chọn cách khác thì đóng PR này, không phải gỡ gì: không PR nào dựa vào nó.

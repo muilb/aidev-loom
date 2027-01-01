@@ -12,7 +12,7 @@
 > **Sửa đổi 2026-12-29 (3):** §5.1, §11.2 thêm `station-board` cạnh `apps/station` theo ADR-025. Sửa đổi có hiệu lực khi Owner merge PR này.
 > **Sửa đổi 2026-12-29 (4):** §2 (INV-22 … INV-24 áp dụng cho Phase 3; cổng truy vết theo tính năng; danh sách tiêu chí thử tay; T-17-45). Cổng theo phase của CI vẫn ở Phase 2. Sửa đổi có hiệu lực khi Owner merge PR này.
 > **Sửa đổi 2027-01-01:** §11.7 (PR chỉ thêm trường không bắt buộc ở `packages/contracts` vào thẳng nhánh sóng), Owner đồng ý 2027-01-01 (báo qua #748). Sửa đổi có hiệu lực khi PR này vào nhánh sóng.
-> **Sửa đổi 2027-01-01 (2):** §5 (trần bundle renderer tách code và chữ dịch theo ADR-048). Đề nghị, **Owner chưa chọn**; có hiệu lực khi Owner merge PR này.
+> **Sửa đổi 2027-01-02:** §5 (trần bundle renderer đếm riêng code và chữ của từng ngôn ngữ, nới tổng 40 960 byte (1,6 %), theo ADR-048), Owner đồng ý 2027-01-02 (báo qua #748). Sửa đổi có hiệu lực khi PR này vào nhánh sóng.
 > Mục tiêu: mọi dòng code truy được về một tiêu chí chấp nhận (AC) đã được duyệt; kiến trúc không mục nát dần như PoC.
 > Phạm vi: quy trình **xây dựng chính aidev v2** (repo aidev). Không phải hành vi của sản phẩm: bước `approval` trong workflow của aidev vẫn chỉ do người quyết (02 INV-10, INV-15).
 

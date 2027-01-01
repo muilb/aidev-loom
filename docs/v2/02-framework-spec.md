@@ -1014,7 +1014,7 @@ Agent đổi cấu hình git dùng chung trong lúc chạy (F10 R2b): sau mỗi 
 | NFR-07 | v1: Windows 10 (22H2) và Windows 11, x64. Yêu cầu sẵn có: Git for Windows (git + Git Bash cho tool Bash của Claude Code). macOS/Linux ngoài phạm vi v1. Riêng trạm tin (F17, Phase 3) PHẢI chạy được trên Windows x64 và Linux x64 |
 | NFR-08 | Đường dẫn: hỗ trợ khoảng trắng, Unicode, tên 8.3 (Windows), symlink cần quyền được kiểm tra trước |
 | NFR-09 | Accessibility: điều khiển hoàn toàn bằng bàn phím; tương phản WCAG AA |
-| NFR-10 | i18n: không có chuỗi cứng trong component; **tiếng Việt + tiếng Nhật** ở bản đầu (khóa chuỗi tiếng Anh làm mã nguồn); ngày giờ, số theo locale; chữ của mỗi ngôn ngữ có trần dung lượng riêng trong bản build, thêm ngôn ngữ thì khai trần trong cùng PR (01 §3.2, ADR-048, *đề nghị, chờ Owner*) |
+| NFR-10 | i18n: không có chuỗi cứng trong component; **tiếng Việt + tiếng Nhật** ở bản đầu (khóa chuỗi tiếng Anh làm mã nguồn); ngày giờ, số theo locale; chữ của mỗi ngôn ngữ có trần dung lượng riêng trong bản build, thêm ngôn ngữ thì khai trần trong cùng PR (01 §3.2, ADR-048) |
 | NFR-11 | Quyết định: timeout cứng 15 s/lần (gồm thử lại); UI hiển thị độ trễ từng quyết định; quyết định không giữ slot lâu hơn bước chứa nó |
 
 ## 17. Chiến lược test
