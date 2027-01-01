@@ -1,5 +1,5 @@
 // Làm sạch chữ của ghi nhớ trước khi lưu (F15 R36): bỏ khối code, che khoá, rồi mới cắt. Che trước khi cắt, vì nửa cái khoá thì bộ che không nhận ra.
-import { ApiFailure, apiError, MEMORY_NOTE_LIMITS as MAX, MemoryAgentNoteSchema, type MemoryLessonEdit, redactSecrets, type MemoryNoteContent } from '@aidev/contracts';
+import { ApiFailure, apiError, MEMORY_ENTRY_LIMITS, MEMORY_NOTE_LIMITS as MAX, MemoryAgentNoteSchema, type MemoryLessonEdit, redactSecrets, type MemoryNoteContent } from '@aidev/contracts';
 import { repoPath, typedSource } from '@aidev/service-memory-lessons';
 
 /** Mở ở đâu cũng tính, kể cả giữa dòng; không có dấu đóng thì bỏ tới hết chữ. */
@@ -40,11 +40,13 @@ export function userContent(c: MemoryNoteContent): MemoryNoteContent {
   return content.title === '' ? invalid('title', 'required') : content;
 }
 
-/** Phần sửa lưu cùng ghi nhớ. Nguồn theo cùng luật với đường dẫn, hoặc là link PR; link của repo khác hay file không còn thì bản xem trước mới biết. */
+/** Phần sửa lưu cùng ghi nhớ. Tóm tắt được làm sạch như các ô chữ khác. Nguồn theo cùng luật với đường dẫn, hoặc là link PR; link của repo khác hay file không còn thì bản xem trước mới biết. */
 export function userLesson(lesson: MemoryLessonEdit): MemoryLessonEdit {
   const { source } = lesson;
   if (source !== undefined && (typedSource(source) === null || redactSecrets(source) !== source)) invalid('source', 'bad_source');
-  return lesson;
+  if (lesson.summary === undefined) return lesson;
+  const summary = clip(line(lesson.summary), MEMORY_ENTRY_LIMITS.summaryChars);
+  return summary === '' ? invalid('summary', 'required') : { ...lesson, summary };
 }
 
 /** Ghi nhớ trong output của bước, đã làm sạch. null = output không có `notes`; mục sai khuôn hay không còn tiêu đề thì bỏ. */
