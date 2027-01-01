@@ -3,7 +3,8 @@
 import { MEMORY_NOTE_LIMITS, MEMORY_NOTE_STATES, type MemoryNote } from '@aidev/contracts';
 import { useEffect, useId, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import { useTranslation } from 'react-i18next';
-import { choose, draftToFill, NEW_NOTE, mergedNotes, mergeInto, mergeTargets, pickState, review, startPick, unmerge, type LessonEdits, type Pick, type PickNote } from '../../../components/notes/lesson-pick.ts';
+import { choose, draftToFill, NEW_NOTE, mergedNotes, mergeInto, mergeTargets, pickState, review, startPick, type LessonEdits, type Pick, type PickNote } from '../../../components/notes/lesson-pick.ts';
+import { GroupAsk, GroupList } from '../../../components/notes/GroupNotes.tsx';
 import { NoteDetail } from '../../../components/notes/NoteDetail.tsx';
 import { NoteList } from '../../../components/notes/NoteList.tsx';
 import { typingIn, useFocusPane, useFocusStep } from '../../../components/notes/useFocus.ts';
@@ -15,8 +16,11 @@ import { PreviewStep } from './PreviewStep.tsx';
 import { NewNote } from './NewNote.tsx';
 import { StationLine } from './Station.tsx';
 import { useNoteCommands, useNotes } from './useNotes.ts';
+import { useTabGroups } from './useTabGroups.ts';
 
 const NO_EDITS: LessonEdits = new Map();
+/** Khung bên phải đang hiện các gợi ý gom nhóm thay vì một ghi nhớ. */
+const GROUPS = 'groups';
 
 function States({ value, onChange }: { value: MemoryNote['state']; onChange(next: MemoryNote['state']): void }) {
   const { t } = useTranslation('f15');
@@ -138,17 +142,18 @@ export function NotesTab({ projectId }: { projectId: string }) {
   const q = useNotes(projectId, filter);
   const notes: readonly PickNote[] = (q.data ?? []).map((note) => ({ note }));
   const commands = useNoteCommands(projectId);
+  const ai = useTabGroups(projectId, notes, pick, setPick, commands);
   const choosing = step.at === 'choose' && pick !== null;
   const item = notes.find((n) => n.note.id === openId);
   const state = pick && pickState(pick, notes, edits);
-  const focusDetail = useFocusPane(box, item ? item.note.id : openId === NEW_NOTE ? NEW_NOTE : null);
+  const focusDetail = useFocusPane(box, item ? item.note.id : openId === NEW_NOTE || openId === GROUPS ? openId : null);
   useFocusStep(step.at, box);
   const added = showAdded(box, setOpenId, focusDetail);
   const editing = useTabDrafts(projectId, commands, setPick, added);
   const adding = openId === NEW_NOTE && filter === 'open' && !choosing ? editing.drafts[NEW_NOTE] : undefined;
   /** Đang gõ dở thì mở lại đúng chỗ đó. */
   const add = () => (editing.drafts[NEW_NOTE] ?? editing.onDraft(NEW_NOTE, { rev: 1, content: null }), setOpenId(NEW_NOTE), setTold(null), focusDetail(NEW_NOTE, 'title'));
-  const close = () => (setStep({ at: 'view' }), setPick(null), setEdits(NO_EDITS));
+  const close = () => (ai.api.clear(), setStep({ at: 'view' }), setPick(null), setEdits(NO_EDITS));
   useSeen(q.data, setPick);
 
   if (step.at === 'made') return <MadeStep projectId={projectId} made={step.made} onMade={(made) => setStep({ at: 'made', made })} onDone={close} />;
@@ -183,15 +188,17 @@ export function NotesTab({ projectId }: { projectId: string }) {
           <div>
             <NoteList notes={notes} openId={openId} onOpen={(id) => (setOpenId(id), setTold(null))} {...(choosing ? { pick, onChoose: (id, on) => setPick(choose(pick, id, on)) } : {})} />
             {q.hasNextPage && <button type="button" className="sh-btn" aria-disabled={q.isFetchingNextPage} onClick={() => !q.isFetchingNextPage && void q.fetchNextPage()}>{t('list.loadMore')}</button>}
+            {choosing && <GroupAsk api={ai.api} notes={ai.sendable} groups={ai.groups} gone={ai.gone} onShow={() => (setOpenId(GROUPS), focusDetail())} />}
           </div>
-          {adding ? <NewNote projectId={projectId} draft={adding} editing={editing} onCancel={() => addButton.current?.focus()} /> : item ? (
+          {choosing && openId === GROUPS && ai.groups.length > 0 ? <GroupList {...ai} notes={notes} onAccept={ai.accept} onUndo={(g) => ai.undo(g).then(() => void focusDetail())} onSkip={(g) => (ai.skip(g), focusDetail())} />
+            : adding ? <NewNote projectId={projectId} draft={adding} editing={editing} onCancel={() => addButton.current?.focus()} /> : item ? (
             <NoteDetail
               item={item}
               editing={item.note.state === 'open' ? editing : undefined}
               actions={<Actions key={item.note.id} note={item.note} commands={commands} onDone={() => (setOpenId(null), focusDetail())} onGone={() => (setTold('gone'), setOpenId(null), focusDetail())} />}
               {...(choosing ? {
                 pick, merged: mergedNotes(pick, notes, item.note.id), targets: mergeTargets(pick, notes, item.note.id),
-                onUnmerge: (id: string) => setPick(unmerge(pick, id)), onReviewed: (n: MemoryNote) => setPick(review(pick, n)),
+                onUnmerge: (id: string) => ai.unmergeFrom(item.note.id, id), onReviewed: (n: MemoryNote) => setPick(review(pick, n)),
                 onMerge: (to: string) => (setPick(mergeInto(pick, notes, item.note.id, to)), setOpenId(to), focusDetail(to)),
               } : {})}
             />

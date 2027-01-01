@@ -90,6 +90,20 @@ export function mergeInto(pick: Pick, notes: readonly PickNote[], id: string, ta
 
 export const unmerge = (pick: Pick, id: string): Pick => ({ ...pick, into: without(pick.into, id) });
 
+/** Trả các ghi nhớ này, và những cái khi đó đang nằm trong chúng, về đúng chỗ ở `before`. Phần khác của lựa chọn giữ như bây giờ. */
+export function restorePick(pick: Pick, before: Pick, ids: readonly string[]): Pick {
+  const chosen = new Set(pick.chosen);
+  const into = new Map(pick.into);
+  for (const id of new Set([...ids, ...[...before.into].flatMap(([from, to]) => (ids.includes(to) ? [from] : []))])) {
+    if (before.chosen.has(id)) chosen.add(id);
+    else chosen.delete(id);
+    const to = before.into.get(id);
+    if (to === undefined) into.delete(id);
+    else into.set(id, to);
+  }
+  return { ...pick, chosen, into };
+}
+
 /** Dòng này, hay một ghi nhớ đã gộp vào nó, vừa bị người khác sửa. */
 export const rowChanged = (pick: Pick, notes: readonly PickNote[], item: PickNote): boolean => [item, ...mergedNotes(pick, notes, item.note.id)].some((n) => justChanged(pick, n.note));
 
