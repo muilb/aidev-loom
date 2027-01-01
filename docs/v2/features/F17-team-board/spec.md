@@ -184,6 +184,7 @@ Từ dùng trong spec này:
 - R51. **Xem trong sprint**: thanh trên của bảng có "Ghi nhớ (n)". Mọi thành viên xem được, thêm, sửa, và bấm **"Muốn giữ"**; tên người bấm hiện ở ghi nhớ đó. Mọi lần sửa có trong lịch sử (R34).
 - R52. **Chọn khi đóng sprint**: màn đóng sprint có hai phần, **Thẻ chưa xong** (R8) rồi **Bài học**. Ghi nhớ có người "Muốn giữ" được đánh dấu sẵn. Nhóm bàn với nhau, rồi **người đóng sprint chốt**; như R8, thành viên nào cũng đóng được. Không đếm phiếu và không cần đủ người.
   - Chốt xong, trạm ghi ai chốt, chọn gì, bỏ gì. Người khác đang mở màn này thấy kết quả ngay và không chốt lần hai được.
+  - **Hai người cùng sửa một ghi nhớ**: lần lưu dựa trên bản cũ bị từ chối; ghi nhớ hiện "vừa đổi", chữ đang gõ vẫn còn, người sửa xem bản mới rồi lưu lại. Không tự trộn hai bản. Lúc chốt cũng vậy: ghi nhớ đã chọn mà "vừa đổi" thì phải xem lại rồi mới chốt được. Bấm "Muốn giữ" không tính là sửa.
   - **"Chọn sau"**: sprint vẫn đóng; danh sách còn ở "Ghi nhớ" của sprint đó trong 30 ngày, thành viên nào cũng chốt được sau.
   - Trạm chỉ giữ danh sách. File và PR do máy của người bấm tạo (F15 R39). Máy đó không tạo được PR → bài học vẫn ở trạng thái đã chọn, người khác bấm "Tạo PR bài học" thay. Trạm giữ link PR để không ai tạo hai lần.
   - Ghi nhớ không được chọn: trạm xoá sau 30 ngày (F15 R41). Bản sao lưu của trạm (R32) còn giữ tới khi bị thay.
@@ -303,6 +304,7 @@ AC-17-01 thử trên hai máy thật. Các tiêu chí còn lại chạy tự đ�
 - AC-17-64 (R50, INV-23): Session làm thẻ kết thúc lúc mất mạng → nối lại thì ghi nhớ lên trạm đúng một lần, đúng thẻ và sprint; nội dung gửi đi chỉ có các trường ở §6. Session không từ thẻ → không gửi gì.
 - AC-17-65 (R51, R52): Hai người bấm "Muốn giữ" hai ghi nhớ → người thứ ba đóng sprint thấy cả hai đã đánh dấu sẵn; bỏ một, giữ một rồi chốt → trạm ghi đúng người chốt; người khác chốt lần nữa bị từ chối. "Chọn sau" → sprint đóng, danh sách còn và chốt được sau.
 - AC-17-66 (R52): Chốt ở máy không tạo được PR → bài học còn ở trạng thái đã chọn; máy khác tạo PR được, link hiện ở mọi máy, bấm lần nữa không tạo PR thứ hai. Sau 30 ngày ghi nhớ bị bỏ không còn trong DB của trạm.
+- AC-17-67 (R52): Hai người cùng sửa một ghi nhớ → người lưu sau thấy "vừa đổi", chữ đang gõ còn nguyên, bản của người lưu trước không mất. Ghi nhớ đã chọn bị sửa ngay trước lúc chốt → chưa chốt được tới khi xem bản mới.
 
 ## 8. Câu hỏi mở
 - (Theo đề xuất, Owner duyệt khi gộp PR này) **Lập sprint:** thành viên nào cũng lập được; app không gợi ý người làm; kế hoạch nằm trên máy người lập, không thêm trạng thái chung ở trạm.

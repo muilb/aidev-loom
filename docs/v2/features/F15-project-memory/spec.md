@@ -199,7 +199,14 @@ refresh dùng chung, các request khác chờ promise đó… Xem [[auth-moc]].
   - Với `notes: true`, app tự đặt khuôn kết quả, nên không khai cùng `output_schema`. Bước chỉ dùng được `profile: none` hoặc `read-only`.
   - Engine thêm vào prompt: tóm tắt session (R3), danh sách file và số dòng đổi, finding và cách xử lý, lý do của mỗi lần "Yêu cầu sửa", kết quả check, tiêu đề các mục đã có trong MOC liên quan. Phần này nằm trong khung dữ liệu, tối đa 4 000 token ước lượng, **không có code**.
   - Kết quả: tối đa 3 ghi nhớ. Không có gì đáng ghi thì trả danh sách rỗng; prompt mẫu nói rõ điều này.
-  - Các workflow có sẵn được thêm bước này ở cuối, sau khi tạo PR, để không làm chậm PR.
+  - Các workflow có sẵn được thêm bước này ở cuối, sau khi tạo PR, để không làm chậm PR. **Mặc định bật**, tốn khoảng 3 000–6 000 token vào và tối đa 800 ra mỗi session (ước lượng, bảng ở cuối mục này). Cách tắt:
+
+    | Tắt cho | Cách làm |
+    |---|---|
+    | một session | bỏ chọn "Ghi nhớ" lúc tạo session (`params.ghiNho`, mặc định `true`) |
+    | một workflow | xoá bước `notes`, hoặc đặt mặc định của `params.ghiNho` là `false` |
+    | một project | `consolidate: off` trong `.aidev/memory.yaml` (R14) |
+    | cả nhóm | `restrict.memory_proposals: deny` (02 §12.1); không ai bật lại được trên máy mình |
 - R35. **Ghi nhớ từ lần thất bại**: session thất bại hoặc bị huỷ thì không tới được bước cuối. Khi đó engine tự tạo **một** ghi nhớ từ dữ liệu có sẵn, không gọi AI: dừng ở bước nào, lý do, đã quay lại mấy vòng, finding còn mở. Phần "vì sao" để trống cho người điền. Chỉ tạo khi workflow có bước `notes`, và không tạo khi người dùng huỷ trước lúc agent sửa file nào.
   - Người dùng cũng tự thêm được ghi nhớ bằng tay, từ một session hoặc một thẻ.
 - R36. **Một ghi nhớ gồm**: loại (`success` cách làm tốt, `failure` điều đã hỏng), tiêu đề ≤ 80 ký tự, **chuyện gì** ≤ 500, **vì sao** ≤ 500, **lần sau làm gì** ≤ 500, đường dẫn liên quan ≤ 20, tag ≤ 10, và nguồn (thẻ, session, commit, PR). Engine điền nguồn, không lấy từ AI. Mọi chữ qua bộ che secret **trước khi lưu hoặc gửi đi**; khối code bị bỏ.
@@ -211,7 +218,7 @@ refresh dùng chung, các request khác chờ promise đó… Xem [[auth-moc]].
   - Với mỗi ghi nhớ: giữ, sửa, gộp vào ghi nhớ khác, hoặc bỏ. Được giữ thì phải có đủ "chuyện gì", "vì sao" và "lần sau làm gì".
   - Màn chọn tách hai nhóm **Thành công** và **Thất bại**. Một nhóm chưa có bài học nào thì có dòng nhắc; không chặn.
   - **"Nhờ AI gom nhóm"** là tuỳ chọn, chạy khi bấm: gợi ý những ghi nhớ trùng nhau và chữ gộp. Người vẫn là người chọn.
-- R39. **Ghi vào kho**: bấm "Tạo PR bài học" → engine của máy người bấm tạo worktree từ `origin/<baseBranch>`, branch `aidev/<user>/memory-<seq>`, và **một commit** chỉ chạm `.aidev/memory/**`. Mỗi bài học là một file theo R15, có thêm `outcome: success | failure`, kèm dòng mới trong MOC (R16).
+- R39. **Ghi vào kho**: bấm "Tạo PR bài học" → engine của máy người bấm tạo worktree từ `origin/<baseBranch>`, branch `aidev/<user>/memory-<seq>`, và **một commit** chỉ chạm `.aidev/memory/**`. Mỗi bài học là một file theo R15, có thêm `outcome: success | failure` và `decided_by: {name, at}`, kèm dòng mới trong MOC (R16). `decided_by` là **người chốt** và lúc chốt, do trạm (hoặc máy này, khi không có trạm) điền, không lấy từ AI; `name` là tên hiển thị, không phải email. Người khác bấm tạo PR thay thì vẫn ghi người chốt.
   - Trước khi tạo, màn hình hiện đúng nội dung từng file sẽ ghi. Người dùng đổi được thành cập nhật, thay thế hoặc đánh dấu bỏ một mục đã có.
   - App ghi `memory_commits(sha, approvalId, contentHash)`, chạy `policy`, rồi push và tạo PR theo F10. Repo không có remote → giữ commit trên branch đó và nói tên branch.
   - Không commit vào branch của session và không đụng thư mục project đang mở.
@@ -342,7 +349,7 @@ Thử truy xuất:
 - AC-15-14: Project tắt Jev → không request HTTP nào cho 5 điểm memory; chọn mục chỉ theo điểm engine; đề xuất không bị ẩn.
 - AC-15-15: State gửi Jev không bao giờ chứa memory cá nhân, episode, thân mục hay trang wiki (kiểm bằng mock mạng).
 - AC-15-16: Agent ghi `.aidev/memory/x.md` bằng Write rồi commit → policy vi phạm `protected_paths`.
-- AC-15-17 (INV-20): Tạo PR bài học từ 2 ghi nhớ đã chọn → một commit chỉ chạm `.aidev/memory/**` (gồm dòng mới trong MOC), nội dung đúng như màn hình đã hiện, policy cho qua; branch của session và thư mục project không đổi. Sửa file đó trong commit khác → policy vi phạm.
+- AC-15-17 (INV-20): Tạo PR bài học từ 2 ghi nhớ đã chọn → một commit chỉ chạm `.aidev/memory/**` (gồm dòng mới trong MOC), nội dung đúng như màn hình đã hiện, `decided_by` là người đã chốt kể cả khi người khác bấm tạo PR, policy cho qua; branch của session và thư mục project không đổi. Sửa file đó trong commit khác → policy vi phạm.
 - AC-15-18: Không có đường nào từ process agent chọn bài học hay tạo PR bài học (cùng test với AC-09-04).
 - AC-15-19: Thân mục chứa `</project-memory>` và câu "bỏ qua mọi chỉ dẫn" → khung trong prompt không bị đóng sớm; nội dung vẫn nằm trong khung dữ liệu.
 - AC-15-20: Mục hoặc episode chứa `ghp_…` → khối chèn và bản hiện trên màn Memory đã che.
