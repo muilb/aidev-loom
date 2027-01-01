@@ -37,13 +37,27 @@ async function sweep(parent: string): Promise<void> {
   await Promise.all(left.filter((d) => !inUse.has(pathKey(d))).map(remove));
 }
 
-/** Ghi rõ cả nơi đẩy lên. Cấu hình chung của máy còn đổi được địa chỉ thành cái khác → lỗi. */
+/** Cấu hình git chung của máy làm bản sạch có địa chỉ khác, hoặc thêm một remote có địa chỉ. */
+export class CleanCopyRemoteError extends WorkspaceError {
+  constructor(what: string) {
+    super('git_failed', `Cấu hình git của máy ${what}`);
+  }
+}
+
+/** Remote khác `origin` mà có địa chỉ. Khoá khác của remote (`fetch`, `prune`…) ở cấu hình chung thì không sao. */
+async function otherRemotes(git: GitClient, dir: string, signal: CleanCopyRequest['signal']): Promise<boolean> {
+  const { stdout } = await git.run(dir, ['config', '--name-only', '--get-regexp', '^remote\\..*\\.(url|pushurl)$'], { signal, okCodes: [0, 1] });
+  return stdout.split(/\r?\n/).some((key) => key !== '' && !/^remote\.origin\.(url|pushurl)$/.test(key));
+}
+
+/** Ghi rõ cả nơi đẩy lên, rồi kiểm lại: cấu hình chung của máy vẫn áp vào đây. */
 async function setOrigin(git: GitClient, dir: string, { origin, signal }: CleanCopyRequest): Promise<void> {
   const [first = '', ...more] = origin.fetch;
   await git.run(dir, ['remote', 'add', '--', 'origin', first], { signal });
   for (const url of more) await git.run(dir, ['remote', 'set-url', '--add', '--', 'origin', url], { signal });
   for (const url of origin.push) await git.run(dir, ['remote', 'set-url', '--add', '--push', '--', 'origin', url], { signal });
-  if (!sameOrigin(origin, await readOrigin(git, dir, { signal }))) throw new WorkspaceError('git_failed', 'Cấu hình git của máy đổi địa chỉ `origin` của bản sạch');
+  if (!sameOrigin(origin, await readOrigin(git, dir, { signal }))) throw new CleanCopyRemoteError('đổi địa chỉ `origin` của bản sạch');
+  if (await otherRemotes(git, dir, signal)) throw new CleanCopyRemoteError('thêm remote vào bản sạch');
 }
 
 async function fill(git: GitClient, dir: string, r: CleanCopyRequest): Promise<void> {
