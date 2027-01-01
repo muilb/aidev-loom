@@ -158,7 +158,13 @@ Trạm đã nâng thì bản trạm cũ không mở được dữ liệu đó. Q
 
 ## 6. Chờ Owner
 
-**Còn một việc: Owner đồng ý đưa `int` vào `main`.** Hỏi khi mục 7 đã xong tới bước mở PR. Các lần duyệt dưới đây **không** tính là đã đồng ý việc này.
+**Còn chờ Owner:**
+
+| Chỗ | Quyết điều gì |
+|---|---|
+| **Đưa `int` vào `main`** | Hỏi khi mục 7 đã xong tới bước mở PR. Các lần duyệt ở dưới **không** tính là đã đồng ý việc này. |
+| F14 R12, R19 (câu chữ) | R12: gợi ý workflow của Jev chỉ là gợi ý, không tự đổi lựa chọn. R19: token của Jev đếm riêng, không cộng vào token của agent. Cả hai nói thêm về lúc chưa có session. |
+| F10, dòng "Chỗ chạy lệnh của project" (câu chữ) | Project khai `pr.env` thì lệnh tạo PR chạy từ bản sạch ở commit cấu hình. Cùng nội dung với phần R6e đã duyệt. |
 
 Đã duyệt, không còn chờ:
 
@@ -167,11 +173,9 @@ Trạm đã nâng thì bản trạm cũ không mở được dữ liệu đó. Q
 - ADR 043 (ghi nhớ tạm và bài học) duyệt 2027-01-01. ADR 048 (trần riêng cho code và chữ) đồng ý 2027-01-02.
 - F10 R5, AC-10-71 (kiểm địa chỉ `origin`, #1311): Owner duyệt câu chữ 2027-01-02.
 
-Còn chữ "chờ Owner" nhưng không chặn việc đưa vào `main`:
+Không thuộc lần đưa này:
 
-- **F14 R12, R19**: chung một câu trạng thái với R9 mà không nằm trong danh sách đã duyệt. R12 là chính phần gợi ý workflow Owner đã xem; R19 là cách đếm token của Jev, tính riêng với token của agent.
-- **F10, dòng "Chỗ chạy lệnh của project"** còn chữ "chờ Owner đồng ý khi gộp #1248". #1248 đã vào `int`, và nội dung trùng phần R6e Owner vừa duyệt.
-- `main` đã có sẵn hơn một trăm câu ghi "chờ Owner duyệt khi merge PR" từ các PR đặc tả đã gộp. Chúng không thuộc lần đưa này. Có thể sửa chữ một lượt trong một PR tài liệu riêng nếu Owner xác nhận gộp nghĩa là đã duyệt.
+- `main` đã có sẵn hơn một trăm câu ghi "chờ Owner duyệt khi merge PR" từ các PR đặc tả đã gộp. Có thể sửa chữ một lượt trong một PR tài liệu riêng nếu Owner xác nhận gộp nghĩa là đã duyệt.
 
 **Chưa thử với dịch vụ thật, chờ Owner chọn lúc:**
 
