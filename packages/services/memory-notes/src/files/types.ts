@@ -1,5 +1,5 @@
 // Đầu vào và đầu ra của phần dựng file bài học (F15 R39). Hàm thuần: không DB, không git, không giờ hệ thống.
-import type { MemoryEntryType, SourceRef } from '@aidev/contracts';
+import type { MemoryLessonEdit, SourceRef } from '@aidev/contracts';
 
 /** Ngôn ngữ của các nhãn trong file, theo ngôn ngữ app của người tạo. Nội dung ghi nhớ giữ nguyên ngôn ngữ của nó (R19). */
 export type LessonLang = 'vi' | 'ja';
@@ -24,10 +24,12 @@ export type LessonAction = { kind: 'new' } | { kind: 'update' | 'supersede' | 'd
 export interface LessonChoice {
   key: string;
   note: LessonNote;
-  id?: string | undefined;
-  type?: Exclude<MemoryEntryType, 'moc'> | undefined;
-  summary?: string | undefined;
+  id?: MemoryLessonEdit['id'];
+  type?: MemoryLessonEdit['type'];
+  summary?: MemoryLessonEdit['summary'];
   action?: LessonAction | undefined;
+  /** Nguồn người chốt thêm: link PR hoặc đường dẫn trong repo. */
+  source?: MemoryLessonEdit['source'];
   /** `id` các mục có thể mâu thuẫn mà người chốt vẫn giữ (R17, R41). */
   conflicts?: readonly string[] | undefined;
 }
@@ -38,13 +40,15 @@ export interface LessonStamp {
   date: string;
   sprint?: string | undefined;
   lang: LessonLang;
+  /** Repo ở commit base, để kiểm nguồn gõ tay: địa chỉ remote và mọi đường dẫn file. Vắng phần nào thì không kiểm phần đó. */
+  repo?: { remote?: string | null; files?: readonly string[] } | undefined;
 }
 
 /** File `.md` trong `.aidev/memory/` ở commit base, kể cả file sai định dạng. */
 export type LessonStore = readonly { path: string; text: string }[];
 
 export type LessonIssueCode =
-  | 'incomplete' | 'no_summary' | 'no_source' | 'body_too_large' | 'bad_id' | 'id_taken' | 'target_missing' | 'target_conflict' | 'secret' | 'invalid';
+  | 'incomplete' | 'no_summary' | 'no_source' | 'bad_source' | 'body_too_large' | 'bad_id' | 'id_taken' | 'target_missing' | 'target_conflict' | 'secret' | 'invalid';
 /** `key`: bài học có lỗi; bài học đó không có file nào trong kết quả. `field`, `bytes` có khi biết. */
 export interface LessonIssue { key: string; code: LessonIssueCode; field?: string; bytes?: number }
 

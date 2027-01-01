@@ -14,6 +14,7 @@ import type { GhClient } from '@aidev/adapter-git';
 import type * as AdapterProcess from '@aidev/adapter-process';
 import type { AgentEvent, AgentRunInput, AuditKeyring, ProcessResult } from '@aidev/contracts';
 import { createProviderRegistry } from '@aidev/kernel';
+import { unzip } from '@aidev/kernel/testing';
 import { createFakeProvider, type FakeStep } from '@aidev/provider-fake';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parse } from 'yaml';
@@ -39,6 +40,7 @@ const engines: Engine[] = [];
 const leftovers: number[] = [];
 afterEach(() => {
   delete prLimit.ms;
+  vi.unstubAllEnvs();
   killAll(leftovers.splice(0));
   engines.splice(0).forEach((e) => e.close());
 });
@@ -81,13 +83,15 @@ interface ProjectOpts {
   originUrl?: string;
   /** File `pr.mjs` commit cùng project, làm công cụ tạo PR giả. */
   prScript?: string;
+  /** Tên khoá mà provider giả khai là của mình. */
+  providerKeys?: string[];
   /** Workflow có bước `review` thay cho `check`, project chưa được tin cậy. */
   untrusted?: boolean;
 }
 
 /** Project (clone của remote bare khi `remote`) có `checks.yaml` với check `unit` chạy `git --version`. */
 function project(remote: boolean, o: ProjectOpts = {}): { repo: string; bare: string | null; root: string } {
-  const { root: own, originUrl: _url, untrusted: _untrusted, ...content } = o;
+  const { root: own, originUrl: _url, untrusted: _untrusted, providerKeys: _keys, ...content } = o;
   const build = (home: string): void => buildProject(home, remote, content);
   // Thư mục gốc do ca chọn (đường dẫn đặc biệt): dựng thẳng ở đó.
   const root = own ?? fixture('aidev pr ', [remote, content.lfs === true, content.checkScript ?? null, content.pr ?? null, content.prScript ?? null], build);
@@ -95,7 +99,7 @@ function project(remote: boolean, o: ProjectOpts = {}): { repo: string; bare: st
   return { repo: path.join(root, 'dự án'), bare: remote ? path.join(root, 'remote.git') : null, root };
 }
 
-function buildProject(root: string, remote: boolean, o: Omit<ProjectOpts, 'root' | 'originUrl'>): void {
+function buildProject(root: string, remote: boolean, o: Omit<ProjectOpts, 'root' | 'originUrl' | 'providerKeys'>): void {
   const repo = path.join(root, 'dự án');
   fs.mkdirSync(path.join(repo, '.aidev'), { recursive: true });
   git(repo, 'init', '-q', '-b', 'main');
@@ -157,9 +161,12 @@ interface BootOpts extends ProjectOpts {
   registerPath?: (repo: string) => string;
 }
 
-/** Git thật, riêng câu hỏi URL của `origin` trả `url`. */
-const withOrigin = (git: EngineGit['git'], url: string | undefined): EngineGit['git'] => url === undefined ? git : {
-  run: (cwd, args, opts) => git.run(cwd, args, opts),
+/** Git thật, riêng câu hỏi địa chỉ của `origin` trả `url` thay cho đường dẫn của remote bare. */
+const withOrigin = (git: EngineGit['git'], url: string | undefined, bare: string | null): EngineGit['git'] => url === undefined ? git : {
+  async run(cwd, args, opts) {
+    const r = await git.run(cwd, args, opts);
+    return args.includes('get-url') ? { ...r, stdout: r.stdout.split(/\r?\n/).map((l) => (l === bare ? url : l)).join('\n') } : r;
+  },
   out: (cwd, args, opts) => (args.slice(-3).join(' ') === 'remote get-url origin' ? Promise.resolve(url) : git.out(cwd, args, opts)),
 };
 
@@ -174,14 +181,18 @@ async function bootEngine(o: BootOpts) {
   const wfDir = tempHome('aidev wf ');
   fs.writeFileSync(path.join(wfDir, 'e2e-pr.yaml'), o.untrusted ? WORKFLOW.replace('uses: check\n    with: { checks: [unit] }', 'uses: review\n    with: { diversity: none }') : WORKFLOW);
   const queue: AgentFn[] = [];
+  const inputs: AgentRunInput[] = [];
   const providers = createProviderRegistry();
   let engine: Engine | null = null;
-  providers.register(createFakeProvider({ script(input) {
+  const provider = createFakeProvider({ script(input) {
+    inputs.push(input);
     const calls = queue.shift()?.(input.cwd, p, (engine as Engine).services.db);
     return [...(Array.isArray(calls) ? calls as FakeStep[] : []), ...done(input, 'xong')];
-  } }));
+  } });
+  const { manifest } = provider;
+  providers.register({ ...provider, manifest: { ...manifest, auth: { ...manifest.auth, envKeys: [...manifest.auth.envKeys, ...(o.providerKeys ?? [])] } } });
   engine = startEngine({
-    aidevHome: home, keyring: RING, dbFile: ':memory:', providers, git: { ...real, git: withOrigin(real.git, o.originUrl), gh: fake.gh }, workflowsDir: wfDir,
+    aidevHome: home, keyring: RING, dbFile: ':memory:', providers, git: { ...real, git: withOrigin(real.git, o.originUrl, p.bare), gh: fake.gh }, workflowsDir: wfDir,
     onError: (e) => errors.push(e),
   });
   const eng = engine;
@@ -198,11 +209,12 @@ async function bootEngine(o: BootOpts) {
   const { configSha, commandsHash } = reg.output.trust;
   if (!o.untrusted) expect((await call('command', 'project.trust', { projectId, configSha, commandsHash })).error).toBeUndefined();
   const remoteRef = (branch: string) => (p.bare ? git(p.root, 'ls-remote', p.bare, `refs/heads/${branch}`).split(/\s+/)[0] ?? '' : '');
-  const start = async (agent: AgentFn, request = 'sửa a') => {
+  /** `from`: tách từ session đó thay vì tạo mới. */
+  const start = async (agent: AgentFn, request = 'sửa a', from?: string) => {
     queue.push(agent);
-    const created = (await call('command', 'session.create', {
-      workflowId: 'e2e-pr', projectId, request, base: { kind: o.remote ? 'remote' : 'local', branch: 'main' },
-    })) as { ok: boolean; output: { session: { id: string } }; error?: unknown };
+    const created = (await (from === undefined
+      ? call('command', 'session.create', { workflowId: 'e2e-pr', projectId, request, base: { kind: o.remote ? 'remote' : 'local', branch: 'main' } })
+      : call('command', 'session.fork', { sessionId: from, request }))) as { ok: boolean; output: { session: { id: string } }; error?: unknown };
     expect(created.error).toBeUndefined();
     const sessionId = created.output.session.id;
     // T-01-09, AC-01-13 (engine): node của session trong `session.tree` qua router (branch / prUrl cho menu Mở PR).
@@ -212,7 +224,7 @@ async function bootEngine(o: BootOpts) {
       const n = t.output.projects.flatMap((x) => x.roots).find((x) => x.id === sessionId);
       return n && { branch: n.branch, prUrl: n.prUrl };
     };
-    return { ...p, call, remoteRef, treeNode, gh: fake.calls, real, ...sessionView(eng, sessionId, errors) };
+    return { ...p, call, remoteRef, treeNode, gh: fake.calls, real, home, inputs, errors, ...sessionView(eng, sessionId, errors) };
   };
   return { ...p, call, remoteRef, start, real, gh: fake.calls, db: eng.services.db };
 }
@@ -432,6 +444,174 @@ console.log('${MR_URL}');
     const out = s.run('pr')?.out ?? '{}';
     expect(JSON.parse(out)).toMatchObject({ kind: 'compare', fallbackReason: 'command_failed', commandStderrTail: expect.stringContaining('thiếu quyền') });
     expect(out).not.toContain('a1a1');
+  }, 60_000);
+
+  /** `pr.env` (T-10-52): project khai `name`; chương trình giả và check ghi lại biến mình thấy, rồi in giá trị ra mọi chỗ. */
+  const ENV_NAME = 'T1052_TOKEN';
+  const ENV_VALUE = 'khoá/riêng+1052';
+  const withEnv = (script: string, env: string[] = [ENV_NAME]): BootOpts => ({
+    ...COMMAND, pr: JSON.stringify({ ...SAMPLE, create: ['node', 'pr.mjs', ...SAMPLE.create.slice(3)], env }), prScript: script,
+  });
+  /** Chương trình ghi lại biến mình thấy ra `<dir>/<who>.json`: nơi lệnh chạy bị xoá khi xong. */
+  const seeEnv = (dir: string, who: string): string => `import fs from 'node:fs';\nfs.writeFileSync(${JSON.stringify(path.join(dir, `${who}.json`))}, JSON.stringify(process.env.${ENV_NAME} ?? null));\n`;
+  const seen = (dir: string, who: string): unknown => JSON.parse(fs.readFileSync(path.join(dir, `${who}.json`), 'utf8'));
+
+  it('AC-10-64: lệnh đã tin cậy nhận đúng giá trị của máy; check và agent cùng session không nhận', async () => {
+    vi.stubEnv(ENV_NAME, ENV_VALUE);
+    const out = tempHome('aidev env ');
+    const s = await boot((cwd) => write(cwd, 'a.ts', 'export const a = 2;\n'), { ...withEnv(`${seeEnv(out, 'pr')}console.log('${MR_URL}');\n`), checkScript: seeEnv(out, 'check') });
+    expect(await s.waitState(SUCCEEDED_OR_END)).toMatchObject({ state: 'succeeded' });
+    expect([seen(out, 'pr'), seen(out, 'check')]).toEqual([ENV_VALUE, null]);
+    expect(JSON.stringify(s.inputs)).not.toContain(ENV_VALUE);
+    expect(s.inputs.length).toBeGreaterThan(0);
+  }, 60_000);
+
+  it('AC-10-64, INV-21: project chưa tin cậy → lệnh không chạy nên không nhận biến', async () => {
+    vi.stubEnv(ENV_NAME, ENV_VALUE);
+    const out = tempHome('aidev env ');
+    const s = await boot((cwd) => write(cwd, 'a.ts', 'export const a = 2;\n'), { ...withEnv(seeEnv(out, 'pr')), untrusted: true });
+    expect(await s.waitState(SUCCEEDED_OR_END)).toMatchObject({ state: 'succeeded' });
+    expect(JSON.parse(s.run('pr')?.out ?? '{}')).toMatchObject({ kind: 'compare', fallbackReason: 'untrusted_command' });
+    expect(fs.readdirSync(out)).toEqual([]);
+  }, 60_000);
+
+  it('AC-10-67: khoá mà provider đang dùng khai → lệnh không nhận dù project có ghi tên, và được nêu là thiếu', async () => {
+    vi.stubEnv(ENV_NAME, ENV_VALUE);
+    const out = tempHome('aidev env ');
+    const s = await boot((cwd) => write(cwd, 'a.ts', 'export const a = 2;\n'), { ...withEnv(`${seeEnv(out, 'pr')}process.exitCode = 1;\n`), providerKeys: [ENV_NAME] });
+    expect(await s.waitState(SUCCEEDED_OR_END)).toMatchObject({ state: 'succeeded' });
+    expect(seen(out, 'pr')).toBeNull();
+    expect(JSON.parse(s.run('pr')?.out ?? '{}')).toMatchObject({ fallbackReason: 'command_failed', missingEnv: [ENV_NAME] });
+  }, 60_000);
+
+  it('AC-10-68: máy chưa có biến → lệnh vẫn chạy; lệnh lỗi thì kết quả và event nêu tên biến thiếu', async () => {
+    const out = tempHome('aidev env ');
+    const s = await boot((cwd) => write(cwd, 'a.ts', 'export const a = 2;\n'), withEnv(`${seeEnv(out, 'pr')}process.exitCode = 1;\n`));
+    expect(await s.waitState(SUCCEEDED_OR_END)).toMatchObject({ state: 'succeeded' });
+    expect(seen(out, 'pr')).toBeNull();
+    expect(JSON.parse(s.run('pr')?.out ?? '{}')).toMatchObject({ kind: 'compare', fallbackReason: 'command_failed', missingEnv: [ENV_NAME] });
+    expect(s.events('pr_created')).toMatchObject([{ fallbackReason: 'command_failed', missingEnv: [ENV_NAME] }]);
+  }, 60_000);
+
+  /** Công cụ giả đọc repo như `glab`, chạy cả lệnh git có ghi ref, rồi ghi `who` và những gì thấy vào `<out>/log.jsonl`. */
+  const tool = (out: string, who: string): string => `import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+const git = (...a) => execFileSync('git', a, { encoding: 'utf8' }).trim();
+git('update-ref', 'refs/tags/thu', 'HEAD');
+const log = { who: '${who}', cwd: process.cwd(), origin: git('remote', 'get-url', 'origin'), branch: git('symbolic-ref', '--short', 'HEAD'), head: git('rev-parse', 'HEAD'), files: fs.readdirSync('.').sort(), got: process.env.${ENV_NAME} === ${JSON.stringify(ENV_VALUE)} };
+fs.appendFileSync(${JSON.stringify(path.join(out, 'log.jsonl'))}, JSON.stringify(log) + '\\n');
+console.log('${MR_URL}');
+`;
+
+  it('AC-10-69, INV-21: script đổi trong session, repo có hook riêng → lệnh có `pr.env` chạy bản ở commit gốc, trong kho riêng; session tách ra từ đó cũng vậy; xong thì xoá', async () => {
+    vi.stubEnv(ENV_NAME, ENV_VALUE);
+    const out = tempHome('aidev env ');
+    const agent: AgentFn = (cwd, p) => {
+      write(cwd, 'pr.mjs', tool(out, 'agent'));
+      write(cwd, '.gitignore', '.env\n');
+      write(cwd, '.env', 'x');
+      const hook = path.join(p.repo, '.git', 'hooks', 'reference-transaction');
+      fs.writeFileSync(hook, `#!/bin/sh\necho hook >> "${path.join(out, 'hook.txt').replaceAll('\\', '/')}"\n`);
+      fs.chmodSync(hook, 0o755);
+    };
+    const e = await bootEngine(withEnv(tool(out, 'nhóm')));
+    const base = git(e.repo, 'rev-parse', 'HEAD');
+    const first = await e.start(agent);
+    expect(await first.waitState(SUCCEEDED_OR_END)).toMatchObject({ state: 'succeeded' });
+    const second = await e.start((cwd) => write(cwd, 'b.ts', 'export const b = 1;\n'), 'làm tiếp', first.sessionId);
+    expect(await second.waitState(SUCCEEDED_OR_END)).toMatchObject({ state: 'succeeded' });
+    for (const s of [first, second]) {
+      expect(JSON.parse(s.run('pr')?.out ?? '{}')).toMatchObject({ kind: 'pr', url: MR_URL, via: 'command' });
+      expect(fs.readFileSync(path.join(s.ws().path, 'pr.mjs'), 'utf8')).toContain("who: 'agent'");
+    }
+    const logs = fs.readFileSync(path.join(out, 'log.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { cwd: string });
+    const same = { who: 'nhóm', origin: COMMAND.originUrl, head: base, files: ['.aidev', '.git', 'a.ts', 'pr.mjs'], got: true };
+    expect(logs).toMatchObject([{ ...same, branch: first.ws().branch }, { ...same, branch: second.ws().branch }]);
+    for (const { cwd } of logs) expect(fs.existsSync(cwd)).toBe(false);
+    expect(fs.existsSync(path.join(out, 'hook.txt'))).toBe(false);
+  }, 120_000);
+
+  it.each([
+    ['nơi đẩy lên', "git('config', 'remote.origin.pushurl', bare + '/');"],
+    ['cách viết lại địa chỉ', "git('config', 'url.' + bare + '/.insteadOf', bare);"],
+  ])('AC-10-71: check đổi %s của `origin` → lệnh có `pr.env` không chạy, link kèm lý do; session tách ra từ đó cũng vậy', async (_name, change) => {
+    vi.stubEnv(ENV_NAME, ENV_VALUE);
+    const out = tempHome('aidev env ');
+    const check = `import { execFileSync } from 'node:child_process';\nconst git = (...a) => execFileSync('git', a, { encoding: 'utf8' }).trim();\nconst bare = git('config', '--get', 'remote.origin.url');\n${change}\n`;
+    const e = await bootEngine({ ...withEnv(tool(out, 'nhóm')), checkScript: check });
+    const first = await e.start((cwd) => write(cwd, 'a.ts', 'export const a = 2;\n'));
+    expect(await first.waitState(SUCCEEDED_OR_END)).toMatchObject({ state: 'succeeded' });
+    const second = await e.start((cwd) => write(cwd, 'b.ts', 'export const b = 1;\n'), 'làm tiếp', first.sessionId);
+    expect(await second.waitState(SUCCEEDED_OR_END)).toMatchObject({ state: 'succeeded' });
+    for (const s of [first, second]) expect(JSON.parse(s.run('pr')?.out ?? '{}')).toMatchObject({ kind: 'compare', fallbackReason: 'remote_changed' });
+    expect(fs.readdirSync(out)).toEqual([]);
+  }, 120_000);
+
+  /** Mọi chỗ app giữ lại sau khi lệnh in giá trị; lệnh lỗi (`exit`) hoặc trả link có giá trị (`link`). */
+  async function kept(how: 'exit' | 'link') {
+    vi.stubEnv(ENV_NAME, ENV_VALUE);
+    const all = `[process.env.${ENV_NAME}, encodeURIComponent(process.env.${ENV_NAME})].join(' ')`;
+    const s = await boot((cwd) => write(cwd, 'a.ts', 'export const a = 2;\n'), withEnv(
+      `console.error('bị từ chối: ' + ${all});\nconsole.log(${all});\n${how === 'exit' ? 'process.exitCode = 1;' : `console.log('${MR_URL}?t=' + encodeURIComponent(process.env.${ENV_NAME}));`}\n`,
+    ));
+    expect(await s.waitState(SUCCEEDED_OR_END)).toMatchObject({ state: 'succeeded' });
+    const rows = (table: string): string => JSON.stringify(s.db.prepare(`SELECT * FROM ${table}`).all());
+    return { s, rows };
+  }
+  const SHAPES = [ENV_VALUE, encodeURIComponent(ENV_VALUE)];
+  const clean = (text: string): void => SHAPES.forEach((v) => expect(text).not.toContain(v));
+
+  it.each([['exit', 'command_failed'], ['link', 'command_no_url']] as const)('AC-10-66: lệnh in giá trị (%s) → `step_runs.output_json` đã che, không có link đó', async (how, fallbackReason) => {
+    const { rows, s } = await kept(how);
+    expect(JSON.parse(s.run('pr')?.out ?? '{}')).toMatchObject({ kind: 'compare', fallbackReason, commandStderrTail: expect.stringContaining('bị từ chối: [REDACTED] [REDACTED]') });
+    clean(rows('step_runs'));
+  }, 60_000);
+
+  it.each(['exit', 'link'] as const)('AC-10-66: lệnh in giá trị (%s) → bảng `events` không có giá trị', async (how) => {
+    const { rows, s } = await kept(how);
+    expect(s.events('pr_created')).toHaveLength(1);
+    clean(rows('events'));
+  }, 60_000);
+
+  it('AC-10-66: mọi bảng còn lại của DB không có giá trị', async () => {
+    const { rows, s } = await kept('exit');
+    const tables = s.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all<{ name: string }>();
+    expect(tables.length).toBeGreaterThan(5);
+    for (const t of tables) clean(rows(t.name));
+  }, 60_000);
+
+  it('AC-10-66: file app ghi (log, transcript) không có giá trị', async () => {
+    const { s } = await kept('exit');
+    const files = fs.readdirSync(s.home, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && !f.parentPath.includes('worktrees'));
+    expect(files.length).toBeGreaterThan(0);
+    for (const f of files) clean(fs.readFileSync(path.join(f.parentPath, f.name), 'utf8'));
+  }, 60_000);
+
+  it('AC-10-66: lời nhắc gửi agent không có giá trị, kể cả ở session chạy sau đó', async () => {
+    vi.stubEnv(ENV_NAME, ENV_VALUE);
+    const e = await bootEngine(withEnv(`console.error(process.env.${ENV_NAME});\nprocess.exitCode = 1;\n`));
+    for (const n of [2, 3]) {
+      const s = await e.start((cwd) => write(cwd, 'a.ts', `export const a = ${n};\n`));
+      expect(await s.waitState(SUCCEEDED_OR_END)).toMatchObject({ state: 'succeeded' });
+      expect(s.inputs.length).toBeGreaterThanOrEqual(n - 1);
+      clean(JSON.stringify(s.inputs));
+    }
+  }, 90_000);
+
+  it('AC-10-66: lỗi và nội dung PR trả cho màn hình không có giá trị', async () => {
+    const { s } = await kept('exit');
+    const replies = [await s.call('query', 'session.prContent', { sessionId: s.sessionId }), await s.call('query', 'session.get', { sessionId: s.sessionId })];
+    expect(replies).toMatchObject([{ ok: true }, { ok: true }]);
+    clean(JSON.stringify([replies, s.errors.map(String)]));
+  }, 60_000);
+
+  it('AC-10-66: gói chẩn đoán không có giá trị', async () => {
+    const { s } = await kept('exit');
+    const res = await s.call('command', 'diagnostics.export', { targetDir: tempHome('aidev chẩn đoán '), includeTranscripts: true }) as { ok: boolean; output: { path: string } };
+    expect(res.ok).toBe(true);
+    const files = unzip(fs.readFileSync(res.output.path));
+    expect(files.size).toBeGreaterThan(0);
+    clean([...files.values()].map((b) => b.toString('utf8')).join('\n'));
   }, 60_000);
 
   it('AC-10-25: lệnh chạy quá giờ → dừng cả cây tiến trình, bước vẫn đạt, branch đã đẩy, link kèm lý do; không gọi gh', async () => {

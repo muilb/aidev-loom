@@ -32,12 +32,17 @@ function covered(run: Run, step: WorkflowStep | undefined): 'all' | readonly str
   return done.length > 0 || run.state === 'passed' ? done : null;
 }
 
+/** Lần chạy này của một bước kiểm đã chạy trọn, tức là "không có vấn đề" nói được. `check` còn một lệnh quá giờ hay lỗi môi trường thì chưa. */
+const finished = (run: Run, step: WorkflowStep): boolean =>
+  covered(run, step) !== null && (step.uses !== 'check' || run.state === 'passed' || (JSON.parse(run.results ?? '[]') as CheckRunResult[]).every(checkCompleted));
+
 class Ledger {
   readonly rounds: RoundFindings[] = [];
   private readonly all = new Map<string, Entry>();
   private readonly byStep = new Map<string, Set<Entry>>();
   private round = 1;
-  private checked = false;
+  /** Các bước kiểm đã bắt đầu trong vòng, và đã có lần chạy trọn nào chưa. */
+  private readonly judges = new Map<string, boolean>();
   private counts: RoundCounts = { found: 0, resolved: 0, reopened: 0, open: 0, dismissed: 0 };
 
   /** Chốt số của các vòng trước `iteration`. */
@@ -50,9 +55,9 @@ class Ledger {
         }
         else if (f.changed === this.round) this.counts[f.now === 'closed' ? 'resolved' : 'dismissed']++;
       }
-      this.rounds.push({ counts: this.counts, checked: this.checked });
+      this.rounds.push({ counts: this.counts, checked: this.judges.size > 0 && [...this.judges.values()].every(Boolean) });
       this.counts = { found: 0, resolved: 0, reopened: 0, open: 0, dismissed: 0 };
-      this.checked = false;
+      this.judges.clear();
     }
   }
 
@@ -73,9 +78,9 @@ class Ledger {
       this.all.set(s.id, entry);
       mine.add(entry);
     }
+    if (step && run.state !== 'skipped' && (step.uses === 'check' || isJudge(step))) this.judges.set(step.id, this.judges.get(step.id) === true || finished(run, step));
     const scope = covered(run, step);
     if (scope === null) return;
-    if (step && (step.uses === 'check' || isJudge(step))) this.checked = true;
     const reported = new Set(said.map((s) => s.id));
     for (const f of mine) {
       // Còn nguyên `open` nghĩa là chưa từng đóng.

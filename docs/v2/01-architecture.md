@@ -162,7 +162,7 @@ contracts  ◀── guard, event-log ◀── kernel (lõi) ◀── services
 | Package `kernel` (lõi) | 8 000 dòng, không gắn với phase (ADR-038) |
 | Package `guard` | 1 200 dòng (ADR-038) |
 | Package `event-log` | 800 dòng (ADR-038) |
-| Package dịch vụ `services/*` | `project` 1 600, `project-cleanup` 300 (ADR-022), `workspace-precheck` 300 (ADR-041), `project-checks` 800, `checks-detect` 400 (ADR-029), `views` 1 000 và `session-views` 800 (ADR-035), `session-rounds` 400 (ADR-044), `agents` 1 000, `workflow-catalog` 1 000, `diagnostics` 600, `settings` 500, `memory` 3 000 (ADR-016), `memory-retrieval` 2 400 (ADR-018), `memory-notes` 1 400 (ADR-043), `decisions` 900, `audit` 1 000, `data-cleanup` 700 (ADR-042), `review` 400 và `findings` 800 (ADR-027), `config` 1 200 (ADR-014 §4) và `config-trust` 600 (ADR-034); `workflow-library` 1 000 và `workflow-dry-run` 300 (ADR-028), `workflow-kit` 300 (ADR-037), `repo-outline` 400 (ADR-040); `board` 1 600 (ADR-026), `station-link` 1 000 (ADR-023), `board-take` 500 (ADR-024), `board-claims` 600 (ADR-026), `board-plan` 500 (ADR-031), `board-drafts` 400 (ADR-033), `pr-feedback` 600, `pr-fix` 400 (ADR-030), `pr-review` 600 (ADR-036), `attachments` 700 (ADR-032) |
+| Package dịch vụ `services/*` | `project` 1 600, `project-cleanup` 300 (ADR-022), `workspace-precheck` 300 (ADR-041), `project-checks` 800, `checks-detect` 400 (ADR-029), `views` 1 000 và `session-views` 800 (ADR-035), `session-rounds` 400 (ADR-044), `agents` 1 000, `workflow-catalog` 1 000, `diagnostics` 600, `settings` 500, `memory` 3 000 (ADR-016), `memory-retrieval` 2 400 (ADR-018), `decisions` 900, `audit` 1 000, `data-cleanup` 700 (ADR-042), `review` 400 và `findings` 800 (ADR-027), `config` 1 200 (ADR-014 §4) và `config-trust` 600 (ADR-034); `workflow-library` 1 000 và `workflow-dry-run` 300 (ADR-028), `workflow-kit` 300 (ADR-037), `repo-outline` 400 (ADR-040), `memory-notes` 1 400 (ADR-043); `board` 1 600 (ADR-026), `station-link` 1 000 (ADR-023), `board-take` 500 (ADR-024), `board-claims` 600 (ADR-026), `board-plan` 500 (ADR-031), `board-drafts` 400 (ADR-033), `pr-feedback` 600, `pr-fix` 400 (ADR-030), `pr-review` 600 (ADR-036), `attachments` 700 (ADR-032) |
 | `station-board` | 1 200 dòng (ADR-025) |
 | `apps/station` | 1 600 dòng (ADR-025) |
 | Một step type | 300 dòng |
@@ -384,6 +384,7 @@ Chi tiết ở F14 §4.4.
      artifacts/…                   output của step (diff, báo cáo check, findings)
      decisions/<decisionId>.json   state đã gửi tới Jev (đã che secret)
   worktrees/<sessionId>/           git worktree của session
+  pr-command/pr-*/                 (F10 R6e) bản sạch tạm cho lệnh tạo PR có `pr.env`; xoá khi lệnh xong
   logs/main-YYYYMMDD.log           log kỹ thuật của main (JSON lines); Phase 1 gồm cả stdout / stderr của engine
   logs/engine-YYYYMMDD.log         log kỹ thuật của engine (xoay vòng)
 ```

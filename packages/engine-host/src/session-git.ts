@@ -2,7 +2,7 @@
 // worktree (lấy lúc engine tạo, `workspace_json`), dùng chung `RepoMutex` của engine (INV-19) và `gh` đã resolve. Không
 // tin file `.git` trong cây (agent sửa được): commit, `merge-tree`, push đều đọc đúng repo của session.
 import path from 'node:path';
-import { type GhClient, type GitClient, type RepoMutex, createGitWorkspace, hasOrigin, pinGit } from '@aidev/adapter-git';
+import { type GhClient, type GitClient, type RepoMutex, createGitWorkspace, hasOrigin, type OriginAddress, pinGit, readOrigin } from '@aidev/adapter-git';
 import type { PinnedWorktree, SessionGitPort } from '@aidev/kernel';
 
 export interface SessionGitDeps {
@@ -16,7 +16,7 @@ export interface SessionGitDeps {
 /** `<common>/worktrees/<tên>` → `<common>` (gitdir của worktree liên kết do engine tạo). */
 const pinnedGit = (git: GitClient, r: PinnedWorktree): GitClient => pinGit(git, r.path, r.gitDir, path.dirname(path.dirname(r.gitDir)));
 
-export const originUrl = (git: GitClient, r: PinnedWorktree): Promise<string> => pinnedGit(git, r).out(r.path, ['remote', 'get-url', 'origin']);
+export const sessionOrigin = (git: GitClient, r: PinnedWorktree): Promise<OriginAddress | null> => readOrigin(pinnedGit(git, r), r.path);
 
 export function sessionGitPort(d: SessionGitDeps): SessionGitPort {
   const pinned = (r: PinnedWorktree): GitClient => pinnedGit(d.git, r);

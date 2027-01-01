@@ -15,7 +15,7 @@ import type { ScreenTarget } from '../../../shell/context.tsx';
 import { ChatView } from '../chat/ChatView.tsx';
 import { SessionHeader } from '../header/SessionHeader.tsx';
 import { useSessionDetail } from '../header/useSessionDetail.ts';
-import { ChangesTab } from '../changes/ChangesTab.tsx';
+import { ChangesTab, RoundChanges } from '../changes/ChangesTab.tsx';
 import { ChecksTab } from '../checks/ChecksTab.tsx';
 import type { DiffTarget } from '../checks/ReviewCards.tsx';
 import { useSessionChecks } from '../checks/useSessionChecks.ts';
@@ -26,7 +26,7 @@ import { PrHead } from '../../pr-review/PrHead.tsx';
 import { NeedYou } from '../need-you/NeedYou.tsx';
 import type { CardTarget } from '../../../components/approval/blocks.tsx';
 import { diffFileCount } from '../changes/model.ts';
-import { useSessionDiff } from '../changes/useSessionDiff.ts';
+import { useSessionDiff, type DiffRange } from '../changes/useSessionDiff.ts';
 import { EventsTab } from '../events/EventsTab.tsx';
 import { useSessionEvents } from '../events/useSessionEvents.ts';
 import { ChangesLimit } from '../steps/ChangesLimit.tsx';
@@ -86,6 +86,8 @@ function WorkflowSessionView({ session, onOpenInNewWindow, onOpenSession, eventT
   const [filter, setFilter] = useState<StepFilter | null>(null);
   // File mở từ thẻ (dòng vi phạm policy, F08 R10); object mới cho mỗi lần bấm. Tự đổi tab thì bỏ.
   const [openFile, setOpenFile] = useState<DiffTarget | null>(null);
+  // Vòng đang xem riêng ở tab Thay đổi (R12). Tự đổi tab thì về diff cả session.
+  const [round, setRound] = useState<DiffRange | null>(null);
   const { tabs, diff, checks, reviews } = useTabs(session, filter);
   const [tab, setTab] = useTab(session, Boolean(checks.data?.length || reviews.data?.length));
   const { up } = useEngineConnection();
@@ -98,6 +100,7 @@ function WorkflowSessionView({ session, onOpenInNewWindow, onOpenSession, eventT
   const openTab = (key: TabKey) => {
     setTab(key);
     setOpenFile(null);
+    setRound(null);
     clear();
   };
   const openFromCard = (target: CardTarget) => {
@@ -111,10 +114,14 @@ function WorkflowSessionView({ session, onOpenInNewWindow, onOpenSession, eventT
     openTab('changes');
     setOpenFile(target);
   };
+  const openRound = (range: DiffRange) => {
+    openTab('changes');
+    setRound(range);
+  };
   return (
     <div className="sv">
       <SessionHeader session={session} steps={steps} onOpenInNewWindow={onOpenInNewWindow} onOpenApproval={() => focusApproval.current?.()} />
-      <StepStrip sessionId={session.id} stepsQuery={stepsQuery} waiting={session} selected={filter} onSelect={setFilter} />
+      <StepStrip sessionId={session.id} stepsQuery={stepsQuery} waiting={session} selected={filter} onSelect={setFilter} onOpenDiff={tabs.some((x) => x.key === 'changes') ? openRound : undefined} />
       <PrHead session={session} />
       <GitConfigFailure session={session} />
       <PushBlocked session={session} />
@@ -133,7 +140,9 @@ function WorkflowSessionView({ session, onOpenInNewWindow, onOpenSession, eventT
           )}
           <div className="sv-body">
             <SessionTabs<TabKey> label={t('tabs.label')} tabs={tabs} active={active} onChange={openTab}>
-              {active === 'changes' ? (
+              {active === 'changes' && round !== null ? (
+                <RoundChanges key={round.iteration} sessionId={session.id} range={round} onLeave={() => setRound(null)} />
+              ) : active === 'changes' ? (
                 <ChangesTab sessionId={session.id} diff={diff} openFile={openFile} />
               ) : active === 'checks' ? (
                 <ChecksTab q={checks} reviews={reviews} filtered={filter !== null} diff={{ has: (path) => diffFiles.has(path), open: openDiff }} fromPr={session.fromPr} />

@@ -1,0 +1,18 @@
+/* Khối vòng của dải bước (F03 R12). Cao tối đa 40 % cửa sổ rồi cuộn, để hội thoại bên dưới luôn còn chỗ. */
+.rd-list { max-height: 40vh; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); }
+.rd-list > ol { list-style: none; margin: 0; padding: 0; }
+.rd-list > .sh-btn { margin: var(--space-2) 12px; }
+.rd-round + .rd-round { border-top: 1px solid var(--border); }
+.rd-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; width: 100%; padding: 8px 12px; border: 0; background: none; color: var(--fg); font: inherit; text-align: start; cursor: pointer; }
+/* Nằm sát mép khung cuộn, viền focus phải ở phía trong mới không bị cắt. */
+.rd-head:focus-visible { outline-offset: -2px; }
+.rd-why, .rd-label { color: var(--fg-muted); }
+.rd-steps { display: inline-flex; flex-wrap: wrap; gap: 2px 12px; min-width: 0; }
+.rd-step { display: inline-flex; align-items: baseline; gap: 4px; border: 0; background: none; white-space: nowrap; }
+.rd-result { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
+.rd-body { padding: 0 12px 10px 36px; overflow-wrap: anywhere; }
+.rd-body p { margin: 0 0 6px; }
+.rd-body ul { margin: 0 0 8px; padding-inline-start: 18px; }
+.rd-body > .sh-btn { margin-bottom: 8px; }
+.rd-comment { white-space: pre-wrap; }
+.rd-change { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

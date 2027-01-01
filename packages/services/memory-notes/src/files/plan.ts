@@ -6,6 +6,7 @@ import { lessonBody, mocText, unlink } from './body.ts';
 import { bodyBytes, entryText, hasHidden, mergePaths, mergeSources, mocLine, withLine, withStatus } from './entry-text.ts';
 import { isListed, LESSON_MOC, matchingMocs } from './moc.ts';
 import { repoPath } from './paths.ts';
+import { lessonSources, typedSource } from './sources.ts';
 import { lessonTags, oneLine, suggestId, suggestSummary, suggestType, validId } from './suggest.ts';
 import type { LessonAction, LessonChoice, LessonFile, LessonIssue, LessonPlan, LessonStamp, LessonStore } from './types.ts';
 
@@ -55,7 +56,7 @@ class Draft {
 interface Ready { choice: LessonChoice; action: LessonAction; id: string; summary: string; body: string; target: TeamEntry | undefined }
 
 /** Kiểm phần chưa cần viết file. `targets`: mục đã có mà nhiều bài học cùng nhắm tới thì không biết theo bài nào. */
-function check(c: LessonChoice, d: Draft, targets: ReadonlyMap<string, number>): LessonIssue[] {
+function check(c: LessonChoice, d: Draft, targets: ReadonlyMap<string, number>, repo: LessonStamp['repo']): LessonIssue[] {
   const { key, note, action = NEW } = c;
   const out: LessonIssue[] = [];
   const target = action.kind === 'new' ? undefined : d.byId.get(action.id);
@@ -66,7 +67,8 @@ function check(c: LessonChoice, d: Draft, targets: ReadonlyMap<string, number>):
   if (action.kind === 'deprecate') return out;
   for (const field of ['title', 'what', 'why', 'next'] as const) if (note[field].trim() === '') out.push({ key, code: 'incomplete', field });
   if (oneLine(c.summary ?? suggestSummary(note)) === '') out.push({ key, code: 'no_summary' });
-  if (note.sources.length === 0 && !(action.kind === 'update' && target?.frontmatter.sources?.length)) out.push({ key, code: 'no_source' });
+  if (c.source !== undefined && typedSource(c.source, repo) === null) out.push({ key, code: 'bad_source' });
+  else if (lessonSources(c, repo).length === 0 && !(action.kind === 'update' && target?.frontmatter.sources?.length)) out.push({ key, code: 'no_source' });
   if (action.kind !== 'update' && c.id !== undefined) {
     if (!validId(c.id)) out.push({ key, code: 'bad_id' });
     else if (d.taken.has(c.id)) out.push({ key, code: 'id_taken' });
@@ -94,14 +96,15 @@ function assignIds(choices: readonly LessonChoice[], d: Draft, date: string): { 
   return { ids, issues };
 }
 
-function frontmatter({ choice: { note, type }, action, id, summary, target }: Ready, date: string): MemoryFrontmatter {
+function frontmatter({ choice, action, id, summary, target }: Ready, { date, repo }: LessonStamp): MemoryFrontmatter {
+  const { note, type } = choice;
   const old = action.kind === 'update' ? target?.frontmatter : undefined;
   return {
     related: [], created: date, ...old, id, title: oneLine(note.title), summary, type: type ?? suggestType(note), status: 'active',
     paths: mergePaths(note.paths.flatMap((p) => repoPath(p) ?? []), old?.paths ?? []),
     tags: lessonTags([...note.tags, ...(old?.tags ?? [])], note.outcome),
     supersedes: action.kind === 'supersede' ? [action.id] : old?.supersedes ?? [],
-    sources: mergeSources(old?.sources ?? [], note.sources), updated: date,
+    sources: mergeSources(old?.sources ?? [], lessonSources(choice, repo)), updated: date,
   };
 }
 
@@ -138,7 +141,7 @@ function write(d: Draft, r: Ready, stamp: LessonStamp): LessonIssue[] {
   }
   if (action.kind !== 'deprecate') {
     if (memoryBodyIssue('howto', r.body) !== null) return [{ key, code: 'body_too_large', bytes: bodyBytes(r.body) }];
-    const f = frontmatter(r, stamp.date);
+    const f = frontmatter(r, stamp);
     const text = entryText(f, r.body);
     if (redactSecrets(text) !== text) return [{ key, code: 'secret' }];
     const field = d.put(action.kind === 'update' && target ? target.path : `${MEMORY_DIR}/${r.id}.md`, text, key, text);
@@ -160,7 +163,7 @@ export function buildLessonFiles(choices: readonly LessonChoice[], store: Lesson
   const ready: Ready[] = [];
   for (const choice of choices) {
     const { key, note, action = NEW } = choice;
-    const found = check(choice, d, targets);
+    const found = check(choice, d, targets, stamp.repo);
     const all = found.some((i) => i.code === 'id_taken') ? found : [...found, ...clashes.filter((i) => i.key === key)];
     const body = action.kind === 'deprecate' ? '' : unlink(lessonBody(choice, stamp), (id) => d.taken.has(id));
     if (action.kind !== 'deprecate') bytes[key] = bodyBytes(body);
