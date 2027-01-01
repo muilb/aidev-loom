@@ -26,7 +26,7 @@ export async function trialChecks(
   if (!plan?.ok || plan.defs.length === 0) throw fail('invalid_input', 'draft_invalid', 'Bản nháp có lỗi hoặc chưa có check nào');
   const now = await readChecks(config, project);
   if (now.configSha !== configSha) throw fail('conflict', 'config_moved', 'Commit cấu hình đã đổi sau khi xác nhận');
-  if (now.problem !== 'missing') throw fail('conflict', 'checks_exists', 'Commit cấu hình đã có .aidev/checks.yaml');
+  if (now.problem !== 'missing') throw fail('conflict', 'checks_exists', `Commit cấu hình đã có ${now.path}`);
   const results: CheckRunResult[] = [];
   try {
     await runChecks(port, project, configSha, plan, signal, results);

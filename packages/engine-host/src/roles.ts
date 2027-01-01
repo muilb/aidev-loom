@@ -1,7 +1,7 @@
 // Cổng vai trò của service-agents (F12 R6c; T-12-19): project còn trong app + ghi đè chuỗi (`service-project`),
 // `.aidev/roles.yaml` ở commit cấu hình (`service-config`, chỉ commit — thay đổi chưa commit không có hiệu lực, chỉ gắn cờ),
 // vai trò dùng trong workflow (`service-workflow-catalog`). service-agents không import các package đó (ADR-013 §3).
-import { pinConfigSha, stepRoleUses, ApiFailure } from '@aidev/contracts';
+import { configFileOf, pinConfigSha, stepRoleUses, ApiFailure } from '@aidev/contracts';
 import { type KernelRuntime, type KernelServices, type ProjectGate, type ReadScopeInfo, teamReadScope } from '@aidev/kernel';
 import { loadProjectLayer, type ProjectAgentConfig, type ProjectRolesRead, type RolesPorts } from '@aidev/service-agents';
 import { ConfigIssues, type ConfigGitPort, ROLES_YAML, configRef, parseRoles, readTeamConstraints } from '@aidev/service-config';
@@ -32,7 +32,7 @@ export function projectRolesReader(services: Pick<KernelServices, 'db'>, { confi
     const issues = new ConfigIssues();
     const { items, rejected, unreadable } = parseRoles(doc, issues);
     const pending = flagUncommitted ? ((await git.uncommitted(row.path, doc.sha, '.aidev')) ?? []) : [];
-    return { items, rejected, ...(unreadable ? { unreadable } : {}), errors: issues.errors, uncommitted: pending.includes(ROLES_YAML) };
+    return { items, rejected, ...(unreadable ? { unreadable } : {}), errors: issues.errors, ...(doc.path === undefined ? {} : { file: doc.path }), uncommitted: pending.some((p) => configFileOf(p) === ROLES_YAML) };
   };
 }
 

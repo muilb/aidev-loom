@@ -18,7 +18,7 @@ export interface SessionConfigSources {
   trustedCommands(projectId: string): Promise<readonly TrustCommand[]>;
   /** Khe `policy`: `PolicyFile` đã hợp (mặc định ∪ bản nhóm ∪ commit cấu hình); session không project → mặc định. */
   policySlot: SnapshotSlot;
-  /** Khe `pr`: khối `pr` ở commit cấu hình (F10 R6b); project không khai → khe trống. */
+  /** Khe `pr`: khối `pr` ở commit cấu hình (F10 R6b), kèm `file` khi khai ở `project.yml`; project không khai → khe trống. */
   prSlot: SnapshotSlot;
 }
 
@@ -46,8 +46,9 @@ export function sessionConfigSources(deps: SessionConfigDeps): SessionConfigSour
     prSlot: {
       key: 'pr',
       async build({ projectId, configAt }) {
-        const pr = projectId === null ? null : (await readProject(projectId, configAt)).pr;
-        return pr && Object.keys(pr).length > 0 ? pr : null;
+        if (projectId === null) return null;
+        const { pr, prFile } = await readProject(projectId, configAt);
+        return pr && Object.keys(pr).length > 0 ? { ...pr, ...(prFile === undefined ? {} : { file: prFile }) } : null;
       },
     },
     async trustedCommands(projectId) {

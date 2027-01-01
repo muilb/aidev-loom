@@ -1,6 +1,6 @@
 // Tham chiếu theo project của bản đang soạn (F05 R11, AC-05-14; T-05-21): vai trò tuỳ chỉnh, tên check, `restrict.providers`, `requires`.
 // Không có luật riêng: gọi đúng các hàm mà `session.create` và Xem trước dùng, ở đây chỉ đổi kết quả thành lỗi có đường dẫn và gợi ý.
-import { AGENT_ROLES, type ApiError, ApiFailure, type AppSettings, isAgentStep, stepRoleUses, type Workflow, type WorkflowDraftIssue } from '@aidev/contracts';
+import { AGENT_ROLES, CONFIG_FILES, type ApiError, ApiFailure, type AppSettings, isAgentStep, stepRoleUses, type Workflow, type WorkflowDraftIssue } from '@aidev/contracts';
 import type { ProviderRegistry } from '@aidev/kernel';
 import { type AgentServices, loadProjectLayer, type ProjectAgentConfig, type ProjectAgentLayer, requireProviders, roleRefusal } from '@aidev/service-agents';
 import { createSettingsStore } from '@aidev/service-settings';
@@ -17,6 +17,8 @@ export interface ProjectConfigCheck {
   checks: ApiFailure | null;
   /** Vì sao không dùng được `checks.yaml`; null = đọc được, hoặc không cần. */
   checksProblem: string | null;
+  /** File checks đang dùng; vắng = `checks.yaml`. */
+  checksFile?: string;
   /** Tên có trong `checks.yaml`, để gợi ý. */
   checkNames: readonly string[];
 }
@@ -41,9 +43,9 @@ type Found = Omit<ReferenceProblem, 'severity'>;
 const pathOf = (key: string) => key.split('.').map((k) => (/^\d+$/.test(k) ? Number(k) : k));
 
 const ROLE_TEXT: Readonly<Record<string, string>> = {
-  role_capability: 'chuỗi agent của vai trò này trong .aidev/roles.yaml có provider không ghi được file',
-  roles_file_invalid: 'file .aidev/roles.yaml của project không đọc được nên không dùng được vai trò tuỳ chỉnh',
-  role_instructions_invalid: 'vai trò này trong .aidev/roles.yaml có khai file hướng dẫn nhưng khai sai',
+  role_capability: 'chuỗi agent của vai trò này trong file roles của .aidev/ có provider không ghi được file',
+  roles_file_invalid: 'file roles trong .aidev/ của project không đọc được nên không dùng được vai trò tuỳ chỉnh',
+  role_instructions_invalid: 'vai trò này trong file roles của .aidev/ có khai file hướng dẫn nhưng khai sai',
   role_needs_implementer: 'bước ghi file cần vai trò có base implementer',
   role_needs_assistant: 'bước chat cần vai trò có base assistant',
   role_needs_reviewer: 'bước review cần vai trò có base reviewer',
@@ -58,7 +60,7 @@ function roleProblems(w: Workflow, scope: Scope): Found[] {
     const path = pathOf(key);
     const role = roleAt.get(key);
     if (code !== 'role_undeclared' || role === undefined) return { path, code, text: ROLE_TEXT[code] };
-    const where = project ? 'trong cài đặt app và .aidev/roles.yaml của project' : 'trong cài đặt app; chọn project để kiểm theo .aidev/roles.yaml';
+    const where = project ? 'trong cài đặt app và file roles trong .aidev/ của project' : 'trong cài đặt app; chọn project để kiểm theo .aidev/roles.yaml';
     return { path, code, text: `vai trò "${role}" chưa khai báo ${where}`, suggestion: nearest(role, [...AGENT_ROLES, ...custom]) };
   });
 }
@@ -83,14 +85,14 @@ async function providerProblems(w: Workflow, scope: Scope, skip: ReadonlySet<num
 }
 
 /** `fieldErrors` của bước `check`: `check_unknown: <tên>` hay `checks_missing`, `checks_invalid`… */
-function checkProblems(w: Workflow, { checks, checksProblem, checkNames }: ProjectConfigCheck): Found[] {
+function checkProblems(w: Workflow, { checks, checksProblem, checkNames, checksFile = CONFIG_FILES.checks }: ProjectConfigCheck): Found[] {
   return Object.entries(checks?.error.fieldErrors ?? {}).map(([key, value]) => {
     const path = pathOf(key);
     const code = value.split(':', 1)[0] ?? value;
-    if (code !== 'check_unknown') return { path, code, text: `không dùng được .aidev/checks.yaml ở commit cấu hình của project: ${checksProblem ?? value}` };
+    if (code !== 'check_unknown') return { path, code, text: `không dùng được ${checksFile} ở commit cấu hình của project: ${checksProblem ?? value}` };
     const names = w.steps[Number(path[1])]?.with?.['checks'];
     const name = Array.isArray(names) ? String(names[Number(path[4])]) : '';
-    return { path, code, text: `check "${name}" không có trong .aidev/checks.yaml của project`, suggestion: nearest(name, checkNames) };
+    return { path, code, text: `check "${name}" không có trong ${checksFile} của project`, suggestion: nearest(name, checkNames) };
   });
 }
 
