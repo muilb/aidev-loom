@@ -42,6 +42,16 @@ describe('dòng "Tạo PR" ở tab Tổng quan (T-10-30)', () => {
     expect(await within(git).findByText('App đoán loại host theo địa chỉ remote.')).toBeTruthy();
   });
 
+  it.each<[PrConfigView['method'], string | null]>([
+    ['gh', 'Máy chưa cài gh, hoặc gh chạy không tạo được PR (ví dụ chưa đăng nhập), thì app chỉ đưa link.'],
+    ['command', 'Lệnh chưa được tin cậy, chạy lỗi, quá giờ hoặc không in link PR dùng được thì app chỉ đưa link.'],
+    ['link', null],
+  ])('F10 R6: cách tạo `%s` → nói khi nào chỉ còn link', async (method, text) => {
+    const { git, row } = await rowOf({ host: 'github', resolvedHost: 'github', method, ...(method === 'command' ? { create: ['tao-pr'] } : {}) });
+    await within(git).findByText(/^GitHub · /);
+    expect([...(row()?.querySelectorAll('.pj-hint') ?? [])].map((n) => n.textContent)).toEqual(text === null ? [] : [text]);
+  });
+
   it('INV-21: project khai lệnh → hiện đủ lệnh, ký tự vô hình hiện thành mã', async () => {
     const { git, row } = await rowOf({ host: 'gitlab', resolvedHost: 'gitlab', method: 'command', create: ['glab', 'mr', 'create', '--title={title}', '--x=\u202Ea'] });
     expect(await within(git).findByText(/^GitLab · lệnh của project/)).toBeTruthy();

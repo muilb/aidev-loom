@@ -55,6 +55,16 @@ describe('T-04-35 — dòng báo engine dừng (F16 R29)', () => {
     await waitFor(() => expect(engine.restarts()).toBe(1));
   });
 
+  it.each([
+    ['vi', /do bản aidev mới hơn ghi.*Hãy cập nhật aidev.*Dữ liệu không bị thay đổi/],
+    ['ja', /新しいバージョンの aidev.*更新して.*データは変更されていません/],
+  ] as const)('AC-16-29: dữ liệu do bản app mới hơn ghi → bảo cập nhật app, không có "Thử lại" (%s)', async (lang, text) => {
+    const { engine } = await renderShellApp(lang);
+    act(() => engine.setConnection({ state: 'down', generation: 1, cause: 'fatal', restarting: false, problem: 'data_too_new' }));
+    expect((await screen.findByText(text)).getAttribute('role')).toBe('alert');
+    expect(banner()?.querySelector('button')).toBeNull();
+  });
+
   it('bỏ qua giá trị sai dạng và giá trị của lần mở engine cũ', async () => {
     const { engine } = await renderShellApp('vi');
     act(() => engine.setConnection({ state: 'ready', generation: 3 }));

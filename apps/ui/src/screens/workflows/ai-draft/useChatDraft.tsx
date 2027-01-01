@@ -26,19 +26,19 @@ export interface WorkflowDraftHost {
   view: ReactNode;
 }
 
-export function useChatDraft({ id: sessionId, projectId, attachments = [] }: Pick<SessionDetail, 'id' | 'projectId' | 'attachments'>, message: WorkflowComposer | undefined, chat: Pick<WorkflowDraftActions, 'canSend' | 'answering'> & Pick<KitChat, 'send'>): WorkflowDraftHost | null {
+export function useChatDraft({ id: sessionId, projectId, attachments = [] }: Pick<SessionDetail, 'id' | 'projectId' | 'attachments'>, message: WorkflowComposer | undefined, chat: Pick<WorkflowDraftActions, 'canSend' | 'answering'> & Pick<KitChat, 'send' | 'agent'>): WorkflowDraftHost | null {
   const { t } = useTranslation('f05');
   const [opened, setOpened] = useState<{ block: WorkflowDraftBlock; from: DraftRef } | null>(null);
   const returnFocus = useRef(false);
   if (projectId === null || message === undefined) return null;
-  const { canSend, answering, send } = chat;
+  const { canSend, answering, send, agent } = chat;
   const ask: WorkflowDraftActions['ask'] = (text, sources) => send(() => message.build(text, sources));
   const close = () => {
     returnFocus.current = true;
     setOpened(null);
   };
   return {
-    actions: { canSend, answering, ask, kit: { projectId, canSend, attached: attachments.map((a) => a.name), send }, open: (block, at) => setOpened({ block, from: { sessionId, ...at } }), returnFocus },
+    actions: { canSend, answering, ask, kit: { projectId, sessionId, agent, canSend, attached: attachments.map((a) => a.name), send }, open: (block, at) => setOpened({ block, from: { sessionId, ...at } }), returnFocus },
     view: opened && (
       <Suspense fallback={<p role="status">{t('common:status.loading')}</p>}>
         <WorkflowDraftView projectId={projectId} {...opened} canSend={canSend} ask={(problems) => ask(fixText(t('aiBlock.fixMessage'), problems, message.left))} onClose={close} />

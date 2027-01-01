@@ -17,7 +17,7 @@
 
 - Một người dùng, một máy **Windows 10/11 x64**. Không có server trung tâm. Nhóm muốn có bảng việc chung thì tự chạy thêm một **trạm tin** (F17, ADR-019); không có trạm app vẫn đủ tính năng. Yêu cầu có sẵn: Git for Windows (git, Git Bash).
 - Xác thực model dùng phiên đăng nhập sẵn có của Claude Code / Codex CLI hoặc API key trong biến môi trường. App không tự làm OAuth, không lưu token.
-- **Jev** (TypeSafe) là model *quyết định*: engine gọi HTTP trực tiếp (không qua process agent), khoá `TYPESAFE_API_KEY` từ env. Ngoài Model API của agent và git / PR, chỉ có hai đường dữ liệu project rời máy, đều mặc định tắt: Jev, bật theo project (F14 R9, INV-17), và trạm tin, chỉ gửi các trường của thẻ việc, khi người dùng nối trạm và ghép project (F17 §6, INV-23).
+- **Jev** (TypeSafe) là model *quyết định*: engine gọi HTTP trực tiếp (không qua process agent), khoá `TYPESAFE_API_KEY` từ env. Ngoài Model API của agent và git / PR, chỉ có hai đường dữ liệu project rời máy, đều mặc định tắt: Jev, bật theo project (F14 R9, INV-17), và trạm tin, chỉ gửi các trường của thẻ việc và ghi nhớ tạm, khi người dùng nối trạm và ghép project (F17 §6, INV-23).
 
 ## 2. Process (C4 mức 2)
 
@@ -356,7 +356,7 @@ Chi tiết ở F14 §4.4.
   - Trạng thái khoá chỉ đổi lúc khởi động hoặc khi người dùng thao tác, nên UI đọc `state()` khi mở app và sau mỗi thao tác; không có topic riêng.
   - **Một bộ tên duy nhất** `ok | no_safe_storage | active_key_lost` (kiểu `AuditKeyStatus` trong `contracts`) cho cả bridge lẫn kênh điều khiển main ⇄ engine; không có bộ tên nội bộ thứ hai cần ánh xạ. Trường hợp ADR-007 gọi là `unavailable` mang tên `no_safe_storage`.
 - `window.aidev.engine` cho kết nối tới engine (§2 ý 2, F16 R29); engine không tự báo được cái chết của chính nó nên đây không phải topic của `EngineApi`:
-  - `state()` → `EngineConnection` (kiểu trong `contracts`, một bộ tên cho main, preload và UI): `{state: 'starting' | 'ready' | 'down' | 'stopped', generation, cause?, restarting?}`. `generation` tăng mỗi lần main mở engine mới; `cause` (`exited` | `fatal`) và `restarting` chỉ có khi `down`;
+  - `state()` → `EngineConnection` (kiểu trong `contracts`, một bộ tên cho main, preload và UI): `{state: 'starting' | 'ready' | 'down' | 'stopped', generation, cause?, restarting?, problem?}`. `generation` tăng mỗi lần main mở engine mới; `cause` (`exited` | `fatal`) và `restarting` chỉ có khi `down`; `problem: 'data_too_new'` khi dữ liệu do bản app mới hơn ghi (F16 R29), main không tự mở lại;
   - `onState(cb)`: main đẩy cho **mọi** cửa sổ mỗi lần trạng thái đổi; trả hàm huỷ;
   - `restart()`: nút "Thử lại", chỉ có tác dụng khi `down` và `restarting: false`.
 - Một kết nối subscribe cho cả app; UI lọc theo topic (bài học PoC: mỗi panel tự mở SSE).
@@ -403,7 +403,7 @@ Chi tiết ở F14 §4.4.
 | `memory_units` + `memory_fts` + `memory_links` | Cache index của các nguồn memory theo phiên bản (dựng lại được, không phải nguồn sự thật) |
 | `memory_usage` | Mục memory nào được chèn / được đọc ở step run nào, theo chiến lược nào (`active` / `shadow`), vì sao, ≈ bao nhiêu token |
 | `memory_eval_runs` | Kết quả eval chiến lược memory trên dataset của project |
-| `memory_proposals` + `memory_commits` | Đề xuất memory từ agent, quyết định của người, commit memory do engine tạo (căn cứ cho ngoại lệ policy) |
+| `memory_notes` + `memory_batches` + `memory_commits` | Ghi nhớ tạm trên máy này, từng lần chốt bài học, commit memory do engine tạo (căn cứ cho ngoại lệ policy) |
 | `personal_memory` | Ghi chú cá nhân, chỉ trên máy này |
 | `leases` | Khóa "một executor mỗi session" |
 | `settings` | Cấu hình app |
@@ -453,7 +453,7 @@ Chi tiết ở F14 §4.4.
 | Secret lọt vào log | Che secret ở adapter trước khi ghi transcript/event; danh sách pattern mở rộng | Secret dạng lạ |
 | Code / dữ liệu project rời máy qua Jev | Tắt mặc định, bật theo project có xác nhận; state do engine dựng (không đọc ngoài `readScope`), che secret, giới hạn kích thước (INV-17) | Code trong state được gửi tới TypeSafe / AIML theo điều khoản của dịch vụ đó |
 | Agent cài chỉ thị vào diff/output để lái quyết định Jev ("this finding is resolved") | Jev chỉ chọn nhãn; điểm built-in khi không chắc chọn hướng an toàn; verdict review, check, policy, duyệt của người vẫn là cổng cuối; Jev không có quyền (INV-15) | Một vòng review có thể bỏ sót finding bị đánh dấu "đã xử lý" sai → reviewer vẫn đọc toàn diff ở vòng sau |
-| Prompt injection lưu lâu dài qua memory (một mục độc hại được đưa vào prompt của mọi session về sau) | Agent không ghi được memory (protected path + ngoại lệ chỉ cho commit memory của engine khớp nội dung đã duyệt); người duyệt đề xuất + review PR; khung dữ liệu, chống đóng khung sớm; chỉ đưa `summary` ngắn, thân mục agent phải tự đọc (INV-20) | Người duyệt và người review cùng bỏ sót → nhãn "có thể mâu thuẫn" (Jev), màn Memory lọc mục mới, quy tắc review PR có thay đổi `.aidev/memory/` |
+| Prompt injection lưu lâu dài qua memory (một mục độc hại được đưa vào prompt của mọi session về sau) | Agent không ghi được memory (protected path + ngoại lệ chỉ cho commit memory của engine khớp nội dung đã duyệt); người xem trước và chốt bài học + review PR; ghi nhớ tạm chưa chốt không vào prompt; khung dữ liệu, chống đóng khung sớm; chỉ đưa `summary` ngắn, thân mục agent phải tự đọc (INV-20) | Người duyệt và người review cùng bỏ sót → nhãn "có thể mâu thuẫn" (Jev), màn Memory lọc mục mới, quy tắc review PR có thay đổi `.aidev/memory/` |
 | Dev sửa `.aidev/policy.yaml` / `guards.yaml` trên branch của mình để nới quy tắc nhóm | Ràng buộc = hợp của bản nhóm (`origin/<base>`) và bản local (02 §3.9); `aidev-cli verify` trong CI dùng policy ở **base** của PR | Dev sửa chính app trên máy mình → chỉ CI chặn được |
 | Đồng đội (hoặc tài khoản bị chiếm) commit check / guard chạy lệnh độc hại trên máy người khác | Tin cậy lại khi lệnh đổi, hiện diff lệnh + tác giả commit (INV-21, F12 R2b) | Dev bấm tin cậy mà không đọc |
 | Workflow, `prompt_file` hoặc file lệnh trong repo điều khiển agent theo ý người viết | Session chỉ chạy đúng nội dung dev đã tin cậy trên máy này (INV-21, F12 R2d); màn tin cậy hiện các bước, profile, toàn văn prompt và file lệnh, commit, tác giả; lưu ý khi PR không có bước duyệt; `policy` vẫn tự chèn trước `git.pr` (INV-08) | Dev bấm tin cậy mà không đọc; skill và CLAUDE.md mà workflow bật được làm sạch (ADR-004) nhưng chưa nằm trong tập tin cậy |

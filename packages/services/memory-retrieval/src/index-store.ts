@@ -7,8 +7,8 @@ import { foldText } from './search-text.ts';
 /** Cổng DB của index: ghi trong transaction. */
 export type MemoryIndexDb = Pick<Db, 'prepare' | 'tx'>;
 
-/** Tăng khi đổi cách gộp chữ, cột lưu, hay cách nguồn `team` đọc một mục: version không đổi nhưng index đã lưu không dùng lại được. */
-const FORMAT = 1;
+/** Tăng khi đổi cách gộp chữ, bộ che secret, cột lưu, hay cách nguồn `team` đọc một mục: version không đổi nhưng index đã lưu không dùng lại được. */
+const FORMAT = 2;
 
 const AT = 'project_id = ? AND source = ? AND version = ?';
 const COLUMNS = ['tier', 'scope', 'kind', 'path', 'title', 'summary', 'status', 'tags_json', 'paths_json', 'provenance_json', 'needs_verify', 'verify_reason'] as const;

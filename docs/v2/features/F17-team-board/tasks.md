@@ -143,6 +143,7 @@ Làm theo thứ tự trong bảng, sau Đợt 5; cách làm ở [plan §12](plan
 | T-17-93 | **Bước ghép cột**: ví dụ dưới mỗi cột, phần chưa dùng tới, hỏi tên lạ, chọn lại cách đọc, nối vào màn thẻ nháp; E2E | R47, R48; AC-17-59, AC-17-60 | T-17-88, T-17-92 | C | cloud | int | 1 | done (#1064, #1065, #1066) |
 | T-17-94 | **Ghi rõ điều kiện xong do AI đề xuất**: nhận điều kiện xong từ gợi ý sprint thì lịch sử thẻ ghi "AI đề xuất, <người> nhận"; app gửi dấu này kèm lần lưu thẻ, trạm chỉ ghi vào lịch sử, không đổi quyền hay luật chuyển cột; trạm bản cũ từ chối thì app gửi lại không kèm dấu | R49 | T-17-90 | C | cloud | int | 2 | done (#1043) |
 | T-17-97 | **Lưu thẻ xong làm tiếp ngay được**: lệnh trên bảng chỉ báo xong khi bảng trên máy đã có thay đổi đó; người khác sửa thật thì vẫn báo như cũ | R24, R28 | T-17-52 | C | cloud | int | 2 | doing (#1209 đã vào; #1213; phần xếp hàng khi kéo thêm thẻ chờ trần dung lượng #1138) |
+| T-17-98 | **Ghi nhớ tạm của sprint và chọn bài học khi đóng sprint**: trạm giữ danh sách, app gửi, xem và chọn, màn xem trước dùng chung. Chia nhỏ sau khi Owner duyệt đặc tả và có plan | R50–R52; AC-17-64 … AC-17-67 | T-15-30 | C | cloud | int | 2 | todo |
 
 ## 2. Ghi chú
 
