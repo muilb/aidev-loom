@@ -69,6 +69,17 @@ describe('i18n-check theo namespace (T-12-11)', () => {
     expect(check(catalogs, new Map())).toContain('Thiếu tệp ja/f16.json');
   });
 
+  it('T-10-65: đọc cả <lang>/later/<ns>.json vào cùng namespace; khoá cấp một trùng tệp chính là lỗi', () => {
+    const root = path.join(tmp, 'nạp sau');
+    for (const lang of ['vi', 'ja']) {
+      write(`nạp sau/${lang}/f10.json`, JSON.stringify({ result: { none: 'x' }, tag: { ai: 'AI' } }));
+      write(`nạp sau/${lang}/later/f10.json`, JSON.stringify({ post: { send: 'y' }, ...(lang === 'ja' ? { tag: { bot: 'z' } } : {}) }));
+    }
+    const { catalogs, errors } = loadCatalogs(root);
+    expect([...(catalogs.vi?.keys.keys() ?? [])]).toEqual(['f10:result.none', 'f10:tag.ai', 'f10:post.send']);
+    expect(errors).toEqual(['Khoá cấp một "f10:tag" có ở cả tệp chính và tệp nạp sau của ja']);
+  });
+
   it('thiếu thư mục ngôn ngữ là lỗi', () => {
     const { errors } = loadCatalogs(path.join(tmp, 'nowhere'), ['vi']);
     expect(errors).toEqual(['Thiếu thư mục ngôn ngữ vi/']);

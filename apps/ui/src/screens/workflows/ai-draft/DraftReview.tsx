@@ -1,9 +1,10 @@
 // Màn xem bản nháp workflow do AI viết (F05 R12, AC-05-21, AC-05-22, AC-05-35; T-05-46). Chỉ để xem: không có nút nào ở đây ghi file hay chạy
 // workflow. Nơi gọi lo việc gửi tin "Nhờ AI sửa lỗi" và chuyển bản nháp sang ô soạn.
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../../engine/transport.ts';
 import { visibleCode, visibleName } from '../../sessions/common/visibleText.ts';
+import { FixButton } from '../../sessions/transcript/FixButton.tsx';
 import { WorkflowFullText } from '../editor/WorkflowFullText.tsx';
 import { readField } from '../editor/yaml-text.ts';
 import { StepsTable } from '../StepsPreview.tsx';
@@ -29,38 +30,10 @@ export interface DraftReviewProps {
   onClose(): void;
 }
 
-function FixButton({ errors, canSend, onFix }: Pick<DraftReviewProps, 'canSend' | 'onFix'> & { errors: readonly string[] }) {
-  const { t } = useTranslation('f05');
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState<string | null>(null);
-  const send = async () => {
-    setBusy(true);
-    setFailed(null);
-    try {
-      await onFix(errors.length > SENT ? [...errors.slice(0, SENT), t('aiDraft.moreErrors', { count: errors.length - SENT })] : errors);
-    } catch (err) {
-      setFailed(toApiError(err).code);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <>
-      <button type="button" className="sh-btn" disabled={busy || !canSend} onClick={() => void send()}>
-        {t('aiBlock.fix')}
-      </button>
-      {failed !== null && (
-        <p className="sh-error-line" role="alert">
-          {t('aiBlock.fixFailed', { code: failed })}
-        </p>
-      )}
-    </>
-  );
-}
-
-function Problems({ review, fix }: { review: DraftReviewState; fix: Pick<DraftReviewProps, 'canSend' | 'onFix'> }) {
+function Problems({ review, canSend, onFix }: { review: DraftReviewState } & Pick<DraftReviewProps, 'canSend' | 'onFix'>) {
   const { t } = useTranslation('f05');
   const { errors, warnings, checkError } = review;
+  const sent = errors.length > SENT ? [...errors.slice(0, SENT), t('aiDraft.moreErrors', { count: errors.length - SENT })] : errors;
   return (
     <>
       {checkError !== null && (
@@ -75,7 +48,7 @@ function Problems({ review, fix }: { review: DraftReviewState; fix: Pick<DraftRe
         <section className="sh-card wf-draft-errors" aria-label={t('aiDraft.errors', { count: errors.length })}>
           <h3>{t('aiDraft.errors', { count: errors.length })}</h3>
           <ul>{errors.map((e, i) => <li key={i}>{e}</li>)}</ul>
-          <FixButton errors={errors} {...fix} />
+          <FixButton label={t('aiBlock.fix')} failedText={(code) => t('aiBlock.fixFailed', { code })} canSend={canSend} onFix={() => onFix(sent)} />
         </section>
       )}
       {warnings.length > 0 && (
@@ -117,7 +90,7 @@ export function DraftReview({ projectId, draft, canSend, opened, onFix, onClose 
         {name === null ? t('aiDraft.untitled') : t('aiDraft.title', { title: visibleName(name) })}
       </h2>
       <p className="sh-hint">{t('aiDraft.about')}</p>
-      <Problems review={review} fix={{ canSend, onFix }} />
+      <Problems review={review} canSend={canSend} onFix={onFix} />
       <Missing items={draft.missing} />
       <MappingBox mapping={draft.mapping} state={review.mapping} />
       <AllowedBox grants={grants} steps={steps} promptFiles={draft.prompts.length} onShowText={() => full.current?.focus()} />

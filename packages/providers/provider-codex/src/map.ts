@@ -1,6 +1,6 @@
 // ThreadEvent của Codex SDK → AgentEvent (02 §5). Thuần, không I/O — test bằng fixture replay.
 import type { ThreadEvent, ThreadItem } from '@openai/codex-sdk';
-import { agentError, classifyErrorText, redactSecrets, ZERO_USAGE, type AgentEvent, type AgentEventOf, type Usage4, type UsageEvent } from '@aidev/contracts';
+import { agentError, classifyErrorText, markDied, redactSecrets, ZERO_USAGE, type AgentEvent, type AgentEventOf, type Usage4, type UsageEvent } from '@aidev/contracts';
 
 const SUMMARY_MAX = 300;
 
@@ -140,6 +140,11 @@ export function codexError(text: string): AgentEventOf<'error'> {
   return agentError(SCHEMA_REJECTED.test(text) ? 'internal' : classifyErrorText(text), text);
 }
 
+/** Lượt đứt mà không có `turn.completed` hay `turn.failed`. API từ chối schema thì vẫn là lỗi cấu hình, dù tiến trình đã mở phiên. */
+export function codexCut(text: string, st: CodexTurnState): AgentEventOf<'error'> {
+  return markDied(codexError(text), st.threadId !== undefined && !SCHEMA_REJECTED.test(text));
+}
+
 /**
  * 02 §5, AC-06-36: Codex exec báo rõ thread resume không còn bằng lỗi JSON-RPC của `thread/resume` (ghi từ CLI thật
  * 0.174: "thread/resume failed: no rollout found for thread id <id> (code -32600)"). Chỉ nhận khi id trong lỗi đúng là
@@ -154,7 +159,7 @@ export function isResumeMissing(text: string, resumeSessionId: string | undefine
 /** Event kết thúc khi lượt chạy hết (không abort / timeout). */
 export function codexTerminal(st: CodexTurnState, wantStructured: boolean): AgentEventOf<'done'> | AgentEventOf<'error'> {
   if (st.failure) return codexError(st.failure);
-  if (!st.completed) return codexError(`codex: lượt kết thúc mà không có turn.completed${st.lastStreamError ? ` (${st.lastStreamError})` : ''}`);
+  if (!st.completed) return codexCut(`codex: lượt kết thúc mà không có turn.completed${st.lastStreamError ? ` (${st.lastStreamError})` : ''}`, st);
   const base = { type: 'done' as const, sdkSessionId: st.threadId ?? '', finalText: st.finalText };
   if (!st.threadId) return agentError('internal', 'codex: không có thread id');
   if (!wantStructured) return base;

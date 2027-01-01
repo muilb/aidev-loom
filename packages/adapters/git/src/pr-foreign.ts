@@ -1,20 +1,10 @@
 // Commit có trên PR mà app không đẩy (F10 R8b; T-10-35): ai viết, đổi file nào, có chạm `.aidev/` không. Chỉ đọc kho trên máy;
 // bên gọi fetch branch của PR và `origin/<base>` trước.
-import { type AbortSignalLike, PR_FEEDBACK_LIMITS, type PrForeignCommits, type PrFeedbackTarget, redactSecrets } from '@aidev/contracts';
+import { type AbortSignalLike, isFlaggedFile, PR_FEEDBACK_LIMITS, type PrForeignCommits, type PrFeedbackTarget, redactSecrets } from '@aidev/contracts';
 import { commitOf } from './fetch.ts';
 import { type GitClient, assertFullSha, listAll } from './git.ts';
 import { compareTrees, isAncestor } from './proven-diff.ts';
 import { provenCommits } from './proven-objects.ts';
-
-/** File mà bước cài đặt hoặc kiểm tra sẽ chạy hay lấy lệnh từ đó: khai báo gói, file cấu hình viết bằng code, script, `.github/`, `.husky/`. */
-const FLAGGED = [
-  /^\.github\//i,
-  /(?:^|\/)\.husky\//i,
-  /\.config\.[cm]?[jt]s$/i,
-  /\.(?:cmd|bat|ps1|psm1|sh|bash)$/i,
-  /(?:^|\/)(?:package\.json|package-lock\.json|npm-shrinkwrap\.json|pnpm-(?:lock|workspace)\.yaml|\.pnpmfile\.[cm]?js|yarn\.lock|\.npmrc|\.yarnrc(?:\.yml)?|composer\.(?:json|lock)|cargo\.(?:toml|lock)|build\.rs|pyproject\.toml|setup\.(?:py|cfg)|requirements[^/]*\.txt|pipfile|gemfile|go\.mod|pom\.xml|build\.gradle(?:\.kts)?|makefile|justfile|directory\.build\.(?:props|targets)|[^/]+\.(?:cs|fs|vb)proj)$/i,
-];
-export const isFlaggedFile = (path: string): boolean => FLAGGED.some((re) => re.test(path));
 
 const BOT = /\[bot\](?:@users\.noreply\.github\.com)?$/i;
 

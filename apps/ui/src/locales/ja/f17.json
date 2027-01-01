@@ -385,6 +385,7 @@
     "release": "返却",
     "done": "完了を確認",
     "rework": "要修正",
+    "askAi": "AI にレビューを依頼",
     "cancel": "あとで",
     "reasonError": "最大 {{max}} 文字です。",
     "prLink": "PR のリンク",

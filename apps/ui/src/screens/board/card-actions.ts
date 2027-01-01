@@ -12,6 +12,8 @@ export interface CardActionSet {
   link: boolean;
   release: boolean;
   review: boolean;
+  /** "Nhờ AI review" (R21b): ai cũng bấm được, kể cả người phụ trách. */
+  askAi: boolean;
   /** Mình phụ trách thẻ nên phải chờ người khác review. */
   waitsForOther: boolean;
 }
@@ -25,6 +27,7 @@ export function cardActions({ card, claim }: BoardCard, me: Me | null, facts: { 
     link: (self || facts.needsPrLink) && can('review', { holdsClaim: claim !== null && claim.deviceId === me?.deviceId, prUrl: 'x' }),
     release: card.state === 'doing' && can('ready', { reason: 'x', lostContact: claim === null || claim.lost }),
     review: can('done', { confirmed: true }),
+    askAi: card.state === 'review' && card.prUrl !== null,
     waitsForOther: card.state === 'review' && me !== null && card.assigneeId === me.memberId,
   };
 }

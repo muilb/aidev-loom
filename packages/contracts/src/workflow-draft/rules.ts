@@ -2,6 +2,7 @@
 // trong `workflow.validate` với `author: 'ai'` rồi gắn số dòng. Bản sửa của workflow đang lưu chỉ bị chặn ở chỗ AI thêm hay làm rộng hơn.
 // Sau khi mở trong editor thì không áp nữa.
 import type { WorkflowGrants } from '../api/workflow-edit.ts';
+import { workflowSlashCalls } from '../api/workflow-trust.ts';
 import { parseWhen } from '../workflow-expr.ts';
 import { stepTextFiles } from '../workflow-refs.ts';
 import { isAgentStep, type Workflow, type WorkflowStep } from '../workflow.ts';
@@ -118,12 +119,21 @@ export function lostGuards(w: Steps, saved: Steps): LostGuard[] {
   });
 }
 
-export function workflowGrants(w: Steps): WorkflowGrants {
+function grantedSkills(w: Steps): 'all' | string[] {
+  const uses = w.steps.flatMap((s) => (isAgentStep(s) && s.with.skills !== undefined && s.with.skills !== 'off' ? [s.with.skills] : []));
+  return uses.includes('all') ? 'all' : [...new Set(uses.flat())];
+}
+
+/** `promptText`: nội dung file prompt theo đường dẫn nguyên văn trong YAML; `undefined` = chưa đọc được. */
+export function workflowGrants(w: Steps, promptText: (path: string) => string | undefined = () => undefined): WorkflowGrants {
   const ids = (has: (s: WorkflowStep) => boolean) => w.steps.filter(has).map((s) => s.id);
   return {
     edits: ids((s) => isAgentStep(s) && s.with.profile === 'workspace-write'),
     prs: ids((s) => s.uses === 'git.pr'),
     approvals: ids((s) => s.uses === 'approval'),
     promptFiles: [...new Set(stepTextFiles(w).map((f) => f.path))],
+    checks: ids((s) => CHECKING.has(s.uses)),
+    ...(stepTextFiles(w).every((f) => f.field !== 'prompt_file' || promptText(f.path) !== undefined) ? { commands: workflowSlashCalls(w, promptText).map((c) => c.token) } : {}),
+    skills: grantedSkills(w),
   };
 }

@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { AgentEventSchema, redactSecrets, type TranscriptEntry } from '@aidev/contracts';
+import { type AgentEvent, AgentEventSchema, redactSecrets, type TranscriptEntry } from '@aidev/contracts';
 
 export type TranscriptItem = TranscriptEntry['item'];
 
@@ -12,15 +12,18 @@ interface Line {
   item: TranscriptItem;
 }
 
-/** Che secret ở mọi chuỗi của một giá trị JSON (giữ cấu trúc, không phá JSON). */
+/** Che secret ở mọi chuỗi của một giá trị JSON, cả tên khoá (giữ cấu trúc, không phá JSON). */
 export function redactDeep<T>(v: T): T {
   if (typeof v === 'string') return redactSecrets(v) as T;
   if (Array.isArray(v)) return v.map((x: unknown) => redactDeep(x)) as T;
   if (v !== null && typeof v === 'object') {
-    return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, redactDeep(x)])) as T;
+    return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [redactSecrets(k), redactDeep(x)])) as T;
   }
   return v;
 }
+
+/** Event của provider đã che secret. Che trước khi bước kiểm khuôn `structured`, nên bản được lưu là bản đã kiểm. `sdkSessionId` giữ nguyên để còn tiếp phiên. */
+export const redactEvent = (e: AgentEvent): AgentEvent => (e.type === 'done' ? { ...redactDeep(e), sdkSessionId: e.sdkSessionId } : redactDeep(e));
 
 export function sessionDir(home: string, sessionId: string): string {
   return path.join(home, 'sessions', sessionId);

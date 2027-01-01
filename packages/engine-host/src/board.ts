@@ -1,12 +1,13 @@
 // Nối cổng của engine vào `service-board` (F17, plan §3): cài đặt trạm và khoá máy do main cất.
 import { withRefView } from '@aidev/adapter-git';
-import { API_VERSION, ApiFailure, type ApiName, apiError, type ApiOutput, type ApiParsedInput, type PrContinues, DEFAULT_BOARD_SETTINGS, type ExpectedWorkflow, type Workflow } from '@aidev/contracts';
+import { API_VERSION, ApiFailure, type ApiName, apiError, type ApiOutput, type ApiParsedInput, DEFAULT_BOARD_SETTINGS, type ExpectedWorkflow, type PrContinues, samePr, type Workflow } from '@aidev/contracts';
 import { forkSession, type HandlerRegistrar, runtimeOf } from '@aidev/kernel';
 import { type BoardDeps, registerBoardHandlers, type ReworkPort, type SessionPort } from '@aidev/service-board';
 import { createPrStore } from '@aidev/service-pr-feedback';
 import { createProjectStore } from '@aidev/service-project';
 import { createSettingsStore } from '@aidev/service-settings';
 import { askShared } from './ask-shared.ts';
+import type { PrCardPort } from '@aidev/service-pr-review';
 import type { RouterHost } from './router.ts';
 import type { StationKeyPort } from './station-key.ts';
 
@@ -123,7 +124,33 @@ export function cardInReview(dispatch: RouterHost['dispatch'] | undefined): (pr:
       if (err instanceof ApiFailure && err.error.code !== 'internal') return { board: null };
       throw err;
     });
-    return board?.cards.find(({ card }) => card.state === 'review' && card.prUrl === prUrl)?.card.id ?? null;
+    return board?.cards.find(({ card }) => card.state === 'review' && card.prUrl !== null && samePr(card.prUrl, prUrl))?.card.id ?? null;
+  };
+}
+
+/** Tên người viết khi trạm không còn thành viên đó, như GitHub ghi tài khoản đã xoá. */
+const GONE = 'ghost';
+
+/**
+ * Nội dung thẻ cho session review PR của thẻ (F17 R21b): chỉ đọc trạm. Đây là đường duy nhất đưa bình luận trên thẻ tới agent (R16).
+ * Không đọc được bình luận thì báo lỗi, không gửi thẻ thiếu bình luận mà người bấm không biết.
+ */
+export function cardForReview(dispatch: RouterHost['dispatch'] | undefined): PrCardPort {
+  const call = caller(dispatch);
+  const unreadable = () => new ApiFailure(apiError('conflict', 'Chưa đọc được thẻ từ trạm', { reason: 'card_unreadable' }));
+  return async ({ projectId, cardId, prUrl }) => {
+    const { board } = await call('query', 'board.get', { projectId });
+    // Chưa có bảng nào từ trạm thì chưa biết thẻ còn hay không: khác với thẻ đã rời "Chờ review".
+    if (!board) throw unreadable();
+    const card = board.cards.find((c) => c.card.id === cardId)?.card;
+    if (card?.state !== 'review' || card.prUrl === null || !samePr(card.prUrl, prUrl)) return null;
+    const { log } = await call('query', 'board.card', { projectId, cardId });
+    if (!log) throw unreadable();
+    const names = new Map(board.members.map((m) => [m.id, m.name]));
+    return {
+      title: card.title, request: card.request, criteria: [...card.criteria], rework: [...card.rework],
+      comments: log.comments.map((c) => ({ id: c.id, author: names.get(c.memberId) ?? GONE, at: c.at, text: c.text })),
+    };
   };
 }
 

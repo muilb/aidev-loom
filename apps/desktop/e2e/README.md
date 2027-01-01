@@ -84,6 +84,23 @@ có (AC-05-07); sửa file bằng chương trình khác khi chưa sửa và khi 
 thay bằng câu trả lời có sẵn. Mở file prompt đang có trên đĩa: chỉ ghi đè đúng bản đã mở, workflow khác đang dùng thì mang chữ sang tên khác
 (T-05-38). Ảnh chuẩn VI / JA: màn soạn có lỗi, chạy thử, hỏi khi file đổi.
 
+## Bắt đầu session từ một PR — T-10-62 (`start-from-pr.e2e.ts`)
+
+`gh` giả trả một PR đang mở theo khuôn GraphQL của GitHub; `origin` ghi link GitHub nhưng git đi về remote bare trên máy. Chọn PR, bỏ một bình
+luận, đồng ý chạy `check`; PR có commit mới ngay trước lúc bấm thì phải xem và đồng ý lại; review xong hiện nhận xét ở tab Kiểm tra; "Chạy lại"
+mở đúng PR đó. Không có ảnh chuẩn.
+
+## "Nhờ AI review" từ thẻ — T-10-62 (`team-board-ask-ai.e2e.ts`)
+
+Trạm thật và `gh` giả: thẻ có link PR và một bình luận, bấm nút trên thẻ thì hộp Session mới có đủ PR, nội dung thẻ và bình luận; session xong
+mà thẻ trên trạm không đổi (AC-17-62). Không có ảnh chuẩn.
+
+## Đăng nhận xét lên PR và phía người viết — T-10-66 (`pr-review-post.e2e.ts`)
+
+Đủ một vòng với `gh` giả: `implement` mở PR, một session khác review PR đó, xem trước rồi đăng một nhận xét; nhận xét thứ hai GitHub đã nhận
+nhưng app mất câu trả lời, "Kiểm tra lại" tìm thấy và không đăng thêm; người viết thấy góp ý có nhãn "AI", không chọn sẵn, chọn rồi giao sửa
+(AC-10-56, 57, 58, 61). Không gọi GitHub. Không có ảnh chuẩn.
+
 ## Lập sprint — T-17-81 (`sprint-plan.e2e.ts`)
 
 Từ soạn kế hoạch tới "Sẵn sàng" (AC-17-46, 49, 50): chọn tám thẻ, gán người và cỡ một lần, đổi thứ tự, mở lại app thì còn nguyên, đưa đi mở

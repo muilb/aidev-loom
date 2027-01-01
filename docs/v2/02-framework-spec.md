@@ -71,7 +71,7 @@ Mỗi step run ghi **vì sao nó chạy** (`cause`):
 - `goto`: do `on_fail.goto` từ một bước trượt;
 - `request_changes`: người bấm "Yêu cầu sửa";
 - `resume`;
-- `retry_transient`: lỗi tạm thời.
+- `retry_transient`: lỗi tạm thời; gồm bước `review`, hoặc bước có `fail_when`, chạy lại vì lần trước không cho ra kết quả (§3.7).
 
 Kèm `cause_step_run_id` = step run gây ra lần chạy này. **Vòng** (`iteration`) của session bắt đầu từ 1 và tăng mỗi lần có `goto` lùi hoặc `request_changes`. Mọi step run chạy sau đó mang số vòng mới. UI nhóm lịch sử theo vòng (F03 R12).
 
@@ -179,6 +179,7 @@ steps:
     uses: review
     with:
       criteria_file: prompts/review-pr.md   # đối chiếu yêu cầu, điều kiện xong; không lặp lại góp ý đã có
+      project_instructions: true            # kèm quy tắc của nhóm, app đọc ở branch base
       threshold: { max_critical: 1000, max_major: 1000 }
 ```
 - Một reviewer theo chuỗi của vai trò `reviewer` (project ghi đè Settings), như `implement-review`; bản đầu bỏ qua Codex trong chuỗi (F10 R20). Không có bên viết code nên `diversity` không loại mục nào.
@@ -244,6 +245,7 @@ Ngữ pháp tối thiểu: `<đường.dẫn>` (truthy) | `not <đường.dẫn>
 - `on_fail.goto` chỉ được nhảy **lùi** tới bước trước đó (không tạo vòng tiến).
 - `max_attempts` là số lần goto tối đa của cặp (bước fail, đích), **không tính lần chạy đầu**: `max_attempts: 3` → bước đích chạy lại tối đa 3 lần (tổng 4 lần); lần trượt thứ 4 hết lượt.
 - Bộ đếm `max_attempts` theo cặp (bước fail, đích), lưu ở bảng `loop_counters` và tăng **cùng transaction** với quyết định goto. Resume, crash hay restart không bao giờ reset bộ đếm (INV-18). Hết lượt → xử lý như `stop`.
+- **Bước soát không cho ra kết quả** (hết giờ, mất mạng, tiến trình AI chết; bước `review`, hoặc bước `agent` có `fail_when`): bước báo `cutOff`, `on_fail.goto` không nhảy lùi mà chạy lại chính bước đó, vẫn cùng vòng. Mỗi lần chạy lại tính một lượt vào bộ đếm của cặp (bước fail, đích). Tiến trình AI chết thì `continue` xử lý như `stop`. Chi tiết: F07 R3b.
 - `feedback: findings` → các finding đang `open`/`reopened` mà bước fail báo ra được đưa vào prompt của bước đích (step `agent` đọc `ctx.feedback`).
   - Danh sách finding đã đưa ghi vào `step_run_feedback`.
   - Finding đang `dismissed` (người bỏ qua) không được đưa vào feedback. Chỉ khi người mở lại (`finding.reopen`, F09 R12) nó mới về `reopened` và được đưa như finding đang mở (§10.3).
@@ -339,7 +341,7 @@ interface StepContext<C> {
 
 type StepResult<O> =
   | { status: 'passed'; output: O; findings?: Finding[]; coveredSources?: FindingSource[] }
-  | { status: 'failed'; reason: string; findings: Finding[]; output?: Partial<O>; coveredSources?: FindingSource[] }
+  | { status: 'failed'; reason: string; findings: Finding[]; output?: Partial<O>; coveredSources?: FindingSource[]; cutOff?: 'timeout' | 'network' | 'died' }  // cutOff: không có kết quả vì lý do bên ngoài (§3.7)
   | { status: 'waiting'; waitFor: 'approval' | 'input' | 'children'; token: string };
 ```
 
@@ -394,7 +396,7 @@ type AgentEvent =
   | { type: 'plugins_loaded'; plugins: { name: string; path?: string }[]; skills: string[]; truncated?: true } // F06 R2b, chỉ ghi transcript
   | { type: 'provider_session'; sdkSessionId: string } // F06 R17: phát khi hãng báo đã mở phiên, chỉ ghi transcript
   | { type: 'done'; sdkSessionId: string; finalText: string; structured?: unknown }
-  | { type: 'error'; code: AgentErrorCode; message: string; retryable: boolean; retryAfterMs?: number };
+  | { type: 'error'; code: AgentErrorCode; message: string; retryable: boolean; retryAfterMs?: number; died?: true };  // died: tiến trình AI thoát khi lượt đã bắt đầu mà chưa có kết quả (F07 R3b)
 ```
 `AbortSignalLike` là kiểu cấu trúc (`aborted`, `reason`, đăng ký listener) định nghĩa trong `contracts`, vì `contracts` không kéo type của DOM hay Node; provider cụ thể vẫn nhận `AbortSignal` thật *(ADR-009)*.
 
@@ -408,7 +410,7 @@ Quy tắc (mang từ PoC):
   - Kernel tính tổng của lượt = `session_total` − mốc của phiên (mốc = `session_total` của lượt trước cùng `sdkSessionId`; phiên mới = 0), thay cho tổng tạm của các `call`, rồi lưu mốc mới. Provider không giữ trạng thái giữa các lượt. Tổng âm → lỗi `internal`, không làm tròn về 0.
   - `costUsd` (tuỳ chọn): chi phí do vendor báo. Ở `session_total` cũng là số cộng dồn của phiên (Claude: `modelUsage[model].costUSD`, đo thật 2026-12-09) và được trừ mốc giống token. Provider không báo được (Codex) thì bỏ trống. Chi phí chỉ để hiển thị; budget tính theo token (§14.2).
   - Lượt lỗi không có `session_total` → kernel giữ tổng các `call`. Provider nào cũng phải phát ít nhất một `usage` mỗi lượt. Test contract kiểm việc cộng dồn khi resume bằng fixture của từng provider.
-- `error.code` ∈ `auth | quota | rate_limited | model_unavailable | transient | aborted | timeout | max_turns | schema | session_not_found | internal` (`max_turns`: vượt `limits.maxTurns`, không thử lại → step `failed: max_turns`). `transient` → kernel tự thử lại tối đa 2 lần có backoff; các mã khác (trừ `rate_limited`, `session_not_found`) → bước `failed`.
+- `error.code` ∈ `auth | quota | rate_limited | model_unavailable | transient | aborted | timeout | max_turns | schema | session_not_found | internal` (`max_turns`: vượt `limits.maxTurns`, không thử lại → step `failed: max_turns`). `transient` → kernel tự thử lại tối đa 2 lần có backoff (bước `review`: 1 lần, F07 R3b); các mã khác (trừ `rate_limited`, `session_not_found`) → bước `failed`.
 - `session_not_found` (`retryable: false`): `resumeSessionId` không còn ở phía provider.
   - Provider **chỉ** trả mã này khi SDK / CLI báo rõ phiên không tồn tại. Lỗi không rõ nguyên nhân vẫn là `internal`: map nhầm sẽ làm kernel lặng lẽ mở phiên mới và mất ngữ cảnh. `provider-testkit` có case cho cả hai chiều.
   - Kernel không fail bước: chat → phiên mới kèm trích đoạn, event `chat_context_reset` (F04 R3); bước workflow `continue_session` → phiên mới kèm gói bàn giao, event `agent_handoff` reason `session_not_found` (F06 R15).
@@ -709,6 +711,7 @@ session_inputs   -- Phase 3 (F18 §6): ảnh và file chữ đính kèm, theo y�
 pr_watch(pr_url PK, project_id FK, session_id FK, state, snapshot_json, head_sha, changed_at, approved, changes_requested, new_count, read_at, next_read_at, error)   -- Phase 3 (F10 R11, R12), migration 011: lần đọc gần nhất của PR do máy này tạo
              -- session_id: session đẩy gần nhất lên PR; state: open | merged | closed | unknown; snapshot_json: góp ý đã che secret, mỗi lần đọc thay bản cũ; error: mã lý do, không có thông điệp của `gh`
 pr_feedback_given(session_id FK, pr_url, remote_id, content_hash, PRIMARY KEY(session_id, remote_id))   -- Phase 3 (F10 R13), migration 011: góp ý nào đã giao cho session nào, ở bản nào (`remote_id` rỗng = chỉ giao ý ghi thêm); không có chữ của góp ý
+pr_review_posts(id, session_id FK, pr_url, account, state, review_url, finding_ids_json, created_at, updated_at)   -- Phase 3 (F10 R23), migration 017: mỗi lần bấm "Đăng lên PR" một dòng, ghi trước khi gửi; `state` = `sending | posted | unknown | failed`; `account` = tài khoản GitHub đã gửi; không có chữ đã đăng
 settings(key PK, value_json)
 schema_meta(version)
 ```
@@ -883,7 +886,7 @@ Thay đổi cấu hình **không** ảnh hưởng session đang chạy (snapshot
 
 `stateReason` của session `failed`: `step_failed`, `policy_violation`, `budget_exceeded`, `approval_rejected`, `approval_expired`, `agent_auth`, `agent_quota`, `agent_model_unavailable`, `workspace_error`, `config_error`, `interrupted`, `internal_error`.
 `reason` của step run (ngoài danh sách trên, ví dụ): `template_error`, `review_invalid`, `stuck`, `env_error`, `decision_uncertain`, `max_turns`, `output_limit`, `output_invalid`.
-Mã lỗi API: `invalid_input`, `not_found`, `conflict` (trạng thái không cho phép; `reason: workflow_changed` — workflow ở base đã chốt khác bản người dùng đã xem trước hoặc không còn, kiểm ngay sau khi chốt base và trước `trust_required`; cũng dùng cho `workflow.trust` khi file đã đổi so với bản đã hiện), `validation_failed` (workflow; khi cổng tạo session chặn thì kèm `reason`: `base_unavailable` — không chốt được commit base (project chưa có branch base, branch không có, chưa từng fetch được), `namespace_missing`, `namespace_taken` — không xác định được namespace `<user>`, `lfs_missing` — base dùng LFS mà máy thiếu `git lfs` (ba lý do tiền kiểm workspace, F10 R1), `requires_unmet` — thiếu yêu cầu của project hoặc file ràng buộc có major lạ 02 §3.9b, `constraints_invalid` — file ràng buộc nhóm (`project` / `policy` / `guards`) sai schema, kèm `problems` (major lạ là `requires_unmet`), `project_required` — workflow `workspace: worktree` mà không có project, `identity_missing` — thiếu danh tính git cho workflow có bước ghi file, F10 R4; thứ tự kiểm: `base_unavailable` → `namespace_missing` → `lfs_missing` → `trust_required` → `requires_unmet` → `constraints_invalid` → `project_required` → `identity_missing`, F02 R5, R7; ba lý do workspace đứng trước tin cậy vì chưa chốt được base thì chưa đọc được cấu hình ở commit cấu hình §3.9), `trust_required` (project cần tin cậy lại trước khi tạo session, kèm `{projectId, added, changed, removed}` — F12 R2b; hoặc workflow của project chưa tin cậy đúng nội dung, kèm thêm `workflow: {id, configSha, files: [{kind, path, reason: new | changed | unreadable}]}` — F12 R2d), `audit_unavailable` (engine không ghi được event audit nên từ chối lệnh ghi, kèm `{reason: 'no_safe_storage' | 'active_key_lost'}` — F13 R4b), `unsupported`, `internal` (`reason: engine_unavailable` — không có engine nhận lời gọi: engine đã thoát, đang chạy lại, hoặc kết nối đóng khi lời gọi còn chờ; §11 "Mất kết nối engine").
+Mã lỗi API: `invalid_input`, `not_found`, `conflict` (trạng thái không cho phép; `reason: workflow_changed` — workflow ở base đã chốt khác bản người dùng đã xem trước hoặc không còn, kiểm ngay sau khi chốt base và trước `trust_required`; cũng dùng cho `workflow.trust` khi file đã đổi so với bản đã hiện), `validation_failed` (workflow; khi cổng tạo session chặn thì kèm `reason`: `base_unavailable` — không chốt được commit base (project chưa có branch base, branch không có, chưa từng fetch được), `namespace_missing`, `namespace_taken` — không xác định được namespace `<user>`, `lfs_missing` — base dùng LFS mà máy thiếu `git lfs` (ba lý do tiền kiểm workspace, F10 R1), `requires_unmet` — thiếu yêu cầu của project hoặc file ràng buộc có major lạ 02 §3.9b, `constraints_invalid` — file ràng buộc nhóm (`project` / `policy` / `guards`) sai schema, kèm `problems` (major lạ là `requires_unmet`), `project_required` — workflow `workspace: worktree` mà không có project, `identity_missing` — thiếu danh tính git cho workflow có bước ghi file, F10 R4; thứ tự kiểm: `base_unavailable` → `namespace_missing` → `lfs_missing` → `trust_required` → `requires_unmet` → `constraints_invalid` → `project_required` → `identity_missing`, F02 R5, R7; `team_rules_unreadable` — có bước dùng `CLAUDE.md` hoặc skill của repo mà không đọc được ở branch base, F06 R2b, F07 R1d, kiểm sau cùng; ba lý do workspace đứng trước tin cậy vì chưa chốt được base thì chưa đọc được cấu hình ở commit cấu hình §3.9), `trust_required` (project cần tin cậy lại trước khi tạo session, kèm `{projectId, added, changed, removed}` — F12 R2b; hoặc workflow của project chưa tin cậy đúng nội dung, kèm thêm `workflow: {id, configSha, files: [{kind, path, reason: new | changed | unreadable}]}` — F12 R2d), `audit_unavailable` (engine không ghi được event audit nên từ chối lệnh ghi, kèm `{reason: 'no_safe_storage' | 'active_key_lost'}` — F13 R4b), `unsupported`, `internal` (`reason: engine_unavailable` — không có engine nhận lời gọi: engine đã thoát, đang chạy lại, hoặc kết nối đóng khi lời gọi còn chờ; §11 "Mất kết nối engine").
 
 Lệnh `pr.feedback.*` (F10 R14, Phase 3) dùng lại các mã trên, kèm `reason`: `conflict` với `feedback_changed`, `stopped_all` (bấm "Dừng hết" trong lúc đang giao, F17 R17), `fix_running` (mã session đang sửa đọc từ `pr.feedback`), `pr_not_open`, `pr_not_own_branch`, `pr_history_rewritten`, `pr_config_changed` (commit của người khác chạm `.aidev/`), `pr_commit_missing`, `pr_unreadable`, `card_in_review` (phải dùng "Cần sửa" trên thẻ). Bước `git.pr` đẩy tiếp vào PR cũ mà không đủ điều kiện → `workspace_error` với `pr_not_open` / `pr_head_moved` / `pr_unreadable`, session chạy tiếp được.
 

@@ -29,7 +29,7 @@ function boot() {
   const providers = createProviderRegistry();
   providers.register(createFakeProvider({ script: () => [{ kind: 'hang' }] }));
   const keyring = { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: randomBytes(32).toString('hex') }] };
-  const started = startEngine({ aidevHome: tempHome(), keyring, dbFile: ':memory:', providers, workflowsDir, hiddenWorkflows: [], onError: () => {} });
+  const started = startEngine({ aidevHome: tempHome(), keyring, dbFile: ':memory:', providers, workflowsDir, onError: () => {} });
   engine = started;
   let seq = 0;
   return async <R>(kind: 'command' | 'query', name: string, input: unknown): Promise<R> => {

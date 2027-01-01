@@ -77,6 +77,21 @@ describe('fail_when', { timeout: 120_000 }, () => {
     expect([x.runs('pr'), s.prCreates, s.remoteRef(x.workspace().branch)]).toEqual([[], [], '']);
   });
 
+  it('AC-07-30: bước tự soát hết giờ hay tiến trình AI chết → chạy lại chính nó, không gọi bước sửa; finding cũ vẫn mở', async () => {
+    const lost = [{ text: '', fail: 'timeout' as const }, { text: '', died: true }];
+    const s = await scenario({
+      files: () => ({}), workflows: { rieng: [agentStep(), soat(VERDICT, 'output.structured.verdict == fail', 4)] },
+      agent: (t) => (t.step === 'code' ? { 'a.ts': `export const a = ${t.attempt + 1};\n` } : undefined),
+      say: (t) => (t.step !== 'soat' ? undefined : t.attempt === 1 ? { text: '', structured: fail('thiếu kiểm null') } : (lost[t.attempt - 2] ?? { text: '', structured: PASS })),
+    });
+    const x = await s.create('rieng');
+    expect(await x.settled(), s.errors.join('; ')).toBe('succeeded');
+    expect([x.states('code'), x.states('soat')]).toEqual([['1:passed', '2:passed'], ['1:failed:step_failed', '2:failed:step_failed', '3:failed:step_failed', '4:passed']]);
+    expect(x.events('loop_iteration').map((e) => [e['cause'], e['toStep'], e['count']])).toEqual([['goto', 'code', 1], ['retry_transient', 'soat', 2], ['retry_transient', 'soat', 3]]);
+    expect(listed(s.turns.filter((t) => t.step === 'soat').at(-1))?.join()).toContain('thiếu kiểm null');
+    expect(x.findings().map((f) => f.state)).toEqual(['resolved']);
+  });
+
   it('AC-06-47: hai lần liền cùng lỗi → stuck, không gọi bước sửa thêm', async () => {
     const { x, end } = await start(soat(VERDICT, 'output.structured.verdict == fail', 5), () => fail('lỗi cũ'));
     expect(end).toBe('failed:step_failed');

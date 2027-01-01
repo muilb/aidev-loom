@@ -1,6 +1,6 @@
 // Luồng tin cậy (F12 R2b, INV-21): đọc lại commit cấu hình, chuyển "cần tin cậy lại", `project.trust`, chặn tạo session.
 import { ApiFailure, apiError, type Project, type TrustInfo } from '@aidev/contracts';
-import type { KernelServices } from '@aidev/kernel';
+import { type KernelServices, redactDeep } from '@aidev/kernel';
 import { type ProjectRow, type ProjectStore, createProjectStore, reviewMeta, teamRefOf, toProject, trustOf } from './store.ts';
 import { commandsHash as hashCommands, retrust } from '@aidev/service-config';
 import { type ConfigGitPort, trustDiff } from './trust-config.ts';
@@ -41,7 +41,7 @@ async function refreshReview(
     if (review.teamUnreadable !== null) return store.patch(current.id, () => ({ teamUnreadable: review.teamUnreadable })) ?? current;
     const { diff } = retrust(current.id, current.meta, review);
     const patched = store.patch(current.id, () => reviewMeta(review));
-    if (diff) emit({ type: 'trust_required', actor: 'system', payload: diff });
+    if (diff) emit({ type: 'trust_required', actor: 'system', payload: redactDeep(diff) });
     return patched ?? current;
   });
   return { row: next, files: review.files, teamSha: review.teamSha };

@@ -90,6 +90,12 @@ describe('bước review (T-07-09)', () => {
     expect(r).toMatchObject({ status: 'failed', reason: 'step_failed', findings: [{ reporter: 'soat#2', message: BUG.message }], output: { verdict: 'fail', reviews: [{ verdict: 'pass' }, { model: 'n', verdict: 'fail' }] } });
   });
 
+  it('F10 R20: diff bị cắt → output ghi file chưa đưa trọn; đủ thì không có khoá đó', async () => {
+    const unseen = { count: 1, total: 3, files: ['src/lon.ts'] };
+    const r = await setup({ review: { diff: () => Promise.resolve({ text: 'diff', truncated: true, unseen }) } }).run();
+    expect(ReviewStepOutputSchema.parse((r as { output: unknown }).output).unseen).toEqual(unseen);
+  });
+
   it('F18 R12: mọi reviewer nhận khối đính kèm ngay sau yêu cầu, trước diff, và đủ ảnh; không có ảnh hay đính kèm thì không có trường ảnh', async () => {
     const images = [{ kind: 'image' as const, mediaType: 'image/png' as const, path: '/x' }];
     const t = setup({ config: { reviewers: [{}, { role: 'sec' }] }, results: [ok(PASS), ok(PASS)], ctx: { attachments: { block: 'KHỐI ĐÍNH KÈM', images } } });
@@ -154,6 +160,24 @@ describe('bước review (T-07-09)', () => {
     expect(quota.fallbacks).toEqual(['soat#2']);
   });
 
+  it('AC-07-29: hết giờ, mất mạng, tiến trình AI chết giữa lượt → chạy lại được chính bước review; không khởi động được → `config_error`, dù cùng câu lỗi', async () => {
+    const say = 'Claude Code process exited with code 1';
+    const lost: AgentTurnResult = { ok: false, code: 'internal', message: say, agent: null };
+    const at = async (...results: AgentTurnResult[]) => {
+      const r = await setup({ results }).run();
+      return r.status === 'failed' ? [r.reason, r.cutOff ?? false] : [r.status];
+    };
+    expect(await at(err('timeout'))).toEqual(['step_failed', 'timeout']);
+    expect(await at(err('transient'), err('transient'))).toEqual(['step_failed', 'network']);
+    expect(await at({ ...lost, died: true })).toEqual(['step_failed', 'died']);
+    expect(await at(lost)).toEqual(['config_error', false]);
+    expect(await at(err('aborted'))).toEqual(['step_failed', false]);
+    expect(await at(err('auth'))).toEqual(['provider_auth', false]);
+    expect(await at(err('budget_exceeded'))).toEqual(['budget_exceeded', false]);
+    expect(await at(err('max_turns'))).toEqual(['max_turns', false]);
+    expect(await at(err('schema'), err('schema'))).toEqual(['review_invalid', false]);
+  });
+
   it('AC-07-16: cảnh báo ngữ cảnh ghi ở lượt đầu của reviewer đầu, có trần; output ghi ngữ cảnh đã dùng', async () => {
     const files = (dropped: string[]) => ({ files: () => Promise.resolve({ files: [{ path: 'config/a.yaml', text: 'a', chars: 1 }], dropped }) });
     const config = { reviewers: [{}, {}], context: [{ files: ['config/**'] }] };
@@ -174,6 +198,18 @@ describe('bước review (T-07-09)', () => {
     const edge = setup({ config: { context: [{ text: `${'x '.repeat(REVIEW_LIMITS.context / 2 - 10)}${key} hết` }] } });
     await edge.run();
     expect(edge.calls[0]?.prompt).not.toMatch(/ghp_/);
+  });
+
+  it('AC-07-02, INV-12: chữ đã che dài quá trần → cắt về trần, bước không sai khuôn; dài quá trần mà không có chỗ che → vẫn hỏi lại', async () => {
+    const said = (message: string, file = 'src/a.ts') => ok({ verdict: 'fail', findings: [{ ...BUG, file, message }] });
+    const masked = setup({ results: [said(`password: [REDACTED] ${'x'.repeat(4000)}`, `[REDACTED]/${'d'.repeat(1024)}`)] });
+    const r = await masked.run();
+    expect(r).toMatchObject({ status: 'failed', reason: 'step_failed' });
+    const [found] = r.status === 'failed' ? r.findings : [];
+    expect([masked.calls.length, found?.message.length, found?.file?.length]).toEqual([1, 4000, 1024]);
+    const long = setup({ results: [said('x'.repeat(4001)), ok(PASS)] });
+    expect(await long.run()).toMatchObject({ status: 'passed' });
+    expect(long.calls).toHaveLength(2);
   });
 
   it('R5: finding còn mở chốt ở đầu vòng: reviewer chạy sau không thấy finding reviewer trước vừa báo', async () => {

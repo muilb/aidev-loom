@@ -37,6 +37,9 @@ const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 /** Đoạn mã trong dòng: hai dãy dấu mã dài bằng nhau. Chỉ tìm trong một đoạn văn, vì đoạn mã không kéo dài qua dòng trống. */
 const CODE = /(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/g;
 
+/** Dãy dấu mã lẻ dài hơn mức này thì không bọc `@tên`: dấu bọc phải dài hơn dãy đó và lặp ở mỗi tên, bản đăng phình tới hàng trăm triệu ký tự. */
+const MAX_STRAY = 20;
+
 /** Một đoạn văn ngoài khối mã: bọc `@tên` bằng dãy dấu mã dài hơn mọi dấu mã lẻ trong đoạn, để dấu lẻ không ghép được với dấu vừa thêm. */
 function quoteParagraph(text: string): string {
   const spans = [...text.matchAll(CODE)];
@@ -48,7 +51,7 @@ function quoteParagraph(text: string): string {
   }
   plain.push(text.slice(from));
   const stray = Math.max(0, ...plain.flatMap((part) => [...part.matchAll(/`+/g)].map((run) => run[0].length)));
-  const tick = '`'.repeat(stray + 1);
+  const tick = stray > MAX_STRAY ? '' : '`'.repeat(stray + 1);
   return plain.map((part, i) => part.replace(MENTION, `${tick}@$1${tick}`) + (spans[i]?.[0] ?? '')).join('');
 }
 

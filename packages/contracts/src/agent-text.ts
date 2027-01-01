@@ -1,5 +1,5 @@
 // Hàm thuần quanh agent provider: phân loại lỗi theo văn bản, env allowlist (02 §5).
-import type { AgentErrorCode } from './agent.ts';
+import type { AgentErrorCode, AgentEventOf } from './agent.ts';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Phân loại lỗi từ văn bản (PoC: tiền tố quota:/auth:/model:) → AgentErrorCode. Provider dùng khi SDK không có mã.
@@ -98,4 +98,9 @@ export function pickAgentEnv(
     if (v !== undefined && keep.has(k.toUpperCase()) && !forced.has(k.toUpperCase())) out[k] = v;
   }
   return { ...out, ...AGENT_ENV_FORCED };
+}
+
+/** Lượt đứt mà không có kết quả: lỗi `internal` của lượt đã bắt đầu là tiến trình AI chết, mã khác giữ nguyên. */
+export function markDied(e: AgentEventOf<'error'>, started: boolean): AgentEventOf<'error'> {
+  return started && e.code === 'internal' ? { ...e, died: true } : e;
 }

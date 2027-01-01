@@ -56,7 +56,7 @@ async function start(o: Opts = {}) {
   }));
   const engine = startEngine({
     aidevHome: home, keyring: { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: randomBytes(32).toString('hex') }] }, providers: createProviderRegistry(), git: { ...git, gh: null },
-    workflowsDir, hiddenWorkflows: [], onError: (e) => errors.push(e), decisionProvider: await fakeDecisionProvider({ byQuestion: { triage: { label: 'docs', p: o.p ?? 0.9 } } }),
+    workflowsDir, onError: (e) => errors.push(e), decisionProvider: await fakeDecisionProvider({ byQuestion: { triage: { label: 'docs', p: o.p ?? 0.9 } } }),
   });
   engines.push(engine);
   const rt = runtimeOf(engine.services);
@@ -162,7 +162,7 @@ describe('bước decide trong engine (T-14-08)', () => {
     const errors: string[] = [];
     const engine = startEngine({
       aidevHome: tempHome(), keyring: { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: randomBytes(32).toString('hex') }] }, providers: createProviderRegistry(), git: null,
-      workflowsDir, hiddenWorkflows: [], onError: (e) => errors.push(String(e)), decisionProvider: await fakeDecisionProvider({}),
+      workflowsDir, onError: (e) => errors.push(String(e)), decisionProvider: await fakeDecisionProvider({}),
     });
     engines.push(engine);
     const send = (kind: 'query' | 'command', name: string, input: unknown) => engine.dispatch({ apiVersion: 1, id: name, kind, name, input } as never);

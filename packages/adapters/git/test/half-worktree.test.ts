@@ -22,7 +22,7 @@ async function setup(n = 3) {
     const create = (w: GitWorkspace = ws, name = branch) => createSessionWorktree(git, w, { ...at, branch: name });
     return {
       dir, create,
-      resume: (w: GitWorkspace = ws) => resumeSessionWorktree(git, w, { ...at, branchBase: branch }),
+      resume: (w: GitWorkspace = ws) => resumeSessionWorktree(git, w, { ...at, branchPrefix: branch.replace(/-.*$/, '-') }),
       /** Engine dừng đột ngột ở `during`: lần tạo không bao giờ chạy tiếp, nên không bước dọn nào chạy và dấu còn lại. */
       crash: (during: (args: string[]) => Promise<unknown>) =>
         new Promise<void>((stopped) => {

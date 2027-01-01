@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { request } from 'node:https';
 import { parseArgs } from 'node:util';
 import { EngineLockedError, acquireEngineLock } from '@aidev/adapter-store';
-import { STATION_PATHS } from '@aidev/contracts';
+import { redactSecrets, STATION_PATHS } from '@aidev/contracts';
 import { createInvite, listDevices, revokeDevice } from '@aidev/station-board';
 import { NotABackupError, restoreBackup } from '../backup/restore.ts';
 import { listBackups, startDailyBackup, writeBackup } from '../backup/snapshot.ts';
@@ -32,15 +32,16 @@ export interface CliIo {
   lastLaunch?(dataDir: string): Launch | null;
 }
 
-const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+/** Câu của một lỗi, đã che khoá: các dòng lỗi còn vào `station.log`. */
+const messageOf = (e: unknown): string => redactSecrets(e instanceof Error ? e.message : String(e));
 const when = (at: number): string => new Date(at).toLocaleString('sv-SE').slice(0, 16);
 const identity = ({ config, cert }: StationHome): string[] => [TEXT.address(stationUrl(config.host, config.port)), TEXT.fingerprint(cert.fingerprint)];
 class UsageError extends Error {}
 
 function explain(e: unknown): string {
   if (e instanceof SetupError) return TEXT.problems[e.problem];
-  if (e instanceof NotPrivateError) return TEXT.notPrivate(e.target, process.platform === 'win32');
-  if (e instanceof NotABackupError) return TEXT.notABackup(e.message);
+  if (e instanceof NotPrivateError) return TEXT.notPrivate(redactSecrets(e.target), process.platform === 'win32');
+  if (e instanceof NotABackupError) return TEXT.notABackup(messageOf(e));
   if (e instanceof EngineLockedError) return TEXT.alreadyRunning;
   return (e as NodeJS.ErrnoException).code === 'EADDRINUSE' ? TEXT.portInUse : TEXT.failed(messageOf(e));
 }

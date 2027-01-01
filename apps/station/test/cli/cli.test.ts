@@ -196,6 +196,32 @@ it('`start --log` ghi mọi dòng vào file; `status` nói bản sao lưu mới 
   expect(log).toContain('Chưa sao lưu được');
 });
 
+it('INV-12: khoá trong câu lỗi bị che trước khi vào `station.log` (lỗi sao lưu, lỗi khi trả lời app); dấu nhận dạng giữ nguyên', async () => {
+  // Khoá giả dựng lúc chạy để secret-scan không báo nhầm.
+  const key = `ghp_${'a1B2'.repeat(9)}`;
+  const dir = tempPath(`tram ${key} x`);
+  const logFile = path.join(tempPath(), '..', 'station.log');
+  const { run } = cli(dir);
+  await run('init', '--host', '127.0.0.1', '--port', '0');
+  const code = /: ([0-9A-Z]{26})$/m.exec((await run('invite', 'An')).text)?.[1];
+  const home = openHome(dir, Date.now());
+  home.db.prepare(`CREATE TRIGGER hong BEFORE INSERT ON devices BEGIN SELECT RAISE(ABORT, 'hỏng với ${key} nhé'); END`).run();
+  home.db.close();
+  fs.mkdirSync(`${dir}-backup`);
+  openToEveryone(`${dir}-backup`);
+  const server = cli(dir);
+  const { running } = await server.start(4, '--log', logFile);
+  const port = Number(/:(\d+)$/.exec(server.lines[1] ?? '')?.[1]);
+  await callStation(port, { pinned: home.cert, path: STATION_PATHS.join, method: 'POST', body: JSON.stringify({ code, deviceName: 'Máy bàn' }) });
+  server.stop.abort();
+  await running;
+  const log = fs.readFileSync(logFile, 'utf8');
+  expect(log).toContain('hỏng với [REDACTED] nhé');
+  expect(log).toContain('Chưa sao lưu được');
+  expect(log + server.lines.join()).not.toContain(key);
+  expect(log).toContain(shown(home.cert.fingerprint));
+});
+
 it('dữ liệu nằm trong thư mục chương trình lúc `start` → không chạy, lý do có trong file log; vẫn chụp được bản sao lưu', async () => {
   const dir = tempPath();
   const log = path.join(tempPath(), '..', 'station.log');

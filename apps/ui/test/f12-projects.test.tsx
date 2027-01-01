@@ -78,6 +78,28 @@ describe('Projects (T-12-06)', () => {
     expect(await screen.findByText('Đã tin cậy')).toBeTruthy();
   });
 
+  it('F12 R2 (T-05-63): đang tin cậy thì nút nói rõ; xong là đóng màn, không chờ đọc lại cấu hình và danh sách model', async () => {
+    const env = await setup();
+    await addByPath(env.user, 'D:\\repos\\slow checks');
+    await screen.findByText('pnpm test');
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const call = env.engine.call.bind(env.engine);
+    let trusted = false;
+    vi.spyOn(env.engine, 'call').mockImplementation(async (name, input) => {
+      if (name === 'project.trust') await gate;
+      // Sau khi tin cậy, các lần đọc lại này không bao giờ xong.
+      if (trusted && (name === 'project.config' || name === 'agents.resolve')) return new Promise<never>(() => {});
+      const out = await call(name, input);
+      if (name === 'project.trust') trusted = true;
+      return out;
+    });
+    await env.user.click(screen.getByRole('button', { name: 'Tin cậy project này' }));
+    expect((await screen.findByRole<HTMLButtonElement>('button', { name: 'Đang tin cậy…' })).disabled).toBe(true);
+    release();
+    expect(await screen.findByText('Đã tin cậy')).toBeTruthy();
+  });
+
   it('AC-12-37: "Để sau" → badge "chưa tin cậy"; tab Tổng quan › "Xem và tin cậy" mở lại đúng danh sách lệnh của trustInfo → trusted', async () => {
     const env = await setup();
     await addByPath(env.user, 'D:\\repos\\later checks');
