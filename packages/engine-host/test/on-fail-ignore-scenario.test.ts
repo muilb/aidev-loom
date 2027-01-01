@@ -16,14 +16,14 @@ describe('on_fail: ignore trong workflow tự viết', { timeout: 120_000 }, () 
     ['mất đăng nhập', { text: '', fail: 'auth' }, 'provider_auth'],
     ['hết giờ', { text: '', fail: 'timeout' }, 'step_failed'],
     ['tiến trình AI chết', { text: '', died: true }, 'internal_error'],
-  ])('AC-15-40: bước phụ ở giữa %s → commit và check vẫn chạy, session xong', async (_n, reply, reason) => {
+  ])('T-15-31: bước phụ ở giữa %s → commit và check vẫn chạy, session xong', async (_n, reply, reason) => {
     const s = await start([agentStep(), tomTat, commitStep(), checkStep(['unit'])], () => reply);
     const x = await s.create('rieng');
     expect(await x.settled(), s.errors.join('; ')).toBe('succeeded');
     expect([x.states('tom-tat'), x.states('commit'), x.states('test')]).toEqual([[`1:failed:${reason}`], ['1:passed'], ['1:passed']]);
   });
 
-  it('AC-15-40: bước phụ ở cuối hết hạn mức → session vẫn xong', async () => {
+  it('T-15-31: bước phụ ở cuối hết hạn mức → session vẫn xong', async () => {
     const s = await start([agentStep(), commitStep(), tomTat], () => ({ text: '', fail: 'quota' }));
     const x = await s.create('rieng');
     expect(await x.settled(), s.errors.join('; ')).toBe('succeeded');

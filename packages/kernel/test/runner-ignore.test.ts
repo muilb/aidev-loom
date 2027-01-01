@@ -38,19 +38,19 @@ const failed = (reason: StepRunReason, more: object = {}): StepResult => ({ stat
 const STOPPED: readonly StepRunReason[] = ['interrupted'];
 
 describe('on_fail: ignore', () => {
-  it.each(STEP_RUN_REASONS.filter((r) => !STOPPED.includes(r)))('AC-15-40: hỏng vì %s → bước giữ lý do, bước sau vẫn chạy, session xong', async (reason) => {
+  it.each(STEP_RUN_REASONS.filter((r) => !STOPPED.includes(r)))('T-15-31: hỏng vì %s → bước giữ lý do, bước sau vẫn chạy, session xong', async (reason) => {
     const { session, runs } = await run([agent('phu', PHU), agent('sau')], { phu: failed(reason) });
     expect(runs).toEqual([`phu:failed:${reason}`, 'sau:passed']);
     expect(session).toMatchObject({ state: 'succeeded', stateReason: null });
   });
 
-  it.each(['agent_quota', 'provider_auth', 'budget_exceeded'] as const)('AC-15-40: là bước cuối mà hỏng vì %s → session vẫn xong', async (reason) => {
+  it.each(['agent_quota', 'provider_auth', 'budget_exceeded'] as const)('T-15-31: là bước cuối mà hỏng vì %s → session vẫn xong', async (reason) => {
     const { session, runs } = await run([agent('lam'), agent('phu', PHU)], { phu: failed(reason) });
     expect(runs).toEqual(['lam:passed', `phu:failed:${reason}`]);
     expect(session.state).toBe('succeeded');
   });
 
-  it('AC-15-40: tiến trình AI chết, bước ném lỗi, hay chữ trong prompt không dựng được → đi tiếp', async () => {
+  it('T-15-31: tiến trình AI chết, bước ném lỗi, hay chữ trong prompt không dựng được → đi tiếp', async () => {
     const died = await run([agent('phu', PHU), agent('sau')], { phu: failed('step_failed', { cutOff: 'died' }) });
     expect([died.session.state, died.runs]).toEqual(['succeeded', ['phu:failed:step_failed', 'sau:passed']]);
     h?.dispose();
