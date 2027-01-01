@@ -1,5 +1,5 @@
 // "Ghi nhớ" của một sprint (F17 R51, R52; T-17-101): xem, thêm, sửa, "Muốn giữ". Chọn bài học là việc lúc đóng sprint (T-17-102).
-import { STATION_NOTE_LIMITS, type BoardSnapshot, type Sprint } from '@aidev/contracts';
+import type { BoardSnapshot, Sprint } from '@aidev/contracts';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { blankNote } from '../../../components/notes/blank-note.ts';
@@ -9,7 +9,9 @@ import { NoteForm, type NoteEditing } from '../../../components/notes/NoteForm.t
 import { NoteList } from '../../../components/notes/NoteList.tsx';
 import { useFocusPane, typingIn } from '../../../components/notes/useFocus.ts';
 import { toApiError } from '../../../engine/transport.ts';
+import { dayText } from '../../../i18n/day.ts';
 import { visibleName } from '../../sessions/common/visibleText.ts';
+import { deletedAt } from '../close/lessons-model.ts';
 import { newKey, toRows } from './notes-model.ts';
 import { NoteHistory } from './NoteHistory.tsx';
 import { LessonLine } from './LessonLine.tsx';
@@ -30,7 +32,7 @@ export interface NotesViewProps {
 
 /** Điều cần biết về cả danh sách. */
 function Notices({ q }: Pick<NotesViewProps, 'q'>) {
-  const { t } = useTranslation('f17');
+  const { t, i18n } = useTranslation('f17');
   if (q.isError && !q.data) return <p className="sh-error-line" role="alert">{t('notes.loadError', { code: toApiError(q.error).code })}</p>;
   if (!q.data) return <p role="status">{q.isPending && q.fetchStatus === 'idle' ? t('notes.offline') : t('common:status.loading')}</p>;
   const { sprint } = q.data;
@@ -38,7 +40,7 @@ function Notices({ q }: Pick<NotesViewProps, 'q'>) {
   return (
     <>
       {sprint.refused > 0 && <p className="sh-warn-line">{t('notes.refused', { count: sprint.refused })}</p>}
-      {sprint.closedAt !== null && <p className="sh-hint">{t('notes.closed', { days: STATION_NOTE_LIMITS.keepDays })}</p>}
+      {sprint.closedAt !== null && <p className="sh-hint">{t('notes.closed', { date: dayText(deletedAt(sprint.closedAt), i18n.language) })}</p>}
       {sprint.notes.length === 0 && <p>{t('notes.empty')}</p>}
     </>
   );

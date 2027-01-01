@@ -19,6 +19,8 @@ export function useClosing(projectId: string, board: BoardSnapshot, sprint: Spri
   const qc = useQueryClient();
   const [wantNext, setWantNext] = useState(false);
   const [draft, setDraft] = useState(() => suggestSprint(sprint, dayKey(new Date())));
+  /** Lệnh đóng của máy này đang gửi, đã xong, hoặc không rõ đã xong chưa vì mất câu trả lời. */
+  const [mine, setMine] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { cards, places, list } = useSprintPlaces(board, sprint.id);
   const mustOpen = places.toNext.length > 0;
@@ -29,16 +31,22 @@ export function useClosing(projectId: string, board: BoardSnapshot, sprint: Spri
     todo,
     bad: todo && next !== null && invalidSprint(next).size > 0,
     opensNext: next !== null,
-    error,
+    /** Sprint đã đóng, dù do máy nào, thì lỗi của lần bấm đóng không còn nghĩa. */
+    /** Sprint đã đóng mà không phải do lần bấm ở màn này. */
+    byOther: !mine,
+    error: todo ? error : null,
     /** true = sprint đã đóng. Đóng rồi thì không gửi lần hai: bước sau đó hỏng thì chỉ làm lại bước ấy. */
     run: async (): Promise<boolean> => {
       if (!todo) return true;
       setError(null);
+      setMine(true); // tin báo đã đóng có thể tới trước câu trả lời
       try {
         await engine.call('board.sprint.close', { projectId, sprintId: sprint.id, next, ...places });
         return true;
       } catch (err) {
-        setError(refusedText(t, toApiError(err)));
+        const e = toApiError(err);
+        setMine(mine || e.code === 'internal' || e.reason === 'station_offline');
+        setError(refusedText(t, e));
         return false;
       } finally {
         await refreshBoard(qc, projectId);

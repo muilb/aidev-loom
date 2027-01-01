@@ -141,7 +141,7 @@ it.each([[null], [NEXT]])('R52: máy khác đóng sprint lúc đang chọn (spri
   await r.user.click(button('Chọn bài học'));
   await r.user.click(box('Ghi nhớ 2'));
   await closeElsewhere(r, next);
-  expect(await screen.findByText('Sprint 3 đã đóng.')).toBeTruthy();
+  expect(await screen.findByText('Sprint 3 đã được máy khác đóng.')).toBeTruthy();
   expect(screen.getByRole('heading', { name: 'Đóng Sprint 3' })).toBeTruthy();
   expect([1, 2, 3, 4].map((n) => box(`Ghi nhớ ${n}`).checked)).toEqual([true, false, false, false]);
   expect(screen.queryByRole('button', { name: 'Đóng sprint, chọn sau' })).toBeNull();
@@ -155,7 +155,7 @@ it('R52: máy khác đóng sprint không có ghi nhớ nào → chỉ nói đã 
   const r = await openBoard();
   await r.user.click(button('Đóng sprint…'));
   await closeElsewhere(r, NEXT);
-  expect(await screen.findByText('Sprint 3 đã đóng.')).toBeTruthy();
+  expect(await screen.findByText('Sprint 3 đã được máy khác đóng.')).toBeTruthy();
   expect([screen.getByRole('heading', { name: 'Đóng Sprint 3' }) !== null, screen.queryByText(YIELD)]).toEqual([true, null]);
 });
 
@@ -283,4 +283,36 @@ it('tiếng Nhật', async () => {
   await screen.findByRole('button', { name: 'メモ（4）' });
   await user.click(button('スプリントを終了…'));
   expect(button('スプリントを終了し、後で選ぶ')).toBeTruthy();
+});
+
+it.each([['vi', 'Ghi nhớ', 'Chọn bài học', '31/01/2027'], ['ja', 'メモ', '教訓を選ぶ', '2027/01/31']] as const)('R52: sprint đã đóng từ trước (%s) → "Ghi nhớ" và phần chọn bài học nói đúng ngày trạm xoá, không nói lại 30 ngày', async (lng, open, choose, date) => {
+  const r = await openBoard({ lng, board: closedBoard(), notes: { notes: four(), closedAt: new Date(2027, 0, 1, 12).getTime() } });
+  await r.user.click(button('Sprint 3'));
+  await r.user.click(await screen.findByRole('button', { name: new RegExp(`^${open}[ （]`) }));
+  expect(await screen.findByText(new RegExp(`(sẽ bị xoá ngày |選ばれなかったメモは )${date}`))).toBeTruthy();
+  await r.user.click(await screen.findByRole('button', { name: choose }));
+  expect(screen.getByText(new RegExp(`(còn lại bị xoá ngày |件のメモは )${date}`))).toBeTruthy();
+  expect(screen.queryByText(/30/)).toBeNull();
+});
+
+it.each([
+  ['lệnh đóng xong', null, 'Sprint 3 đã đóng.'],
+  ['máy khác đóng trước một nhịp nên trạm từ chối', 'station_not_found', 'Sprint 3 đã được máy khác đóng.'],
+  ['trạm đã đóng nhưng mất câu trả lời', 'station_offline', 'Sprint 3 đã đóng.'],
+])('R8, R52: %s, và tin báo đổi không tới → màn tự đọc lại bảng, nói đúng ai đóng, không còn dòng lỗi', async (_why, reason, said) => {
+  const r = await openClose();
+  await r.user.click(button('Chọn bài học'));
+  const now = await r.engine.call('board.get', { projectId: WEB });
+  let closed = false;
+  r.engine.handle('board.get', () => (closed && now.board ? { ...now, board: { ...now.board, sprints: closedBoard().sprints } } : now));
+  r.engine.handle('board.sprint.close', () => {
+    closed = true;
+    if (reason) throw new ApiFailure(apiError('conflict', 'x', { reason }));
+    return { ok: true };
+  });
+  await r.user.click(button('Xem trước'));
+  await waitFor(() => expect(button('Đóng sprint và tạo PR').disabled).toBe(false));
+  await r.user.click(button('Đóng sprint và tạo PR'));
+  expect(await screen.findByText(said)).toBeTruthy();
+  expect(screen.queryByRole('alert')).toBeNull();
 });

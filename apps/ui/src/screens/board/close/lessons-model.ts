@@ -1,6 +1,9 @@
 // Chọn và chốt bài học của một sprint (F17 R52; T-17-102), hàm thuần.
-import type { StationNote, StationNoteDecide } from '@aidev/contracts';
+import { STATION_NOTE_LIMITS, type StationNote, type StationNoteDecide } from '@aidev/contracts';
 import { justChanged, mergedIds, type Pick, type PickNote, type PickState } from '../../../components/notes/lesson-pick.ts';
+
+/** Lúc trạm xoá các ghi nhớ không được chọn: tính từ lúc đóng sprint (R52). */
+export const deletedAt = (closedAt: number): number => closedAt + STATION_NOTE_LIMITS.keepDays * 86_400_000;
 
 /** Bài học đã chốt mà chưa có PR; không tính cái đã gộp vào bài khác. */
 export const waitingForPr = (notes: readonly StationNote[]): StationNote[] => notes.filter((n) => n.state === 'chosen' && n.mergedInto === null && n.lessonPrUrl === null);
