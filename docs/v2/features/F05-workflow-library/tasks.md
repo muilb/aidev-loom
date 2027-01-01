@@ -75,13 +75,13 @@ Trạng thái: **chờ Owner duyệt khi gộp PR [#849](https://github.com/muil
 | T-05-47 | **Mở trong editor**: chọn tên không trùng, chuyển bản nháp sang cửa sổ chính, xác nhận ở lần lưu đầu | `apps/ui/src/screens/workflows/` | AC-05-23 | T-05-46 | int | 1 | done (#1130) |
 | T-05-48 | **Lối vào ở màn Workflows và E2E bản đóng gói** | `apps/ui`, `apps/desktop/e2e/` | AC-04-18, AC-05-23 | T-05-47 | int | 1 | done (#1130) |
 | T-05-49 | **Mục lục của repo**: lệnh, skill, tài liệu; quét script, file mẫu, agent con, hook mà lệnh dựa vào | gói mới (kèm ADR), `engine-host` | AC-05-24 (engine) | T-05-43 | int | 2 | doing |
-| T-05-50 | **Bảng đối chiếu và kết luận**: khuôn, phần app kiểm bảng, màn hình, mục "Chưa dùng tới" | `contracts`, `apps/ui` | AC-05-24 | T-05-46, T-05-49 | int | 1 | doing (chờ trần dung lượng #1138) |
+| T-05-50 | **Bảng đối chiếu và kết luận**: khuôn, phần app kiểm bảng, màn hình, mục "Chưa dùng tới" | `contracts`, `apps/ui` | AC-05-24 | T-05-46, T-05-49 | int | 1 | done (#1232) |
 | T-05-51 | **Khai báo phần kit**: `workflow.kitCheck`, `workflow.kitImport`, khuôn danh sách workflow | `contracts/src/api/` | AC-05-25, AC-05-30 (khai báo) | — | main | 2 | done (#1081) |
 | T-05-52 | **Kit YAML, phần engine**: kiểm cả bộ, dùng lại phần dò của T-05-21; thêm dò prompt, `/lệnh`, skill; chép kèm đổi tên; dùng chung prompt giống hệt; báo khi vượt 500 workflow | `workflow-library/src/kit.ts`, `engine-host` | AC-05-25 đến AC-05-29 (engine), INV-21 | T-05-51 | int | 2 | done (#1112) |
 | T-05-53 | **Kit YAML, màn hình** "Nhập kit": bảng kiểm, chọn dòng, đổi tên; xác nhận khi Lưu một bản chưa xác nhận | `apps/ui/src/screens/workflows/` | AC-05-25, AC-05-26, AC-05-27 | T-05-52 | int | 1 | done (#1093, #1131) |
-| T-05-54 | **Kit qua AI, danh sách workflow**: phần kèm, đọc và kiểm danh sách, trần 60 file và ô chọn nhóm cho kit trong repo, trần F18 cho kit ngoài repo | `contracts`, `apps/ui` | AC-05-30, AC-05-31, AC-05-33 | T-05-50, T-05-51 | int | 1 | doing (chờ trần dung lượng #1138) |
-| T-05-55 | **Kit qua AI, nhớ trạng thái**: bảng, mã băm nội dung kit, dọn cùng chat | gói của T-05-49, migration | AC-05-32 (engine) | T-05-54 | int | 3 | todo |
-| T-05-56 | **Kit qua AI, soạn lần lượt**: trạng thái từng mục, làm tiếp, báo kit đã đổi | `apps/ui` | AC-05-30, AC-05-32 | T-05-55 | int | 1 | todo |
+| T-05-54 | **Kit qua AI, danh sách workflow**: phần kèm, đọc và kiểm danh sách, trần 60 file và ô chọn nhóm cho kit trong repo, trần F18 cho kit ngoài repo | `contracts`, `apps/ui` | AC-05-30, AC-05-31, AC-05-33 | T-05-50, T-05-51 | int | 1 | done (#1232) |
+| T-05-55 | **Kit qua AI, nhớ trạng thái**: bảng, mã băm nội dung kit, dọn cùng chat | gói của T-05-49, migration | AC-05-32 (engine) | T-05-54 | int | 3 | done (#PR) |
+| T-05-56 | **Kit qua AI, soạn lần lượt**: trạng thái từng mục, làm tiếp, báo kit đã đổi | `apps/ui` | AC-05-30, AC-05-32 | T-05-55 | int | 1 | done (#PR) |
 | T-05-57 | **E2E bản đóng gói cho kit** và kịch bản kit trong `.aidev/workflows/` | `apps/desktop/e2e/`, `engine-host/test/` | AC-05-26, AC-05-29 | T-05-53, T-05-56 | int | 1 | doing (#1157: phần kit YAML) |
 | T-05-58 | **Thử với quy trình và kit thật** | `docs/plans/phase3/` | — | T-05-50, T-05-56 | main | 0 | todo |
 | T-05-59 | **Báo những file workflow đang bị bỏ mà không nói** (lỗi có sẵn, không chờ đặc tả này): `.yml` trong `.aidev/workflows/`; phần dư khi quá 500 workflow | `adapters/git/src/config-read.ts`, `workflow-catalog` | F05 R1 | — | int | 1 | done (#1085) |
