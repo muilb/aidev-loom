@@ -5,6 +5,7 @@
 import { z } from 'zod';
 import { CommitShaSchema, UntrustedCommandDiffSchema } from './api/trust.ts';
 import { type AbortSignalLike, IdSchema } from './common.ts';
+import { CONFIG_FILES } from './config-files.ts';
 import { utf8Bytes } from './memory.ts';
 import { FindingSeveritySchema } from './finding.ts';
 import type { CheckRunner } from './step.ts';
@@ -80,6 +81,8 @@ export interface CheckDef {
   exclusive?: string;
   continueOnFail: boolean;
   retryOnFlaky: number;
+  /** File khai check này, để so đúng tập đã tin cậy (INV-21); vắng = `checks.yaml` (02 §3.9). */
+  file?: string;
 }
 
 /** `checks.yaml` đã parse → danh sách `CheckDef` theo thứ tự khai báo. */
@@ -227,15 +230,15 @@ export interface CheckGateway extends ChecksRunner {
 
 /**
  * `checks.yaml` đã parse → `CheckPlan` cho `names` theo đúng thứ tự `names` (hàm thuần cho `CheckGateway.prepare`).
- * Tên đầu tiên không có trong file → `{ok: false, message: 'check_unknown: <tên>'}`.
+ * `path` = file đã đọc, ghi vào từng check. Tên đầu tiên không có trong file → `{ok: false, message: 'check_unknown: <tên>'}`.
  */
-export function planChecks(file: ChecksFile, names: readonly string[]): CheckPrepared {
+export function planChecks(file: ChecksFile, names: readonly string[], path?: string): CheckPrepared {
   const all = new Map(checkDefs(file).map((def) => [def.name, def]));
   const defs: CheckDef[] = [];
   for (const name of names) {
     const def = all.get(name);
     if (!def) return { ok: false, message: `${CHECK_UNKNOWN}: ${name}` };
-    defs.push(def);
+    defs.push(path === undefined || path === CONFIG_FILES.checks ? def : { ...def, file: path });
   }
   return { ok: true, defs, cacheDirs: file.cache_dirs, sharedCache: file.shared_cache };
 }

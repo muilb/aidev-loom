@@ -16,11 +16,11 @@ export interface GuardScriptHost {
   close(sessionId: string): Promise<void>;
 }
 
-/** Guard trong snapshot. `source: 'app'` = Settings › Bảo mật; vắng = khai trong `.aidev/`, phải được tin cậy (INV-21). */
-export type SnapshotGuard = GuardDef & { source?: 'app' };
+/** Guard trong snapshot. `source: 'app'` = Settings › Bảo mật; vắng = khai trong `.aidev/`, phải được tin cậy (INV-21); `file` = file khai nó, vắng = `guards.yaml`. */
+export type SnapshotGuard = GuardDef & { source?: 'app'; file?: string };
 
 /** So guard `.aidev/` với tập đã tin cậy của snapshot (INV-21; `service-config`): diff lệnh chưa tin cậy, null = đủ. */
-export type GuardTrust = (req: { snapshotHash: string; projectId: string; guards: readonly GuardDef[] }) => TrustDiff | null;
+export type GuardTrust = (req: { snapshotHash: string; projectId: string; guards: readonly SnapshotGuard[] }) => TrustDiff | null;
 
 export interface SessionGuardsOptions {
   sessionId: string;

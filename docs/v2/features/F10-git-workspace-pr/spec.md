@@ -64,7 +64,7 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
   - **Đổi hành vi so với Phase 2:** remote là thư mục trên máy (hoặc địa chỉ không suy được trang web), đã push → `compare` không có `url`; Phase 2 trả `local`. Lý do: `local` nay chỉ có nghĩa là chưa push, và người dùng vẫn sao chép được nội dung PR (R6d). Phần code và test phải sửa khi làm ghi ở §6.
   - **Mục nguồn gốc** trong body: phiên bản aidev, workflow + hash snapshot, provider/model từng vai trò, kết quả từng check (`checkedSha`), verdict review, các lần policy override và finding bị bỏ qua **kèm lý do**, quyết định Jev đã dùng, commit memory. Người review và CI (`aidev-cli verify`, 01 §6) đọc được mà không cần app.
   - Tiêu đề và body được dựng (và che secret, INV-12) một lần, trước khi thử: `gh`, lệnh của project và bản để sao chép (R6d) dùng cùng nội dung.
-- R6b. **Loại host**: khoá `pr.host` trong `.aidev/project.yaml` (02 §12.1), một trong `auto` (mặc định) · `github` · `gitlab` · `bitbucket` · `other`.
+- R6b. **Loại host**: khoá `pr.host` trong `.aidev/project.yaml` (02 §12.1), một trong `auto` (mặc định) · `github` · `gitlab` · `bitbucket` · `other`. Đuôi `.yml` cũng được nhận (02 §3.9).
   - `auto` đoán theo tên host của remote như hiện nay: có nhãn `gitlab` (hoặc bắt đầu bằng `gitlab-`) → `gitlab`, `bitbucket.org` → `bitbucket`, còn lại → `github`.
   - Nhóm dùng host tự dựng có tên miền riêng khai báo đúng loại để link không bị đoán sai.
   - Khối `pr` sai schema → không tạo được session (`constraints_invalid`, 02 §13), như phần còn lại của `project.yaml`.

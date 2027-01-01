@@ -84,7 +84,7 @@ Memory là **tri thức**, không phải danh sách việc hay trạng thái "ai
 - R11. **`Packer`**: nhận `Selection` + trần token (R46) → khối văn bản (R26). Ước lượng token bằng bộ đếm cục bộ (không gọi API); số ghi lại là **ước lượng**.
 - R12. **`Consolidator`**: `{ id, propose(episodes, existing) → Proposal[] }`. Chỉ tạo đề xuất (R37); không ghi file, không commit.
 - R13. **`MemoryEval`**: chạy các chiến lược trên dataset của project, trả chỉ số chất lượng và chi phí (R50–R53).
-- R14. **Registry và cấu hình**: chiến lược là **built-in**, đăng ký theo `id`; thêm chiến lược = code + ADR (ADR-011). Cấu hình của project (`.aidev/memory.yaml` ở commit cấu hình, ghi đè được ở màn Projects › tab Memory):
+- R14. **Registry và cấu hình**: chiến lược là **built-in**, đăng ký theo `id`; thêm chiến lược = code + ADR (ADR-011). Cấu hình của project (`.aidev/memory.yaml` ở commit cấu hình, đuôi `.yml` cũng được nhận theo 02 §3.9, ghi đè được ở màn Projects › tab Memory):
   ```yaml
   level: standard                     # lean | standard | deep (R46)
   retrieval: { active: score@1, shadow: [navigate@1] }

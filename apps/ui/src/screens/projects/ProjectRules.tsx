@@ -1,21 +1,11 @@
 // Guard và policy của project, chỉ xem (F12 R11, R17; AC-12-13; T-12-30). Sửa bằng cách commit file `.aidev/`.
 // Danh sách guard là bản engine đang dùng (bản nhóm hợp commit cấu hình); file có thay đổi chưa commit → cảnh báo.
 // `project.config` không trả nội dung `policy.yaml` → chỉ hiện trạng thái file, nói rõ là app chưa hiện được nội dung.
-import type { ProjectConfigOutput } from '@aidev/contracts';
+import { CONFIG_FILES, type ProjectConfigOutput } from '@aidev/contracts';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
-import { GUARDS_FILE, POLICY_FILE, fileState } from './security-model.ts';
-
-/** Cảnh báo file `.aidev/` có thay đổi chưa commit (AC-12-13); dùng chung với tab Ràng buộc nhóm. */
-export function Uncommitted({ files, path }: { files: ProjectConfigOutput['files']; path: string }) {
-  const { t } = useTranslation('f12');
-  if (fileState(files, path) !== 'uncommitted') return null;
-  return (
-    <p className="pj-warn" role="note">
-      <strong>{t('projects.security.uncommitted')}</strong> {t('projects.security.uncommittedHint', { file: path })}
-    </p>
-  );
-}
+import { configFileView } from './config-file-model.ts';
+import { ConfigFileNotes } from './ConfigFileNotes.tsx';
 
 function GuardTable({ items }: { items: ProjectConfigOutput['guards']['items'] }) {
   const { t } = useTranslation('f12');
@@ -70,21 +60,22 @@ export function ProjectGuardList({ guards }: { guards: ProjectConfigOutput['guar
   );
 }
 
-export function ProjectRules({ config: { guards, files } }: { config: ProjectConfigOutput }) {
+export function ProjectRules({ config }: { config: ProjectConfigOutput }) {
   const { t } = useTranslation('f12');
   const id = useId();
+  const policy = configFileView(config, CONFIG_FILES.policy);
   return (
     <>
       <section className="sh-card" aria-labelledby={`${id}-guards`}>
         <h3 id={`${id}-guards`}>{t('projects.security.guards.title')}</h3>
-        <p className="pj-hint">{t('projects.security.guards.hint', { file: GUARDS_FILE })}</p>
-        <Uncommitted files={files} path={GUARDS_FILE} />
-        <ProjectGuardList guards={guards} />
+        <p className="pj-hint">{t('projects.security.guards.hint', { file: configFileView(config, CONFIG_FILES.guards).path })}</p>
+        <ConfigFileNotes config={config} file={CONFIG_FILES.guards} />
+        <ProjectGuardList guards={config.guards} />
       </section>
       <section className="sh-card" aria-labelledby={`${id}-policy`}>
         <h3 id={`${id}-policy`}>{t('projects.security.policy.title')}</h3>
-        <p>{t(`projects.security.policy.${fileState(files, POLICY_FILE) === 'absent' ? 'absent' : 'present'}`, { file: POLICY_FILE })}</p>
-        <Uncommitted files={files} path={POLICY_FILE} />
+        <p>{t(`projects.security.policy.${policy.present ? 'present' : 'absent'}`, { file: policy.path })}</p>
+        <ConfigFileNotes config={config} file={CONFIG_FILES.policy} />
         <p className="pj-hint">{t('projects.security.policy.hint')}</p>
       </section>
     </>

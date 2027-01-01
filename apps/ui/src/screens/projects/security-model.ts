@@ -1,5 +1,5 @@
 // Quy tắc hiển thị tab Bảo mật của project (T-12-30), thuần.
-import type { AppSettings, ProjectConfigOutput, ProjectSettingsV2 } from '@aidev/contracts';
+import type { AppSettings, ProjectSettingsV2 } from '@aidev/contracts';
 
 export type ProjectReadScope = ProjectSettingsV2['readScope'];
 type AppReadScope = AppSettings['security']['readScope'];
@@ -16,14 +16,4 @@ export function isUnrestricted(value: ProjectReadScope, app: AppReadScope | unde
 export function sameFolder(a: string, b: string): boolean {
   const key = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
   return key(a) === key(b);
-}
-
-export const GUARDS_FILE = '.aidev/guards.yaml';
-export const POLICY_FILE = '.aidev/policy.yaml';
-export const PROJECT_FILE = '.aidev/project.yaml';
-
-/** File `.aidev/` có trong commit cấu hình hoặc working tree không, và có thay đổi chưa commit không (AC-12-13). */
-export function fileState(files: ProjectConfigOutput['files'], path: string): 'absent' | 'committed' | 'uncommitted' {
-  const f = files.find((x) => x.path === path);
-  return f === undefined ? 'absent' : f.uncommitted ? 'uncommitted' : 'committed';
 }
