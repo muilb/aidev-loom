@@ -132,6 +132,15 @@ describe('T-04-35 — supervisor engine (F16 R29)', () => {
     expect(t.sup.connection()).toMatchObject({ restarting: true });
   });
 
+  it('AC-16-29: dữ liệu do bản app mới hơn ghi → thôi ngay lần đầu, không tự mở lại', async () => {
+    const t = setup();
+    t.last().die('data_too_new');
+    await flush();
+    expect(t.sup.connection()).toEqual({ state: 'down', generation: 1, cause: 'fatal', restarting: false, problem: 'data_too_new' });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(t.links).toHaveLength(1);
+  });
+
   it('chạy đủ 60 s sau ready rồi mới chết → không tính liên tiếp; chết sớm thì tính', async () => {
     const t = setup();
     t.last().die();

@@ -3,20 +3,23 @@
 import { useTranslation } from 'react-i18next';
 import { useEngineConnection } from '../engine/connection.tsx';
 
+const TEXT = { restarting: 'engineDown.restarting', gave_up: 'engineDown.gaveUp', data_too_new: 'engineDown.dataTooNew' } as const;
+
 export function EngineDownBanner() {
   const { t } = useTranslation('f16');
   const { banner, restart } = useEngineConnection();
   if (banner === null) return null;
-  const gaveUp = banner === 'gave_up';
+  const stopped = banner !== 'restarting';
   return (
-    <section className={gaveUp ? 'shell-banner shell-banner-error' : 'shell-banner'} aria-label={t('engineDown.label')}>
+    <section className={stopped ? 'shell-banner shell-banner-error' : 'shell-banner'} aria-label={t('engineDown.label')}>
       <span className="shell-banner-mark" aria-hidden="true">
-        {gaveUp ? '⛔' : '⚠'}
+        {stopped ? '⛔' : '⚠'}
       </span>
-      <p className="shell-banner-text" role={gaveUp ? 'alert' : 'status'}>
-        {t(gaveUp ? 'engineDown.gaveUp' : 'engineDown.restarting')}
+      <p className="shell-banner-text" role={stopped ? 'alert' : 'status'}>
+        {t(TEXT[banner])}
       </p>
-      {gaveUp ? (
+      {/* Dữ liệu do bản app mới hơn ghi: mở lại engine cũng vẫn vậy, nên không có "Thử lại". */}
+      {banner === 'gave_up' ? (
         <button type="button" className="shell-banner-action" onClick={restart}>
           {t('engineDown.retry')}
         </button>
