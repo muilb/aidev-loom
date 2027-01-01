@@ -145,7 +145,7 @@
       "measure": "Cách tính",
       "inject": "Memory chèn vào prompt",
       "read": "Agent đọc file memory",
-      "consolidate": "Consolidator",
+      "consolidate": "Ghi nhớ tạm",
       "decision": "Jev cho memory (điểm memory.*)",
       "share": "Tỉ lệ trên tổng token tính vào budget",
       "estimate": "ước lượng",
