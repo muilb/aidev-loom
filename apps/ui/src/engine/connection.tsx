@@ -5,8 +5,8 @@ import { EngineConnectionSchema, isEngineUp, type EngineConnection } from '@aide
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ALWAYS_READY, type EngineConnectionBridge } from './transport.ts';
 
-/** Dòng báo ở khung (F16 R29): đang chạy lại, đã thôi và chờ "Thử lại", hay dữ liệu cần bản app mới hơn; `null` = không có. */
-export type EngineBanner = 'restarting' | 'gave_up' | 'data_too_new' | null;
+/** Dòng báo ở khung (F16 R29): đang chạy lại, đã thôi và chờ "Thử lại", dữ liệu cần bản app mới hơn, hay đang chép dữ liệu cũ (R32); `null` = không có. */
+export type EngineBanner = 'restarting' | 'gave_up' | 'data_too_new' | 'copying' | null;
 
 export interface EngineConnectionView {
   connection: EngineConnection;
@@ -19,6 +19,7 @@ export interface EngineConnectionView {
 
 export function engineBanner(c: EngineConnection): EngineBanner {
   if (c.problem) return c.problem;
+  if (c.copyingOldData) return 'copying';
   if (c.state === 'down') return c.restarting ? 'restarting' : 'gave_up';
   return c.state === 'starting' && c.generation > 1 ? 'restarting' : null;
 }

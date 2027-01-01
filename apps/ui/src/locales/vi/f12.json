@@ -1126,6 +1126,7 @@
       "action": "Dọn ngay…",
       "unsaved": "Lưu số ngày trước khi dọn.",
       "elsewhere": "Worktree và branch cũ dọn riêng cho từng project, ở Projects › Repo lớn.",
+      "copies": "Dữ liệu đã xoá có thể còn trong bản sao mà aidev giữ lúc cập nhật, tối đa 30 ngày.",
       "previewTitle": "Dọn dữ liệu cũ?",
       "previewError": "Không xem trước được (mã {{code}}). Chưa có gì bị dọn.",
       "measuring": "Đang tính số mục và dung lượng…",

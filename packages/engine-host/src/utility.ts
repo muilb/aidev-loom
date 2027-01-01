@@ -27,9 +27,13 @@ export interface UtilityOptions {
   /** Ghi đè tuỳ chọn engine (test: `dbFile: ':memory:'`, timers giả). */
   engine?: Partial<Omit<EngineOptions, 'aidevHome' | 'keyring'>>;
   now?: () => number;
+  /** Chép dữ liệu cũ lâu hơn chừng này thì báo main (F16 R32). */
+  slowCopyMs?: number;
   /** Nhận cổng khoá trạm sau `init` (test). */
   onStationKey?: (port: StationKeyPort) => void;
 }
+
+const SLOW_COPY_MS = 2000;
 
 function errorCode(err: unknown): string {
   const code = (err as { code?: unknown } | null)?.code;
@@ -81,12 +85,16 @@ export function runUtilityProcess(parent: ParentPortLike, opts: UtilityOptions =
     stationKey = stationKeyChannel(parsed.data.stationKey, (m) => parent.postMessage(m));
     opts.onStationKey?.(stationKey);
     let kept: Awaited<ReturnType<typeof keepOldData>>;
+    let slow: ReturnType<typeof setTimeout> | undefined;
     try {
       const deps = await runtimeDeps(parsed.data, opts.engine, onError, () => engine);
+      slow = setTimeout(() => parent.postMessage({ type: 'copying_old_data' }), opts.slowCopyMs ?? SLOW_COPY_MS);
       kept = await keepOldData({ ...opts.engine, aidevHome, onError });
       engine = startEngine({ ...opts.engine, ...deps, aidevHome, keyring, stationKey, onError });
     } catch (err) {
       return fatal(err);
+    } finally {
+      clearTimeout(slow);
     }
     engine.connect(electronPortTransport(port));
     const startupMs = Math.max(0, Math.round(now() - forkedAt));

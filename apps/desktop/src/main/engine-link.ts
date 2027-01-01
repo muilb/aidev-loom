@@ -43,6 +43,8 @@ export type EngineEnd = 'exited' | 'fatal' | 'data_too_new' | 'stopped';
 export interface EngineLink extends EngineApi {
   /** Resolve khi engine báo `ready`; reject khi `fatal` hoặc engine thoát trước đó. */
   readonly ready: Promise<EngineReady>;
+  /** Resolve khi engine báo đang chép dữ liệu cũ và đã lâu (F16 R32); phần lớn các lần mở không bao giờ resolve. */
+  readonly copying: Promise<void>;
   /** Resolve một lần khi kết nối đóng (`failed` / `stopped`), kèm lý do; không bao giờ reject. */
   readonly closed: Promise<EngineEnd>;
   state(): EngineState;
@@ -97,7 +99,9 @@ function portTransport(port: MainPortLike): EngineTransport {
 
 class EngineLinkImpl implements EngineLink {
   readonly ready: Promise<EngineReady>;
+  readonly copying: Promise<void>;
   readonly closed: Promise<EngineEnd>;
+  private markCopying: () => void = () => undefined;
   private markClosed: (end: EngineEnd) => void = () => undefined;
   private current: EngineState = 'starting';
   private auditState: AuditKeyStatus | null = null;
@@ -128,6 +132,7 @@ class EngineLinkImpl implements EngineLink {
     this.ready = new Promise<EngineReady>((resolve, reject) => (this.settle = { resolve, reject }));
     // Tránh unhandled rejection khi không ai chờ `ready` (lỗi đã ghi log).
     this.ready.catch(() => undefined);
+    this.copying = new Promise<void>((resolve) => (this.markCopying = resolve));
     this.closed = new Promise<EngineEnd>((resolve) => (this.markClosed = resolve));
     this.client = createEngineClient(portTransport(port), {
       onError: (err) => log('engine:client-error', { message: errorText(err) }),
@@ -291,6 +296,9 @@ class EngineLinkImpl implements EngineLink {
         this.log('engine:ready', { pid: msg.pid, startupMs: msg.startupMs, audit: msg.audit, apiVersion: msg.apiVersion, ...(msg.oldDataNotKept ? { oldDataNotKept: true } : {}) });
         this.settle?.resolve({ pid: msg.pid, startupMs: msg.startupMs, audit: msg.audit, oldDataNotKept: msg.oldDataNotKept });
         return;
+      case 'copying_old_data':
+        this.log('engine:copying-old-data', {});
+        return this.markCopying();
       case 'audit':
         this.auditState = msg.audit;
         this.log('engine:audit', { audit: msg.audit });

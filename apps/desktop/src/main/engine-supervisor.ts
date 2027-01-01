@@ -68,6 +68,9 @@ class EngineSupervisorImpl implements EngineSupervisor {
   get ready(): EngineLink['ready'] {
     return this.link.ready;
   }
+  get copying(): EngineLink['copying'] {
+    return this.link.copying;
+  }
 
   get closed(): EngineLink['closed'] {
     return this.link.closed;
@@ -166,7 +169,12 @@ class EngineSupervisorImpl implements EngineSupervisor {
       (ready) => this.onReady(link, ready),
       () => undefined,
     );
+    void link.copying.then(() => this.onCopying(link));
     void link.closed.then((end) => this.onClosed(link, end));
+  }
+
+  private onCopying(link: EngineLink): void {
+    if (link === this.link && !this.stopping && this.conn.state === 'starting') this.emit({ ...this.conn, copyingOldData: true });
   }
 
   private onReady(link: EngineLink, ready: EngineReady): void {

@@ -87,6 +87,8 @@ export const EngineStatusSchema = z.discriminatedUnion('type', [
     oldDataNotKept: z.literal(true).optional(),
   }),
   z.strictObject({ type: z.literal('audit'), audit: AuditKeyStatusSchema }),
+  /** Trước `ready`, nhiều nhất một lần: đang chép dữ liệu cũ và đã lâu (F16 R32). */
+  z.strictObject({ type: z.literal('copying_old_data') }),
   /** Engine không khởi động được (DB hỏng, schema mới hơn app…); `message` đã che secret. */
   z.strictObject({ type: z.literal('fatal'), code: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/), message: z.string().max(4000) }),
   z.strictObject({ type: z.literal('stopped') }),

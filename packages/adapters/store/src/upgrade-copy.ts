@@ -29,13 +29,16 @@ function sweep(dir: string, now: number): void {
   for (const c of listCopies(dir)) if (now - c.at > UPGRADE_COPY_LIMITS.maxAgeMs) fs.rmSync(path.join(dir, c.name), { force: true });
 }
 
-/** Giữ bản mới nhất của hai số cấu trúc gần nhất: nâng dở rồi mở lại nhiều lần không đẩy mất bản của cấu trúc cũ. */
+/**
+ * Giữ bản mới nhất của hai số cấu trúc gần nhất và của số thấp nhất. Mỗi migration một transaction nên tắt ngang giữa chừng để lại
+ * số trung gian, không bản app nào đã phát mở được; số thấp nhất là của bản app trước lúc nâng.
+ */
 function prune(dir: string): void {
-  const kept = new Set<number>();
-  for (const c of listCopies(dir)) {
-    if (!kept.has(c.version) && kept.size < UPGRADE_COPY_LIMITS.keep) kept.add(c.version);
-    else fs.rmSync(path.join(dir, c.name), { force: true });
-  }
+  const copies = listCopies(dir);
+  const newest = copies.filter((c, i) => copies.findIndex((x) => x.version === c.version) === i);
+  const lowest = Math.min(...newest.map((c) => c.version));
+  const kept = new Set(newest.filter((c, i) => i < UPGRADE_COPY_LIMITS.keep || c.version === lowest));
+  for (const c of copies) if (!kept.has(c)) fs.rmSync(path.join(dir, c.name), { force: true });
 }
 
 const sizeOf = (file: string): number => fs.statSync(file, { throwIfNoEntry: false })?.size ?? 0;

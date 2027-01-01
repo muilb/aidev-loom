@@ -98,18 +98,18 @@ describe('engine-host utilityProcess (parentPort + MessagePort)', () => {
   });
 
   it('AC-16-30, AC-16-31: dữ liệu cấu trúc cũ → chép vào `backup` rồi mới nâng; không chép được thì vẫn `ready` và báo `oldDataNotKept`', async () => {
-    const start = async (home: string) => {
+    const start = async (home: string, over: { slowCopyMs?: number } = {}) => {
       const { parent, statuses, send } = fakeParent();
       const errors: unknown[] = [];
-      runUtilityProcess(parent, { engine: { git: null }, exit: () => undefined, onError: (e) => errors.push(e) });
+      runUtilityProcess(parent, { engine: { git: null }, exit: () => undefined, onError: (e) => errors.push(e), ...over });
       send(init(home), [electronPair()[0]]);
-      await vi.waitFor(() => expect(statuses[0]?.type).toBe('ready'));
+      await vi.waitFor(() => expect(statuses.map((s) => s.type)).toContain('ready'));
       send({ type: 'shutdown' });
       await vi.waitFor(() => expect(statuses.at(-1)?.type).toBe('stopped'));
-      return { ready: statuses[0], errors };
+      return { types: statuses.map((s) => s.type), ready: statuses.find((s) => s.type === 'ready'), errors };
     };
-    const [kept, notKept] = [tempHome(), tempHome()];
-    for (const home of [kept, notKept]) openStore(path.join(home, 'aidev.db'), MIGRATIONS.slice(0, 16)).close();
+    const [kept, notKept, slow] = [tempHome(), tempHome(), tempHome()];
+    for (const home of [kept, notKept, slow]) openStore(path.join(home, 'aidev.db'), MIGRATIONS.slice(0, 16)).close();
     expect((await start(kept)).ready).not.toHaveProperty('oldDataNotKept');
     expect(fs.readdirSync(path.join(kept, 'backup'))).toEqual([expect.stringMatching(/^aidev-v16-.*Z\.db$/)]);
 
@@ -118,6 +118,10 @@ describe('engine-host utilityProcess (parentPort + MessagePort)', () => {
     expect([first.ready, first.errors.length]).toEqual([expect.objectContaining({ oldDataNotKept: true }), expect.any(Number)]);
     expect(first.errors.length).toBeGreaterThan(0);
     expect((await start(notKept)).ready).not.toHaveProperty('oldDataNotKept');
+
+    // Chép lâu → báo một lần trước `ready`; lần mở sau không phải chép thì không báo.
+    expect((await start(slow, { slowCopyMs: 0 })).types).toEqual(['copying_old_data', 'ready', 'stopped']);
+    expect((await start(slow, { slowCopyMs: 0 })).types).toEqual(['ready', 'stopped']);
   });
 
   it('T-06-41: env E2E sai (kịch bản provider giả không có) → fatal lúc khởi động, không chạy tiếp với provider khác', async () => {

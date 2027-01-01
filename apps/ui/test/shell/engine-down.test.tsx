@@ -132,6 +132,15 @@ describe('T-16-73 — không giữ được dữ liệu cũ (F16 R32)', () => {
     expect(await screen.findByText(text)).toBeTruthy();
   });
 
+  it.each([['vi', /Đang chép dữ liệu cũ/], ['ja', /以前のデータをコピーしています/]] as const)('AC-16-30: đang chép lâu → có dòng báo, không có nút; chạy được thì mất (%s)', async (lang, copying) => {
+    const { engine } = await renderShellApp(lang);
+    act(() => engine.setConnection({ state: 'starting', generation: 1, copyingOldData: true }));
+    const line = await screen.findByText(copying);
+    expect([line.getAttribute('role'), line.closest('section')?.querySelector('button')]).toEqual(['status', null]);
+    act(() => engine.setConnection({ state: 'ready', generation: 1 }));
+    await waitFor(() => expect(screen.queryByText(copying)).toBeNull());
+  });
+
   it('AC-16-31: giao diện tiếng Nhật', async () => {
     const { engine } = await renderShellApp('ja');
     act(() => engine.setConnection(at(5)));

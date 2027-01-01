@@ -97,15 +97,22 @@ it('AC-16-31: DB hỏng hoặc mới hơn app → để lúc mở DB báo, khôn
   expect([await copy(), copies()]).toEqual(['none', []]);
 });
 
-it('AC-16-32: nâng dở rồi mở lại nhiều lần → vẫn còn bản của cấu trúc cũ hơn; ba số cấu trúc → còn hai bản', async () => {
-  for (const [i, version] of [15, 15, 16, 16, 16].entries()) {
+it('AC-16-32: nâng dở rồi mở lại nhiều lần → vẫn còn bản của cấu trúc cũ nhất; bốn số cấu trúc → còn số thấp nhất và hai số gần nhất', async () => {
+  const versions = (): string[] => copies().map((n) => n.slice(0, 9));
+  for (const [i, version] of [13, 13, 14, 14, 14].entries()) {
     atVersion(version);
     await copy({ now: T0 + i * 1000 });
   }
-  expect(copies()).toEqual(['aidev-v15-2027-01-01T03-52-04Z.db', 'aidev-v16-2027-01-01T03-52-07Z.db']);
-  atVersion(17);
-  await copy({ now: T0 + 10_000, latest: 18 });
-  expect(copies()).toEqual(['aidev-v16-2027-01-01T03-52-07Z.db', 'aidev-v17-2027-01-01T03-52-13Z.db']);
+  expect(copies()).toEqual(['aidev-v13-2027-01-01T03-52-04Z.db', 'aidev-v14-2027-01-01T03-52-07Z.db']);
+  // Số 13 là bản duy nhất mà app trước lúc nâng mở được.
+  atVersion(15);
+  await copy({ now: T0 + 10_000 });
+  expect(versions()).toEqual(['aidev-v13', 'aidev-v14', 'aidev-v15']);
+  atVersion(16);
+  await copy({ now: T0 + 11_000 });
+  expect(versions()).toEqual(['aidev-v13', 'aidev-v15', 'aidev-v16']);
+  await copy({ now: T0 + 30 * DAY + 5000 });
+  expect(versions()).toEqual(['aidev-v15', 'aidev-v16']);
 });
 
 it('AC-16-32: mở app mà không cần nâng → bỏ bản quá 30 ngày và bản dở dang, không đụng file khác', async () => {

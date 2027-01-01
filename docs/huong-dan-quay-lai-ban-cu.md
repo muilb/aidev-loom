@@ -8,7 +8,7 @@ Khi bản mới cần đổi cấu trúc dữ liệu, app tự chép dữ liệu
 
 - **Mất việc làm sau lúc cập nhật**: session, cài đặt, quyết định duyệt. Code trên đĩa, branch và PR vẫn còn, nhưng app không biết tới các session mới đó nữa.
 - **Màn Audit có thể báo lịch sử bị cắt.** App đối chiếu lịch sử với một mốc nằm ngoài bản chép. Trong trường hợp này đó là do bạn quay lại.
-- **Bản chép còn giữ dữ liệu bạn đã xoá trong app.** App giữ hai bản gần nhất và xoá bản quá 30 ngày mỗi lần mở. Muốn xoá sớm hơn thì tự xoá file trong thư mục `backup`.
+- **Bản chép còn giữ dữ liệu bạn đã xoá trong app.** App giữ tối đa ba bản và xoá bản quá 30 ngày mỗi lần mở. Muốn xoá sớm hơn thì tự xoá file trong thư mục `backup`.
 
 ## 2. Tìm bản chép
 
@@ -21,6 +21,8 @@ Khi bản mới cần đổi cấu trúc dữ liệu, app tự chép dữ liệu
 
    Bạn đã tự đặt biến `AIDEV_HOME` thì thư mục dữ liệu là thư mục đó.
 3. Mở thư mục vừa tìm được, vào `backup`. Tên file cho biết bản chép từ lúc nào, ví dụ `aidev-v16-2027-01-01T03-52-03Z.db`: cấu trúc số 16, chép lúc 03:52 ngày 1/1/2027 giờ UTC (Việt Nam cộng 7 giờ, Nhật cộng 9 giờ).
+
+**Có nhiều bản của cùng một lần cập nhật** (ví dụ app bị tắt giữa lúc cập nhật): chọn bản có **số cấu trúc nhỏ nhất**. Các số lớn hơn là dữ liệu đổi dở, bản aidev trước không mở được.
 
 **Không có file nào đúng lúc bạn cập nhật** thì một trong hai:
 
