@@ -87,7 +87,7 @@ export interface ScopeDiffDeps {
 export function scopeDiffPort(db: Db, git: GitClient, sessionId: string, { onError, willAnswer }: ScopeDiffDeps): ScopeDiffPort {
   const pinned = pinnedSession(db, git, sessionId);
   return async (from, to, signal) => {
-    // Lỗi khi đọc cài đặt: không đọc diff, `ctx.decide.ask` gặp lại đúng lỗi đó và ghi vào bản ghi.
+    // Lỗi khi đọc cài đặt: không đọc diff, lần `ctx.decide.ask` kế tiếp cũng dừng và ghi là lỗi, không ghi là tắt (T-08-39).
     if (!(await Promise.resolve().then(willAnswer).catch(() => false))) return null;
     const p = pinned();
     const late = AbortSignal.timeout(SCOPE_DIFF_TIMEOUT_MS);

@@ -101,7 +101,7 @@ export function createDecisions(d: DecisionsDeps): DecisionsWiring {
     },
     recorder: humanRecorder(ports),
     async willAnswer(at) {
-      held.set(at, 'disabled'); // kể cả khi đọc cài đặt bị lỗi: nơi gọi cũng bỏ qua diff
+      held.set(at, 'failed'); // các bước đọc dưới đây mà lỗi thì giữ nguyên: nơi gọi cũng bỏ qua diff
       const why = !(await decisionsOn(ports, at)) ? 'disabled' : answeredBefore(services, at) ? null : !decisionsLeft(services, at.sessionId) ? 'budget' : hasKey() ? null : 'no_key';
       held.set(at, why);
       return why === null;
@@ -124,7 +124,8 @@ export function createDecisions(d: DecisionsDeps): DecisionsWiring {
   };
 }
 
-type HeldBack = 'disabled' | 'budget' | 'no_key';
+/** `failed`: đọc cài đặt hay ràng buộc nhóm bị lỗi, khác với `disabled` là đã biết chắc đang tắt. */
+type HeldBack = 'failed' | 'disabled' | 'budget' | 'no_key';
 
 /**
  * Giữ kết quả `willAnswer` cho lần hỏi kế tiếp của cùng step run: nơi gọi đã bỏ phần dữ liệu, nên lần hỏi đó phải dừng đúng ở chỗ đã
@@ -139,6 +140,7 @@ function heldBack(ports: DecisionPorts, noKey: () => string) {
       return {
         ...ports,
         async settings(at) {
+          if (is('failed')) throw new DecisionError('internal', 'không đọc được cài đặt hay ràng buộc nhóm');
           const s = await ports.settings(at);
           return is('disabled') ? { ...s, project: { ...s.project, mode: 'off' } } : s;
         },
