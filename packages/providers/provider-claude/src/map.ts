@@ -41,6 +41,8 @@ export interface ClaudeTurnState {
   /** Có outputSchema → `done` phải có `structured`. */
   wantStructured: boolean;
   now: () => number;
+  /** Mã phiên đã báo bằng `provider_session`. */
+  sessionId?: string;
 }
 
 export function newTurnState(wantStructured: boolean, opts: { now?: () => number } = {}): ClaudeTurnState {
@@ -192,6 +194,13 @@ export function pluginsLoaded(m: { plugins?: readonly { name?: unknown; path?: u
   return [{ type: 'plugins_loaded', plugins: plugins.slice(0, L.plugins), skills: skills.slice(0, L.skills), ...(truncated ? { truncated: true as const } : {}) }];
 }
 
+/** `init` có thể tới nhiều lần trong một lượt: mỗi mã phiên chỉ báo một lần. */
+function openedSession(id: string | undefined, st: ClaudeTurnState): AgentEvent[] {
+  if (!id || st.sessionId === id) return [];
+  st.sessionId = id;
+  return [{ type: 'provider_session', sdkSessionId: id }];
+}
+
 /** Một message → các event không kết thúc. Event kết thúc được giữ trong `st.terminal`. */
 export function mapMessage(msg: SDKMessage, st: ClaudeTurnState): AgentEvent[] {
   switch (msg.type) {
@@ -209,7 +218,7 @@ export function mapMessage(msg: SDKMessage, st: ClaudeTurnState): AgentEvent[] {
       onResult(msg, st);
       return [];
     case 'system':
-      if (msg.subtype === 'init') return pluginsLoaded(msg);
+      if (msg.subtype === 'init') return [...pluginsLoaded(msg), ...openedSession(msg.session_id, st)];
       if (msg.subtype === 'compact_boundary') return [compacted(msg.compact_metadata)];
       if (msg.subtype === 'api_retry' && msg.error) st.hint = { code: ASSISTANT_ERROR[msg.error] ?? 'transient', text: msg.error };
       if (msg.subtype === 'permission_denied') {

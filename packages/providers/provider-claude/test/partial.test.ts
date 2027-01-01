@@ -74,11 +74,11 @@ describe('provider-claude — chữ dở (AC-06-40)', () => {
   });
 
   it('AC-06-40: stream đứt, SDK thử lại → message_start mới khi khối còn mở → discard, rồi khối viết lại', async () => {
-    expect(await sequence(loadFixture('partial-retry', CWD))).toEqual(['+Bị cắt ', 'x', '+Viết ', '+lại.', '[text: Viết lại.]', '·']);
+    expect(await sequence(loadFixture('partial-retry', CWD))).toEqual(['·', '+Bị cắt ', 'x', '+Viết ', '+lại.', '[text: Viết lại.]', '·']);
   });
 
   it('hỏi lại không stream: không có message_start mới, bản đầy đủ là event kế tiếp (kernel đóng khối `final`)', async () => {
-    expect(await sequence(loadFixture('partial-nonstream', CWD))).toEqual(['+Đang viết ', '[text: Viết lại (không stream).]', '·']);
+    expect(await sequence(loadFixture('partial-nonstream', CWD))).toEqual(['·', '+Đang viết ', '[text: Viết lại (không stream).]', '·']);
   });
 
   it('AC-06-40: chữ của agent con (parent_tool_use_id) không thành chữ dở', async () => {

@@ -5,7 +5,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { countLines, isTestFile } from '../lib/files.ts';
 import { scanText } from '../secret-scan.ts';
 import { DEFERRED, MANIFEST, SCREENS, WITH_SCREEN } from '../lib/opening-size.ts';
-import { PACKAGE_LOC_BUDGETS, RENDERER_BUNDLE_BUDGET, hasRendererBuild, measure } from '../size-check.ts';
+import { PACKAGE_LOC_BUDGETS, RENDERER_BUNDLE_BUDGET, RENDERER_OPENING_BUDGET, hasRendererBuild, measure, unmeasured } from '../size-check.ts';
 import { loadSpec, parseFeatureSpec, parseInvs, trace } from '../trace-check.ts';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev-gates-'));
@@ -88,7 +88,8 @@ describe('size-check', () => {
       'packages/station-board': 1200,
       'apps/station': 1600,
     });
-    expect(RENDERER_BUNDLE_BUDGET).toBe(2_359_296);
+    expect(RENDERER_BUNDLE_BUDGET).toBe(2_621_440);
+    expect(RENDERER_OPENING_BUDGET).toBe(1_572_864);
   });
 
   it('vượt trần một package là lỗi, thông báo trỏ tới ADR-014', () => {
@@ -123,7 +124,7 @@ describe('size-check', () => {
     expect(r.warnings[0]).toContain('packages/services/agents 900 / 1000');
   });
 
-  it('bundle renderer: đếm JS + CSS trong apps/ui/dist, vượt 2,25 MiB là lỗi (01 §3.2)', () => {
+  it('bundle renderer: đếm JS + CSS trong apps/ui/dist, vượt 2,5 MiB là lỗi (01 §3.2)', () => {
     const r0 = path.join(tmp, 'ui-budget');
     expect(measure(r0).rendererBundleBytes).toBeNull();
     expect(hasRendererBuild(r0)).toBe(false);
@@ -178,10 +179,28 @@ describe('size-check', () => {
       expect(run('open-workflows', { ...base, [WORKFLOWS]: later('workflows', { dynamicImports: [EDITOR] }) }).rendererOpening).toEqual({ screen: WORKFLOWS, bytes: SHELL_AND_JA + 512 + 1024 });
     });
 
+    it('vượt trần nạp lúc mở app là lỗi nêu tên màn, dù tổng còn trong trần; vừa đúng trần thì đạt', () => {
+      const own = SIZES.workflows + SIZES.editor;
+      const root = path.join(tmp, 'open-over');
+      run('open-over', { ...base, [WORKFLOWS]: later('workflows', { dynamicImports: [EDITOR] }) });
+      const shell = (bytes: number) => (write('open-over/apps/ui/dist/assets/shell.js', 'x'.repeat(bytes)), measure(root).errors);
+      const room = RENDERER_OPENING_BUDGET - (SHELL_AND_JA - SIZES.shell) - own;
+      expect(shell(room)).toEqual([]);
+      expect(shell(room + 1)).toEqual([expect.stringContaining(`Nạp lúc mở app ${RENDERER_OPENING_BUDGET + 1} B > ${RENDERER_OPENING_BUDGET} B (nặng nhất: ${WORKFLOWS}`)]);
+    });
+
+    it('có bản build mà thiếu manifest → lỗi, không bỏ qua trần lúc mở app; chưa build thì không bắt', () => {
+      expect(unmeasured(run('open-no-manifest', null), false)).toEqual([expect.stringContaining(`thiếu ${MANIFEST}`)]);
+      expect(unmeasured(run('open-manifest', base), true)).toEqual([]);
+      const none = { rendererBundleBytes: null, rendererOpening: null, openingFailed: false };
+      expect([unmeasured(none, false), unmeasured(none, true)]).toEqual([[], ['vite build xong nhưng không thấy apps/ui/dist']]);
+    });
+
     it('phần tải sau chưa có trong danh sách → lỗi nêu tên, không in số nhỏ hơn thật', () => {
       const r = run('open-unknown', { ...base, 'src/screens/sessions/ConversationTab.tsx': later('other') });
       expect(r.rendererOpening).toBeNull();
       expect(r.errors).toEqual([expect.stringContaining('"src/screens/sessions/ConversationTab.tsx" tải sau nhưng chưa có trong danh sách nào')]);
+      expect(unmeasured(r, true)).toEqual([]);
     });
 
     it('danh sách có tên không còn trong bản build, hoặc không tách chữ theo ngôn ngữ → lỗi', () => {

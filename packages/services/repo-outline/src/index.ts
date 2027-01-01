@@ -55,11 +55,14 @@ async function outline(port: RepoPort, repo: RepoAtCommit, picked: readonly stri
   const agents = new Map(all.filter((p) => /^\.claude\/agents\/.+\.md$/i.test(p)).map((p) => [posix.basename(p).slice(0, -'.md'.length), p]));
   const names = { has: (p: string) => paths.has(p), agents };
   const none = { headings: [], uses: [], moreHeadings: 0, moreUses: 0 };
-  const files = chosen.map((s): RepoOutlineFile => {
+  const files: RepoOutlineFile[] = [];
+  for (const s of chosen) {
     const text = texts.get(s.path);
-    if (text === undefined) return { ...s, unread: 'too_large', ...none };
-    return text === null ? { ...s, unread: 'not_text', ...none } : { ...s, ...scanMarkdown(text, s.path, names) };
-  });
+    if (typeof text === 'string') {
+      files.push({ ...s, ...scanMarkdown(text, s.path, names) });
+      await new Promise((next) => setImmediate(next)); // tối đa 60 file 256 KB: để engine làm việc khác giữa hai file
+    } else files.push({ ...s, unread: text === null ? 'not_text' : 'too_large', ...none });
+  }
   return { configSha: repo.sha, files, missing: picked.filter((p) => !byPath.has(p)), hooks: hooksOf(texts.get(SETTINGS) ?? null) };
 }
 
