@@ -33,11 +33,11 @@ on_fail: { goto: gen, max_attempts: 3, feedback: findings }
   - Findings của `policy` cũng vào bảng này với nguồn `policy`.
 - R4. Exit 2: chạy lại tối đa 2 lần, vẫn lỗi → `failed: env_error` (không tính lượt sửa của `on_fail`).
 - R5. Cache: cùng `checkedSha` + cùng định nghĩa check + cùng hash lockfile → dùng lại kết quả pass (hiển thị "cache").
-- R6. Không có `.aidev/checks.yaml` → workflow có bước `check` báo lỗi rõ khi tạo session (`config_error`), không âm thầm bỏ qua.
+- R6. Không có `.aidev/checks.yaml` → workflow có bước `check` báo lỗi rõ khi tạo session (`config_error`), không âm thầm bỏ qua. Đuôi `.yml` cũng được nhận (02 §3.9).
 - R7. Self-test (màn Projects › tab Checks, F12 R23): chạy từng check trên HEAD hiện tại của repo (worktree tạm), hiển thị kết quả — để người dùng kiểm tra cấu hình trước khi giao cho agent. Đang chạy thì có nút "Dừng": dừng cả cây tiến trình, check đang chạy ghi "đã huỷ", check chưa chạy không chạy nữa.
 
 ### 4.2 `policy` (kernel tự chèn trước `git.pr`, INV-08)
-- R8. Áp policy mặc định + `.aidev/policy.yaml` (chỉ thêm) trên diff `base..checkedSha` cuối cùng.
+- R8. Áp policy mặc định + `.aidev/policy.yaml` (chỉ thêm) trên diff `base..checkedSha` cuối cùng. Đuôi `.yml` cũng được nhận (02 §3.9).
 - R9. Quy tắc v1: `protected_paths`, `runner_config`, `executables.deny_new`, `tests.forbid_new_skip`, `tests.forbid_test_count_drop` (heuristic, nhãn "có thể sai"), `max_diff_lines`.
 - R10. Kết quả: danh sách vi phạm `{rule, file, detail}`. Có vi phạm → approval `policy_override` (F09). Override bắt buộc ghi lý do ≥ 10 ký tự, ghi event `actor=user`.
 - R11. HEAD tại thời điểm `git.pr` khác `checkedSha` → `policy` chạy lại; khác vì commit mới chưa qua check → `failed: unchecked_commit`.
@@ -45,7 +45,7 @@ on_fail: { goto: gen, max_attempts: 3, feedback: findings }
 ### 4.3 Đề xuất `checks.yaml` từ repo
 Repo chưa có `.aidev/checks.yaml` thì workflow có bước `check` không tạo được session (R6). Phần này giúp người dùng có file đầu tiên; sau đó file vẫn là file của repo, sửa và duyệt như mọi file khác.
 
-- R12. **Lối vào**: commit cấu hình của project không có `.aidev/checks.yaml` → tab Checks (F12 R23) ghi "Repo chưa có checks.yaml" và có nút "Đề xuất từ repo". Lỗi của R6 ở hộp thoại Session mới có liên kết mở đúng tab này (F02 R7).
+- R12. **Lối vào**: commit cấu hình của project không có `.aidev/checks.yaml` → tab Checks (F12 R23) ghi "Repo chưa có checks.yaml" và có nút "Đề xuất từ repo". Lỗi của R6 ở hộp thoại Session mới có liên kết mở đúng tab này (F02 R7). Repo dùng `checks.yml` thì coi là đã có (02 §3.9).
   - Commit cấu hình đã có file → không có nút, kể cả khi file sai schema (app không đề xuất ghi đè).
   - File đã nằm trong thư mục repo mà chưa có ở commit cấu hình → thay nút bằng các việc còn lại ở R16.
 - R13. **Dò tất định**: chỉ đọc file ở **commit cấu hình** qua git (không đọc cây làm việc), không chạy lệnh nào của repo, không gọi agent, không mạng. Chỉ xét file ở gốc repo. Mỗi lệnh đề xuất là một trong các lệnh viết sẵn dưới đây, không ghép chữ của repo vào lệnh, và ghi **nguồn** (file và khoá đã đọc).
@@ -80,7 +80,7 @@ Repo chưa có `.aidev/checks.yaml` thì workflow có bước `check` không t�
   - Có nút "Dừng" như Self-test (R7). Dừng giữa chừng vẫn ghi event của lần chạy đó.
   - Kết quả hiện như Self-test: từng check ✓ / ✗, thời lượng, phần cuối output. Lỗi môi trường (exit 2, không tìm thấy executable) ghi rõ là lỗi máy, không phải lỗi của bản nháp.
 - R16. **Đưa vào repo** (Owner chốt 2026-12-29): app chỉ ghi file khi người dùng bấm lưu; không ghi đè, không commit, không stage, không push.
-  - "Lưu vào thư mục repo": ghi `<thư mục project>/.aidev/checks.yaml` (UTF-8, xuống dòng LF), tạo thư mục `.aidev/` nếu chưa có. Đã có file ở đó, kể cả file chưa commit → từ chối, file cũ giữ nguyên. `.aidev` là symlink hoặc junction → từ chối, để không ghi ra ngoài thư mục repo.
+  - "Lưu vào thư mục repo": ghi `<thư mục project>/.aidev/checks.yaml` (UTF-8, xuống dòng LF), tạo thư mục `.aidev/` nếu chưa có. Đã có file ở đó hoặc `checks.yml` bên cạnh, kể cả file chưa commit → từ chối, file cũ giữ nguyên, câu báo nêu đúng tên file đang có. `.aidev` là symlink hoặc junction → từ chối, để không ghi ra ngoài thư mục repo.
   - "Sao chép": đưa nội dung YAML vào clipboard.
   - Sau khi lưu, tab Checks ghi ba việc còn lại của người dùng: commit file, đưa vào branch base của nhóm (PR), rồi bấm "Fetch lại" ở tab Tổng quan. Khi commit cấu hình đã có file, project chuyển "cần tin cậy lại" (F12 R2b) và người dùng tin cậy như thường.
   - Muốn thử ngay trước khi file vào base của nhóm: commit vào một branch local rồi tạo session với "base local" (F02 R7).

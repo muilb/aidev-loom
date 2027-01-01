@@ -165,7 +165,7 @@ Bước `agent` trượt vì `fail_when` (Phase 3): tab Kiểm tra liệt kê fi
 - AC-06-08: Replay fixture lượt có message trùng id → usage không bị cộng đôi.
 - AC-06-09: Profile `workspace-write`, agent không đổi file nào → step `failed: no_changes`.
 - AC-06-10: Đăng ký một provider giả thứ ba vào registry (chỉ thêm package + 1 dòng `register`) → xuất hiện trong Settings, chọn được cho vai trò hợp lệ, chạy được step `agent`; không file nào trong `kernel`, `steps`, `ui` bị sửa.
-- AC-06-11: Gán `codex` cho vai trò `implementer`, hoặc cho vai trò tuỳ chỉnh có `base: implementer` → registry từ chối (`write: false`), lỗi hiển thị khi lưu Settings / `.aidev/roles.yaml` / validate workflow.
+- AC-06-11: Gán `codex` cho vai trò `implementer`, hoặc cho vai trò tuỳ chỉnh có `base: implementer` → registry từ chối (`write: false`), lỗi hiển thị khi lưu Settings / `.aidev/roles.yaml` (hay `roles.yml`, 02 §3.9) / validate workflow.
 - AC-06-12: Chat với provider `codex` trong project → trả lời được, mọi thao tác ghi bị từ chối.
 - AC-06-13 (INV-13): `readScope: worktree`, agent gọi Read / Grep tới file ngoài worktree (đường dẫn tuyệt đối, `..`, junction, tên 8.3) → deny, event `tool_blocked`, nội dung không đọc được.
 - AC-06-14: Danh sách nhạy cảm: Read `~/.ssh/id_rsa` bị deny kể cả khi `readScope: unrestricted`.
