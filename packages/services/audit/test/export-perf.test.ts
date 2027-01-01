@@ -1,5 +1,5 @@
 // T-13-07: hiệu năng `audit.export` (AC-13-03; plan F13 §8 "Đo bộ nhớ") — 100 000 event + transcript giả trong DB file tạm,
-// đỉnh bộ nhớ sau GC < 50 MB (cả khi đĩa chậm: bắt được bỏ chờ `drain`), file xuất đủ dòng, đúng thứ tự `id`, transcript đã
+// đỉnh bộ nhớ < 50 MB, không tính rác chưa dọn (cả khi đĩa chậm: bắt được bỏ chờ `drain`), file xuất đủ dòng, đúng thứ tự `id`, transcript đã
 // che secret (khoá giả), huỷ giữa chừng không để lại file. Đo thêm `auditEventQuery` theo bộ lọc (review #259) và
 // `usage.report` phần Jev / Memory (review #263): kế hoạch truy vấn + thời gian, in ra log.
 // Số event: `AIDEV_T1307_EVENTS` (mặc định 100 000 = mức AC).
@@ -85,7 +85,7 @@ async function finished(jobId: string): Promise<AuditJobEvent> {
 
 /** Chạy một lần xuất, đo đỉnh bộ nhớ từ trước khi gọi tới khi job xong. */
 async function measuredExport(file: string, includeTranscripts: boolean, label: string) {
-  const mem = memorySampler();
+  const mem = memorySampler(LIMIT);
   env.onPublish = mem.sample;
   const t = performance.now();
   const { jobId } = await env.call('audit.export', { path: file, includeTranscripts });
@@ -94,7 +94,7 @@ async function measuredExport(file: string, includeTranscripts: boolean, label: 
   const peak = mem.stop();
   env.onPublish = null;
   const size = fs.existsSync(file) ? fs.statSync(file).size : 0;
-  console.log(`[T-13-07] xuất ${COUNT} event (${label}): ${ms} ms, ${(size / MB).toFixed(1)} MB, đỉnh heapUsed+external+arrayBuffers ${(peak.heap / MB).toFixed(1)} MB, rss ${(peak.rss / MB).toFixed(1)} MB, ${peak.samples} mẫu`);
+  console.log(`[T-13-07] xuất ${COUNT} event (${label}): ${ms} ms, ${(size / MB).toFixed(1)} MB, đỉnh heapUsed+external+arrayBuffers ${(peak.heap / MB).toFixed(1)} MB, rss ${(peak.rss / MB).toFixed(1)} MB, ${peak.samples} mẫu, ${peak.rechecks} lần đo lại sau GC`);
   return { last, peak };
 }
 

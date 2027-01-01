@@ -38,7 +38,7 @@ async function finished(jobId: string): Promise<AuditJobEvent> {
 
 describe(`service-audit — hiệu năng audit.verify, ${COUNT} event (T-13-04)`, () => {
   it('AC-13-12: đỉnh bộ nhớ < 100 MB, tiến độ tăng dần tới total, engine trả lời query trong lúc job chạy', async () => {
-    const mem = memorySampler();
+    const mem = memorySampler(LIMIT);
     env.onPublish = mem.sample;
     const t = performance.now();
     const { jobId } = await env.call('audit.verify', {});
@@ -57,7 +57,7 @@ describe(`service-audit — hiệu năng audit.verify, ${COUNT} event (T-13-04)`
     const ms = Math.round(performance.now() - t);
     const peak = mem.stop();
     env.onPublish = null;
-    console.log(`[T-13-04] verify ${COUNT} event: ${ms} ms, đỉnh heapUsed+external+arrayBuffers ${(peak.heap / MB).toFixed(1)} MB, rss ${(peak.rss / MB).toFixed(1)} MB, ${peak.samples} mẫu`);
+    console.log(`[T-13-04] verify ${COUNT} event: ${ms} ms, đỉnh heapUsed+external+arrayBuffers ${(peak.heap / MB).toFixed(1)} MB, rss ${(peak.rss / MB).toFixed(1)} MB, ${peak.samples} mẫu, ${peak.rechecks} lần đo lại sau GC`);
 
     expect(peak.heap).toBeLessThan(LIMIT);
     expect(peak.rss).toBeLessThan(LIMIT);
