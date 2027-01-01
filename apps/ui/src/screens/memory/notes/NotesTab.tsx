@@ -3,7 +3,7 @@
 import { MEMORY_NOTE_LIMITS, MEMORY_NOTE_STATES, type MemoryNote } from '@aidev/contracts';
 import { useEffect, useId, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import { useTranslation } from 'react-i18next';
-import { choose, draftToFill, NEW_NOTE, mergedNotes, mergeInto, mergeTargets, pickState, review, startPick, unmerge, type LessonEdits, type Pick, type PickNote } from '../../../components/notes/lesson-pick.ts';
+import { choose, draftToFill, NEW_NOTE, mergedNotes, mergeInto, mergeTargets, pickState, review, startPick, type LessonEdits, type Pick, type PickNote } from '../../../components/notes/lesson-pick.ts';
 import { GroupAsk, GroupList } from '../../../components/notes/GroupNotes.tsx';
 import { NoteDetail } from '../../../components/notes/NoteDetail.tsx';
 import { NoteList } from '../../../components/notes/NoteList.tsx';
@@ -188,7 +188,7 @@ export function NotesTab({ projectId }: { projectId: string }) {
           <div>
             <NoteList notes={notes} openId={openId} onOpen={(id) => (setOpenId(id), setTold(null))} {...(choosing ? { pick, onChoose: (id, on) => setPick(choose(pick, id, on)) } : {})} />
             {q.hasNextPage && <button type="button" className="sh-btn" aria-disabled={q.isFetchingNextPage} onClick={() => !q.isFetchingNextPage && void q.fetchNextPage()}>{t('list.loadMore')}</button>}
-            {choosing && <GroupAsk api={ai.api} notes={ai.sendable} found={ai.groups.length} gone={ai.gone} onShow={() => (setOpenId(GROUPS), focusDetail())} />}
+            {choosing && <GroupAsk api={ai.api} notes={ai.sendable} groups={ai.groups} gone={ai.gone} onShow={() => (setOpenId(GROUPS), focusDetail())} />}
           </div>
           {choosing && openId === GROUPS && ai.groups.length > 0 ? <GroupList {...ai} notes={notes} onAccept={ai.accept} onUndo={(g) => ai.undo(g).then(() => void focusDetail())} onSkip={(g) => (ai.skip(g), focusDetail())} />
             : adding ? <NewNote projectId={projectId} draft={adding} editing={editing} onCancel={() => addButton.current?.focus()} /> : item ? (
@@ -198,7 +198,7 @@ export function NotesTab({ projectId }: { projectId: string }) {
               actions={<Actions key={item.note.id} note={item.note} commands={commands} onDone={() => (setOpenId(null), focusDetail())} onGone={() => (setTold('gone'), setOpenId(null), focusDetail())} />}
               {...(choosing ? {
                 pick, merged: mergedNotes(pick, notes, item.note.id), targets: mergeTargets(pick, notes, item.note.id),
-                onUnmerge: (id: string) => setPick(unmerge(pick, id)), onReviewed: (n: MemoryNote) => setPick(review(pick, n)),
+                onUnmerge: (id: string) => ai.unmergeFrom(item.note.id, id), onReviewed: (n: MemoryNote) => setPick(review(pick, n)),
                 onMerge: (to: string) => (setPick(mergeInto(pick, notes, item.note.id, to)), setOpenId(to), focusDetail(to)),
               } : {})}
             />

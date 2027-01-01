@@ -1,9 +1,10 @@
 // Nhận và tách các nhóm AI gợi ý ở tab Ghi nhớ tạm (F15 R38; T-15-44): chữ gộp ghi vào một ghi nhớ của nhóm, các cái còn lại gộp vào đó.
 import type { Dispatch, SetStateAction } from 'react';
 import type { MemoryNote } from '@aidev/contracts';
-import { mergedIds, mergeInto, restorePick, review, type Pick, type PickNote } from '../../../components/notes/lesson-pick.ts';
+import { mergedIds, mergeInto, restorePick, review, unmerge, type Pick, type PickNote } from '../../../components/notes/lesson-pick.ts';
 import { useNoteText } from '../../../components/notes/note-text.ts';
-import { liveGroups, useGrouping, type NoteGroup } from '../../../components/notes/useGrouping.ts';
+import { isUnder, liveGroups, useGrouping, type NoteGroup } from '../../../components/notes/useGrouping.ts';
+import { toApiError } from '../../../engine/transport.ts';
 import type { useNoteCommands } from './useNotes.ts';
 
 export function useTabGroups(projectId: string, notes: readonly PickNote[], pick: Pick | null, setPick: Dispatch<SetStateAction<Pick | null>>, commands: ReturnType<typeof useNoteCommands>) {
@@ -19,20 +20,29 @@ export function useTabGroups(projectId: string, notes: readonly PickNote[], pick
     if (!target || !pick) return;
     const saved = await commands.save(target.id, g.content, target.rev);
     setPick((old) => old && g.noteIds.reduce((p, id) => mergeInto(p, notes, id, target.id), review(old, saved)));
-    api.put(g, { ...g, undo: { target: target.id, rev: saved.rev, before: { ...target.content, ...textOf(target) }, pick } });
+    api.put(g, { ...g, undo: { target: target.id, rev: saved.rev, from: target.rev, before: { ...target.content, ...textOf(target) }, pick } });
   };
   const undo = async (g: NoteGroup) => {
     if (!g.undo) return;
-    const { target: id, rev, before, pick: was } = g.undo;
+    const { target: id, rev, from, before, pick: was } = g.undo;
     // Đã sửa tiếp thì giữ chữ đó, chỉ tách.
     const saved = byId(id)?.rev === rev ? await commands.save(id, before, rev) : null;
     setPick((old) => old && restorePick(saved ? review(old, saved) : old, was, g.noteIds));
     api.put(g, null);
+    if (saved) api.rebase(id, from, saved.rev);
+    else api.tell({ at: 'kept' });
+  };
+  const live = liveGroups(api, notes, inside);
+  /** "Tách ra" ở khung của ghi nhớ nhận. Đang gộp theo một gợi ý thì làm như nút cùng tên ở gợi ý đó: chữ cũ trở lại. */
+  const unmergeFrom = (to: string, id: string) => {
+    const g = live.groups.find((x) => x.undo?.target === to && x.noteIds.includes(id) && !isUnder(x, live.groups));
+    if (g) void undo(g).catch((err: unknown) => api.tell({ at: 'failed', code: toApiError(err).code }));
+    else setPick((old) => old && unmerge(old, id));
   };
   return {
-    api, ...liveGroups(api.state, notes, inside), targetOf, accept, undo,
+    api, ...live, targetOf, accept, undo, unmergeFrom,
     skip: (g: NoteGroup) => api.put(g, null),
-    /** Cái đang nằm trong cái khác thì không gửi riêng. */
-    sendable: notes.filter((n) => n.note.state === 'open' && !inside.has(n.note.id)),
+    /** Cái đang nằm trong cái khác thì không gửi riêng. Cái đã lên trạm thì chọn ở Bảng việc, gộp ở đây cũng không vào PR được. */
+    sendable: notes.filter((n) => n.note.state === 'open' && !n.note.onStation && !inside.has(n.note.id)),
   };
 }
