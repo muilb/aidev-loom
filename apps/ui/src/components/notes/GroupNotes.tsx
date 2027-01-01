@@ -55,12 +55,14 @@ interface GroupCardProps {
   target: MemoryNote | undefined;
   /** Nhóm nhận sau cũng ghi vào ghi nhớ đó. */
   under: boolean;
+  /** Ở màn Đóng sprint: các nút làm mất chữ cũ khác tab Ghi nhớ tạm. */
+  inSprint: boolean;
   onAccept(group: NoteGroup): Promise<void>;
   onUndo(group: NoteGroup): Promise<void>;
   onSkip(group: NoteGroup): void;
 }
 
-function GroupCard({ group, notes, target, under, onAccept, onUndo, onSkip }: GroupCardProps) {
+function GroupCard({ group, notes, target, under, inSprint, onAccept, onUndo, onSkip }: GroupCardProps) {
   const { t } = useTranslation('f15');
   const textOf = useNoteText();
   const [busy, setBusy] = useState(false);
@@ -91,7 +93,7 @@ function GroupCard({ group, notes, target, under, onAccept, onUndo, onSkip }: Gr
         <h3>{t('notes.ai.to')}</h3>
         <p><bdi className="nt-title">{shown(content.title)}</bdi></p>
         {target && <Parts note={{ ...target, content, stop: null }} />}
-        {group.undo === undefined && target && <p className="sh-hint">{t('notes.ai.acceptHint', { title: shown(textOf(target).title) })}</p>}
+        {group.undo === undefined && target && <p className="sh-hint">{t('notes.ai.acceptHint', { title: shown(textOf(target).title) })} {t(inSprint ? 'notes.ai.lostSprint' : 'notes.ai.lostTab')}</p>}
         {error !== null && <p className="sh-error-line" role="alert">{t('notes.ai.acceptFailed', { code: error })}</p>}
         <div className="nt-actions">
           {group.undo ? (

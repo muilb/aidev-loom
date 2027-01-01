@@ -19,6 +19,8 @@ export function createFakeBoard(opts: FakeBoardOptions = {}) {
   return {
     handlers: { ...queryHandlers(s), ...stationHandlers(s), ...cards, ...sprints, ...plans, ...drafts, ...notes.handlers },
     setStatus: s.setStatus,
+    stationNotes: notes.notes,
+    lessonPr: notes.lessonPr,
     /** Thành viên khác vừa sửa ghi nhớ của sprint (AC-17-67). */
     editNoteElsewhere: notes.editElsewhere,
     decideNoteElsewhere: notes.decideElsewhere,

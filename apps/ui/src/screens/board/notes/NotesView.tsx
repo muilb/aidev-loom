@@ -8,12 +8,12 @@ import { NoteDetail } from '../../../components/notes/NoteDetail.tsx';
 import { NoteForm, type NoteEditing } from '../../../components/notes/NoteForm.tsx';
 import { NoteList } from '../../../components/notes/NoteList.tsx';
 import { useFocusPane, typingIn } from '../../../components/notes/useFocus.ts';
-import { useNoteDrafts } from '../../../components/notes/useNoteDrafts.ts';
 import { toApiError } from '../../../engine/transport.ts';
 import { visibleName } from '../../sessions/common/visibleText.ts';
-import { newKey, toNote, toRows } from './notes-model.ts';
+import { newKey, toRows } from './notes-model.ts';
 import { NoteHistory } from './NoteHistory.tsx';
-import { useNoteCommands, type useSprintNotes } from './useSprintNotes.ts';
+import { LessonLine } from './LessonLine.tsx';
+import { useNoteCommands, useStationDrafts, type useSprintNotes } from './useSprintNotes.ts';
 import './notes-view.css';
 
 export interface NotesViewProps {
@@ -23,6 +23,8 @@ export interface NotesViewProps {
   me: string | null;
   readOnly: boolean;
   q: ReturnType<typeof useSprintNotes>;
+  /** Mở màn chọn bài học, hoặc tạo PR cho phần đã chốt. */
+  onLessons(what: 'choose' | 'pr'): void;
   onClose(): void;
 }
 
@@ -48,22 +50,20 @@ function Want({ item, me, disabled, onWant }: { item: PickNote & { wantedIds: re
   return <button type="button" className="sh-btn" disabled={disabled} onClick={() => onWant(!mine)}>{t(mine ? 'notes.unwant' : 'notes.want')}</button>;
 }
 
-export function NotesView({ projectId, board, sprint, me, readOnly, q, onClose }: NotesViewProps) {
+export function NotesView({ projectId, board, sprint, me, readOnly, q, onLessons, onClose }: NotesViewProps) {
   const { t } = useTranslation('f17');
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => void title.current?.focus({ preventScroll: true }), []);
   const adding = newKey(sprint.id);
-  const { add, save, want, error } = useNoteCommands(projectId);
+  const commands = useNoteCommands(projectId);
+  const { want, error } = commands;
   const box = useRef<HTMLElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const made = useRef<{ id: string; part: string | null } | null>(null);
-  const editing = useNoteDrafts(`board/${projectId}/notes`, async (noteId, content, { rev }) => {
-    const { note } = noteId === adding ? await add(sprint.id, content) : await save(noteId, content, rev);
-    if (noteId === adding) {
-      made.current = { id: note.id, part: typingIn(box.current) };
-      setOpenId((old) => (old === adding ? note.id : old));
-    }
-    return toNote(note, projectId);
+  const editing = useStationDrafts(projectId, sprint.id, commands, (note, added) => {
+    if (!added) return;
+    made.current = { id: note.id, part: typingIn(box.current) };
+    setOpenId((old) => (old === adding ? note.id : old));
   });
   const draft = editing.drafts[adding];
   const [openId, setOpenId] = useState<string | null>(draft ? adding : null);
@@ -102,6 +102,7 @@ export function NotesView({ projectId, board, sprint, me, readOnly, q, onClose }
         </div>
       </div>
       <Notices q={q} />
+      {q.data?.sprint && <LessonLine sprint={q.data.sprint} disabled={!canWrite} onLessons={onLessons} />}
       <div className="nt-panes bd-notes-panes">
         {rows.length > 0 && <NoteList notes={rows} openId={openId} onOpen={setOpenId} />}
         {openId === adding && draft ? (

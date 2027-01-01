@@ -3,10 +3,10 @@
 import type { ApiOutput } from '@aidev/contracts';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { shown } from '../../../components/notes/note-text.ts';
-import { PrLink } from '../../../components/PrLink.tsx';
-import { useEngine } from '../../../engine/EngineProvider.tsx';
-import { toApiError } from '../../../engine/transport.ts';
+import { shown } from './note-text.ts';
+import { PrLink } from '../PrLink.tsx';
+import { useEngine } from '../../engine/EngineProvider.tsx';
+import { toApiError, type EngineTransport } from '../../engine/transport.ts';
 import type { Batch } from './usePreview.ts';
 
 /** `unpushed`: đã có commit ở branch này mà chưa đẩy được. */
@@ -24,6 +24,18 @@ function Result({ made }: { made: Made }) {
       {fallbackReason && <p className="sh-hint">{t(`f03:header.git.fallback.${fallbackReason}`)}</p>}
     </>
   );
+}
+
+/** Tạo PR cho đúng bản đã xem. Có commit mà chưa đẩy được thì vẫn là kết quả, không phải lỗi. */
+export async function createLessonsPr(engine: EngineTransport, projectId: string, batch: Batch): Promise<Made> {
+  try {
+    return { batch, out: await engine.call('memory.lessons.createPr', { projectId, ...batch }) };
+  } catch (err) {
+    const { reason, details } = toApiError(err);
+    if (reason !== 'push_failed') throw err;
+    const branch = details?.['branch'];
+    return { batch, unpushed: typeof branch === 'string' ? branch : '' };
+  }
 }
 
 export function MadeStep({ projectId, made, onMade, onDone }: { projectId: string; made: Made; onMade(made: Made): void; onDone(): void }) {
@@ -45,9 +57,9 @@ export function MadeStep({ projectId, made, onMade, onDone }: { projectId: strin
     }
   };
   return (
-    <section ref={box} className="mm-made" tabIndex={-1} aria-label={t('notes.make.result')}>
+    <section ref={box} className="nt-made" tabIndex={-1} aria-label={t('notes.make.result')}>
       <div role="status"><Result made={made} /></div>
-      {error !== null && <p className="mm-error" role="alert">{error}</p>}
+      {error !== null && <p className="sh-error-line" role="alert">{error}</p>}
       <div className="nt-actions">
         {!made.out?.prUrl && <button type="button" className="sh-btn" disabled={busy} onClick={() => void again()}>{t('notes.make.again')}</button>}
         <button type="button" className="sh-btn" disabled={busy} onClick={onDone}>{t('notes.make.done')}</button>

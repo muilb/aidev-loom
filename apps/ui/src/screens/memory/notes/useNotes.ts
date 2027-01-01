@@ -1,11 +1,11 @@
 // Ghi nhớ tạm của máy này qua Engine API (F15 §6, R56): đọc theo trạng thái, sửa, bỏ, lấy lại. Không có event riêng cho ghi nhớ: đọc lại khi mở
 // tab, khi có session đổi (bước ghi nhớ chạy trong session) và khi phần nối trạm đổi (ghi nhớ vừa lên trạm).
 import { MEMORY_NOTE_LIMITS, type MemoryNote } from '@aidev/contracts';
-import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { reread } from '../../../engine/reread.ts';
-import { whileOpen, whileOpenPages } from '../../../engine/while-open.ts';
+import { whileOpenPages } from '../../../engine/while-open.ts';
 
 /** Session đang chạy báo đổi liên tục; gộp lại rồi mới đọc. */
 export const NOTES_REREAD_MS = 1000;
@@ -34,13 +34,6 @@ export function useNotes(projectId: string, state: MemoryNote['state']) {
     getNextPageParam: (last) => last.nextCursor,
     select: (d): readonly MemoryNote[] => d.pages.flatMap((p) => p.items),
   });
-}
-
-/** Mục đang dùng trong kho của nhóm, để cập nhật, thay thế hay đánh dấu bỏ. Trang mục lục do app tự sửa nên không có ở đây. */
-export function useEntries(projectId: string) {
-  const engine = useEngine();
-  const q = useQuery({ queryKey: ['memory.entries', projectId], ...whileOpen(() => engine.call('memory.list', { projectId, filter: { scope: 'team', status: 'active' }, limit: 500 })) });
-  return (q.data?.items ?? []).filter((e) => e.kind !== 'moc').map(({ id, title }) => ({ id, title }));
 }
 
 export function useNoteCommands(projectId: string) {
