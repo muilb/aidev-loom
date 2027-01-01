@@ -1,5 +1,6 @@
 // Migration runner (02 §10.2): đánh số, idempotent, mỗi migration một transaction,
 // DB có version lớn hơn app → từ chối mở (không chạy âm thầm).
+import { STORE_SCHEMA_TOO_NEW } from '@aidev/contracts';
 import type { Db } from './db.ts';
 
 export interface Migration {
@@ -19,7 +20,7 @@ export interface MigrateResult {
 }
 
 export class SchemaTooNewError extends Error {
-  readonly code = 'store_schema_too_new';
+  readonly code = STORE_SCHEMA_TOO_NEW;
   readonly dbVersion: number;
   readonly appVersion: number;
   constructor(dbVersion: number, appVersion: number) {

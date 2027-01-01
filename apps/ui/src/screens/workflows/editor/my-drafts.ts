@@ -4,6 +4,7 @@ import type { ApiOutput } from '@aidev/contracts';
 import { useMemo, useSyncExternalStore } from 'react';
 import { useDraftStore, type DraftStore } from '../../../shell/drafts.ts';
 import { readField, type WorkflowText } from './yaml-text.ts';
+import type { FromChat } from '../ai-kit/kit-saved.ts';
 
 /** File prompt đang có trên đĩa, mở vào bản nháp khi bản đã lưu chưa dùng nó (T-05-38). `text`, `hash`, `usedBy`: lúc mở. */
 export interface OpenedPrompt extends ApiOutput<'workflow.promptFile'> {
@@ -25,6 +26,8 @@ export interface MyDraft extends WorkflowText {
    * chưa biết, lúc Lưu hỏi engine.
    */
   base?: 'confirmed' | 'unconfirmed' | undefined;
+  /** Bản do AI soạn trong chat: lưu xong thì báo cho danh sách của kit ở chat đó (F05 R14). */
+  fromChat?: FromChat | undefined;
 }
 
 const PREFIX = 'workflows/mine';

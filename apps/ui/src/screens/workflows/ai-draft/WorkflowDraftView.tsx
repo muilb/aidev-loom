@@ -17,7 +17,7 @@ export interface WorkflowDraftViewProps {
 }
 
 export default function WorkflowDraftView({ projectId, block, from, canSend, ask, onClose }: WorkflowDraftViewProps) {
-  const draft = useMemo(() => draftOf(block), [block]);
+  const draft = useMemo(() => draftOf(block, from), [block, from]);
   const opened = useOpenDraft(projectId, onClose, from);
   return (
     <DraftReview

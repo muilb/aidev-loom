@@ -165,6 +165,10 @@
           "gh": "gh",
           "link": "chỉ có link"
         },
+        "fallback": {
+          "gh": "Máy chưa cài gh, hoặc gh chạy không tạo được PR (ví dụ chưa đăng nhập), thì app chỉ đưa link.",
+          "command": "Lệnh chưa được tin cậy, chạy lỗi, quá giờ hoặc không in link PR dùng được thì app chỉ đưa link."
+        },
         "guessed": "App đoán loại host theo địa chỉ remote.",
         "unreadable": "Không đọc được file project trong .aidev/."
       }
@@ -1142,6 +1146,7 @@
         "attachments": "Xoá ảnh và file đính kèm của session đã kết thúc quá {{days}} ngày"
       },
       "gzipSize": "Dung lượng của phần nén là cỡ trước khi nén.",
+      "copies": "Bản sao dữ liệu mà aidev giữ lúc cập nhật không được dọn ở đây. Bản đó có thể còn thứ bạn đã xoá trong app; quá 30 ngày thì aidev xoá khi mở app.",
       "irreversible": "Phần bị xoá không khôi phục được.",
       "cancel": "Huỷ",
       "close": "Đóng",

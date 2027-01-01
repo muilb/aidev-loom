@@ -46,7 +46,7 @@ với test tên chứa ID.
 | T-10-30 | Giao diện: nhãn "Lệnh tạo PR" ở màn tin cậy, dòng "Tạo PR" ở tab Tổng quan | `apps/ui/src/screens/projects/{TrustCommands,OverviewTab}.tsx` | AC-10-26 | T-10-25 | 220 | 1 | done (#1234) |
 | T-10-31 | Kịch bản engine với git thật và chương trình giả, chạy ở CI Windows: ký tự đặc biệt trong tiêu đề, quá giờ, exit lỗi, chưa tin cậy; ví dụ `glab` trong hướng dẫn. Phần `GITLAB_TOKEN` chuyển sang T-10-52 | `engine-host/test/pr-command*.test.ts`, hướng dẫn `project.yaml` | AC-10-20, 22, 24, 25, 26 | T-10-28, 29 | 350 | 1 | done (#1236) |
 | T-10-33 | Làm sớm: đọc `schema` và `requires` của `project.yaml` trước khi kiểm phần còn lại; bản app không thoả → báo cần cập nhật app thay vì "sai schema". Cả bản nhóm lẫn commit cấu hình; vẫn chặn tạo session | `services/config/src/team.ts` | AC-12-27, 02 §12.1 | T-08-23 (chỗ trống ở `service-config`) | 120 | 2 | done (#860) |
-| T-10-32 | Thử tay với một project GitLab thật (Q-F10-4) | `docs/v2/features/F10-git-workspace-pr/**` | — | T-10-31 | — | 0 | todo |
+| T-10-32 | Thử tay với một project GitLab thật (Q-F10-4). Xác nhận `glab` in link MR ở dòng cuối khi app chạy lệnh | `docs/v2/features/F10-git-workspace-pr/**` | — | T-10-31 | — | 0 | todo |
 | T-10-44 | Màn "Dọn worktree" liệt kê thư mục worktree tạo dở, ghi rõ "tạo dở"; gỡ bằng đúng phép kiểm của R1, có file lạ hay commit mới thì không gỡ và nói lý do; chuỗi VI / JA | `services/project-cleanup/src/**`, `adapters/git/src/worktree*.ts`, `apps/ui/src/screens/projects/**` | R9 | T-10-21 | 300 | 2 | done (#960, #985) |
 
 Mọi AC Phase 3 của F10 (AC-10-20 … AC-10-28) có ít nhất một task ở bảng trên.

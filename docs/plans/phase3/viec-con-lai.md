@@ -1,14 +1,15 @@
 # Việc còn lại của Phase 3
 
-Rà ngày 2027-01-01, theo `int/p3-board` sau #1244. Nguồn là bảng việc của từng phần (`docs/v2/features/*/tasks.md`); việc nào xong thì sửa bảng đó trước, rồi bỏ dòng ở đây.
+Rà ngày 2027-01-01, theo `int/p3-board` sau #1254. Nguồn là bảng việc của từng phần (`docs/v2/features/*/tasks.md`); việc nào xong thì sửa bảng đó trước, rồi bỏ dòng ở đây.
 
-**Đang làm, không nằm trong ba nhóm dưới:** T-03-41 (phần engine: #1241; phần giao diện mở PR sau đó), T-05-55 và T-05-56 (#1245), T-05-57 phần kit qua AI (#1249), T-05-68 (#1240), T-10-52 (#1248), T-16-73 (#1247), và đặc tả phần ghi nhớ từ session (dưới đây).
+**Đang làm, có PR mở:** T-03-41 phần giao diện (#1256; phần engine #1241 đã vào), T-10-52 (#1248), T-15-31 (#1251), đặc tả T-02-17 (#1252). Ngoài ra T-03-43 tách gói `session-views` để còn chỗ cho việc sau (#1253).
 
 **Owner đã chốt ngày 2027-01-01:**
 
-- **Ghi nhớ từ session: làm trong Phase 3, theo cách mới.** Trong sprint, session chỉ tạo ghi nhớ tạm. Khi đóng sprint, cả nhóm chọn điều nào thành bài học, gồm cả thành công và thất bại; chỉ bài học đã chọn mới vào bộ nhớ của project. Đang viết lại đặc tả F15, F17 và T-09-11, chưa code.
+- **Ghi nhớ từ session: làm trong Phase 3, theo cách mới.** Trong sprint, session chỉ tạo ghi nhớ tạm. Khi đóng sprint, cả nhóm xem và bàn, người bấm đóng sprint chốt bài học. Thiếu bài học thành công hoặc thất bại thì app chỉ nhắc. Ghi nhớ của thẻ tự gửi lên trạm theo điều kiện ở F15 R37. Bước ghi nhớ bật sẵn trong workflow của app, tắt được. Đã chia 15 task (mục 1b). T-09-11 bỏ.
+- **T-02-17: đang chọn Chat thì không gửi chữ nào cho Jev** để gợi ý workflow.
 - **T-10-52: làm trong Phase 3**, chỉ cho lệnh tạo PR (#1248).
-- **T-16-73: app chép dữ liệu cũ trước khi nâng cấu trúc.** Đĩa đầy thì vẫn nâng và báo một lần; quay lại bản cũ theo hướng dẫn bằng tay. Phải vào trước lần gộp `int` vào `main` (#1247).
+- **T-16-73: app chép dữ liệu cũ trước khi nâng cấu trúc.** Đĩa đầy thì vẫn nâng và báo một lần; quay lại bản cũ theo hướng dẫn bằng tay. Đã vào `int` (#1247).
 - **T-12-79 (chạy app sau proxy công ty): để sau**, làm khi có người cần. #932 vẫn mở.
 - **#847 và #1000: đóng.**
 
@@ -16,17 +17,41 @@ Rà ngày 2027-01-01, theo `int/p3-board` sau #1244. Nguồn là bảng việc c
 
 ## 1. Làm được ngay
 
-Đặc tả đã duyệt.
+### 1a. Gợi ý workflow
 
-| Thứ tự | Việc | Người dùng được gì | Mức | Độ lớn |
+Làm sau khi đặc tả #1252 vào `int`.
+
+| Việc | Người dùng được gì | Mức | Độ lớn |
+|---|---|---|---|
+| T-02-17, rồi T-02-18: gợi ý workflow bằng Jev ở hộp Session mới | Gõ yêu cầu xong thì có gợi ý nên chọn workflow nào. Chỉ project đã bật Jev và bật gợi ý mới thấy | 2 | vừa, hai PR |
+
+### 1b. Ghi nhớ tạm và bài học
+
+Mỗi task một PR. Thứ tự, chỗ đặt code và trần ở [plan-ghi-nho.md](../../v2/features/F15-project-memory/plan-ghi-nho.md).
+
+| Đợt | Task | Một việc | Cần trước | Máy |
 |---|---|---|---|---|
-| 1 | T-02-17: gợi ý workflow bằng Jev ở hộp Session mới | Gõ yêu cầu xong thì có gợi ý nên chọn workflow nào. Chỉ người đã bật Jev mới thấy | 2 | vừa |
+| 1 | T-15-31 | Bước phụ hỏng thì session vẫn đi tiếp (`on_fail: ignore`) | — | Cloud 1 |
+| 1 | T-15-32 | Tóm tắt session từ dữ liệu có sẵn (`summary: session`) | — | Cloud 2 |
+| 1 | T-15-34 | Bảng lưu ghi nhớ và lần chốt (migration) | T-16-73, đã vào | Cloud 1 |
+| 2 | T-15-33 | Khoá `notes`, khuôn một ghi nhớ, khai báo lệnh | T-15-31, T-15-32 | Cloud 1 |
+| 3 | T-15-35 | Đổi ghi nhớ thành file của kho | T-15-33 | Cloud 2 |
+| 3 | T-15-36 | Lưu ghi nhớ, che khoá, xoá sau 30 ngày | T-15-33, T-15-34 | Cloud 1 |
+| 3 | T-15-38 | Ba phần màn hình dùng chung | T-15-33 | Cloud 3 |
+| 3 | T-17-99 | Trạm giữ ghi nhớ của sprint | T-15-33 | Cloud 2 |
+| 4 | T-15-37 | Xem trước và tạo PR bài học | T-15-35, T-15-36 | Cloud 1 |
+| 4 | T-17-100 | App gửi ghi nhớ lên trạm | T-15-36, T-17-99 | Cloud 2 |
+| 5 | T-15-39 | Tab "Ghi nhớ tạm" ở màn Memory | T-15-37, T-15-38 | Cloud 3 |
+| 5 | T-17-101 | "Ghi nhớ (n)" trong sprint | T-15-38, T-17-100 | Cloud 3 |
+| 6 | T-15-40 | "Nhờ AI gom nhóm" và ba gợi ý của Jev | T-15-39 | Cloud 2 |
+| 6 | T-15-41 | Bật sẵn bước ghi nhớ trong workflow của app, E2E | T-15-39 | Cloud 1 |
+| 6 | T-17-102 | Đóng sprint ba phần, E2E hai app một trạm | T-15-37, T-17-101 | Cloud 3 |
 
 ## 2. Chờ Owner quyết
 
 | Việc | Câu cần hỏi | Mức | Độ lớn |
 |---|---|---|---|
-| Các điểm hỏi Jev về memory (`memory.*`: AC-14-17, 18, 19, AC-15-13) | Chưa có dòng việc và chưa có test. Làm cùng phần ghi nhớ từ session, hay dời? | 2 | vừa |
+| Hai điểm hỏi Jev về memory ngoài phần ghi nhớ: `memory.relevant`, `memory.still_valid`, và ngân sách riêng của nhóm này (AC-14-17, AC-14-19, AC-15-13) | Chưa có dòng việc và chưa có test. T-15-40 chỉ làm ba gợi ý ở màn chọn bài học. Làm nốt ở Phase 3, hay dời? | 2 | vừa |
 | T-06-51: mỗi bước dùng `agent` của chính nó | Có cho hai bước cùng vai trò dùng hai agent khác nhau không? Phải sửa 02 §3.8 và §7.2 | 2 | lớn |
 | T-08-15: trần số dòng đổi với file nhị phân | Ảnh từ khoảng 500 KB có thể vượt trần và cần người duyệt. Giữ như đã chọn, hay cho file nhị phân một trần riêng? | 2 | nhỏ |
 | T-16-57: rút gọn bản build của app và trạm (#921) | PR giữ nháp tới hết sprint. Gộp được chưa? | 2 | nhỏ |
@@ -42,7 +67,8 @@ Code đã xong, còn phần chạy thử. Các bài thử có dùng AI sẽ tố
 | T-10-42: thử `gh` thật, vòng sửa theo góp ý trên PR | Một repo thử trên GitHub | [thu-tay-gop-y-pr.md](thu-tay-gop-y-pr.md) |
 | T-10-66: review, đăng nhận xét, đọc lại rồi giao sửa | Một repo thử trên GitHub, tài khoản Claude, và lời Owner cho đăng lên PR thật | phần bắt đầu từ PR: [thu-tay-bat-dau-tu-pr.md](thu-tay-bat-dau-tu-pr.md); phần đăng chưa có bài thử |
 | T-07-22: Claude sửa, Codex review trên Windows | Tài khoản Claude và Codex | thư mục này |
-| T-05-58: soạn workflow từ quy trình và kit thật, sau khi T-05-56 vào | Tài khoản Claude, một kit thật | thư mục này |
+| T-02-19: đo lại ngưỡng gợi ý workflow với danh sách workflow của app, sau T-02-17 | Khoá Jev, 64 câu mẫu trở lên | ADR-010 |
+| T-05-58: soạn workflow từ quy trình và kit thật | Tài khoản Claude, một kit thật | thư mục này |
 | T-17-86, T-17-91: soạn thẻ và gợi ý sprint | Windows, tài khoản Claude và Codex, ba repo thật, bảng 30 thẻ | [t-17-86-91-thu-ai.md](t-17-86-91-thu-ai.md) |
 | T-17-45: chỉnh các con số của F17 | Số liệu của sprint thử đầu tiên | F17 §4 |
 | T-18-01, T-18-13: đo ảnh đính kèm; dán và kéo thả trên Windows | Windows, tài khoản Claude và Codex | [t-18-01-do-anh.md](t-18-01-do-anh.md) |

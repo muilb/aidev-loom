@@ -5,7 +5,7 @@ import {
   type ApiInput, type ApiName, type ApiOutput, type AuditKeyStatus, type AuditKeyring, type EngineApi, type EngineClient, type EngineStatus,
   type EngineTransport, type StationKeyOutcome, type StationKeyRequest,
   EngineStatusSchema, type MainControl, type Topic, type TopicEvent, ApiFailure, ENGINE_UNAVAILABLE, apiError,
-  createEngineClient, redactSecrets,
+  createEngineClient, redactSecrets, STORE_SCHEMA_TOO_NEW,
 } from '@aidev/contracts';
 import { errorText, type Log } from './log.ts';
 
@@ -31,16 +31,20 @@ export interface EngineReady {
   pid: number;
   startupMs: number;
   audit: AuditKeyStatus;
+  /** Vừa nâng cấu trúc dữ liệu mà không giữ được bản cũ (F16 R32). */
+  oldDataNotKept?: true | undefined;
 }
 
 export type EngineState = 'starting' | 'ready' | 'failed' | 'stopped';
 
-/** Vì sao kết nối đóng: tiến trình thoát, engine báo `fatal`, hay engine báo `stopped` (sau `shutdown`). */
-export type EngineEnd = 'exited' | 'fatal' | 'stopped';
+/** Vì sao kết nối đóng: tiến trình thoát, engine báo `fatal` (`data_too_new`: vì dữ liệu do bản app mới hơn ghi), hay engine báo `stopped` (sau `shutdown`). */
+export type EngineEnd = 'exited' | 'fatal' | 'data_too_new' | 'stopped';
 
 export interface EngineLink extends EngineApi {
   /** Resolve khi engine báo `ready`; reject khi `fatal` hoặc engine thoát trước đó. */
   readonly ready: Promise<EngineReady>;
+  /** Resolve khi engine báo đang chép dữ liệu cũ và đã lâu (F16 R32); phần lớn các lần mở không bao giờ resolve. */
+  readonly copying: Promise<void>;
   /** Resolve một lần khi kết nối đóng (`failed` / `stopped`), kèm lý do; không bao giờ reject. */
   readonly closed: Promise<EngineEnd>;
   state(): EngineState;
@@ -95,7 +99,9 @@ function portTransport(port: MainPortLike): EngineTransport {
 
 class EngineLinkImpl implements EngineLink {
   readonly ready: Promise<EngineReady>;
+  readonly copying: Promise<void>;
   readonly closed: Promise<EngineEnd>;
+  private markCopying: () => void = () => undefined;
   private markClosed: (end: EngineEnd) => void = () => undefined;
   private current: EngineState = 'starting';
   private auditState: AuditKeyStatus | null = null;
@@ -126,6 +132,7 @@ class EngineLinkImpl implements EngineLink {
     this.ready = new Promise<EngineReady>((resolve, reject) => (this.settle = { resolve, reject }));
     // Tránh unhandled rejection khi không ai chờ `ready` (lỗi đã ghi log).
     this.ready.catch(() => undefined);
+    this.copying = new Promise<void>((resolve) => (this.markCopying = resolve));
     this.closed = new Promise<EngineEnd>((resolve) => (this.markClosed = resolve));
     this.client = createEngineClient(portTransport(port), {
       onError: (err) => log('engine:client-error', { message: errorText(err) }),
@@ -270,7 +277,7 @@ class EngineLinkImpl implements EngineLink {
     for (const w of this.stopWaiters.splice(0)) w();
     for (const w of this.auditWaiters.splice(0)) w.reject(why);
     // `fatal`: tiến trình còn sống nhưng không dùng được nữa → dừng hẳn ngay, không để nó chạy song song engine mới.
-    if (end === 'fatal') void this.terminate();
+    if (end === 'fatal' || end === 'data_too_new') void this.terminate();
   }
 
   /** Không log thông điệp này: có khoá. */
@@ -286,9 +293,12 @@ class EngineLinkImpl implements EngineLink {
         this.auditState = msg.audit;
         if (this.current !== 'starting') return;
         this.current = 'ready';
-        this.log('engine:ready', { pid: msg.pid, startupMs: msg.startupMs, audit: msg.audit, apiVersion: msg.apiVersion });
-        this.settle?.resolve({ pid: msg.pid, startupMs: msg.startupMs, audit: msg.audit });
+        this.log('engine:ready', { pid: msg.pid, startupMs: msg.startupMs, audit: msg.audit, apiVersion: msg.apiVersion, ...(msg.oldDataNotKept ? { oldDataNotKept: true } : {}) });
+        this.settle?.resolve({ pid: msg.pid, startupMs: msg.startupMs, audit: msg.audit, oldDataNotKept: msg.oldDataNotKept });
         return;
+      case 'copying_old_data':
+        this.log('engine:copying-old-data', {});
+        return this.markCopying();
       case 'audit':
         this.auditState = msg.audit;
         this.log('engine:audit', { audit: msg.audit });
@@ -296,7 +306,7 @@ class EngineLinkImpl implements EngineLink {
         return;
       case 'fatal':
         this.log('engine:fatal', { code: msg.code, message: redactSecrets(msg.message) });
-        this.finish('failed', new Error(`engine fatal: ${msg.code}`), 'fatal');
+        this.finish('failed', new Error(`engine fatal: ${msg.code}`), msg.code === STORE_SCHEMA_TOO_NEW ? 'data_too_new' : 'fatal');
         return;
       case 'station_key':
         void this.onStationKey(msg);

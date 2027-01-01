@@ -74,6 +74,7 @@ Agent dùng hạn mức của chính tài khoản bạn đăng nhập ở bướ
 | **Thiếu danh tính git** | Đặt tên và email như ở mục 1 |
 | **Thư mục này không phải thư mục gốc repo git.** | Bấm **Dùng thư mục gốc** nếu có, hoặc chọn lại thư mục |
 | **Máy này chưa có GitHub CLI (gh).** | Cài GitHub CLI, rồi mở lại app |
+| Vừa cập nhật mà bản mới có lỗi, không làm việc được | [Quay lại bản aidev trước](huong-dan-quay-lai-ban-cu.md) |
 
 Lỗi khác thì gửi cho người đã đưa bạn bản cài, gồm:
 
