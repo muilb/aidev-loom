@@ -16,6 +16,12 @@
     "loadOlder": "Tải tin cũ hơn",
     "loadFailed": "Không tải được hội thoại ({{code}}).",
     "compacted": "Ngữ cảnh của agent đã được nén.",
+    "compactedTo": "Đã nén từ {{from}} xuống {{to}} token.",
+    "cached": "cache {{percent}}%",
+    "auth": {
+      "text": "{{provider}} chưa đăng nhập.",
+      "open": "Đăng nhập {{provider}}"
+    },
     "stopped": "Đã dừng lượt.",
     "error": "Lượt agent gặp lỗi ({{code}}).",
     "quota": "Agent đã hết hạn mức. Hãng không báo giờ dùng lại được.",
@@ -300,6 +306,8 @@
       "all": "tất cả",
       "stopped": "Dừng trước khi có kết quả: {{reason}}.",
       "invalid": "reviewer trả kết quả sai khuôn hai lần",
+      "no_changes": "Không có thay đổi nào để review.",
+      "dirty_tree": "Có thay đổi chưa commit nên chưa review được.",
       "state": { "open": "đang mở", "reopened": "mở lại", "marked_resolved": "Jev: đã xử lý", "resolved": "đã xử lý", "dismissed": "đã bỏ qua", "merged_into": "đã gộp" },
       "context": {
         "line": "Ngữ cảnh: {{parts}}",

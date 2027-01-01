@@ -153,6 +153,7 @@ export function ReviewBody({ run, diff, fromPr }: { run: ReviewRunView; diff: Op
   if (run.self) return <SelfReport self={run.self} failed={run.state === 'failed'} diff={diff} />;
   if (run.output === null) {
     if (run.reason === null) return <p className="ck-note">{t('checks.noOutput')}</p>;
+    if (run.reason === 'no_changes' || run.reason === 'dirty_tree') return <p className="ck-note">{t(`checks.review.${run.reason}`)}</p>;
     // Lý do riêng của bước mà chưa có câu chữ thì hiện mã, để không lần dừng nào im lặng.
     const known = SessionFailReasonSchema.safeParse(run.reason);
     const reason = known.success ? t(`failReason.${known.data}`) : run.reason === 'review_invalid' ? t('checks.review.invalid') : run.reason;

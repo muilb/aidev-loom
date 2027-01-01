@@ -26,7 +26,7 @@ function setup(mapping: AiDraft['mapping'], { lng = 'vi' as 'vi' | 'ja', read = 
   const engine = createFakeEngine({ handlers: { ...createFakeWorkflows().handlers, 'workflow.repoOutline': ({ paths }) => read(paths) } });
   const onFix = vi.fn(() => Promise.resolve());
   const draft: AiDraft = { yaml: YAML, prompts: [], missing: [], reasons: new Map(), mapping };
-  renderWithEngine(<DraftReview projectId={PROJECT} draft={draft} opened={{ opening: false, error: null, open: vi.fn() }} canSend onFix={onFix} onClose={vi.fn()} />, { engine, lng });
+  renderWithEngine(<DraftReview projectId={PROJECT} sessionId="01J00000000000000000000SES" draft={draft} opened={{ opening: false, error: null, open: vi.fn(), accept: vi.fn() }} canSend onFix={onFix} onClose={vi.fn()} />, { engine, lng });
   return { onFix, asked: () => engine.calls.filter((c) => c.name === 'workflow.repoOutline').map((c) => c.input) };
 }
 const box = (name = 'So với quy trình cũ') => screen.findByRole('region', { name });

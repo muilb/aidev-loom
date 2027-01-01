@@ -22,6 +22,7 @@ export default function WorkflowDraftView({ projectId, block, from, canSend, ask
   return (
     <DraftReview
       projectId={projectId}
+      sessionId={from.sessionId}
       draft={draft}
       canSend={canSend}
       opened={opened}

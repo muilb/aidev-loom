@@ -19,7 +19,7 @@ export type EventTypes = [
 ];
 const EVENT_VALUES = [
   'AuditError', 'auditApiError', 'auditUnavailable', 'canonical', 'computeHash', 'computeMac', 'createEventBus', 'createEventLog', 'createVerifier',
-  'encodeEvent', 'EVENT_FIELD_MAX_BYTES', 'EVENT_TEXT_CUT', 'eventList', 'eventText', 'readEventRows', 'rotationProof', 'toKeyring', 'verifyEvents',
+  'encodeEvent', 'EVENT_FIELD_MAX_BYTES', 'EVENT_TEXT_CUT', 'eventFiles', 'eventText', 'fitEventLists', 'readEventRows', 'rotationProof', 'toKeyring', 'verifyEvents',
 ] as const;
 const GUARD_VALUES = [
   'createDenyRules', 'createSessionGuards', 'createToolGuard', 'GUARD_GRACE_MS', 'hostGuardEnv', 'sensitiveName', 'sensitiveRepoPath', 'STRUCTURED_OUTPUT_TOOL',

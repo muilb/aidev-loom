@@ -1,5 +1,5 @@
-// Kết quả "Xác minh chuỗi" (F13 R4, §5; T-13-16; AC-13-01, AC-13-02, AC-13-12 phần UI): nguyên vẹn (kèm số event chỉ kiểm
-// được hash) / gãy tại `#id` + lý do / bị cắt sau `#id`. Kết luận nằm trong chữ, ký hiệu và màu chỉ thêm vào.
+// Kết quả "Xác minh chuỗi" (F13 R4, §5; T-13-16, T-13-27; AC-13-01, AC-13-02, AC-13-12 phần UI): nguyên vẹn / khớp nhưng có
+// event chưa kiểm được chữ ký (kèm số event) / gãy tại `#id` + lý do / bị cắt sau `#id`. Kết luận nằm trong chữ, ký hiệu và màu chỉ thêm vào.
 import type { VerifyResult } from '@aidev/contracts';
 import type { RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -12,11 +12,12 @@ function Result({ r }: { r: VerifyResult }) {
   const { count } = useUsageFormats();
   const n = count(r.count);
   if (r.status === 'ok') {
+    const hashOnly = r.macUnverified > 0;
     return (
       <>
-        <p className="au-ok">
-          <span aria-hidden="true">✓ </span>
-          {r.count === 0 ? t('verify.empty') : t('verify.ok', { n, id: r.lastId })}
+        <p className={hashOnly ? 'au-warn' : 'au-ok'}>
+          <span aria-hidden="true">{hashOnly ? '⚠ ' : '✓ '}</span>
+          {r.count === 0 ? t('verify.empty') : t(hashOnly ? 'verify.okHash' : 'verify.ok', { n, id: r.lastId })}
         </p>
         {r.count > 0 && <p>{t('verify.macUnverified', { n: count(r.macUnverified) })}</p>}
       </>

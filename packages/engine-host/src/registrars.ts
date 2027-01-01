@@ -147,7 +147,9 @@ function libraryRegistrars({ userFiles, catalog, workflows, git, onError = () =>
     const ports = { promptText: (file: string) => Promise.resolve(userFiles.promptText(file)) };
     registerWorkflowDryRunHandlers(r, { ...ports, dryRun: runDry });
     const project = { ...(git ? { config: projectConfigCheck({ git, db, appVersion, onError }), agents: agents(r) } : {}), onError };
-    registerWorkflowLibraryHandlers(r, ports, project);
+    // Bản đang lưu sai luật hay không có → null: bản AI viết chịu đủ luật như bản mới.
+    const saved = (id: string) => (catalog ? catalog.find(id, { source: 'user' }).then((e) => e.workflow, () => null) : Promise.resolve(null));
+    registerWorkflowLibraryHandlers(r, { ...ports, saved }, project);
     if (!catalog) return;
     const existing = userPromptReader(userFiles);
     const { promptFile, replaceable } = openedPrompts(catalog, existing);

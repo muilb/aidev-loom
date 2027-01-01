@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { UnsavedMark } from '../../../components/UnsavedMark.tsx';
 import { toApiError } from '../../../engine/transport.ts';
 import { visibleCode } from '../../sessions/common/visibleText.ts';
+import { AskEditButton } from '../ai-draft/AskEditButton.tsx';
 import { DryRunButton, MyDryRun } from '../dry-run/DryRun.tsx';
 import { WorkflowTrustPanel } from '../trust/WorkflowTrustPanel.tsx';
 import { WorkflowTrustStatus, useWorkflowTrustEntry } from '../trust/WorkflowTrustStatus.tsx';
@@ -78,6 +79,7 @@ export function MyWorkflow({ id, row, projectId, arrival, onOpen, onGone }: MyWo
         actions={
           <>
             {state.text && <DryRunButton open={trying} onToggle={setTrying} />}
+            {row && state.disk && projectId !== null && <AskEditButton id={id} saved={state.disk} dirty={state.dirty} projectId={projectId} />}
             {row && state.text?.hash != null && <DeleteWorkflow id={id} title={title} hash={state.text.hash} dirty={state.dirty} onDeleted={() => onGone(t('delete.done', { title }))} />}
           </>
         }

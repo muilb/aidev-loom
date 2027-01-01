@@ -8,7 +8,7 @@ export type * from './services.ts';
 // Lõi xuất lại phần ghi event đúng các tên cũ, không gồm `toView` (chỉ lõi dùng): nơi khác không import thẳng `@aidev/event-log` (ADR-038 §B1).
 export {
   AuditError, auditApiError, auditUnavailable, canonical, computeHash, computeMac, createEventBus, createEventLog, createVerifier, encodeEvent,
-  EVENT_FIELD_MAX_BYTES, EVENT_TEXT_CUT, eventList, eventText, readEventRows, rotationProof, toKeyring, verifyEvents,
+  EVENT_FIELD_MAX_BYTES, EVENT_TEXT_CUT, eventFiles, eventText, fitEventLists, readEventRows, rotationProof, toKeyring, verifyEvents,
 } from '@aidev/event-log';
 export type {
   AuditAnchor, AuditErrorCode, BreakReason, Emit, EventBus, EventInput, EventListener, EventLog, EventLogOptions, EventRow, Keyring, Verifier, VerifyResult,

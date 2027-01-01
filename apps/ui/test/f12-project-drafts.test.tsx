@@ -165,7 +165,7 @@ describe('Projects: giữ bản nháp (T-12-52, F12 R25)', () => {
     await env.openTab('Tổng quan chưa lưu');
     await waitFor(async () => expect(await box('Branch base mặc định')).toHaveProperty('value', 'develop'));
     await env.user.click(saveIn(await box('Tên hiển thị')));
-    expect(env.updates().at(-1)).toEqual({ projectId: WEB, name: 'shop moi', baseBranch: 'develop' });
+    expect(env.updates().at(-1)).toEqual({ projectId: WEB, name: 'shop moi' });
   });
 
   it('F12 R25: "Hoàn tác" bỏ mọi sửa trong thẻ Cài đặt; chưa sửa thì "Lưu" tắt; sửa tiếp thì câu "Đã lưu" mất', async () => {

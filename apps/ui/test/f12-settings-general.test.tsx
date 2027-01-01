@@ -40,7 +40,7 @@ describe('Settings › Chung (T-12-07)', () => {
     expect(await screen.findByText('Không lưu được (mã internal).')).toBeTruthy();
   });
 
-  it('T-05-64: không nạp được chữ của ngôn ngữ vừa chọn → giữ ngôn ngữ đang hiện, không lưu lựa chọn đó', async () => {
+  it('T-05-64: không nạp được chữ của ngôn ngữ vừa chọn → báo lỗi, giữ ngôn ngữ đang hiện, không lưu lựa chọn đó; chọn lại được thì hết báo', async () => {
     const env = await setup('vi');
     env.i18n.removeResourceBundle('ja', 'common');
     const load = vi.spyOn(bundled, 'loadStrings').mockRejectedValue(new Error('đọc tệp lỗi'));
@@ -49,7 +49,11 @@ describe('Settings › Chung (T-12-07)', () => {
     await waitFor(() => expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Tiếng Việt' }).checked).toBe(true));
     expect(env.i18n.language).toBe('vi');
     expect(env.engine.calls.filter((c) => c.name === 'settings.update')).toEqual([]);
+    expect((await screen.findByRole('alert')).textContent).toMatch(/^Không đọc được tệp chữ của ngôn ngữ này nên chưa đổi\./);
     load.mockRestore();
+    await env.user.click(screen.getByRole('radio', { name: '日本語' }));
+    await waitFor(() => expect(env.settings.current().general.language).toBe('ja'));
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('F12 R13: theme đổi ngay (data-theme), nhãn icon + hành vi đóng cửa sổ lưu qua settings.update', async () => {

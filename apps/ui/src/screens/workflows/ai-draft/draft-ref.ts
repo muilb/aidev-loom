@@ -9,12 +9,15 @@ export type DraftRef = NonNullable<AiDraft['from']>;
 /** Khuôn khối cắt khoảng trắng hai đầu; file lưu ra vẫn phải hết dòng ở cuối. */
 export const draftOf = ({ yaml, prompts, why, missing, map, added, fit }: WorkflowDraftBlock, from: DraftRef): AiDraft => ({ from, yaml: `${yaml.trimEnd()}\n`, prompts, missing, mapping: { map, added, fit }, reasons: new Map(why.map((w) => [w.step, w.reason])) });
 
-/** Phần sau `sessionId` của đích `draft`; main chỉ cho chữ, số, `_`, `-`. */
-export const draftTargetId = ({ stepRunId, turn }: DraftRef): string => `${stepRunId}-${turn}`;
+/** Main chỉ cho 64 ký tự: từng này là đủ để biết bản đang lưu còn đúng bản đã so hay không. */
+const HASH_PART = 16;
 
-export function parseDraftTarget(id: string): DraftRef | null {
-  const [, sessionId, stepRunId, turn] = /^([0-9A-Z]{26})-([0-9A-Z]{26})-(\d{1,9})$/.exec(id) ?? [];
-  return sessionId && stepRunId && turn ? { sessionId, stepRunId, turn: Number(turn) } : null;
+/** Phần sau `sessionId` của đích `draft`; main chỉ cho chữ, số, `_`, `-`. `hash`: người dùng nhận bản sửa của bản đang lưu này (AC-05-34). */
+export const draftTargetId = ({ stepRunId, turn }: DraftRef, hash?: string): string => `${stepRunId}-${turn}${hash === undefined ? '' : `-${hash.slice(0, HASH_PART)}`}`;
+
+export function parseDraftTarget(id: string): { ref: DraftRef; hash: string | undefined } | null {
+  const [, sessionId, stepRunId, turn, hash] = /^([0-9A-Z]{26})-([0-9A-Z]{26})-(\d{1,9})(?:-([0-9a-f]{16}))?$/.exec(id) ?? [];
+  return sessionId && stepRunId && turn ? { ref: { sessionId, stepRunId, turn: Number(turn) }, hash } : null;
 }
 
 /** Đọc lại khối từ câu trả lời của lượt đó; ném lỗi khi lượt không còn hoặc không có đúng một khối dùng được. */

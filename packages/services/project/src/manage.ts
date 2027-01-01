@@ -64,12 +64,14 @@ export function updateProject(
   const settings = input.settings === undefined ? row.meta.settings : patchProjectSettings(row.meta.settings, input.settings);
   if (team) assertTeamAllows(row.meta.settings, settings, team);
   const settingsEvents = settingsChangeEvents(row.id, row.meta.settings, settings);
-  if (Object.keys(changes).length === 0 && settingsEvents.length === 0) return toProject(row);
   const next: ProjectRow = {
     ...row,
     name: input.name ?? row.name,
     meta: { ...withBaseBranch(row.meta, input.baseBranch), settings },
   };
+  // Giữ branch đang dùng (T-12-69) chỉ tắt lời nhắc: vẫn ghi, nhưng không có gì để đưa vào Audit.
+  const decided = next.meta.suggestedBase !== row.meta.suggestedBase || next.meta.baseUnconfirmed !== row.meta.baseUnconfirmed;
+  if (Object.keys(changes).length === 0 && settingsEvents.length === 0 && !decided) return toProject(row);
   services.events.transact((emit) => {
     store.save(next);
     if (Object.keys(changes).length) emit({ type: 'project_updated', actor: 'user', payload: { projectId: row.id, changes: redactDeep(changes) } });
