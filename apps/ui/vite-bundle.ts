@@ -1,7 +1,7 @@
 // Cắt phần thừa khỏi gói giao diện lúc `vite build` (T-16-36, trần ADR-015). Chỉ đổi cách đóng gói, không đổi hành vi:
 // dev server và test dùng nguyên mã nguồn. Không import Node builtin (như vite.config.ts): đọc tệp qua `this.fs`.
 import type { Plugin } from 'vite';
-import { buildResources, type LocaleModules, splitResources } from './src/i18n/resources.ts';
+import { buildResources, type LocaleModules, packKeys, splitResources } from './src/i18n/resources.ts';
 
 const BUNDLED_MODULE = /[\\/]src[\\/]i18n[\\/]bundled\.ts$/;
 /** Module ảo chứa chữ của một ngôn ngữ. */
@@ -72,7 +72,7 @@ export function splitLocales(): Plugin {
       return [
         "import { joinStrings } from './resources.ts';",
         `const texts = { ${loaders.join(', ')} };`,
-        `const keys = ${JSON.stringify(split.keys)};`,
+        `const keys = ${JSON.stringify(packKeys(split.keys))};`,
         'export const bundledResources = {};',
         `export const loadStrings = async (lng) => joinStrings(keys, ${JSON.stringify(split.sep)}, (await texts[lng]()).default);`,
       ].join('\n');

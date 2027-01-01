@@ -40,7 +40,6 @@
       "large-repo": "大規模リポジトリ"
     },
     "cancel": "キャンセル",
-    "save": "保存",
     "savedForNew": "保存しました — 新しいセッションに適用されます。",
     "saveError": "実行できませんでした（コード {{code}}）。",
     "loadError": "データを読み込めませんでした（コード {{code}}）。",
@@ -1459,7 +1458,6 @@
     }
   },
   "limits": {
-    "save": "保存",
     "parallel": {
       "title": "並列実行",
       "maxParallel": "同時に実行するセッション数",
