@@ -324,6 +324,18 @@ it('R52: máy khác đang tạo PR lúc tạo PR, nhận gợi ý hay tách ra �
   expect((await screen.findByRole('alert')).textContent).toBe('Bài học này đã có PR. Muốn sửa thì sửa trong PR đó.');
 });
 
+it('R52: trạm báo bài học chưa chốt lúc tạo PR → ở bước xem trước nói có thứ vừa đổi, dựng lại bản xem trước, không hiện mã', async () => {
+  const r = await openClosed([note(1, { state: 'chosen' })]);
+  await r.user.click(await screen.findByRole('button', { name: 'Tạo PR bài học' }));
+  await waitFor(() => expect(button('Tạo PR bài học').disabled).toBe(false));
+  const built = () => r.engine.calls.filter((c) => c.name === 'memory.lessons.preview').length;
+  const before = built();
+  r.engine.handle('memory.lessons.createPr', () => { throw new ApiFailure(apiError('conflict', 'x', { reason: 'not_decided' })); });
+  await r.user.click(button('Tạo PR bài học'));
+  expect((await screen.findByRole('alert')).textContent).toBe('Ghi nhớ hoặc kho memory đã đổi từ lúc xem trước. App đã dựng lại, hãy đọc lại rồi tạo PR.');
+  await waitFor(() => expect(built()).toBeGreaterThan(before));
+});
+
 it.each([['vi', 'Ghi nhớ', 'Chọn bài học', '31/01/2027'], ['ja', 'メモ', '教訓を選ぶ', '2027/01/31']] as const)('R52: sprint đã đóng từ trước (%s) → "Ghi nhớ" và phần chọn bài học nói đúng ngày trạm xoá, không nói lại 30 ngày', async (lng, open, choose, date) => {
   const r = await openBoard({ lng, board: closedBoard(), notes: { notes: four(), closedAt: new Date(2027, 0, 1, 12).getTime() } });
   await r.user.click(button('Sprint 3'));

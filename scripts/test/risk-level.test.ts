@@ -146,6 +146,15 @@ describe('risk-level — 03 §11.2', () => {
     expect(riskLevel({ files: [f('docs/a.md')], title: 'fix stuff' }).level).toBe(2);
   });
 
+  it('mã task có hai hoặc ba chữ số cuối đều nhận; mã khác dạng vẫn là mức 2; nhận mã không hạ mức của file', () => {
+    const level = (title: string, path = 'docs/a.md') => riskLevel({ files: [f(path)], title }).level;
+    for (const id of ['T-17-99', 'T-17-100', 'T-06-123']) {
+      expect([`${id}: việc`, `Gom ${id}, và việc khác`, `việc (${id})`].map((t) => level(t)), id).toEqual([0, 0, 0]);
+      expect([level(`${id}: việc`, 'apps/ui/src/App.tsx'), level(`${id}: việc`, 'packages/contracts/src/a.ts'), level(`${id}: việc`, 'apps/station/src/a.ts')], id).toEqual([1, 2, 2]);
+    }
+    for (const id of ['T-17-1', 'T-17-1000', 'T-7-100', 'T-017-100', 'T-17-10a', 'XT-17-100', 'AC-17-100', 'T17-100', '']) expect(level(`${id} việc`), id).toBe(2);
+  });
+
   it('PR chỉ đổi kế hoạch / biên bản dưới docs/plans, không vào main: không cần mã task (Owner 2026-12-28)', () => {
     const plan = f('docs/plans/phase2/phase-review.md');
     expect(riskLevel({ files: [plan], title: 'Biên bản đóng Phase 2', target: 'int/p2-2a' }).level).toBe(0);

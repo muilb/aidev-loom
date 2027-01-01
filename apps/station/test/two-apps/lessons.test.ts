@@ -12,10 +12,10 @@ const content = (title: string): MemoryNoteContent => ({ outcome: 'failure', tit
 const pick = (n: StationNote | undefined) => ({ noteId: n?.id ?? '', rev: n?.rev ?? 0 });
 const DAY = String.raw`\d{4}-\d\d-\d\d`;
 
-async function setup(agent?: () => Answer) {
+async function setup(agent?: () => Answer, lessonPr: () => string | null = () => PR_URL) {
   const { station, a, desk } = await team();
   const files = { 'src/x.ts': '1\n' };
-  const [b, c] = [await desk({ files, ...(agent && { agent }) }), await desk({ files, name: 'chi@example.invalid' })];
+  const [b, c] = [await desk({ files, lessonPr, ...(agent && { agent }) }), await desk({ files, name: 'chi@example.invalid' })];
   const sprintId = (await a.app.query<ApiOutput<'board.get'>>('board.get', { projectId: a.projectId })).board?.sprints[0]?.id ?? '';
   for (const s of [b, c]) {
     await s.app.command('settings.update', { general: { language: 'vi' }, agents: { roles: { assistant: { chain: [{ provider: 'fake', model: 'fake-large' }] } } } });
@@ -42,6 +42,8 @@ async function setup(agent?: () => Answer) {
   const lesson = { noteId: notes[0]?.id ?? '', merged: [notes[1]?.id ?? ''] };
   return { station, a, b, c, sprintId, notes, choice, lesson, A: on(a), B: on(b), C: on(c) };
 }
+/** Cùng nội dung, cùng một giây thì git ra đúng một commit: người bấm tay không nhanh tới vậy. */
+const nextSecond = () => new Promise((done) => setTimeout(done, 1100));
 const links = (station: Station) => station.db().prepare('SELECT lesson_pr_url AS url, making_json IS NOT NULL AS making FROM notes ORDER BY rowid').all<{ url: string | null; making: number }>().map((r) => [r.url, r.making]);
 /** Máy này không đẩy được lên remote, tới khi gọi hàm trả về. */
 function blockPush(s: Seat): () => void {
@@ -172,8 +174,6 @@ it.skipIf(NO_AGENT).each(['không ai', 'branch khác', 'base của project'])('F
   await B.decide(choice);
   const repo = b.app.engine().services.db.prepare('SELECT path FROM projects WHERE id = ?').get<{ path: string }>(b.projectId)?.path ?? '';
   const branches = () => git(repo, 'for-each-ref', '--format=%(refname:lstrip=-1)', 'refs/heads/aidev').split('\n').filter(Boolean);
-  /** Cùng nội dung, cùng một giây thì git ra đúng một commit: người bấm tay không nhanh tới vậy. */
-  const nextSecond = () => new Promise((done) => setTimeout(done, 1100));
   const old = await B.see(lesson);
   const unblock = blockPush(b);
   expect((await B.why(old))?.reason).toBe('push_failed');
@@ -199,6 +199,24 @@ it.skipIf(NO_AGENT).each(['không ai', 'branch khác', 'base của project'])('F
   expect(made.prUrl).toBe(PR_URL);
   await expect.poll(branches, NEWS).toEqual(used !== 'không ai' ? ['memory-1', 'memory-3'] : ['memory-3']);
   expect((await B.why(second))?.reason).toBe('lessons_changed');
+  expect(await B.unfinished()).toBe(0);
+});
+
+it.skipIf(NO_AGENT)('F15 R39: lần sau đẩy được nhưng chưa có link PR → lần hỏng đã dọn thôi hiện, chỉ còn lần mới để làm tiếp', OPTS, async () => {
+  let url: string | null = null;
+  const { b, sprintId, choice, lesson, B } = await setup(undefined, () => url);
+  await B.decide(choice);
+  const unblock = blockPush(b);
+  expect((await B.why(await B.see(lesson)))?.reason).toBe('push_failed');
+  unblock();
+  await nextSecond();
+  const next = await B.see(lesson);
+  expect(await B.make(next)).toMatchObject({ prUrl: null, branch: expect.stringMatching(/memory-2$/) as string });
+  await expect.poll(B.unfinished, NEWS).toBe(1);
+  const { items } = await b.app.query<ApiOutput<'memory.lessons.unfinished'>>('memory.lessons.unfinished', { projectId: b.projectId, sprintId });
+  expect(items.map((i) => i.batchId)).toEqual([next.batchId]);
+  url = PR_URL;
+  expect((await B.make(next)).prUrl).toBe(PR_URL);
   expect(await B.unfinished()).toBe(0);
 });
 
