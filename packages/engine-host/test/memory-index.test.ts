@@ -106,11 +106,13 @@ describe('service-memory — cache index theo (project, source, version) (T-15-0
     expect(await ask([full, { id: 'khac' }], (v) => [v.unit('day-du'), v.unit('khong-co')])).toEqual([rest, undefined]);
   });
 
-  it('index lưu bằng cách gộp chữ cũ (FORMAT khác) → dựng lại dù version không đổi', async () => {
+  it('index lưu bằng cách gộp chữ hay bộ che cũ (FORMAT khác) → dựng lại dù version không đổi', async () => {
     const db = openDb();
     const f = fake('v1', [{ id: 'muc-a' }]);
     const ix = createMemoryIndexes({ db });
     await ix.open({ ref: REF, sources: [f.source] }, () => {});
+    // Đổi bộ che (`redact.ts`) hay cách gộp chữ thì tăng số này, không thì mục đã lưu giữ chữ của bản cũ.
+    expect(db.prepare("SELECT json_extract(provenance_json, '$.format') AS format FROM memory_units").all()).toEqual([{ format: 2 }]);
     db.exec(`UPDATE memory_units SET provenance_json = '{"format":0}', title = 'cũ'`);
     expect(await ix.open({ ref: REF, sources: [f.source] }, (v) => [v.sources.team?.state, v.unit('muc-a')?.title])).toEqual(['built', 'muc-a']);
     consistent(db);
