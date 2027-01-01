@@ -1,6 +1,6 @@
 // Nghe thay đổi trạm đẩy xuống và tự nối lại (F17 R24, R32; plan F17 §5.1). Trạm gửi Server-Sent Events: mỗi thay đổi một dòng
 // `data: <StationChange>`, và một dòng chú thích `:` mỗi 20 giây để biết còn nối.
-import { STATION_PATHS, StationChangeSchema, type StationChange } from '@aidev/contracts';
+import { STATION_NOTES_LINE, STATION_PATHS, StationChangeSchema, type StationChange } from '@aidev/contracts';
 import { type StationClient, StationFailure, type StationProblem } from './client.ts';
 
 /** Quá hai nhịp của trạm mà không có gì → coi như mất nối. */
@@ -15,6 +15,8 @@ const MAX_LINE = 4 * 1024 * 1024;
 export interface ChangeListener {
   onOnline(): void;
   onChange(change: StationChange): void;
+  /** Ghi nhớ của project vừa đổi (R50); không có nội dung, và có thể mất khi đứt mạng nên nối lại thì cũng phải đọc lại. */
+  onNotes?(): void;
   /** Mất nối hoặc lệch phiên bản; vẫn tự thử lại. */
   onOffline(problem: StationProblem): void;
   /**
@@ -31,14 +33,15 @@ function isFinal(p: StationProblem): boolean {
   return p.kind === 'cert_changed' || p.kind === 'bad_reply' || (p.kind === 'refused' && FINAL_REFUSALS.includes(p.error.code));
 }
 
-/** Các thay đổi trong luồng chữ; bỏ qua dòng chú thích. */
-async function* parseChanges(chunks: AsyncIterable<string>): AsyncGenerator<StationChange> {
+/** Các thay đổi trong luồng chữ; bỏ qua dòng chú thích. `null` = ghi nhớ vừa đổi. */
+async function* parseChanges(chunks: AsyncIterable<string>): AsyncGenerator<StationChange | null> {
   let rest = '';
   for await (const chunk of chunks) {
     const lines = (rest + chunk).split('\n');
     rest = lines.pop() ?? '';
     if (rest.length > MAX_LINE) throw new StationFailure({ kind: 'bad_reply' });
     for (const line of lines) {
+      if (line.trimEnd() === STATION_NOTES_LINE) yield null;
       if (!line.startsWith('data:')) continue;
       let raw: unknown;
       try {
@@ -82,7 +85,8 @@ export function listenChanges(client: StationClient, at: { projectId: string; ep
       on.onOnline();
       for await (const change of parseChanges(chunks)) {
         if (stop.signal.aborted) return;
-        if (!take(change)) throw new StationFailure(RELOAD);
+        if (change === null) on.onNotes?.();
+        else if (!take(change)) throw new StationFailure(RELOAD);
       }
     } catch (err) {
       if (err instanceof StationFailure) problem = err.problem;

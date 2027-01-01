@@ -257,7 +257,8 @@ function wordCut(raw: string, cut: number): number {
 
 /** Lùi tới khi vừa ở ranh giới chữ vừa ngoài khối khoá riêng và khoá bị ngắt dòng (mỗi vòng `cut` giảm nên luôn dừng). */
 function stableCut(raw: string): number {
-  const safeCut = (cut: number): number => splitSafeCut(raw, pemSafeCut(raw, cut), (at) => wordCut(raw, at));
+  const splitCut = splitSafeCut(raw, (at) => wordCut(raw, at));
+  const safeCut = (cut: number): number => splitCut(pemSafeCut(raw, cut));
   let cut = wordCut(raw, raw.length);
   for (let safe = safeCut(cut); safe !== cut; safe = safeCut(cut)) cut = wordCut(raw, safe);
   return cut;

@@ -2,8 +2,8 @@
 import type { MemoryNote } from '@aidev/contracts';
 import { expect, it } from 'vitest';
 import {
-  bytesLeft, charsLeft, choose, filesInPr, fixInNote, fileRows, justChanged, LESSON_FRAME_BYTES, looksLikeSource, mergedNotes, mergeInto, mergeTargets, missingParts, needsSource, notReady, pickState, preselected, prNumber, review,
-  sendableEdit, startPick, startTaken, unmerge, withTarget, type LessonsPreview, type PickNote,
+  afterSave, bytesLeft, charsLeft, choose, filesInPr, fixInNote, fileRows, justChanged, LESSON_FRAME_BYTES, looksLikeSource, mergedNotes, mergeInto, mergeTargets, missingParts, needsSource, notReady, openRow, pickState, preselected, prNumber, review,
+  sendableEdit, startPick, startTaken, unmerge, withLeftOut, withTarget, type LessonsPreview, type PickNote,
 } from './lesson-pick.ts';
 
 const NO_SOURCE = { sessionId: null, stepId: null, cardId: null, commit: null, prUrl: null };
@@ -41,7 +41,7 @@ it('ghi nhớ của engine chưa ai sửa: "chuyện gì" do app viết từ mã
 
 it('ghi nhớ đã chọn hoặc đã gộp mà vừa đổi → chưa xem trước được; đọc lại thì được; ghi nhớ không chọn đổi thì không sao', () => {
   const before = [item('a'), item('b'), item('c')];
-  const pick = mergeInto(choose(startPick(before), 'a', true), 'b', 'a');
+  const pick = mergeInto(choose(startPick(before), 'a', true), before, 'b', 'a');
   const edited = (id: string) => before.map((n) => (n.note.id === id ? { note: { ...n.note, rev: 2 } } : n));
   expect(pickState(pick, edited('c'))).toMatchObject({ changed: [], canPreview: true });
   const now = edited('b');
@@ -56,18 +56,18 @@ const within = (p: Parameters<typeof mergedNotes>[0], notes: PickNote[], id: str
 
 it('gộp: cái nhận được chọn và nhận luôn những cái đã gộp trước; tách ra thì hết', () => {
   const notes = [item('a'), item('b'), item('c')];
-  const one = mergeInto(choose(startPick(notes), 'b', true), 'a', 'b');
-  const two = mergeInto(one, 'b', 'c');
+  const one = mergeInto(choose(startPick(notes), 'b', true), notes, 'a', 'b');
+  const two = mergeInto(one, notes, 'b', 'c');
   expect([within(two, notes, 'c'), [...two.chosen]]).toEqual([['a', 'b'], ['c']]);
   expect(pickState(two, notes)).toMatchObject({ chosen: 1, left: 0, lessons: [{ noteId: 'c', merged: ['a', 'b'] }] });
   expect(mergeTargets(two, notes, 'c')).toEqual([]);
-  expect(mergeInto(two, 'c', 'c')).toBe(two);
+  expect(mergeInto(two, notes, 'c', 'c')).toBe(two);
   expect(within(unmerge(two, 'a'), notes, 'c')).toEqual(['b']);
 });
 
 it('cái nhận bị bỏ chọn hay đã có người chốt: cái đã gộp được tính lại là chưa dùng, vừa đổi cũng không chặn', () => {
   const notes = [item('a'), item('b', { note: { rev: 2 } }), item('c')];
-  const pick = choose(mergeInto(startPick([item('a'), item('b'), item('c')]), 'b', 'a'), 'c', true);
+  const pick = choose(mergeInto(startPick([item('a'), item('b'), item('c')]), notes, 'b', 'a'), 'c', true);
   expect(pickState(pick, notes)).toMatchObject({ left: 0, changed: ['b'] });
   const off = choose(pick, 'a', false);
   expect(pickState(off, notes)).toMatchObject({ left: 2, changed: [], canPreview: true });
@@ -75,14 +75,14 @@ it('cái nhận bị bỏ chọn hay đã có người chốt: cái đã gộp �
   expect(within(choose(off, 'a', true), notes, 'a')).toEqual(['b']);
   // Chọn riêng `b` rồi chọn lại `a`: `b` không đi hai lần. Gộp ngược `a` vào `b` cũng không thành vòng.
   expect(pickState(choose(choose(off, 'b', true), 'a', true), notes).lessons).toEqual([{ noteId: 'a' }, { noteId: 'b' }, { noteId: 'c' }]);
-  expect(pickState(mergeInto(off, 'a', 'b'), notes).lessons).toEqual([{ noteId: 'b', merged: ['a'] }, { noteId: 'c' }]);
+  expect(pickState(mergeInto(off, notes, 'a', 'b'), notes).lessons).toEqual([{ noteId: 'b', merged: ['a'] }, { noteId: 'c' }]);
 });
 
 it('trần một lần gửi: 100 bài học, mỗi bài 20 ghi nhớ gộp', () => {
   const notes = Array.from({ length: 101 }, (_, i) => item(`n${i}`));
   const take = (n: number) => notes.slice(0, n).reduce((p, x) => choose(p, x.note.id, true), startPick(notes));
   expect([pickState(take(100), notes).canPreview, pickState(take(101), notes).canPreview, pickState(take(101), notes).over.lessons]).toEqual([true, false, true]);
-  const merge = (n: number) => notes.slice(1, n + 1).reduce((p, x) => mergeInto(p, x.note.id, 'n0'), startPick(notes));
+  const merge = (n: number) => notes.slice(1, n + 1).reduce((p, x) => mergeInto(p, notes, x.note.id, 'n0'), startPick(notes));
   expect([pickState(merge(20), notes).canPreview, pickState(merge(21), notes)]).toMatchObject([true, { canPreview: false, over: { lessons: false, merged: ['n0'] } }]);
 });
 
@@ -174,4 +174,45 @@ it('đổi cách ghi: cập nhật hay đánh dấu bỏ thì bỏ tên file, n�
   expect(sendableEdit(withTarget(bad, target('update')))).toEqual({ summary: 'x', target: target('update') });
   expect([withTarget(bad, target('supersede')).id, withTarget(bad, undefined)]).toEqual(['Có Dấu', bad]);
   expect(sendableEdit({ summary: ' ', source: '../a', target: target('deprecate') })).toEqual({ target: target('deprecate') });
+});
+
+it('T-15-39: lưu xong thì đóng ô sửa; đã gõ tiếp trong lúc lưu thì giữ chữ mới trên bản vừa lưu', () => {
+  const saved = item('a', { note: { rev: 2 } }).note;
+  const typed = { ...saved.content, why: 'một' };
+  const sent = { rev: 1, content: typed };
+  expect([afterSave(sent, sent, saved), afterSave(undefined, sent, saved)]).toEqual([null, null]);
+  const more = { rev: 1, content: { ...typed, why: 'một hai' } };
+  expect(afterSave(more, sent, saved)).toEqual({ rev: 2, content: more.content });
+});
+
+it('gộp cái đã bỏ chọn vào cái khác: chỉ kéo theo những cái đang nằm trong nó', () => {
+  const notes = [item('a'), item('b'), item('c')];
+  // `b` từng gộp vào `a`; bỏ chọn `a` thì `b` hiện lại riêng, nên gộp `a` vào `c` không được mang `b` đi cùng.
+  const off = choose(mergeInto(startPick(notes), notes, 'b', 'a'), 'a', false);
+  const now = mergeInto(off, notes, 'a', 'c');
+  expect(pickState(now, notes)).toMatchObject({ left: 1, lessons: [{ noteId: 'c', merged: ['a'] }] });
+});
+
+it('chỉ đánh dấu bỏ một mục thì bài học thiếu ô vẫn vào bản xem trước; đổi sang cách khác thì lại chờ', () => {
+  const notes = [item('a', { content: { why: '' } })];
+  const pick = choose(startPick(notes), 'a', true);
+  const by = (action: 'deprecate' | 'update') => new Map([['a', { target: { action, id: 'cu' } }]]);
+  expect(pickState(pick, notes, by('deprecate'))).toMatchObject({ incomplete: [], canPreview: true, lessons: [{ noteId: 'a', edit: { target: { action: 'deprecate' } } }] });
+  expect(pickState(pick, notes, by('update'))).toMatchObject({ incomplete: ['a'], canPreview: false });
+  expect([notReady(pick, notes, preview({}), by('deprecate')), notReady(pick, notes, preview({}))]).toEqual([[], [{ noteId: 'a', codes: ['missing_why'] }]]);
+});
+
+it('đổi cách ghi làm file đang mở mất đi → mở file đầu tiên', () => {
+  const p = preview({ files: [lessonFile('b', ['b']), lessonFile('moc', [])] });
+  expect([openRow(p, [], '.aidev/memory/cu.md'), openRow(p, [], '.aidev/memory/moc.md'), openRow(p, [{ noteId: 'c' }], 'c'), openRow(preview({}), [], null)]).toEqual(['b', '.aidev/memory/moc.md', 'c', '']);
+});
+
+it('bài học bị bỏ dấu: vẫn đọc và chọn lại được, còn trang mục lục và mã băm là của bản sẽ vào PR', () => {
+  const moc = (text: string) => ({ ...lessonFile('moc', []), text });
+  const all = preview({ batchId: 'B1', contentHash: 'h1', files: [lessonFile('a', ['a']), lessonFile('b', ['b']), moc('a b')], cuts: [{ noteId: 'a', field: 'tags', count: 1 }] });
+  const sent = preview({ batchId: 'B2', contentHash: 'h2', files: [lessonFile('b', ['b']), moc('b')] });
+  const shown = withLeftOut(all, sent, new Set(['b']));
+  expect(shown.files.map((f) => [f.path, f.text])).toEqual([['.aidev/memory/a.md', ''], ['.aidev/memory/b.md', ''], ['.aidev/memory/moc.md', 'b']]);
+  expect([shown.batchId, shown.contentHash, shown.cuts]).toEqual(['B2', 'h2', all.cuts]);
+  expect(withLeftOut(all, undefined, new Set())).toBe(all);
 });

@@ -29,7 +29,8 @@ export function withCurrent(ids: readonly string[], current: string): string[] {
 }
 
 export const STRATEGY_OPTIONS: readonly string[] = RETRIEVAL_STRATEGY_IDS;
-export const CONSOLIDATE_OPTIONS: readonly string[] = ['off', ...CONSOLIDATOR_IDS];
+/** Bật hay tắt ghi nhớ tạm (F15 R14): mọi giá trị khác `off` là bật, nên giữ nguyên tên file đang đặt. */
+export const notesOptions = (current: string): string[] => [current === 'off' ? CONSOLIDATOR_IDS[0] : current, 'off'];
 
 /** File lõi quá lớn (F15 R1); `bytes: null` = không phải file thường, không cảnh báo cỡ. */
 export const coreFileTooLarge = (bytes: number | null): boolean => bytes !== null && bytes > MEMORY_CORE_WARN_BYTES;

@@ -3,6 +3,7 @@
 //   dòng có từ trước) = không biết, nên không tự gửi. Không có CHECK: thêm một lý do thì không phải dựng lại bảng.
 // - `board_link.sprint_id`: sprint của thẻ lúc session bắt đầu. NULL = thẻ không ở sprint nào, hoặc lần giữ từ trước bản này.
 // - `board_note_outbox`: hàng chờ riêng, để ghi nhớ không chặn tiến độ của thẻ. `seq` như ở `board_outbox`; ghi nhớ bị xoá ở máy thì lệnh chưa gửi mất theo.
+//   `by_user`: người dùng bấm "Đưa lên trạm"; 0 = app tự gửi.
 import type { Migration } from '../migrate.ts';
 
 export const migration020: Migration = {
@@ -16,6 +17,7 @@ CREATE TABLE board_note_outbox (
   command_id TEXT NOT NULL UNIQUE,
   note_id    TEXT NOT NULL REFERENCES memory_notes(id) ON DELETE CASCADE,
   input_json TEXT NOT NULL,
+  by_user    INTEGER NOT NULL DEFAULT 0 CHECK (by_user IN (0, 1)),
   created_at INTEGER NOT NULL,
   tries      INTEGER NOT NULL DEFAULT 0,
   last_error TEXT
