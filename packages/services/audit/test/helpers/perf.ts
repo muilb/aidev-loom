@@ -157,11 +157,13 @@ const gc = (() => {
 })();
 
 export interface MemoryPeak {
-  /** Đỉnh `heapUsed + external + arrayBuffers` trừ mốc (byte). */
+  /** Đỉnh `heapUsed + external + arrayBuffers` trừ mốc (byte). Mẫu vượt trần thì tính phần còn lại sau GC. */
   heap: number;
   /** Đỉnh `rss` trừ mốc (byte). */
   rss: number;
   samples: number;
+  /** Số mẫu vượt trần phải gọi GC rồi đo lại. */
+  rechecks: number;
 }
 
 const heapOf = (m: NodeJS.MemoryUsage) => m.heapUsed + m.external + m.arrayBuffers;
@@ -169,17 +171,28 @@ const heapOf = (m: NodeJS.MemoryUsage) => m.heapUsed + m.external + m.arrayBuffe
 /**
  * Lấy mốc sau GC, rồi lấy mẫu mỗi 25 ms (`setInterval`, chỉ chạy được khi job nhường event loop) và mỗi lần gọi
  * `sample()`; `stop()` trả đỉnh trừ mốc.
+ *
+ * `heapUsed` gồm cả rác chưa dọn, và máy bận thì V8 dọn muộn: cùng một bản xuất đo được 31–54 MB, trong khi phần thật sự giữ dưới 7 MB (T-13-29). Nên
+ * mẫu vượt `limit` thì gọi GC rồi đo lại: còn vượt mới là code giữ bộ nhớ. Dưới trần thì không gọi, để `rss` là số tự nhiên.
  */
-export function memorySampler() {
+export function memorySampler(limit: number) {
   gc();
   gc();
   const base = process.memoryUsage();
   let heap = 0;
   let rss = 0;
   let samples = 0;
+  let rechecks = 0;
+  const grown = (m: NodeJS.MemoryUsage) => heapOf(m) - heapOf(base);
   const sample = () => {
     const m = process.memoryUsage();
-    heap = Math.max(heap, heapOf(m) - heapOf(base));
+    let now = grown(m);
+    if (now >= limit) {
+      gc();
+      rechecks++;
+      now = grown(process.memoryUsage());
+    }
+    heap = Math.max(heap, now);
     rss = Math.max(rss, m.rss - base.rss);
     samples++;
   };
@@ -189,7 +202,7 @@ export function memorySampler() {
     stop(): MemoryPeak {
       clearInterval(timer);
       sample();
-      return { heap, rss, samples };
+      return { heap, rss, samples, rechecks };
     },
   };
 }
