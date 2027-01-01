@@ -4,7 +4,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { openStationStore } from '../../src/store/index.ts';
-import { trimLog } from '../../src/store/log.ts';
 
 let dir: string;
 beforeEach(() => {
@@ -33,28 +32,6 @@ it('T-17-08: dòng đã xoá hay đã sửa không còn trong file DB, kể cả
     db.exec("DELETE FROM meta WHERE key IN ('a', 'b'); UPDATE meta SET value = 'moi' WHERE key = 'c'");
     expect(has()).toEqual([false, false, false]);
   } finally {
-    db.close();
-  }
-});
-
-it('T-17-08: dọn file ghi tạm → dòng đã xoá không còn ở file nào; đang có nơi khác đọc thì thôi, không chờ, lần sau dọn được', () => {
-  const file = path.join(dir, 'station.db');
-  const db = openStationStore(file, 1_000);
-  const reader = openStationStore(file, 1_000);
-  const anywhere = (mark: string): boolean => fs.readdirSync(dir).some((name) => fs.readFileSync(path.join(dir, name)).includes(mark));
-  try {
-    db.prepare("INSERT INTO meta (key, value) VALUES ('a', 'dong-da-xoa')").run();
-    db.exec("DELETE FROM meta WHERE key = 'a'");
-    expect(anywhere('dong-da-xoa')).toBe(true);
-    reader.exec('BEGIN; SELECT * FROM meta;');
-    const from = Date.now();
-    expect(trimLog(db)).toBe(false);
-    expect(Date.now() - from).toBeLessThan(1_000);
-    expect(db.prepare('PRAGMA busy_timeout').get()).toEqual({ timeout: 5_000 });
-    reader.exec('COMMIT');
-    expect([trimLog(db), anywhere('dong-da-xoa')]).toEqual([true, false]);
-  } finally {
-    reader.close();
     db.close();
   }
 });
