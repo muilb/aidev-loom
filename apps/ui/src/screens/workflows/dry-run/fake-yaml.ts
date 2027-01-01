@@ -26,7 +26,7 @@ function decideOf(block: string): DecideWith {
 function onFailOf(block: string): PreviewStep['onFail'] {
   const m = /on_fail: \{ goto: ([\w-]+), max_attempts: (\d+)/.exec(block);
   if (m) return { goto: m[1] ?? '', maxAttempts: Number(m[2]), feedback: 'findings' };
-  return /on_fail: continue/.test(block) ? 'continue' : 'stop';
+  return /on_fail: (continue|ignore)/.exec(block)?.[1] as 'continue' | 'ignore' | undefined ?? 'stop';
 }
 
 /** Các bước theo thứ tự chạy, kể cả `policy` chèn trước mỗi `git.pr` (02 §3.8 quy tắc 6). */
