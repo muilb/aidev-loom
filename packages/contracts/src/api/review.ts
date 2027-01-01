@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { CursorSchema, IdSchema, limitSchema, pageSchema, TimestampSchema } from '../common.ts';
 import { FindingSeveritySchema, FindingStateSchema } from '../finding.ts';
 import { REVIEW_LIMITS, REVIEWERS_MAX, ReviewStepOutputSchema } from '../review.ts';
-import { StepRunStateSchema } from '../session.ts';
+import { JUDGE_NOTE, StepRunStateSchema } from '../session.ts';
 import { StepIdSchema } from '../workflow.ts';
 import { endpoint } from './endpoint.ts';
 
@@ -60,6 +60,7 @@ export const ReviewRunViewSchema = z.strictObject({
     unseen: output.unseen,
   }).nullable(),
   self: SelfReportViewSchema.optional(),
+  ...JUDGE_NOTE,
 });
 export type ReviewRunView = z.infer<typeof ReviewRunViewSchema>;
 

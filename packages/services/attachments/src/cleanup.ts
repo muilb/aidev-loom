@@ -1,5 +1,5 @@
 // Dọn đính kèm đã gửi (F18 R19; T-18-12). Theo cả session: hai đính kèm cùng nội dung trong một session dùng chung một file.
-// Session nào đến hạn và file phiên của SDK do `service-audit` lo; ở đây chỉ có file và dòng của đính kèm.
+// Session nào đến hạn và file phiên của SDK do `service-data-cleanup` lo; ở đây chỉ có file và dòng của đính kèm.
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Id } from '@aidev/contracts';

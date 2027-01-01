@@ -1,0 +1,14 @@
+# Chép khối `pr` vào `.aidev/project.yaml` của repo. Giải thích: docs/huong-dan-tao-pr.md
+schema: aidev/project@1
+pr:
+  host: gitlab
+  create:
+    - glab
+    - mr
+    - create
+    - --source-branch={branch}
+    - --target-branch={base}
+    - --title={title}
+    - --description-file={body_file}
+    - --push=false
+    - --yes

@@ -9,6 +9,7 @@ const S = '01JF0000000000000000000S01';
 const OTHER = '01JF0000000000000000000S02';
 const PLAIN = '01JF0000000000000000000S03';
 const SHA = 'a'.repeat(40);
+const OK = { type: 'object', additionalProperties: false, required: ['ok'], properties: { ok: { type: 'boolean' } } };
 const { input, output: page } = ENGINE_QUERIES['session.reviews'];
 let db: Db;
 let port: FindingsPort;
@@ -21,7 +22,7 @@ beforeEach(() => {
   const code = { id: 'code', uses: 'agent', with: { role: 'implementer', profile: 'workspace-write', prompt: 'sửa' } };
   const flow = (...more: object[]) => JSON.stringify({ workflow: { schema: 'aidev/workflow@1', id: 'soat', title: 'soat', workspace: 'worktree', steps: [code, ...more] } });
   db.prepare("INSERT INTO workflow_snapshots (hash, workflow_json, created_at) VALUES ('h', ?, 1), ('h0', ?, 1)")
-    .run(flow({ id: 'soat', uses: 'review', with: {} }, { id: 'test', uses: 'check', with: { checks: ['unit'] } }), flow());
+    .run(flow({ id: 'soat', uses: 'review', with: {} }, { id: 'test', uses: 'check', with: { checks: ['unit'] } }, { ...code, id: 'tu-soat', with: { ...code.with, output_schema: OK }, fail_when: 'output.structured.ok == false' }), flow());
   for (const [id, n, hash] of [[S, 1, 'h'], [OTHER, 2, 'h'], [PLAIN, 3, 'h0']] as const) {
     db.prepare(`INSERT INTO sessions (id, seq, workflow_snapshot, title, params_json, state, created_at, updated_at)
       VALUES (?, ?, ?, 't', '{}', 'running', 1, 1)`).run(id, n, hash);
@@ -138,4 +139,34 @@ it('T-06-64: bước agent có fail_when → kết quả ở `self`; lần chạ
     run('tu-soat', 4, o);
     expect(self()).toBeUndefined();
   }
+});
+
+const turn = (stepRunId: string, code: string | null) =>
+  db.prepare("INSERT INTO agent_turns (id, step_run_id, provider, error_code) VALUES (?, ?, 'fake', ?)").run(`01JF00000000000000000T${String(++seq).padStart(4, '0')}`, stepRunId, code);
+
+it.each(['soat', 'tu-soat'])('AC-07-31 (%s): lần chạy hỏng không có kết quả, kể cả của session cũ → nêu đúng vì sao; lần chạy lại có dấu', (stepId) => {
+  const note = (id: string) => {
+    const { cutOff, rerun } = ask({ stepRunId: id }).items[0] ?? {};
+    return [cutOff, rerun];
+  };
+  for (const [code, why] of [['timeout', 'timeout'], ['transient', 'network'], ['internal', 'died']] as const) {
+    const id = run(stepId, 1);
+    turn(id, code);
+    turn(id, 'aborted');
+    expect(note(id)).toEqual([why, undefined]);
+  }
+  const again = run(stepId, 2);
+  turn(again, null);
+  db.prepare("UPDATE step_runs SET state = 'passed', reason = NULL, cause = 'retry_transient' WHERE id = ?").run(again);
+  expect(note(again)).toEqual([undefined, true]);
+});
+
+it('AC-07-31: có kết quả sau khi thử lại, không khởi động được, hay dừng vì lý do khác → không phải là chưa chấm được', () => {
+  const judged = run('soat', 1, { out: out() });
+  turn(judged, 'transient');
+  const down = run('soat', 2, { reason: 'config_error' });
+  turn(down, 'internal');
+  const quota = run('soat', 3, { reason: 'agent_quota' });
+  turn(quota, 'quota');
+  expect(ask().items.map((r) => r.cutOff)).toEqual([undefined, undefined, undefined]);
 });

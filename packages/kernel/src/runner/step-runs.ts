@@ -1,6 +1,6 @@
 // Bảng `step_runs` (02 §2.3, §10.1) + trạng thái của bước nhiều lượt (chat, F04 R2–R6) lưu trong `output_json`.
 // Bước `loop: input` dùng MỘT step run cho cả hội thoại: step run ở `running` trong khi session `waiting(input)`.
-import type { AgentChoice, Db, StepRunReason, StepRunState, UsageBaseline, WorkflowStep } from '@aidev/contracts';
+import type { AgentChoice, CutOff, Db, StepRunReason, StepRunState, UsageBaseline, WorkflowStep } from '@aidev/contracts';
 import type { Emit } from '@aidev/event-log';
 import type { KernelServices } from '../services.ts';
 import { newId } from '../session/ids.ts';
@@ -133,6 +133,26 @@ export function resumeChain(db: Db, id: string): { id: string; cause: StepRunCau
 export function gotoOrigin(db: Db, sr: StepRunRow): string | null {
   const origin = resumeChain(db, sr.id).at(-1);
   return origin?.cause === 'goto' ? origin.id : null;
+}
+
+/** Bước tự chấm thay đổi: `review`, và `agent` có `fail_when` (F06 R18). */
+export const isJudge = (s: WorkflowStep): boolean => s.uses === 'review' || (s.uses === 'agent' && s.fail_when !== undefined);
+
+const CUT_OFF: Readonly<Record<string, CutOff>> = { timeout: 'timeout', transient: 'network', internal: 'died' };
+
+/**
+ * Lần chạy của bước tự chấm hỏng mà không có kết quả thì vì sao, và lần này có phải chạy lại vì lần trước như vậy không (F07 R3b). Đọc từ
+ * dữ liệu đã ghi nên đúng cả với session cũ. Không khởi động được cũng là `internal` nhưng `reason` là `config_error`, không vào đây.
+ */
+export function judgeNote(db: Db, step: WorkflowStep, stepRunId: string): { cutOff?: CutOff; rerun?: true } {
+  if (!isJudge(step)) return {};
+  const r = db.prepare(
+    `SELECT cause, CASE WHEN state = 'failed' AND reason = 'step_failed' AND output_json IS NULL THEN
+       (SELECT error_code FROM agent_turns WHERE step_run_id = step_runs.id AND error_code IN ('timeout', 'transient', 'internal') ORDER BY id DESC LIMIT 1) END AS code
+     FROM step_runs WHERE id = ?`,
+  ).get<{ cause: string | null; code: string | null }>(stepRunId);
+  const cutOff = r?.code ? CUT_OFF[r.code] : undefined;
+  return { ...(cutOff ? { cutOff } : {}), ...(r?.cause === 'retry_transient' ? { rerun: true } : {}) };
 }
 
 /** Bước `review` không có gì để xem (F07 R1e). */
