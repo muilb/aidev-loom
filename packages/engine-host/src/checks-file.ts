@@ -72,13 +72,12 @@ export function checksFilePort(): ChecksFilePort {
   return {
     existing,
     create(repo, text) {
-      if (existing(repo) !== null) return 'exists';
       const file = fileIn(fs.realpathSync.native(repo));
       const dir = path.dirname(file);
       const made = makeDir(dir);
       let result: ReturnType<ChecksFilePort['create']> | undefined;
       try {
-        result = isPlainDir(dir) ? writeNew(file, text) : 'unsafe_dir';
+        result = !isPlainDir(dir) ? 'unsafe_dir' : existing(repo) !== null ? 'exists' : writeNew(file, text);
         return result;
       } finally {
         // `rmdir` chỉ xoá được thư mục rỗng, nên file ai đó vừa thêm vào vẫn còn.

@@ -14,7 +14,7 @@ export function ConfigFileNotes({ config, file }: { config: ConfigFiles | undefi
       {doubled.map(({ path, ignored, team }) => (
         <p key={String(team)} className="pj-warn" role="note">
           <code>{ignored}</code>
-          {team && ` (${t('projects.security.guards.source.team')})`} {t('f05:skipped.yml_extension', { used: nameOf(path) })}
+          {team && ` (${t('projects.security.guards.source.team')})`}: {t('f05:skipped.yml_extension', { used: nameOf(path) })}
         </p>
       ))}
       {uncommitted.map((path) => (

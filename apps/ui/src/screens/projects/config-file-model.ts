@@ -10,18 +10,19 @@ export interface ConfigFileView {
   present: boolean;
   /** Có thay đổi chưa commit (AC-12-13). */
   uncommitted: string[];
-  /** Bản nào có cả hai đuôi: `path` đang dùng, `ignored` bị bỏ. */
+  /** Bản nào có cả hai đuôi: `path` đang dùng, `ignored` bị bỏ. Hai bản như nhau thì nói một lần. */
   doubled: (Required<ConfigFileUse> & { team: boolean })[];
 }
 
 export function configFileView(config: ConfigFiles | undefined, file: ConfigFile): ConfigFileView {
   const uses = (config?.configFiles ?? []).filter((f) => configFileOf(f.path) === file);
   const listed = (config?.files ?? []).filter((f) => configFileOf(f.path) === file);
-  const own = uses.find((f) => f.source !== 'team') ?? configFileInUse(file, (path) => listed.some((f) => f.path === path));
+  const local = uses.find((f) => f.source === 'local');
+  const own = local ?? configFileInUse(file, (path) => listed.some((f) => f.path === path));
   return {
     path: (own ?? uses[0])?.path ?? file,
     present: own !== null,
     uncommitted: [file, ymlTwin(file)].filter((path) => listed.some((f) => f.path === path && f.uncommitted)),
-    doubled: uses.flatMap(({ path, ignored, source }) => (ignored === undefined ? [] : [{ path, ignored, team: source === 'team' }])),
+    doubled: uses.flatMap(({ path, ignored, source }) => (ignored === undefined || (source === 'team' && local?.ignored === ignored) ? [] : [{ path, ignored, team: source === 'team' }])),
   };
 }

@@ -181,10 +181,10 @@ export const ProjectConfigOutputSchema = z.strictObject({
   roles: z.strictObject({ items: z.array(RoleDefinitionSchema).max(50), errors: z.array(ConfigFileErrorSchema).max(100) }),
   files: z.array(z.strictObject({ path: z.string().min(1).max(260), uncommitted: z.boolean() })).max(100),
   /**
-   * File cấu hình đang dùng (02 §3.9), và file `.yml` bị bỏ vì có `.yaml` cùng tên. `team` = ở bản nhóm, `local` = ở commit cấu hình, `both` = hai
-   * bản như nhau. Bản nhóm chỉ có file ràng buộc. Vắng = engine chưa điền.
+   * File cấu hình đang dùng (02 §3.9), mỗi file ở mỗi nguồn một mục, và file `.yml` bị bỏ vì có `.yaml` cùng tên. `team` = bản nhóm, `local` = commit
+   * cấu hình. Bản nhóm chỉ có file ràng buộc. Vắng = engine chưa điền.
    */
-  configFiles: z.array(z.strictObject({ path: z.string().min(1).max(260), ignored: z.string().min(1).max(260).optional(), source: z.enum(['team', 'local', 'both']) })).max(2 * Object.keys(CONFIG_FILES).length).optional(),
+  configFiles: z.array(z.strictObject({ path: z.string().min(1).max(260), ignored: z.string().min(1).max(260).optional(), source: z.enum(['team', 'local']) })).max(2 * Object.keys(CONFIG_FILES).length).optional(),
   /**
    * Hai khoá thêm sau (T-12-30): vắng = engine chưa điền, UI không được hiểu là "không có vấn đề". `problems` rỗng = đọc được
    * hết; có mục của `.aidev/project.yaml` → UI khoá các điều khiển nhóm có thể ràng buộc. File policy lỗi không góp vào `policy`.

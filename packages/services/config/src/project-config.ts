@@ -154,15 +154,6 @@ async function teamFiles(git: ConfigGitPort, project: TeamProjectRef): Promise<C
   return docs.flatMap(({ file, doc }) => (doc?.present ? [{ path: doc.path ?? file, ...(doc.ignored === undefined ? {} : { ignored: doc.ignored }) }] : []));
 }
 
-/** Hai bản dùng cùng file → một mục `both`. */
-function withSource(local: readonly ConfigFileUse[], team: readonly ConfigFileUse[]): NonNullable<ProjectConfigOutput['configFiles']> {
-  const same = (a: ConfigFileUse, b: ConfigFileUse) => a.path === b.path && a.ignored === b.ignored;
-  return [
-    ...local.map((f) => ({ ...f, source: team.some((t) => same(t, f)) ? ('both' as const) : ('local' as const) })),
-    ...team.filter((t) => !local.some((f) => same(t, f))).map((f) => ({ ...f, source: 'team' as const })),
-  ];
-}
-
 /** File cấu hình đang dùng, và danh sách file `.aidev/` (bỏ `.aidev/memory/`) ở commit cấu hình + file chưa commit, kèm cờ. */
 async function configFiles(git: ConfigGitPort, project: TeamProjectRef): Promise<Pick<ProjectConfigOutput, 'files' | 'configFiles'>> {
   const snap = await git.read(project.path, configRef(project));
@@ -171,7 +162,7 @@ async function configFiles(git: ConfigGitPort, project: TeamProjectRef): Promise
   const keep = (p: string) => !p.startsWith('.aidev/memory/') && p.length <= 260;
   const paths = [...new Set([...committed, ...pending])].filter(keep).sort();
   const dirty = new Set(pending);
-  return { files: paths.slice(0, MAX_FILES).map((path) => ({ path, uncommitted: dirty.has(path) })), ...(snap?.configFiles ? { configFiles: withSource(snap.configFiles, await teamFiles(git, project)) } : {}) };
+  return { files: paths.slice(0, MAX_FILES).map((path) => ({ path, uncommitted: dirty.has(path) })), ...(snap?.configFiles ? { configFiles: [...snap.configFiles.map((f) => ({ ...f, source: 'local' as const })), ...(await teamFiles(git, project)).map((f) => ({ ...f, source: 'team' as const }))] } : {}) };
 }
 
 /** Cách tạo PR sẽ thử trước (F10 R6), cho tab Tổng quan. */

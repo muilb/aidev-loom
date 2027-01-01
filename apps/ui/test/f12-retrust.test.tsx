@@ -180,7 +180,7 @@ describe('Màn tin cậy lại (T-12-27)', () => {
     const late = await setup([cmd('unit', 'v1')], [cmd('unit', 'v2')], () => ({ 'project.trust': unreadable('team_config_invalid') }));
     await late.user.click(await readBox());
     await late.user.click(trustButton());
-    expect(await screen.findByText(/Không đọc được .aidev\/guards.yaml của bản nhóm/)).toBeTruthy();
+    expect(await screen.findByText(/Không đọc được file guards trong .aidev\/ của bản nhóm/)).toBeTruthy();
     expect(screen.queryByText(/Lệnh trong .aidev\/ vừa đổi/)).toBeNull();
     expect(late.state()).toBe('needs_retrust');
   });

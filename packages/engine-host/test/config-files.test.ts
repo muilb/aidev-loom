@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { type AuditKeyring, CONFIG_FILES } from '@aidev/contracts';
+import { type AuditKeyring, CONFIG_FILES, type ConfigFile, ymlTwin } from '@aidev/contracts';
 import { readPolicy } from '@aidev/service-config';
 import { afterEach, expect, it } from 'vitest';
 import { defaultEngineGit, type Engine, gitConfigReader, startEngine } from '../src/index.ts';
@@ -29,12 +29,13 @@ it('không file nào khác tự ghi đường dẫn `.aidev/*.yaml`', () => {
   expect(own).toEqual(Object.values(CONFIG_FILES).map((p) => `packages/contracts/src/config-files.ts '${p}'`));
 });
 
-it('app đọc thật từng file trong danh sách: luật của nhóm có hiệu lực, nội dung hỏng thì có chỗ báo', async () => {
+it.each(['yaml', 'yml'])('đuôi .%s: app đọc thật từng file trong danh sách, luật của nhóm có hiệu lực, nội dung hỏng thì có chỗ báo', async (ext) => {
+  const at = (file: string) => (ext === 'yml' ? ymlTwin(file as ConfigFile) : file);
   const keyring: AuditKeyring = { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: randomBytes(32).toString('hex') }] };
   const root = tempHome('aidev file cấu hình ');
   const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd: root, stdio: 'pipe' });
   fs.mkdirSync(path.join(root, '.aidev'));
-  for (const [name, file] of Object.entries(CONFIG_FILES)) fs.writeFileSync(path.join(root, file), name === 'project' ? 'schema: aidev/project@1\nrestrict:\n  decisions: deny\n' : `schema: aidev/${name}@99\n`);
+  for (const [name, file] of Object.entries(CONFIG_FILES)) fs.writeFileSync(path.join(root, at(file)), name === 'project' ? 'schema: aidev/project@1\nrestrict:\n  decisions: deny\n' : `schema: aidev/${name}@99\n`);
   git('init', '-q', '-b', 'main');
   git('add', '-A');
   git('commit', '-q', '-m', 'c');
@@ -50,11 +51,11 @@ it('app đọc thật từng file trong danh sách: luật của nhóm có hiệ
     return r.output;
   };
   const projectId = ((await send('command', 'project.register', { path: root })).project as { id: string }).id;
-  const { files: _, ...rest } = await send('query', 'project.config', { projectId });
+  const { files: _, configFiles: __, ...rest } = await send('query', 'project.config', { projectId });
   const config = JSON.stringify(rest);
   const policy = await readPolicy(gitConfigReader(engineGit, ignore), { path: root, remote: null, baseBranch: 'main', lastFetchAt: null });
   const said = {
-    project: config.includes('"decisions":"deny"'), policy: policy.problems.some((p) => p.file === CONFIG_FILES.policy), guards: config.includes(CONFIG_FILES.guards), roles: config.includes(CONFIG_FILES.roles),
+    project: config.includes('"decisions":"deny"'), policy: policy.problems.some((p) => p.file === at(CONFIG_FILES.policy)), guards: config.includes(at(CONFIG_FILES.guards)), roles: config.includes(at(CONFIG_FILES.roles)),
     checks: (await send('query', 'project.checks', { projectId })).problem !== 'missing',
     memory: ((await send('query', 'memory.config', { projectId })).file as { issue: string | null }).issue !== null,
   };
