@@ -119,5 +119,5 @@ Làm theo thứ tự. Không thêm loại bước, không thêm migration: nội
 | T-12-63 | Project không có remote: Tổng quan đọc cấu hình ở branch trên máy, có nút "Đọc lại", thấy ngay chỗ cần tin cậy lại | F12 R3, R22 | — | — | cloud | 1 | done (#1076, #1232) |
 | T-12-77 | Event `trust_required` dài hơn 8 KB làm hỏng việc đọc lại cấu hình, project kẹt. Lưu trạng thái không còn phụ thuộc event có vừa trần không; `trust_required` và `base_conflict` dùng chung một hàm rút gọn, ghi `omitted`. Màn tin cậy và lần đồng ý vẫn dùng danh sách đủ. Test đủ ba đường: fetch, tạo session, tin cậy lại | AC-12-25, INV-21, F13 R2 | T-12-15 | Cloud 1 | — | 2 | done (#1177, #1220) |
 | T-12-78 | **Tách gói `service-project`** khi có việc đụng tới: đang 1 521 / 1 600 dòng, ghép đủ các phần đang chờ là 1 592. Tách phần chốt branch base và namespace (`workspace-precheck.ts`, `pr-pin.ts`) thành gói riêng; chỉ dời chỗ, không nén chữ, không nâng trần | ADR-041 | — | — | cloud | 2 | done (#1218) |
-| T-12-79 | Chạy app sau proxy công ty (trước mang mã T-12-63) | — | — | — | cloud | 2 | hoãn (#932) |
+| T-12-79 | Chạy app sau proxy công ty (trước mang mã T-12-63) | — | — | — | cloud | 2 | hoãn, làm khi có người cần (#932) |
 | T-12-80 | File xung đột vượt 500 thì vẫn đếm đủ ở thẻ duyệt, mô tả PR và thông tin git của session (trước mang mã T-12-77) | F10 R5b | — | — | cloud | 1 | done (#1232) |

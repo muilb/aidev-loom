@@ -19,6 +19,6 @@ export function projectConfigCheck({ git, db, appVersion, onError }: {
     // Có worktree: commit cấu hình là base của session. Chưa fetch lần nào → commit cấu hình mặc định của project.
     const at = workspaceOf(workflow) === 'worktree' ? (await previewBase(git.git, row, undefined))?.sha : undefined;
     const { constraints, checks, checksRead } = await configGate(config, row, workflow, appVersion, at);
-    return { at, constraints, checks, checksProblem: checksRead?.message ?? null, checkNames: Object.keys(checksRead?.file?.checks ?? {}) };
+    return { at, constraints, checks, checksProblem: checksRead?.message ?? null, ...(checksRead ? { checksFile: checksRead.path } : {}), checkNames: Object.keys(checksRead?.file?.checks ?? {}) };
   };
 }

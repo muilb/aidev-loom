@@ -5,7 +5,7 @@
 // thấy qua `roles.list`, tạo session thấy qua `withProjectRoleCheck`. Vai trò base `implementer` có Codex trong chuỗi → bỏ mục,
 // ghi lỗi (AC-06-11): `roles.list({projectId})` hiện lỗi, tạo session / Xem trước báo `role_capability`.
 import {
-  AGENT_ROLES, AgentSettingsSchema, ApiFailure, apiError, CUSTOM_ROLES_MAX,
+  CONFIG_FILES, AGENT_ROLES, AgentSettingsSchema, ApiFailure, apiError, CUSTOM_ROLES_MAX,
   type AgentRef, type AgentRole, type ApiInput, type ApiOutput, type AppSettings, type ConfigFileError, type RoleConfigError, type RoleDefinition,
   type RoleListItem,
 } from '@aidev/contracts';
@@ -17,6 +17,8 @@ import { roleAssignment } from './resolve.ts';
 export interface ProjectRolesRead {
   items: readonly RoleDefinition[];
   errors: readonly ConfigFileError[];
+  /** File đã đọc (`.yaml` hay `.yml`, 02 §3.9); vắng = `roles.yaml`. */
+  file?: string;
   /** Id mục sai có khai file hướng dẫn (F12 R6d); vắng = không có. */
   rejected?: readonly string[];
   /** File có mặt mà cả file không đọc được (YAML hỏng, `schema` sai hay mới hơn app). */
@@ -107,7 +109,7 @@ const reasonOf = (e: ConfigFileError): RoleConfigError['reason'] => (e.path === 
  * không phải lỗi của file: resolve bỏ qua với `unknown_provider`.
  */
 export function checkProjectRoles(appRoles: readonly RoleDefinition[], read: ProjectRolesRead, projectId: string, registry: ProviderRegistry | undefined) {
-  const file = '.aidev/roles.yaml';
+  const file = read.file ?? CONFIG_FILES.roles;
   const rejected: string[] = [];
   const errors: RoleConfigError[] = read.errors.map((e) => ({ ...e, projectId, roleId: roleIdOf(e.path), reason: reasonOf(e) }));
   const items: (RoleDefinition & { overridesApp: boolean })[] = [];

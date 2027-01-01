@@ -217,7 +217,7 @@ export function createDevEngine(): FakeEngine {
       ...createFakeJev(settings.current, {}, DEV_DECISIONS).handlers,
       ...projects.handlers,
       // web-shop có `.aidev/roles.yaml` với thay đổi chưa commit (F12 R6c, T-12-29).
-      'project.config': ({ projectId }) => fakeProjectConfig(projectId === FAKE_PROJECT_IDS.webShop ? { roles: { items: [...(DEV_PROJECT_ROLES.items ?? [])], errors: [] }, files: [{ path: '.aidev/roles.yaml', uncommitted: true }] } : {}),
+      'project.config': ({ projectId }) => fakeProjectConfig(projectId === FAKE_PROJECT_IDS.webShop ? { pr: { host: 'auto', resolvedHost: 'github', method: 'gh' }, roles: { items: [...(DEV_PROJECT_ROLES.items ?? [])], errors: [] }, files: [{ path: '.aidev/roles.yaml', uncommitted: true }] } : { pr: { host: 'auto', resolvedHost: 'github', method: 'gh' } }),
       ...createFakeRoles({ settings: settings.current, setCustomRoles: settings.setCustomRoles, projects: projects.list, roles: { [FAKE_PROJECT_IDS.webShop]: DEV_PROJECT_ROLES } }).handlers,
       ...createFakeNewSession({ workflows: [FAKE_CHAT_WORKFLOW, FAKE_BUILT_IN_IMPLEMENT, FAKE_FIX_TICKET_WORKFLOW] }).handlers,
       ...createFakeCleanup().handlers,

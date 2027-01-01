@@ -1,30 +1,34 @@
 # Việc còn lại của Phase 3
 
-Rà ngày 2027-01-01, theo `int/p3-board` sau #1232. Nguồn là bảng việc của từng phần (`docs/v2/features/*/tasks.md`); việc nào xong thì sửa bảng đó trước, rồi bỏ dòng ở đây.
+Rà ngày 2027-01-01, theo `int/p3-board` sau #1236. Nguồn là bảng việc của từng phần (`docs/v2/features/*/tasks.md`); việc nào xong thì sửa bảng đó trước, rồi bỏ dòng ở đây.
 
-**Đang làm, không nằm trong ba nhóm dưới:** T-05-55, T-05-56, T-05-67 (#1233), T-05-68, T-07-35 (#1235), T-10-30 (#1234), T-10-31, T-13-28.
+**Đang làm, không nằm trong ba nhóm dưới:** T-03-41 (phần engine: #1241), T-05-55, T-05-56, T-05-68, T-07-35 (#1235), T-13-28, và đặc tả phần ghi nhớ từ session (dưới đây).
+
+**Owner đã chốt ngày 2027-01-01:**
+
+- **Ghi nhớ từ session: làm trong Phase 3, theo cách mới.** Trong sprint, session chỉ tạo ghi nhớ tạm. Khi đóng sprint, cả nhóm chọn điều nào thành bài học, gồm cả thành công và thất bại; chỉ bài học đã chọn mới vào bộ nhớ của project. Đang viết lại đặc tả F15, F17 và T-09-11, chưa code.
+- **T-10-52: làm trong Phase 3**, chỉ cho lệnh tạo PR. Đặc tả ngắn trước.
+- **T-12-79 (chạy app sau proxy công ty): để sau**, làm khi có người cần. #932 vẫn mở.
+- **#847 và #1000: đóng.**
 
 Độ lớn ước lượng theo số dòng code, chưa kể test: **nhỏ** dưới 150, **vừa** tới 400, **lớn** là phải chia nhiều PR.
 
 ## 1. Làm được ngay
 
-Xếp theo lợi ích cho người dùng. Đặc tả của cả bốn việc đã duyệt.
+Xếp theo lợi ích cho người dùng. Đặc tả đã duyệt, trừ T-10-52.
 
 | Thứ tự | Việc | Người dùng được gì | Mức | Độ lớn |
 |---|---|---|---|---|
-| 1 | T-03-41: công tắc "Theo vòng" ở dải bước | Session sửa đi sửa lại thì thấy từng vòng: vì sao mở vòng, agent nhận vấn đề gì, vòng đó đổi code gì | 2 | vừa |
-| 2 | T-05-57: E2E bản đóng gói cho kit qua AI, sau khi T-05-56 vào | Không đổi màn hình; giữ cho phần nhập kit không hỏng lại | 1 | nhỏ |
-| 3 | T-02-17: gợi ý workflow bằng Jev ở hộp Session mới | Gõ yêu cầu xong thì có gợi ý nên chọn workflow nào. Chỉ người đã bật Jev mới thấy | 2 | vừa |
-| 4 | T-17-73: giới hạn số trang khi tải lịch sử thẻ | Trạm hỏng trả mãi trang đầy thì app không tải mãi. Hiếm gặp | 2 | nhỏ |
+| 1 | T-05-57: E2E bản đóng gói cho kit qua AI, sau khi T-05-56 vào | Không đổi màn hình; giữ cho phần nhập kit không hỏng lại | 1 | nhỏ |
+| 2 | T-02-17: gợi ý workflow bằng Jev ở hộp Session mới | Gõ yêu cầu xong thì có gợi ý nên chọn workflow nào. Chỉ người đã bật Jev mới thấy | 2 | vừa |
+| 3 | T-17-73: giới hạn số trang khi tải lịch sử thẻ | Trạm hỏng trả mãi trang đầy thì app không tải mãi. Hiếm gặp | 2 | nhỏ |
+| 4 | T-10-52: biến môi trường cho lệnh tạo PR | Ai đăng nhập `glab` bằng `GITLAB_TOKEN` cũng tạo được merge request từ app. Cần đặc tả ngắn trước | 2 | vừa |
 
 ## 2. Chờ Owner quyết
 
 | Việc | Câu cần hỏi | Mức | Độ lớn |
 |---|---|---|---|
-| Ghi memory từ session: F15 R37–R39 và T-09-11 (khối memory trên thẻ duyệt) | Đặc tả đã duyệt và xếp ở Phase 3 nhưng **chưa có dòng việc nào** cho phần ghi; T-09-11 đang bị chặn vì vậy. Làm trong Phase 3, hay dời sang phase sau? | 2 | lớn |
-| Các điểm hỏi Jev về memory (`memory.*`: AC-14-17, 18, 19, AC-15-13) | Cũng chưa có dòng việc và chưa có test. Làm cùng phần ghi memory, hay dời? | 2 | vừa |
-| T-10-52: truyền biến môi trường của project cho check, agent và lệnh tạo PR | Có làm trong Phase 3 không? Chưa có thì ai đăng nhập `glab` bằng `GITLAB_TOKEN` chưa dùng được lệnh tạo PR | 2 | vừa |
-| T-12-79: chạy app sau proxy công ty (#932) | Bốn câu ở mục 4 của trang phân tích trong #932. Câu đầu tiên cần biết: nhóm có ai phải qua proxy không? | 2 | vừa |
+| Các điểm hỏi Jev về memory (`memory.*`: AC-14-17, 18, 19, AC-15-13) | Chưa có dòng việc và chưa có test. Làm cùng phần ghi nhớ từ session, hay dời? | 2 | vừa |
 | T-06-51: mỗi bước dùng `agent` của chính nó | Có cho hai bước cùng vai trò dùng hai agent khác nhau không? Phải sửa 02 §3.8 và §7.2 | 2 | lớn |
 | T-08-15: trần số dòng đổi với file nhị phân | Ảnh từ khoảng 500 KB có thể vượt trần và cần người duyệt. Giữ như đã chọn, hay cho file nhị phân một trần riêng? | 2 | nhỏ |
 | T-16-57: rút gọn bản build của app và trạm (#921) | PR giữ nháp tới hết sprint. Gộp được chưa? | 2 | nhỏ |

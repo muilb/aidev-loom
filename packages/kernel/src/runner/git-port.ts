@@ -20,6 +20,8 @@ export interface CreatePrPortRequest {
   title: string;
   body: string;
   pr?: PrConfig | undefined;
+  /** File khai khối `pr`, để so với tập đã tin cậy; vắng = `project.yaml`. */
+  prFile?: string | undefined;
   /** Lệnh của project đã thử mà không ra PR: chỉ lấy link, không thử `gh` (R6). */
   linkOnly?: boolean;
   signal: AbortSignal;

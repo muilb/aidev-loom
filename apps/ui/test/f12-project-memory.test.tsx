@@ -56,14 +56,14 @@ describe('Tab Memory của project (T-12-33)', () => {
     const enabled = await findGroup(env.panel, 'Bật / tắt');
     expect(shown(enabled)).toEqual(['on', 'mặc định']);
     expect(within(enabled).queryByRole('button', { name: /Bỏ ghi đè/ })).toBeNull();
-    expect(shown(group(env.panel, 'Mức'))).toEqual(['lean', 'theo .aidev/memory.yaml']);
+    expect(shown(group(env.panel, 'Mức'))).toEqual(['lean', 'theo file memory của .aidev/']);
     const strategy = group(env.panel, 'Chiến lược');
     expect(shown(strategy)).toEqual(['navigate@1', 'ghi đè trên máy']);
     expect(within(strategy).queryByRole('checkbox', { checked: true })).toBeNull();
     // Khoá không có trong file → bỏ ghi đè thì về mặc định.
     expect(within(strategy).getByRole('button', { name: 'Bỏ ghi đè (về mặc định)' })).toBeTruthy();
     const holdout = group(env.panel, 'Holdout');
-    expect(shown(holdout)).toEqual(['10', 'theo .aidev/memory.yaml']);
+    expect(shown(holdout)).toEqual(['10', 'theo file memory của .aidev/']);
     // F15 R52: bật holdout → cảnh báo; Phase 2 chỉ lưu.
     expect(holdout.textContent).toContain('10 % session sẽ chạy không có memory.');
     expect(holdout.textContent).toContain('Phase 2 chỉ lưu giá trị, chưa chạy holdout');
@@ -84,13 +84,13 @@ describe('Tab Memory của project (T-12-33)', () => {
     const reads = env.inputs('memory.config').length;
     expect(save(env.panel)).toHaveProperty('disabled', true);
     await env.user.selectOptions(within(level).getByRole('combobox', { name: 'Mức' }), 'deep');
-    expect(shown(level)).toEqual(['deep', 'theo .aidev/memory.yaml']);
+    expect(shown(level)).toEqual(['deep', 'theo file memory của .aidev/']);
     await env.user.click(save(env.panel));
     await waitFor(() => expect(shown(group(env.panel, 'Mức'))).toEqual(['deep', 'ghi đè trên máy']));
     expect(within(card(env.panel, 'Cấu hình memory')).getByRole('status').textContent).toBe('Đã lưu — áp dụng cho session mới.');
     expect(env.inputs('memory.config').length).toBeGreaterThan(reads);
-    await env.user.click(within(group(env.panel, 'Mức')).getByRole('button', { name: 'Bỏ ghi đè (theo .aidev/memory.yaml)' }));
-    await waitFor(() => expect(shown(group(env.panel, 'Mức'))).toEqual(['lean', 'theo .aidev/memory.yaml']));
+    await env.user.click(within(group(env.panel, 'Mức')).getByRole('button', { name: 'Bỏ ghi đè (theo file memory của .aidev/)' }));
+    await waitFor(() => expect(shown(group(env.panel, 'Mức'))).toEqual(['lean', 'theo file memory của .aidev/']));
     expect(env.inputs('project.update')).toEqual([
       { projectId: API, settings: { memory: { level: 'deep' } } },
       { projectId: API, settings: { memory: { level: null } } },

@@ -33,8 +33,8 @@ export function workflowChecksErrors(read: ChecksRead, steps: readonly { uses: s
 export interface ProjectChecksDeps {
   git: ConfigGitPort;
   project: (id: string) => TeamProjectRef | undefined;
-  /** Thư mục repo đã có `.aidev/checks.yaml` (R12); vắng = engine chưa nối, không trả `inWorkdir`. */
-  file?: Pick<ChecksFilePort, 'exists'> | undefined;
+  /** Thư mục repo đã có file checks (R12); vắng = engine chưa nối, không trả `inWorkdir`. */
+  file?: Pick<ChecksFilePort, 'existing'> | undefined;
 }
 
 /** `project.checks({projectId})` (F08 §6, F12 R23 tab Checks). */
@@ -42,11 +42,13 @@ export async function projectChecks(deps: ProjectChecksDeps, projectId: string):
   const p = deps.project(projectId);
   if (!p) throw new ApiFailure(apiError('not_found', 'Không có project', { reason: 'project_not_found' }));
   const read = await readChecks(deps.git, p);
+  const inWorkdir = deps.file?.existing(p.path) ?? null;
   return {
     configSha: read.configSha,
     problem: read.problem,
     message: read.message,
     ...(read.file ? fileView(read.file) : { checks: [], sharedCache: {}, cacheDirs: [] }),
-    ...(deps.file ? { inWorkdir: deps.file.exists(p.path) } : {}),
+    ...(deps.file ? { inWorkdir: inWorkdir !== null } : {}),
+    ...(inWorkdir === null ? {} : { workdirFile: inWorkdir }),
   };
 }

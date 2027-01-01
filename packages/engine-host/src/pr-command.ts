@@ -24,7 +24,7 @@ const failureOf = ({ reason, stderrTail }: Extract<PrCommandResult, { status: 'f
 const hostOf = (url: string | null): string | null => (url === null ? null : new URL(url).hostname);
 
 async function runCreate(d: Required<PrCommandDeps>, r: Request, create: PrCommandRequest['create']): Promise<{ url: string } | Failure> {
-  if (!d.trust.isTrusted(r.session.snapshotHash, prCommand(create))) return { fallbackReason: 'untrusted_command' };
+  if (!d.trust.isTrusted(r.session.snapshotHash, prCommand(create, r.prFile))) return { fallbackReason: 'untrusted_command' };
   let host: string | null;
   try {
     // Đọc trước khi chạy: lệnh có thể đổi remote.
