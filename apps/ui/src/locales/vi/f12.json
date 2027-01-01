@@ -1126,7 +1126,6 @@
       "action": "Dọn ngay…",
       "unsaved": "Lưu số ngày trước khi dọn.",
       "elsewhere": "Worktree và branch cũ dọn riêng cho từng project, ở Projects › Repo lớn.",
-      "copies": "Dữ liệu đã xoá có thể còn trong bản sao mà aidev giữ lúc cập nhật, tối đa 30 ngày.",
       "previewTitle": "Dọn dữ liệu cũ?",
       "previewError": "Không xem trước được (mã {{code}}). Chưa có gì bị dọn.",
       "measuring": "Đang tính số mục và dung lượng…",
@@ -1143,6 +1142,7 @@
         "attachments": "Xoá ảnh và file đính kèm của session đã kết thúc quá {{days}} ngày"
       },
       "gzipSize": "Dung lượng của phần nén là cỡ trước khi nén.",
+      "copies": "Bản sao dữ liệu mà aidev giữ lúc cập nhật không được dọn ở đây. Bản đó có thể còn thứ bạn đã xoá trong app; quá 30 ngày thì aidev xoá khi mở app.",
       "irreversible": "Phần bị xoá không khôi phục được.",
       "cancel": "Huỷ",
       "close": "Đóng",

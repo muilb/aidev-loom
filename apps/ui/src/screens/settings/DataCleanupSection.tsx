@@ -183,7 +183,6 @@ export function DataCleanupSection({ retention }: { retention: RetentionSettings
       )}
       <JobStatus kind="cleanup" job={job} view={view} back={button} result={(r) => <CleanupResultList kinds={r.kinds} />} failure={failure} />
       <p className="st-hint">{t('settings.cleanup.elsewhere')}</p>
-      <p className="st-hint">{t('settings.cleanup.copies')}</p>
       <DataCleanupDialog
         open={open}
         plan={preview.data ?? null}

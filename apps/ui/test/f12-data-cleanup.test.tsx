@@ -113,6 +113,7 @@ describe('Settings › Chung › Dọn dữ liệu (T-12-41)', () => {
     await within(d).findByRole('table');
     expect(d.textContent).toContain('Dung lượng của phần nén là cỡ trước khi nén.');
     expect(d.textContent).not.toContain('không khôi phục được');
+    expect(d.textContent).toContain('Bản sao dữ liệu mà aidev giữ lúc cập nhật không được dọn ở đây.');
   });
 
   it('F13 R9: tiến độ theo mục, xong hiện kết quả từng loại và số mục bỏ qua; focus về "Dọn ngay"', async () => {

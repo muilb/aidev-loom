@@ -186,7 +186,7 @@ Cửa sổ chính vẫn làm được mọi project như cũ. Cửa sổ project
   - Giữ bản mới nhất của hai số cấu trúc gần nhất, và của **số thấp nhất**: app bị tắt giữa lúc nâng thì để lại số trung gian mà không bản app nào đã phát mở được, nên bản thấp nhất mới là bản để quay lại. Mỗi lần mở app thì xoá bản quá 30 ngày.
   - Chép lâu hơn 2 giây → khung chờ lúc mở app đổi sang câu báo đang chép và không mời tải lại; app chạy được thì vào app như thường.
   - Ổ đĩa không còn chỗ cho bản chép và cho việc nâng, hoặc không ghi được → **vẫn nâng và mở app**. Cửa sổ chính có một dòng báo chưa giữ được bản cũ; đóng rồi thì không hiện lại.
-  - Quay lại bản trước là việc làm bằng tay theo `docs/huong-dan-quay-lai-ban-cu.md`; app chưa có nút. Quay lại thì mất việc làm sau lúc nâng, và màn Audit có thể báo lịch sử bị cắt (mốc đối chiếu nằm ngoài DB). Bản chép còn giữ dữ liệu đã xoá trong app, tới khi bản chép bị xoá; mục "Dọn dữ liệu" ở Settings nói rõ điều này.
+  - Quay lại bản trước là việc làm bằng tay theo `docs/huong-dan-quay-lai-ban-cu.md`; app chưa có nút. Quay lại thì mất việc làm sau lúc nâng, và màn Audit có thể báo lịch sử bị cắt (mốc đối chiếu nằm ngoài DB). Bản chép còn giữ dữ liệu đã xoá trong app, tới khi bản chép bị xoá; hộp "Dọn ngay" ở Settings nói rõ điều này và rằng việc dọn không đụng tới bản chép.
   - `aidev-cli` không chép: nó không chạy trên thư mục dữ liệu của app.
 
 ## 5. Giao diện
