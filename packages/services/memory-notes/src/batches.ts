@@ -1,0 +1,53 @@
+// Bảng `memory_batches` và dòng `memory_commits` của nó (F15 R39, 02 §10.1): mỗi dòng là một lần chốt bài học.
+import type { MemoryLesson } from '@aidev/contracts';
+import { type KernelServices, newId } from '@aidev/kernel';
+
+export const DRAFT_KEEP_MS = 24 * 3_600_000;
+
+export interface Batch {
+  id: string;
+  baseSha: string;
+  contentHash: string;
+  lessons: readonly MemoryLesson[];
+  branch: string | null;
+  prUrl: string | null;
+  state: 'draft' | 'committed' | 'pushed' | 'failed';
+  decidedBy: string | null;
+  decidedAt: number | null;
+  createdAt: number;
+}
+export interface BatchCommit { sha: string; entryIds: string[] }
+
+export function createBatchStore({ db, now }: Pick<KernelServices, 'db' | 'now'>) {
+  return {
+    get(projectId: string, id: string): Batch | undefined {
+      const r = db.prepare(`SELECT id, base_sha AS baseSha, content_hash AS contentHash, note_ids_json AS lessons, branch, pr_url AS prUrl, state,
+        decided_by AS decidedBy, decided_at AS decidedAt, created_at AS createdAt FROM memory_batches WHERE id = ? AND project_id = ?`)
+        .get<Omit<Batch, 'lessons'> & { lessons: string }>(id, projectId);
+      return r && { ...r, lessons: JSON.parse(r.lessons) as MemoryLesson[] };
+    },
+    commitOf(batchId: string): BatchCommit | undefined {
+      const r = db.prepare('SELECT sha, entry_ids_json AS ids FROM memory_commits WHERE batch_id = ?').get<{ sha: string; ids: string }>(batchId);
+      return r && { sha: r.sha, entryIds: JSON.parse(r.ids) as string[] };
+    },
+    draft(r: { projectId: string; baseSha: string; contentHash: string; lessons: readonly MemoryLesson[]; at: number }): string {
+      const id = newId(r.at);
+      db.prepare("INSERT INTO memory_batches (id, project_id, base_sha, content_hash, note_ids_json, state, created_at) VALUES (?, ?, ?, ?, ?, 'draft', ?)")
+        .run(id, r.projectId, r.baseSha, r.contentHash, JSON.stringify(r.lessons), r.at);
+      return id;
+    },
+    /** Gọi trong transaction của bên gọi. */
+    committed(id: string, r: { by: string; baseSha: string; branch: string; sha: string; contentHash: string; entryIds: readonly string[] }): void {
+      const at = now();
+      db.prepare("UPDATE memory_batches SET state = 'committed', decided_by = ?, decided_at = ?, base_sha = ?, branch = ? WHERE id = ?").run(r.by, at, r.baseSha, r.branch, id);
+      db.prepare('INSERT INTO memory_commits (sha, batch_id, content_hash, entry_ids_json, created_at) VALUES (?, ?, ?, ?, ?)').run(r.sha, id, r.contentHash, JSON.stringify(r.entryIds), at);
+    },
+    setState: (id: string, state: Batch['state'], prUrl: string | null = null): void =>
+      void db.prepare('UPDATE memory_batches SET state = ?, pr_url = coalesce(?, pr_url) WHERE id = ?').run(state, prUrl, id),
+    /** Số lần đã chốt của project: gốc để đặt số cho branch kế tiếp. */
+    count: (projectId: string): number =>
+      db.prepare("SELECT COUNT(*) AS n FROM memory_batches WHERE project_id = ? AND state <> 'draft'").get<{ n: number }>(projectId)?.n ?? 0,
+    purge: (): void => void db.prepare("DELETE FROM memory_batches WHERE state = 'draft' AND created_at < ?").run(now() - DRAFT_KEEP_MS),
+  };
+}
+export type BatchStore = ReturnType<typeof createBatchStore>;
