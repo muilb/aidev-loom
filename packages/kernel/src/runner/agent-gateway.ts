@@ -26,7 +26,7 @@ import { partialTextStream, type PartialTextEvent, type PartialTextStream } from
 import { liveTurn } from './live.ts';
 import { sessionPlugin, type TurnPlugin, turnPlugin, withRoleInstructions } from './turn-plugin.ts';
 import { type OpenTurn, type OpenTurns, openTurns } from './open-turns.ts';
-import { recordTurn } from './turn-record.ts';
+import { openedSession, recordTurn } from './turn-record.ts';
 import { callUsage, sessionBaseline } from './turn-usage.ts';
 import { runsUnscoped, scopeRefusal, TOOL_GUARD_MARGIN_SEC, turnGuard, turnScope } from './turn-guard.ts';
 import { withTurn } from './turn-queue.ts';
@@ -278,12 +278,14 @@ function conclude(events: AgentEvent[], baseline: UsageBaseline | undefined, age
 }
 
 /** Ghi lượt (`turn-record.ts`) cùng mốc phiên SDK của chat trong một transaction (INV-03). */
-function record(d: GatewayDeps, t: TurnRun, result: AgentTurnResult, usage: TurnUsage, compactions: number): void {
+function record(d: GatewayDeps, t: TurnRun, result: AgentTurnResult, usage: TurnUsage, events: readonly AgentEvent[]): void {
   const { services, stepRun } = d;
   services.events.transact((emit) => {
     recordTurn(services, emit, {
-      sessionId: d.sessionId, stepRunId: stepRun.id, turn: t.open.turn, role: d.snapshot.agents[t.req.role]?.role ?? t.req.role, agent: t.agent, usage, compactions,
-      sdkSessionId: result.ok ? result.sdkSessionId : (t.resume?.sessionId ?? null), transcriptPath: path.relative(d.rt.home, t.writer.file),
+      sessionId: d.sessionId, stepRunId: stepRun.id, turn: t.open.turn, role: d.snapshot.agents[t.req.role]?.role ?? t.req.role, agent: t.agent, usage,
+      compactions: events.filter((e) => e.type === 'compacted').length,
+      sdkSessionId: result.ok ? result.sdkSessionId : (openedSession(events) ?? t.resume?.sessionId ?? null),
+      transcriptPath: path.relative(d.rt.home, t.writer.file),
       startedAt: t.open.startedAt, endedAt: services.now(), errorCode: result.ok ? null : result.code,
     });
     if (t.req.continueSession && result.ok) {
@@ -334,7 +336,7 @@ export function createAgentGateway(d: GatewayDeps): AgentGateway {
       const { usage, ...concluded } = conclude(events, t.resume?.baseline, t.agent);
       const { breach } = t.open;
       const result = breach && !concluded.result.ok ? failed('budget_exceeded', breachMessage(breach), t.agent) : concluded.result;
-      record(d, t, result, usage, events.filter((e) => e.type === 'compacted').length);
+      record(d, t, result, usage, events);
       if (result.ok) known.set(result.sdkSessionId, { provider: t.agent.provider, sessionId: result.sdkSessionId, baseline: usage.nextBaseline });
       return result;
     } finally {

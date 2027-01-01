@@ -2,6 +2,12 @@
 import { z } from 'zod';
 import { IdSchema } from './common.ts';
 
+/**
+ * `omitted` của event có danh sách dài tuỳ theo repo (F13 R2: payload ≤ 8 KB; T-12-77): số mục không ghi vào event. Vắng = danh
+ * sách đủ. Ngoại lệ: `base_conflict` ghi trước T-12-77 có thể đã bị cắt mà không có trường này.
+ */
+export const EventOmittedSchema = z.number().int().positive();
+
 /** Tên guard (02 §7.3, `security.guards[].name` và `.aidev/guards.yaml`). */
 export const GuardNameSchema = z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/, 'guard name');
 

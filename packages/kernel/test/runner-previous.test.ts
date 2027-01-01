@@ -1,6 +1,6 @@
 // T-06-22 (phần lõi, F06 R15): `ctx.agents.previous` — phiên của lần chạy trước cùng bước, mức context chỉ khi chắc, mốc usage của
 // phiên qua các step run. Quyết định tiếp phiên và gói bàn giao: steps/test/agent-handoff, engine-host/test/continue-session.
-import { WorkflowSchema, type SessionDetail } from '@aidev/contracts';
+import { type AgentEvent, WorkflowSchema, type SessionDetail } from '@aidev/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { PreviousRun, StepType } from '../src/runner/index.ts';
 import { sessionBaseline } from '../src/runner/turn-usage.ts';
@@ -56,6 +56,8 @@ async function setup(when?: string) {
 const turn = (sdk: string, input: number, contextTokens?: number, costUsd?: number) => () =>
   reply('kết quả', { sdk, total: { input, output: 0, ...(costUsd === undefined ? {} : { costUsd }) } }).map((e) => (e.type === 'done' && contextTokens !== undefined ? { ...e, contextTokens } : e));
 
+const lost: AgentEvent[] = [{ type: 'usage', scope: 'call', input: 1, output: 0, cacheRead: 0, cacheWrite: 0 }, { type: 'error', code: 'internal', message: 'đứt', retryable: false }];
+
 describe('kernel/runner — ctx.agents.previous (T-06-22)', () => {
   it('AC-06-25 (lõi): lần đầu → null; lần sau → phiên, mức context, kết quả của lần trước; mốc usage và chi phí trừ qua nhiều step run', async () => {
     const { c, seen, start, again } = await setup();
@@ -99,6 +101,17 @@ describe('kernel/runner — ctx.agents.previous (T-06-22)', () => {
     await again(id);
     expect(c.db.prepare("SELECT state FROM step_runs WHERE step_id = 'code' ORDER BY id").all<{ state: string }>().map((r) => r.state)).toEqual(['passed', 'skipped', 'passed']);
     expect(seen.map((p) => p?.contextTokens)).toEqual([undefined, 40]);
+  });
+
+  it('F06 R15, R17: lần chạy trước mở phiên mới rồi lỗi → vẫn tiếp tục phiên của lượt đã xong, không nối vào phiên hỏng', async () => {
+    const { c, seen, start, again } = await setup();
+    c.fake.push(turn('A', 100, 40), () => [{ type: 'provider_session', sdkSessionId: 'hỏng' }, ...lost], turn('A', 200, 50));
+    const id = await start();
+    await again(id);
+    await again(id);
+    expect(c.db.prepare('SELECT sdk_session_id AS s, error_code AS e FROM agent_turns ORDER BY id').all()).toEqual([{ s: 'A', e: null }, { s: 'hỏng', e: 'internal' }, { s: 'A', e: null }]);
+    expect(seen[2]).toMatchObject({ sdkSessionId: 'A' });
+    expect(c.fake.inputs[2]).toMatchObject({ resumeSessionId: 'A' });
   });
 
   it('F06 R15: phiên của provider khác → sameProvider false, lõi không resume; finding đang mở, nặng trước, bỏ finding đã đóng', async () => {
