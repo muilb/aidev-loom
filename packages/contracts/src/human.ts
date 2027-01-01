@@ -164,6 +164,8 @@ export const ReviewApprovalPayloadSchema = z.strictObject({
   baseStatus: BaseStatusSchema.nullable(),
   /** R10: điểm `approval.scope_drift` (chỉ hiển thị); null = Jev tắt / không có `diff` / lỗi. */
   scopeDrift: z.strictObject({ decisionId: IdSchema, probability: prob }).nullable(),
+  /** R10: không có gợi ý vì đọc thay đổi quá chừng này ms (chỉ hiển thị). Vắng = không có chuyện đó, hoặc thẻ tạo trước T-09-20. */
+  scopeDiffLateMs: z.number().int().positive().optional(),
 });
 export const PolicyOverrideApprovalPayloadSchema = z.strictObject({
   kind: z.literal('policy_override'),

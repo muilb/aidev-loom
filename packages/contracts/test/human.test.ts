@@ -136,6 +136,8 @@ describe('payload approval theo loại', () => {
     const ok = [
       { kind: 'changes', ...common, show: ['diff'], onChanges: 'gen', headSha: SHA, baseStatus: { aheadBy: 2, conflicts: ['a.ts'] }, scopeDrift: { decisionId: ID, probability: 0.9 } },
       { kind: 'plan', ...common, show: ['plan'], onChanges: null, headSha: null, baseStatus: null, scopeDrift: null },
+      // T-09-20: trường mới là tuỳ chọn; hai dòng trên là thẻ cũ, không có nó.
+      { kind: 'changes', ...common, show: ['diff'], onChanges: null, headSha: SHA, baseStatus: null, scopeDrift: null, scopeDiffLateMs: 5000 },
       { kind: 'policy_override', ...common, checkedSha: SHA, violations: [{ rule: 'protected_paths', file: '.github/x.yml', detail: 'd', heuristic: false }] },
       { kind: 'input', ...common, question: 'Chọn', schema: { scope: { type: 'enum', values: ['a', 'b'] } } },
       { kind: 'decision', ...common, decisionId: ID, point: 'step:route', question: 'Đi đâu?', options: [{ label: 'a', probability: 0.4 }, { label: 'b', probability: null }] },

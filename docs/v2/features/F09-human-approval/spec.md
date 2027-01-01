@@ -38,6 +38,7 @@ Người dùng quyết định ở những điểm workflow khai báo; quyết �
 - R9. Hai cửa sổ cùng quyết định một approval → cái sau nhận `conflict`.
 - R10. **Gợi ý phạm vi (Jev, phase 2)**: thẻ duyệt có `show: [diff]` và project bật Jev → engine hỏi điểm `approval.scope_drift` (F14 R13) khi tạo approval.
   - Kết quả hiện một dòng trên thẻ: `p ≥ 0.7` → "Có thể vượt phạm vi task", `p ≤ 0.3` → "Đúng phạm vi", còn lại không hiện.
+  - Jev đang bật mà đọc thay đổi quá hạn → dòng đó ghi "Không có gợi ý phạm vi: đọc thay đổi quá 5 giây" (T-09-20, Owner đồng ý 2027-01-02). Jev tắt, chỉ ghi lại, hết lượt, chưa có khoá, hay đọc lỗi → không hiện gì.
   - Chỉ để người duyệt chú ý. **Không** chặn, không chọn sẵn, không đổi nút (INV-15).
 - R11. **Quyết định lên người** (`decide` với `on_uncertain: human`, F14 R7): thẻ input với một nút cho mỗi phương án.
   - Thanh xác suất của Jev hiện bên cạnh làm gợi ý, **không chọn sẵn**.
