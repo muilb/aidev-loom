@@ -30,7 +30,15 @@ Nối tiếp [thử tay bắt đầu session từ một PR](thu-tay-bat-dau-tu-p
 ## A. Có một PR do app tạo, và một lần review
 
 1. Mở **PowerShell**, vào thư mục `aidev-thu` trên máy, chạy `gh auth status`.
-   → Báo đã đăng nhập. Chưa thì Owner tự chạy `gh auth login`. Để yên cửa sổ này, các bước sau dùng lại.
+   → Báo đã đăng nhập. Chưa thì Owner tự chạy `gh auth login`.
+
+   Chạy tiếp lệnh này để chắc là đúng repo thử:
+
+   ```powershell
+   gh repo view --json nameWithOwner,isPrivate
+   ```
+
+   → Tên repo kết thúc bằng `/aidev-thu`, và có `"isPrivate":true`. **Khác thì dừng, không làm tiếp bước nào.** Để yên cửa sổ này, các bước sau dùng lại.
 2. 💲📤 Trong app, chọn project `aidev-thu`, tạo **Session mới** với workflow **Thực hiện một thay đổi**, yêu cầu: `Thêm hàm hieu(a, b) vào gia.js, trả về a trừ b, và test cho hàm đó`. Duyệt tới khi session xong.
    → Đầu trang session có link PR. Bài này gọi nó là **session viết**. Ghi lại số PR.
 3. Trên trang PR, xem mục **Files changed**.
@@ -77,10 +85,14 @@ Nối tiếp [thử tay bắt đầu session từ một PR](thu-tay-bat-dau-tu-p
 
 ## C. Đăng thật, rồi so từng chữ
 
-11. 📤 Sao chép toàn bộ phần **Sẽ đăng đúng như sau** vào Notepad. Mạng chạy lại rồi thì bấm **Đọc lại**, xem lại lần cuối, bấm **Đăng 2 nhận xét**.
+11. 📤 Làm đúng thứ tự này:
+    - Mạng chạy lại rồi thì bấm **Đọc lại**. Phần **Sẽ đăng đúng như sau** ẩn đi sau bước 10 nay hiện lại.
+    - Xem lại lần cuối, rồi sao chép toàn bộ phần đó vào Notepad. Từ đây không bấm **Đọc lại** nữa, vì mỗi lần đọc lại thì dòng mã ở cuối đổi.
+    - Bấm **Đăng 2 nhận xét**.
+
     → **Đã đăng 2 nhận xét lên PR.** kèm link. Ghi lại phải chờ bao lâu. Lệnh đếm ra `1`.
 12. Mở link đó, so với Notepad.
-    → Đúng **một** bản review. Mục 1 gắn ở đúng dòng khai báo hàm `hieu`, mục 3 nằm ở phần chung. Chữ giống bản xem trước, trừ ký tự ẩn thì GitHub không hiện; dòng mã ở cuối không hiện trên trang. `@TEN` **không** thành link tới tài khoản. PR không có dấu duyệt hay yêu cầu sửa.
+    → Đúng **một** bản review. Mục 1 gắn ở đúng dòng khai báo hàm `hieu`, mục 3 nằm ở phần chung. Chữ giống bản xem trước. Cách hiện thì khác, không phải lỗi: bản xem trước để nguyên dấu Markdown như `**major**`, trang PR hiện chữ đậm và ô mã; ký tự ẩn và dòng mã ở cuối thì trang không hiện. `@TEN` **không** thành link tới tài khoản. PR không có dấu duyệt hay yêu cầu sửa.
 13. Chạy hai lệnh:
 
     ```powershell
@@ -125,16 +137,16 @@ Nối tiếp [thử tay bắt đầu session từ một PR](thu-tay-bat-dau-tu-p
 
     → Lệnh đếm ra đúng `2`, **không bao giờ là `3`**. Đây là điều quan trọng nhất của bước này.
 19. Mở trang PR, xem bản review thứ hai.
-    → Có nhận xét của mục 2 ở `test.js`. GitHub có thể ghi **Outdated** vì nhận xét gắn vào commit đã review, không phải commit mới nhất. Ghi lại nó hiện thế nào. Ở cảnh giữa, lời `Lần thử thứ hai.` có thể không có, vì app không giữ chữ đang gõ khi bị tắt.
+    → Có nhận xét của mục 2 ở `test.js`. GitHub có thể ghi **Outdated** vì nhận xét gắn vào commit đã review, không phải commit mới nhất. Ghi lại nó hiện thế nào. Lời `Lần thử thứ hai.` có thể không có nếu rơi vào cảnh thứ hai hay thứ ba, vì app không giữ chữ đang gõ khi bị tắt.
 
 ## F. PR đã đóng
 
-20. Trên GitHub, bấm **Close pull request**. Trong app, ở session review, bấm **Đăng lên PR** (đang mở thì bấm **Đọc lại**).
+20. 📤 Trên GitHub, bấm **Close pull request**. Trong app, ở session review, bấm **Đăng lên PR** (đang mở thì bấm **Đọc lại**).
     → **PR đã đóng hoặc đã gộp nên không đăng được.** Nút Đăng khoá. Đóng hộp, ở tab **Kiểm tra** bấm **Sao chép Markdown** rồi dán vào Notepad: vẫn có đủ các nhận xét.
 
 ## G. Dọn
 
-21. Trên trang PR vừa đóng, bấm **Delete branch**. Các bản review vẫn còn trong PR đã đóng; muốn mất hẳn thì Owner xoá cả repo `aidev-thu` khi không dùng nữa.
+21. 📤 Trên trang PR vừa đóng, bấm **Delete branch**. Các bản review vẫn còn trong PR đã đóng; muốn mất hẳn thì Owner xoá cả repo `aidev-thu` khi không dùng nữa.
 22. Xoá phần đã dán trong Notepad, không lưu.
 23. Hôm sau, dọn các session đã thử như bước 22 của [bài sửa theo góp ý](thu-tay-gop-y-pr.md#f-dọn), vì app chỉ dọn session đã kết thúc quá một ngày.
 
@@ -161,7 +173,8 @@ Nối tiếp [thử tay bắt đầu session từ một PR](thu-tay-bat-dau-tu-p
 | 11 – 13 📤 | | |
 | 14 – 15 💲📤 | | |
 | 16 – 19 📤 | | |
-| 20 | | |
+| 20 📤 | | |
+| 21 📤 | | |
 
 Đạt thì thêm một dòng cho mỗi tiêu chí đã thử vào [bảng thử tay](../../v2/manual-tests.md), và sửa dòng T-10-66 ở [việc còn lại](viec-con-lai.md).
 
