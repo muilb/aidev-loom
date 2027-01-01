@@ -82,7 +82,7 @@ Trạng thái: **chờ Owner duyệt khi gộp PR [#849](https://github.com/muil
 | T-05-54 | **Kit qua AI, danh sách workflow**: phần kèm, đọc và kiểm danh sách, trần 60 file và ô chọn nhóm cho kit trong repo, trần F18 cho kit ngoài repo | `contracts`, `apps/ui` | AC-05-30, AC-05-31, AC-05-33 | T-05-50, T-05-51 | int | 1 | done (#1232) |
 | T-05-55 | **Kit qua AI, nhớ trạng thái**: bảng, mã băm nội dung kit, dọn cùng chat | gói của T-05-49, migration | AC-05-32 (engine) | T-05-54 | int | 3 | done (#1245) |
 | T-05-56 | **Kit qua AI, soạn lần lượt**: trạng thái từng mục, làm tiếp, báo kit đã đổi | `apps/ui` | AC-05-30, AC-05-32 | T-05-55 | int | 1 | done (#1245) |
-| T-05-57 | **E2E bản đóng gói cho kit** và kịch bản kit trong `.aidev/workflows/` | `apps/desktop/e2e/`, `engine-host/test/` | AC-05-26, AC-05-29 | T-05-53, T-05-56 | int | 1 | doing (#1157: phần kit YAML) |
+| T-05-57 | **E2E bản đóng gói cho kit** và kịch bản kit trong `.aidev/workflows/` | `apps/desktop/e2e/`, `engine-host/test/` | AC-05-26, AC-05-29 | T-05-53, T-05-56 | int | 1 | done (#1157, #1249) |
 | T-05-58 | **Thử với quy trình và kit thật** | `docs/plans/phase3/` | — | T-05-50, T-05-56 | main | 0 | todo |
 | T-05-59 | **Báo những file workflow đang bị bỏ mà không nói** (lỗi có sẵn, không chờ đặc tả này): `.yml` trong `.aidev/workflows/`; phần dư khi quá 500 workflow | `adapters/git/src/config-read.ts`, `workflow-catalog` | F05 R1 | — | int | 1 | done (#1085) |
 | T-05-60 | *(ngay sau bản đầu)* **Sửa workflow đã lưu bằng lời**, qua đính kèm file chữ và màn so sánh | `apps/ui` | AC-05-34 | T-05-48, T-18-11 | int | 1 | doing (`p3/ui/T-05-60-sua-bang-loi`, chờ trần dung lượng #1138) |
