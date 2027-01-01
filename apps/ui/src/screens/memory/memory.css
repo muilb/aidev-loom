@@ -272,56 +272,13 @@
   height: 100%;
 }
 
-.mm-notes:not([hidden]),
-.mm-step {
+.mm-notes:not([hidden]) {
   display: flex;
   flex: 1;
   flex-direction: column;
   gap: var(--space-3);
   min-width: 0;
-  min-height: 0;
-}
-
-.mm-notes:not([hidden]) {
   min-height: 360px;
-}
-
-.mm-step:focus,
-.mm-made:focus {
-  outline: none;
-}
-
-.mm-step p,
-.mm-made p {
-  margin: 0;
-}
-
-.mm-step .mm-step-title {
-  margin: 0;
-  font-size: 1.1em;
-}
-
-.mm-wait {
-  flex: 1;
-}
-
-.mm-made,
-.mm-foot {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.mm-foot {
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--border);
-}
-
-.mm-foot-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
 }
 
 /* Một dòng riêng dưới các nút của ghi nhớ. */
@@ -333,11 +290,6 @@
   gap: var(--space-2);
 }
 
-.mm-foot-row > .nt-summary {
-  flex: 1;
-  text-align: end;
-}
-
-.mm-foot-row > .sh-seg + .nt-actions {
+.nt-foot-row > .sh-seg + .nt-actions {
   margin-inline-start: auto;
 }
