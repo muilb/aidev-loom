@@ -135,7 +135,7 @@ it('AC-15-34, AC-15-38: bài thiếu ô hay thiếu nguồn được chỉ đún
 it('R39: bỏ dấu một bài thì PR chỉ có bài còn lại, bài kia vẫn hiện để chọn lại; file có ký tự ẩn không đánh dấu sẵn', async () => {
   const t = await open({ notes: [note(1), note(2), note(3, { content: { why: 'x\u202ey' } })] });
   await t.preview('Bài 1', 'Bài 2', 'Bài 3');
-  const box = (n: number) => screen.getByRole<HTMLInputElement>('checkbox', { name: `Đưa vào PR: lesson-${n}` });
+  const box = (n: number) => screen.getByRole<HTMLInputElement>('checkbox', { name: `Đưa vào PR: bai-${n}` });
   expect([box(1).checked, box(2).checked, box(3).checked]).toEqual([true, true, false]);
   await t.user.click(box(1));
   await waitFor(() => expect(button('Tạo PR').disabled).toBe(false));

@@ -1,5 +1,6 @@
 // Trạng thái của màn "Đóng sprint" (F17 R52; T-17-102): đang ở phần nào, chọn những gì, và các bước lúc bấm nút cuối.
 // Thứ tự: đóng sprint → lưu phần sửa → chốt → tạo PR. Bước nào hỏng thì các bước trước vẫn giữ, bấm lại chỉ làm tiếp từ đó.
+import type { BoardSnapshot, Sprint } from '@aidev/contracts';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSeen } from '../../../components/notes/ChoosePanes.tsx';
@@ -11,10 +12,19 @@ import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { toApiError } from '../../../engine/transport.ts';
 import { toNote, toRows } from '../notes/notes-model.ts';
 import { useNoteCommands, useSprintNotes, useStationDrafts } from '../notes/useSprintNotes.ts';
-import type { CloseViewProps } from './CloseView.tsx';
 import { decidedPick, decision, holdOpen } from './lessons-model.ts';
 import { useClosing } from './useClosing.tsx';
 
+/** `close`: đóng sprint. `choose`: chỉ chọn bài học. `pr`: tạo PR cho phần đã chốt. */
+export type CloseWhat = 'close' | 'choose' | 'pr';
+export interface CloseViewProps {
+  projectId: string;
+  board: BoardSnapshot;
+  sprint: Sprint;
+  what: CloseWhat;
+  readOnly: boolean;
+  onClose(): void;
+}
 export type ClosePart = 'cards' | 'lessons' | 'preview';
 const NO_EDITS: LessonEdits = new Map();
 const NOTE_ERRORS = ['note_changed', 'already_decided', 'pr_taken'] as const;

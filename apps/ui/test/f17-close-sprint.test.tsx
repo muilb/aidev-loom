@@ -6,6 +6,7 @@ import { afterEach, beforeAll, expect, it } from 'vitest';
 import { defaultFakeBoard, FAKE_MEMBERS, fakeId } from '../src/screens/board/fake-data.ts';
 import { fakeStationNote } from '../src/screens/board/fake-notes.ts';
 import { openBoard, WEB } from './f17-board-helpers.tsx';
+import { boardWith } from './f17-plan-helpers.tsx';
 import { installDomStubs } from './shell/helpers.tsx';
 
 beforeAll(installDomStubs);
@@ -152,6 +153,36 @@ it('R39: phần sửa ở màn xem trước lưu lên trạm trước khi chốt
   await waitFor(() => expect(order(r)).toEqual(['board.sprint.close', 'board.note.save', 'board.notes.decide']));
   expect(r.sent('board.note.save')).toEqual([expect.objectContaining({ noteId: id(1), lesson: { id: 'ten-moi' } })]);
   expect(r.sent('board.notes.decide')).toEqual([expect.objectContaining({ chosen: [{ noteId: id(1), rev: 2, merged: [] }, { noteId: id(2), rev: 1, merged: [] }] })]);
+});
+
+it('R52: đã chọn mà thiếu ô, hoặc bị bỏ dấu ở màn xem trước, thì để nguyên để chọn sau, không tính là bỏ', async () => {
+  const r = await openClose([...four(), note(5, { wantedBy: [FAKE_MEMBERS.an], content: { why: '' } })]);
+  await toPreview(r);
+  await r.user.click(screen.getByRole('checkbox', { name: 'Đưa vào PR: ghi-nho-2' }));
+  await waitFor(() => expect(button('Đóng sprint và tạo PR').disabled).toBe(false));
+  await r.user.click(button('Đóng sprint và tạo PR'));
+  await r.user.click(await screen.findByRole('button', { name: 'Xong' }));
+  expect(r.fake.stationNotes().map((n) => n.state)).toEqual(['chosen', 'open', 'dropped', 'dropped', 'open']);
+});
+
+it('R40, R52: từ hộp "Đưa thẻ sang Sẵn sàng" chọn bài học trước; thôi đóng sprint thì phần đã chốt vẫn là bài học', async () => {
+  const r = await openBoard({ board: boardWith([[20]], { sprints: defaultFakeBoard().sprints }), notes: { notes: four() }, shown: 'Ghi nhớ (4)' });
+  const card = (await r.engine.call('board.get', { projectId: WEB, opened: false })).board?.cards.find((c) => c.card.number === 20)?.card;
+  if (!card) throw new Error('thiếu thẻ');
+  await r.engine.call('board.plan.save', { projectId: WEB, planRev: 0, plan: { sprint: { name: 'Sprint 4', goal: '', startsOn: '2027-01-04', endsOn: '2027-01-15' }, items: [{ cardId: card.id, rev: card.rev, assigneeId: FAKE_MEMBERS.binh, size: 'M' }] } });
+  await r.user.click(button('Lập sprint'));
+  const ask = await screen.findByRole('button', { name: 'Đưa 1 thẻ sang "Sẵn sàng"…' });
+  await r.user.click(ask);
+  await r.user.click(screen.getByRole('radio', { name: 'Đóng Sprint 3 rồi mở Sprint 4' }));
+  expect(await screen.findByText(/Sprint này có 4 ghi nhớ/)).toBeTruthy();
+  await r.user.click(button('Chọn bài học'));
+  await r.user.click(await screen.findByRole('button', { name: 'Xem trước' }));
+  await r.user.click(await screen.findByRole('button', { name: 'Chốt, tạo PR sau' }));
+  await screen.findByRole('button', { name: 'Đưa 1 thẻ sang "Sẵn sàng"…' });
+  await r.user.click(button('Quay lại bảng'));
+  await r.user.click(await screen.findByRole('button', { name: 'Ghi nhớ (0)' }));
+  expect(await screen.findByText('2 bài học đã chốt, chưa có PR.')).toBeTruthy();
+  expect(order(r)).toEqual(['board.notes.decide']);
 });
 
 it('sprint không có ghi nhớ thì chỉ có phần thẻ', async () => {

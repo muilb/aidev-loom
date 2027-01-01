@@ -1,25 +1,15 @@
 // Màn "Đóng sprint" ba phần (F17 R52, §5; T-17-102): thẻ chưa xong, bài học, xem trước. Cũng dùng để chọn bài học hay tạo PR sau, cho sprint đã đóng.
 // Đóng sprint không chờ bài học: nút đóng có ở cả ba phần.
-import { STATION_NOTE_LIMITS, type BoardSnapshot, type Sprint } from '@aidev/contracts';
+import { STATION_NOTE_LIMITS } from '@aidev/contracts';
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChoosePanes } from '../../../components/notes/ChoosePanes.tsx';
 import { MadeStep } from '../../../components/notes/MadeStep.tsx';
 import { PreviewStep } from '../../../components/notes/PreviewStep.tsx';
 import { visibleName } from '../../sessions/common/visibleText.ts';
-import { useCloseView, type ClosePart } from './useCloseView.ts';
+import { useCloseView, type ClosePart, type CloseViewProps } from './useCloseView.ts';
 import './close.css';
 
-/** `close`: đóng sprint. `choose`: chỉ chọn bài học. `pr`: tạo PR cho phần đã chốt. */
-export type CloseWhat = 'close' | 'choose' | 'pr';
-export interface CloseViewProps {
-  projectId: string;
-  board: BoardSnapshot;
-  sprint: Sprint;
-  what: CloseWhat;
-  readOnly: boolean;
-  onClose(): void;
-}
 type View = ReturnType<typeof useCloseView>;
 
 function Parts({ v }: { v: View }) {

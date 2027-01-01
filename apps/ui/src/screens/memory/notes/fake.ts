@@ -56,6 +56,10 @@ function groupHandlers(group: Ask): Pick<Handlers, 'memory.lessons.group' | 'mem
   };
 }
 
+/** Như engine: tên file từ tiêu đề bỏ dấu; tiêu đề không có chữ Latin nào thì dùng số. */
+const fileName = (title: string, noteId: string): string =>
+  title.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/gi, 'd').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || `lesson-20270101-${Number(noteId.slice(-4)) % 100}`;
+
 export function createFakeNotes({ notes: start = defaultFakeNotes(), pr = () => ({}), group = fakeGroups, station }: FakeNotesOptions = {}): { handlers: Handlers; notes(): MemoryNote[] } {
   const notes = new Map(start.map((n) => [n.id, n]));
   const batches = new Map<string, { input: Preview; hash: string }>();
@@ -78,7 +82,7 @@ export function createFakeNotes({ notes: start = defaultFakeNotes(), pr = () => 
         continue;
       }
       const old = edit.target && edit.target.action !== 'supersede' ? edit.target.id : null;
-      const id = old ?? edit.id ?? `lesson-${Number(noteId.slice(-4))}`;
+      const id = old ?? edit.id ?? fileName(c.title, noteId);
       const text = `---\nid: ${id}\ntitle: ${c.title}\nsummary: ${edit.summary ?? c.next}\ntype: ${edit.type ?? (c.outcome === 'failure' ? 'pitfall' : 'howto')}\n---\n${c.what}\n\n${c.why}\n\n${c.next}\n`;
       files.push({ path: `.aidev/memory/${id}.md`, change: old === null ? 'added' : 'modified', text, noteIds: [noteId, ...merged], hidden: hiddenCount(text) > 0 });
     }
