@@ -51,5 +51,6 @@ có task với test tên chứa ID.
 | T-08-35 | Thử tay trên ba repo thật (Java, .NET, PHP), ghi kết quả và sửa bảng R13 nếu cần (Q-F08-7) | `docs/v2/features/F08-checks-policy/**` | Q-F08-GEN-4 | T-08-33 | — | 0 | todo |
 | T-08-36 | Để sau: dời `useDebounced` ra chỗ dùng chung của UI, bỏ bản chép ở `useChatList.ts`; các màn khác thôi import từ thư mục cây session. Không đổi hành vi | `apps/ui/src/screens/sessions/{tree/useSessionTree,chats/useChatList}.ts` và nơi đang import | — | T-08-31 | 60 | 1 | done (#993) |
 | T-08-37 | Để sau: đổi tên `CopyJson` cho đúng nghĩa (nút sao chép một đoạn chữ, tab Checks dùng cho YAML) và dời ra chỗ dùng chung. Không đổi hành vi | `apps/ui/src/screens/sessions/events/CopyJson.tsx` và nơi đang import | — | T-08-31 | 40 | 1 | done (#993) |
+| T-08-38 | Bớt lệnh git của một lần đọc diff: danh sách file và patch dùng chung một repo tạm, từ 13 còn khoảng 9 lệnh. Dùng chung với bước review, `policy` và `session.diff`, nên gửi danh sách lệnh và nơi dùng cho Duet trước khi viết | `packages/adapters/git/src/{diff,proven-diff}.ts`, `packages/engine-host/src/scope-diff.ts` | AC-08-03 | T-14-19 | 120 | 2 | chờ đợt ba, đợt bốn |
 
 Mọi AC Phase 3 của F08 (AC-08-12 … AC-08-19) có ít nhất một task ở bảng trên.

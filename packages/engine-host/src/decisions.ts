@@ -7,7 +7,7 @@ import {
 import type { FakeDecisionOptions } from '@aidev/decision-fake';
 import { createJevProvider, LATEST_ALIAS, type JevDecisionProvider, type JevOptions } from '@aidev/decision-jev';
 import { createDecisionProviderRegistry, decisionLedger, type HandlerRegistrar, type KernelRuntime, type KernelServices, readSnapshot, type SnapshotScope } from '@aidev/kernel';
-import { createDecisionGateway, type DecisionPorts, humanRecorder, registerDecisionsHandlers } from '@aidev/service-decisions';
+import { createDecisionGateway, type DecisionPorts, decisionsOn, humanRecorder, registerDecisionsHandlers } from '@aidev/service-decisions';
 import type { DiagnosticsOptions } from '@aidev/service-diagnostics';
 import { createProjectStore } from '@aidev/service-project';
 import { decisionStore, readDecisionState, sweepDecisionStates } from './decision-store.ts';
@@ -39,6 +39,8 @@ export interface DecisionsWiring {
   /** Nối `ctx.decide` và khe `decisions` của snapshot vào runtime; gọi trước khi session đầu tiên được tạo. */
   attach(runtime: Pick<KernelRuntime, 'decide' | 'snapshotSlots'>): void;
   recorder: ReturnType<typeof humanRecorder>;
+  /** Lần hỏi ở step run này có tới Jev không (project bật, nhóm không cấm). */
+  isOn(at: StepGatewayAt): Promise<boolean>;
   register: HandlerRegistrar;
   /** Jev cho lần hỏi không có session (`workflow.suggest`, F14 R12). */
   suggest: SuggestJev;
@@ -93,6 +95,7 @@ export function createDecisions(d: DecisionsDeps): DecisionsWiring {
       runtime.snapshotSlots = [...(runtime.snapshotSlots ?? []), { key: 'decisions', build }];
     },
     recorder: humanRecorder(ports),
+    isOn: (at) => decisionsOn(ports, at),
     register: (router) => registerDecisionsHandlers(router, {
       now: services.now, settings, provider, signal: closing.signal, readState: (at) => readDecisionState(aidevHome, at),
       playground(model) {
