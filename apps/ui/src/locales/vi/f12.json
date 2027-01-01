@@ -482,7 +482,17 @@
       "noRemote": "không có (project không có remote origin).",
       "unknownHint": "Không đọc được bản nhóm trên origin nên chưa biết nhóm quy định gì. Bấm Fetch lại hoặc đổi branch base ở tab Tổng quan. Bảng dưới (nếu có) chỉ gồm ràng buộc khai trên máy này.",
       "empty": "Không có ràng buộc nào đang áp.",
-      "invalidHint": "Nếu {{file}} sai định dạng thì ràng buộc trong đó không hiện ở đây, và app không cho tạo session tới khi sửa file.",
+      "problem": {
+        "invalid": {
+          "team": "{{file}} (bản nhóm) sai định dạng nên app chưa biết nhóm quy định gì. Chưa tạo được session cho tới khi sửa file này trên origin rồi bấm Fetch lại ở tab Tổng quan.",
+          "local": "{{file}} (bản trên máy) sai định dạng nên app chưa biết nhóm quy định gì. Chưa tạo được session cho tới khi sửa file này rồi commit vào branch base."
+        },
+        "unsupported_major": "{{file}} ({{where}}) cần bản aidev mới hơn. Chưa tạo được session cho tới khi cập nhật aidev.",
+        "where": {
+          "team": "bản nhóm",
+          "local": "bản trên máy"
+        }
+      },
       "loadError": "Không đọc được cấu hình .aidev/ của project (mã {{code}}) nên không biết nhóm quy định gì.",
       "unmet": "Bản aidev đang chạy không thoả. Chưa tạo được session cho project này tới khi cập nhật aidev.",
       "col": {

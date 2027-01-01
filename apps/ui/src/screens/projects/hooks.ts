@@ -1,7 +1,7 @@
 // Query / command project qua Engine API (F12 §6). Khoá cache `[tên API, input]`; command xong thì làm mới danh sách.
 import type { ApiErrorCode, ApiInput, CommandName, Project } from '@aidev/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { reread } from '../../engine/reread.ts';
 import { toApiError } from '../../engine/transport.ts';
@@ -28,11 +28,36 @@ export function useProjectRoles(projectId: string) {
   return useQuery({ queryKey: ['roles.list', input], queryFn: () => engine.call('roles.list', input), staleTime: 0 });
 }
 
-/** Cấu hình `.aidev/` đã hợp với bản nhóm; đọc lại mỗi lần mở (file và bản nhóm đổi ngoài app). */
-export function useProjectConfig(projectId: string) {
+/** Nhịp đọc lại khi đang có file cấu hình hỏng: người dùng sửa ở ngoài app, sửa xong thì câu lỗi tự hết. */
+const BROKEN_POLL_MS = 5_000;
+
+/**
+ * Cấu hình `.aidev/` đã hợp với bản nhóm, không project thì không đọc; đọc lại mỗi lần mở (file và bản nhóm đổi ngoài app). File hỏng
+ * vừa được sửa xong thì đọc lại cả `agents.resolve`: kết quả cũ còn khoá agent theo ràng buộc chặt nhất.
+ */
+export function useProjectConfig(projectId: string | undefined) {
   const engine = useEngine();
-  const input = { projectId };
-  return useQuery({ queryKey: ['project.config', input], queryFn: () => engine.call('project.config', input), staleTime: 0 });
+  const qc = useQueryClient();
+  const input = { projectId: projectId ?? '' };
+  const query = useQuery({
+    queryKey: ['project.config', input],
+    queryFn: () => engine.call('project.config', input),
+    enabled: projectId !== undefined,
+    staleTime: 0,
+    refetchInterval: (q) => (q.state.data?.problems?.length ? BROKEN_POLL_MS : false),
+  });
+  const read = query.data !== undefined;
+  const broken = (query.data?.problems?.length ?? 0) > 0;
+  const brokenProject = useRef<string | null>(null);
+  useEffect(() => {
+    if (!read || projectId === undefined) return;
+    if (broken) brokenProject.current = projectId;
+    else if (brokenProject.current === projectId) {
+      brokenProject.current = null;
+      void reread(qc, ['agents.resolve']);
+    }
+  }, [read, broken, projectId, qc]);
+  return query;
 }
 
 /** Badge dùng chung (F12 R22, F01 R3b): danh sách project, sức khoẻ, cây session. */
