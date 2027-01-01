@@ -52,9 +52,10 @@ export function useOpenDraft(projectId: string, onOpened: () => void, from?: Dra
     mutationFn: async ({ source, target }: { source: Source; target?: EditTarget }): Promise<{ id: string; draft: MyDraft }> => {
       const draft = typeof source === 'function' ? await source() : source;
       const at = draft.from;
-      // Không đọc lại được hội thoại thì còn `id` AI ghi, thường đúng là `id` của mục.
+      // Không biết mục nào thì bản mới dùng `id` AI ghi, thường đúng là `id` của mục. Bản sửa thì thôi: `id` là của workflow đã lưu từ trước.
       const asked = at && (await kitItemAsked(engine, at, t('aiBlock.fixMessage')).catch(() => null));
-      const fromChat = at && { fromChat: { sessionId: at.sessionId, id: asked ?? readField(draft.yaml, 'id') ?? '' } };
+      const item = asked ?? (target ? null : (readField(draft.yaml, 'id') ?? ''));
+      const fromChat = at && item !== null && { fromChat: { sessionId: at.sessionId, id: item } };
       if (target) {
         const id = readField(draft.yaml, 'id') ?? '';
         const saved = await engine.call('workflow.source', sourceInput(id));
