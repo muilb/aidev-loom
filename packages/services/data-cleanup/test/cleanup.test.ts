@@ -12,7 +12,7 @@ import { symlinkOrSkip } from '@aidev/kernel/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   type AuditJobs, type AuditPorts, IDLE_AFTER_MS, IDLE_CHECK_MS, IDLE_EVERY_MS, idleGzip, prepareExport, PROVIDER_FAILS_MAX, registerAuditHandlers, runExport, scanCleanup,
-} from '../src/index.ts';
+} from './helpers/with-jobs.ts';
 import { DAY, id, NOW, providers, sessionFiles, setup, tmp, tree } from './helpers/cleanup.ts';
 
 type Setup = ReturnType<typeof setup>;

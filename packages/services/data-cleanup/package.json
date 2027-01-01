@@ -1,0 +1,19 @@
+{
+  "name": "@aidev/service-data-cleanup",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "F13 R9 giữ và dọn dữ liệu: xem trước, dọn, nén khi rảnh. Tách từ `service-audit` (ADR-042).",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@aidev/contracts": "workspace:*",
+    "@aidev/kernel": "workspace:*",
+    "@aidev/service-audit": "workspace:*",
+    "@aidev/service-settings": "workspace:*"
+  }
+}
