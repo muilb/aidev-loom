@@ -75,6 +75,7 @@ describe('size-check', () => {
       'packages/services/workflow-dry-run': 300,
       'packages/services/workflow-kit': 300,
       'packages/services/repo-outline': 400,
+      'packages/services/memory-notes': 1400,
       'packages/services/config': 1200,
       'packages/services/config-trust': 600,
       'packages/services/board': 1600,
