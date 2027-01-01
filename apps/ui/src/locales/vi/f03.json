@@ -183,6 +183,8 @@
     "loadFailed": "Không tải được dải bước ({{code}}).",
     "auto": "tự động",
     "attempts": "lần thử {{count}}",
+    "noResult": "chưa chấm được",
+    "rerun": "chạy lại",
     "loop": "vòng {{count}}/{{max}}",
     "filter": "Lọc theo bước {{step}}",
     "unfilter": "Bỏ lọc bước {{step}}",
@@ -307,6 +309,12 @@
       "all": "tất cả",
       "stopped": "Dừng trước khi có kết quả: {{reason}}.",
       "invalid": "reviewer trả kết quả sai khuôn hai lần",
+      "cutOff": {
+        "timeout": "Chưa chấm được: hết giờ trước khi có kết quả.",
+        "network": "Chưa chấm được: mất kết nối tới AI.",
+        "died": "Chưa chấm được: AI dừng đột ngột."
+      },
+      "rerun": "Chạy lại vì lần trước chưa chấm được.",
       "no_changes": "Không có thay đổi nào để review.",
       "dirty_tree": "Có thay đổi chưa commit nên chưa review được.",
       "state": { "open": "đang mở", "reopened": "mở lại", "marked_resolved": "Jev: đã xử lý", "resolved": "đã xử lý", "dismissed": "đã bỏ qua", "merged_into": "đã gộp" },
