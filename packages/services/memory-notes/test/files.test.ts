@@ -155,7 +155,9 @@ describe('AC-15-42: nguồn của ghi nhớ gõ tay', () => {
   it('đường dẫn của ghi nhớ không có ở commit base thì không làm nguồn; mẫu `/**` lấy thư mục', () => {
     expect(sources(plan({ paths: ['src/da-xoa.ts', 'docs/auth.md'] }))).toEqual([{ doc: 'docs/auth.md' }]);
     expect(sources(plan({ paths: ['src/da-xoa.ts', 'src/khac/**'] }))).toEqual(['no_source']);
-    expect(sources(plan({ paths: ['src/auth/**'] }))).toEqual([{ doc: 'src/auth' }]);
+    for (const p of ['src/auth/**', 'src/auth/', 'src/auth//', 'src/auth/*', 'src/auth/**/*']) expect(sources(plan({ paths: [p] })), p).toEqual([{ doc: 'src/auth' }]);
+    const long = `${'a'.repeat(200)}/${'/*'.repeat(140)}`;
+    expect([sources(plan({ paths: [long] })), sources(plan({ paths: [`${long}x`] }))]).toEqual([['no_source'], ['no_source']]);
   });
 
   it('không có gì → báo đúng bài học còn thiếu, bài học khác vẫn dựng; đường dẫn không dùng được thì coi như không có', () => {
@@ -220,6 +222,12 @@ describe('mục đã có', () => {
     expect([/type: (\w+)/.exec(text(act(), 'day'))?.[1], /type: (\w+)/.exec(text(act('howto'), 'day'))?.[1]]).toEqual(['decision', 'howto']);
     expect([act().issues, act().cuts]).toEqual([[], [{ key: 'n1', field: 'tags', count: 2 }, { key: 'n1', field: 'paths', count: 1 }]]);
     expect(buildLessonFiles([choice()], STORE, STAMP).cuts).toEqual([]);
+    // Mục đã đủ 50 nguồn: thêm một nguồn mới thì bỏ nguồn cũ nhất và nói đã bỏ một.
+    const many = file('nguon', ['title: Nguồn', 'summary: x', 'type: howto', 'created: 2026-01-01', `sources: ${list(50, (i) => `{ pr: ${i + 1} }`)}`], 'x');
+    const plan = buildLessonFiles([choice({}, { action: { kind: 'update', id: 'nguon' } })], [AUTH, many], STAMP);
+    const kept = parseEntry(many.path, text(plan, 'nguon'));
+    expect(plan.cuts).toEqual([{ key: 'n1', field: 'sources', count: 1 }]);
+    expect('entry' in kept && [kept.entry.frontmatter.sources?.length, kept.entry.frontmatter.sources?.[0], kept.entry.frontmatter.sources?.at(-1)]).toEqual([50, { pr: 2 }, NOTE.sources[0]]);
   });
 
   it('mục đích không có, là trang mục lục, hoặc hai bài học cùng nhắm → báo', () => {
