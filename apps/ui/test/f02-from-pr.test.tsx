@@ -247,6 +247,12 @@ describe('Bắt đầu từ một PR (T-10-59)', () => {
     await enabled();
   });
 
+  it('AC-10-52 (UI, T-10-72): workflow có loại bước chưa hỗ trợ PR bị khoá, nêu tên và loại của bước đó', async () => {
+    const workflow: WorkflowSummary = { ...LINT, id: 'phat-hanh', title: 'Phát hành', fromPr: { block: 'step_type', step: { id: 'len-ban', uses: 'cua.toi' }, checks: false } };
+    await choose({ workflows: [FAKE_IMPLEMENT_WORKFLOW, FAKE_REVIEW_PR_WORKFLOW, workflow] });
+    expect(radio(/Phát hành.*có loại bước chưa hỗ trợ PR\. Bước: len-ban \(cua\.toi\)\./).disabled).toBe(true);
+  });
+
   it('AC-10-52 (UI): PR từ bản fork → workflow có check bị khoá', async () => {
     await choose({}, /#7/);
     expect(radio(/Xem và lint.*bản fork/).disabled).toBe(true);

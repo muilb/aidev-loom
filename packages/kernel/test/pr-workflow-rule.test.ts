@@ -19,5 +19,12 @@ it('AC-10-52: chỉ workflow chỉ đọc, có worktree và nhận yêu cầu l�
   for (const [block, steps, extra] of blocked) expect(rule(steps, extra).block, block).toBe(block);
   const steps = (list: object[]) => prWorkflowRule({ workspace: 'worktree', steps: list as never }).block;
   expect([steps([READ, agent('workspace-write')]), steps([{ id: 'commit', uses: 'git.commit' }])]).toEqual(['writes_files', 'git_commit']);
-  expect([steps([{ id: 'p', uses: 'git.pr' }]), steps([{ id: 'f', uses: 'fanout' }]), steps([{ ...READ, loop: 'input' }])]).toEqual(['git_pr', 'fanout', 'loop_input']);
+  expect([steps([{ id: 'p', uses: 'git.pr' }]), steps([{ ...READ, loop: 'input' }])]).toEqual(['git_pr', 'loop_input']);
+});
+
+it('AC-10-52 (T-10-72): loại bước chưa khai là dùng được với PR thì khoá, và luật nêu đúng bước đầu tiên gây ra lý do', () => {
+  const of = (steps: object[]) => prWorkflowRule({ workspace: 'worktree', steps: steps as never });
+  expect(of([READ, { id: 'len-ban', uses: 'cua.toi' }, { id: 'commit', uses: 'git.commit' }])).toEqual({ block: 'step_type', step: { id: 'len-ban', uses: 'cua.toi' }, checks: false });
+  expect(of([READ, agent('workspace-write', { id: 'sua' })]).step).toEqual({ id: 'sua', uses: 'agent' });
+  expect(rule([READ], { workspace: 'none' })).toEqual({ block: 'no_worktree', checks: false });
 });

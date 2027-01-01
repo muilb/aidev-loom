@@ -1,6 +1,6 @@
 // Session bắt đầu từ một PR (F10 R17–R20, ADR-036): luật của lõi, đọc từ `workspace_pin_json`.
 import {
-  ApiFailure, apiError, type FromPrInput, type Id, isAgentStep, type PrWorkflowBlock, type PrWorkflowRule, type ProviderManifest, requestMode, type Workflow, type WorkspacePin, WorkspacePinSchema,
+  ApiFailure, apiError, type FromPrInput, type Id, isAgentStep, prStepUse, type PrWorkflowBlock, type PrWorkflowRule, type ProviderManifest, requestMode, type Workflow, type WorkspacePin, WorkspacePinSchema,
 } from '@aidev/contracts';
 import { usesWorktree } from '../scheduler/index.ts';
 import type { KernelRuntime, OpenedPr } from './runtime.ts';
@@ -16,20 +16,24 @@ export const pinOf = (row: { workspacePinJson: string | null }): WorkspacePin | 
 export const prSourceRefusal = (m: Pick<ProviderManifest, 'id' | 'capabilities'>): string | null =>
   m.capabilities.prSource === true ? null : `${m.id} chưa dùng được với session bắt đầu từ một PR`;
 
-const STEP_BLOCKS: ReadonlyMap<string, PrWorkflowBlock> = new Map([['git.commit', 'git_commit'], ['git.pr', 'git_pr'], ['fanout', 'fanout']]);
-
-function workflowBlock(w: Pick<Workflow, 'steps' | 'workspace' | 'input'>): PrWorkflowBlock | null {
-  for (const s of w.steps) {
-    if (isAgentStep(s) && s.with.profile === 'workspace-write') return 'writes_files';
-    const block = STEP_BLOCKS.get(s.uses) ?? (s.loop === 'input' ? 'loop_input' : undefined);
-    if (block) return block;
-  }
-  if (!usesWorktree(w)) return 'no_worktree';
-  return requestMode(w) === 'none' ? 'no_request' : null;
+function stepBlock(s: Workflow['steps'][number]): PrWorkflowBlock | null {
+  if (isAgentStep(s) && s.with.profile === 'workspace-write') return 'writes_files';
+  const use = prStepUse(s.uses);
+  if (use !== true) return use;
+  return s.loop === 'input' ? 'loop_input' : null;
 }
 
-/** Luật duy nhất cho workflow ở session bắt đầu từ PR (R20): danh sách workflow và lúc tạo session đều hỏi hàm này. Đọc từ khai báo bước, không theo tên. */
-export const prWorkflowRule = (w: Pick<Workflow, 'steps' | 'workspace' | 'input'>): PrWorkflowRule => ({ block: workflowBlock(w), checks: w.steps.some((s) => s.uses === 'check') });
+function workflowBlock(w: Pick<Workflow, 'steps' | 'workspace' | 'input'>): Pick<PrWorkflowRule, 'block' | 'step'> {
+  for (const s of w.steps) {
+    const block = stepBlock(s);
+    if (block) return { block, step: { id: s.id, uses: s.uses } };
+  }
+  if (!usesWorktree(w)) return { block: 'no_worktree' };
+  return { block: requestMode(w) === 'none' ? 'no_request' : null };
+}
+
+/** Luật duy nhất cho workflow ở session bắt đầu từ PR (R20): danh sách workflow và lúc tạo session đều hỏi hàm này. Đọc từ khai báo bước (`prStepUse`: loại chưa khai thì không dùng được), không theo tên workflow. */
+export const prWorkflowRule = (w: Pick<Workflow, 'steps' | 'workspace' | 'input'>): PrWorkflowRule => ({ ...workflowBlock(w), checks: w.steps.some((s) => s.uses === 'check') });
 
 export async function openPr({ prSource }: Pick<KernelRuntime, 'prSource'>, projectId: string | null, fromPr: FromPrInput): Promise<OpenedPr> {
   if (!prSource || projectId === null) throw new ApiFailure(apiError('unsupported', 'Chưa bắt đầu được session từ một PR', { reason: 'not_implemented' }));
