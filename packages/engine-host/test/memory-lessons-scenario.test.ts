@@ -224,6 +224,9 @@ describe('những gì chặn hoặc làm dở', () => {
     const first = await s.make(p);
     expect(first).toMatchObject({ prUrl: null, fallbackReason: 'gh_failed' });
     expect((await s.unfinished()).map((b) => [b.step, b.branch])).toEqual([['pr', first.branch]]);
+    // Quá 30 ngày thì thôi nhắc; commit, branch và việc làm tiếp vẫn còn.
+    s.db.prepare('UPDATE memory_batches SET decided_at = decided_at - ?').run(31 * 86_400_000);
+    expect(await s.unfinished()).toEqual([]);
     broken = false;
     expect(await s.make(p)).toMatchObject({ branch: first.branch, commitSha: first.commitSha, prUrl: PR_URL });
     expect(await s.unfinished()).toEqual([]);

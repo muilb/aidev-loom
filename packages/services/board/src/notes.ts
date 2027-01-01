@@ -1,7 +1,8 @@
 // Nối phần gửi ghi nhớ (ADR-043) vào kết nối, lần giữ thẻ và bản sao bảng của máy này.
 import type { Links } from '@aidev/service-board-claims';
-import { createNoteSender, createStationLessons, type NoteSender } from '@aidev/service-board-notes';
-import type { Connection } from '@aidev/service-station-link';
+import { createNoteSender, type NoteSender } from '@aidev/service-board-notes';
+import { type Connection, createStationLessons } from '@aidev/service-station-link';
+import { newId } from '@aidev/kernel';
 import type { Mirror } from './mirror.ts';
 import type { BoardDeps, BoardServices } from './ports.ts';
 
@@ -23,7 +24,7 @@ export function createBoardNotes(services: BoardServices, deps: BoardDeps, { con
     onError: (err) => deps.onError?.(err),
   });
   const lessons = createStationLessons({
-    send, now: () => services.now(),
+    send, newId: () => newId(services.now()),
     read: (sprintId) => connection.use((c) => c.sprintNotes(sprintId)),
     board: (projectId) => mirror.board(projectId, 'app'),
     me() {

@@ -6,4 +6,5 @@ export { StationClient, StationFailure, type StationClientOptions, type StationP
 export { type Connection, createConnection } from './connection.ts';
 export { outgoing, type OutgoingCommand, outgoingJoin, outgoingNote, type OutgoingNote, storedCommand, storedName } from './outgoing.ts';
 export { readStationCert, type PinnedCert } from './pin.ts';
+export { createStationLessons, type LessonPorts, type SprintView, type StationLessons } from './station-lessons.ts';
 export { boardFail, disconnected, refusedInput, refusedMove, toApiFailure, undelivered } from './problems.ts';

@@ -3,6 +3,5 @@
 export const PACKAGE_NAME = '@aidev/service-board-notes';
 export { autoSendTo, type NoteSession } from './auto-send.ts';
 export { createNoteSender, type NotePorts, type NoteSender, type SendableNotes } from './sender.ts';
-export { createStationLessons, type LessonPorts, type SprintView, type StationLessons } from './station-lessons.ts';
 export { registerSprintNotes, type SprintNotePorts } from './sprint-notes.ts';
 export { createNoteOutbox, type NoteOutbox, type NoteOutboxHooks } from './outbox.ts';

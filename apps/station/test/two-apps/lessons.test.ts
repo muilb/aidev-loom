@@ -1,0 +1,141 @@
+// T-17-103: bài học từ ghi nhớ của sprint, giữa hai máy và trạm thật (F17 R52, F15 R38, R39; AC-17-66 phần engine).
+import type { ApiError, ApiOutput, MemoryLesson, MemoryNoteContent, StationNote } from '@aidev/contracts';
+import { expect, it } from 'vitest';
+import { type Answer, git, NO_AGENT, PR_URL, type Seat, team } from './agents.ts';
+import type { Station } from './office.ts';
+
+type Preview = ApiOutput<'memory.lessons.preview'>;
+type Made = ApiOutput<'memory.lessons.createPr'>;
+const OPTS = { timeout: 120_000 };
+const NEWS = { timeout: 30_000 };
+const content = (title: string): MemoryNoteContent => ({ outcome: 'failure', title, what: `chuyện ${title}`, why: 'vì thế', next: 'lần sau', paths: ['src/x.ts'], tags: [] });
+const pick = (n: StationNote | undefined) => ({ noteId: n?.id ?? '', rev: n?.rev ?? 0 });
+const DAY = String.raw`\d{4}-\d\d-\d\d`;
+
+async function setup(agent?: () => Answer) {
+  const { station, a, desk } = await team();
+  const files = { 'src/x.ts': '1\n' };
+  const [b, c] = [await desk({ files, ...(agent && { agent }) }), await desk({ files, name: 'chi@example.invalid' })];
+  const sprintId = (await a.app.query<ApiOutput<'board.get'>>('board.get', { projectId: a.projectId })).board?.sprints[0]?.id ?? '';
+  for (const s of [b, c]) {
+    await s.app.command('settings.update', { general: { language: 'vi' }, agents: { roles: { assistant: { chain: [{ provider: 'fake', model: 'fake-large' }] } } } });
+    await s.app.query('board.get', { projectId: s.projectId });
+  }
+  const add = async (title: string) => (await a.app.command<ApiOutput<'board.note.add'>>('board.note.add', { projectId: a.projectId, sprintId, content: content(title) })).note;
+  const notes = [await add('một'), await add('hai'), await add('ba')];
+  const on = (s: Seat) => {
+    const at = { projectId: s.projectId, sprintId };
+    return {
+      read: async () => (await s.app.query<ApiOutput<'board.notes'>>('board.notes', at)).sprint?.notes ?? [],
+      see: (...lessons: MemoryLesson[]) => s.app.command<Preview>('memory.lessons.preview', { ...at, lessons }),
+      make: (p: Preview) => s.app.command<Made>('memory.lessons.createPr', { projectId: s.projectId, batchId: p.batchId, contentHash: p.contentHash }),
+      why: async (p: Preview): Promise<ApiError | undefined> => {
+        const r = await s.app.engine().dispatch({ apiVersion: 1, id: 'x', kind: 'command', name: 'memory.lessons.createPr', input: { projectId: s.projectId, batchId: p.batchId, contentHash: p.contentHash } } as never) as { error?: ApiError };
+        return r.error;
+      },
+      decide: (input: object) => s.app.command<ApiOutput<'board.notes.decide'>>('board.notes.decide', { ...at, ...input }),
+      unfinished: async () => (await s.app.query<ApiOutput<'memory.lessons.unfinished'>>('memory.lessons.unfinished', at)).items.length,
+    };
+  };
+  const choice = { chosen: [{ ...pick(notes[0]), merged: [pick(notes[1])] }], dropped: [pick(notes[2])] };
+  const lesson = { noteId: notes[0]?.id ?? '', merged: [notes[1]?.id ?? ''] };
+  return { station, a, b, c, sprintId, notes, choice, lesson, B: on(b), C: on(c) };
+}
+const links = (station: Station) => station.db().prepare('SELECT lesson_pr_url AS url, making_json IS NOT NULL AS making FROM notes ORDER BY rowid').all<{ url: string | null; making: number }>().map((r) => [r.url, r.making]);
+/** Trạm đã làm nhưng máy không nhận được câu trả lời, hoặc không tới được trạm: bỏ mọi lệnh ghi nhớ sau `skip` lệnh đầu. */
+const cut = (station: Station, skip: number) => {
+  station.gate.pass = ({ req, res }, next) => (req.method === 'POST' && req.url === '/v1/notes/commands' && skip-- <= 0 ? (res.destroy(), Promise.resolve()) : next());
+};
+
+it.skipIf(NO_AGENT)('AC-17-66: một máy chốt, máy khác tạo PR → bài học ghi đúng người chốt, sprint và cả hai ghi nhớ; trạm có link; máy đầu bấm sau thì được chỉ tới PR đó', OPTS, async () => {
+  const { station, b, notes, choice, lesson, sprintId, B, C } = await setup();
+  const early = await B.see(lesson);
+  expect([early.problems, (await B.why(early))?.reason]).toEqual([[], 'not_decided']);
+
+  const decided = await B.decide(choice);
+  expect(decided.notes.map((n) => [n.id, n.state, n.mergedInto]).sort()).toEqual([[notes[0]?.id, 'chosen', null], [notes[1]?.id, 'chosen', notes[0]?.id], [notes[2]?.id, 'dropped', null]].sort());
+  expect(b.app.engine().services.db.prepare("SELECT actor, payload_json AS p FROM events WHERE type = 'board_lessons_chosen'").all<{ actor: string; p: string }>().map((e) => [e.actor, JSON.parse(e.p)])).toEqual([['user', { sprintId, chosen: 2, dropped: 1 }]]);
+  await expect(C.decide(choice)).rejects.toThrow('already_decided');
+  // Thiếu ghi nhớ đã gộp thì không phải bài học đã chốt.
+  await expect(C.see({ noteId: lesson.noteId })).rejects.toThrow('"state"');
+
+  const [mine, other] = [await B.see(lesson), await C.see(lesson)];
+  const text = other.files.at(-1)?.text ?? '';
+  expect(text.trimEnd().split('\n').pop()).toMatch(new RegExp(`^Chốt: Bình, ${DAY}\\. Lấy từ: Sprint 1$`));
+  expect([mine.files.at(-1)?.text, mine.files.at(-1)?.noteIds]).toEqual([text, [lesson.noteId, ...lesson.merged]]);
+  const made = await C.make(other);
+  expect(made.prUrl).toBe(PR_URL);
+  expect(links(station).slice(0, 1)).toEqual([[PR_URL, 0]]);
+  expect(await B.why(mine)).toMatchObject({ reason: 'pr_exists', details: { prUrl: PR_URL } });
+  expect(await C.make(other)).toEqual(made);
+});
+
+it.skipIf(NO_AGENT)('R52: máy khác đang tạo PR → chờ; quá 15 phút thì tạo thay được; không tạo được thì nhường ngay', OPTS, async () => {
+  const { station, b, c, choice, lesson, B, C } = await setup();
+  await B.decide(choice);
+  const [p, q] = [await B.see(lesson), await C.see(lesson)];
+  const device = station.db().prepare("SELECT d.id FROM devices d JOIN members m ON m.id = d.member_id WHERE m.name = 'Bình'").get<{ id: string }>()?.id;
+  station.db().prepare('UPDATE notes SET making_json = ? WHERE id = ?').run(JSON.stringify({ deviceId: device, until: station.now() + 900_000 }), lesson.noteId);
+  expect((await C.why(q))?.reason).toBe('pr_taken');
+  expect(c.app.engine().services.db.prepare('SELECT state FROM memory_batches').all()).toEqual([{ state: 'draft' }]);
+
+  // Máy đang giữ không đẩy được: có mã lỗi riêng, và máy kia làm được ngay.
+  const remote = b.app.engine().services.db.prepare('SELECT path FROM projects WHERE id = ?').get<{ path: string }>(b.projectId)?.path ?? '';
+  const url = git(remote, 'remote', 'get-url', 'origin').trim();
+  git(remote, 'remote', 'set-url', '--push', 'origin', `${url}-khong-co`);
+  expect((await B.why(p))?.reason).toBe('push_failed');
+  expect([links(station)[0], await B.unfinished()]).toEqual([[null, 0], 1]);
+  // Không nêu sprint thì chỉ trả các lần chọn từ ghi nhớ của máy này.
+  expect((await b.app.query<ApiOutput<'memory.lessons.unfinished'>>('memory.lessons.unfinished', { projectId: b.projectId })).items).toEqual([]);
+  expect((await C.make(q)).prUrl).toBe(PR_URL);
+});
+
+it.skipIf(NO_AGENT)('R52: có PR mà trạm chưa nhận được link → vẫn báo có PR; mở lại app thì link lên trạm, không có PR thứ hai', OPTS, async () => {
+  const { station, b, choice, lesson, B, C } = await setup();
+  await C.decide(choice);
+  const p = await B.see(lesson);
+  // Tên thành viên là email thì chỉ phần trước `@` vào kho.
+  expect([p.files.at(-1)?.text.includes('Chốt: chi, '), JSON.stringify(p).includes('example.invalid')]).toEqual([true, false]);
+  cut(station, 1);
+  const made = await B.make(p);
+  expect([made.prUrl, links(station)[0]]).toEqual([PR_URL, [null, 1]]);
+  station.gate.pass = (_r, next) => next();
+  b.app.restart();
+  await expect.poll(() => links(station)[0], NEWS).toEqual([PR_URL, 0]);
+  expect((await B.make(p)).prUrl).toBe(PR_URL);
+});
+
+it.skipIf(NO_AGENT)('F15 R38: ghi nhớ của máy đã lên trạm thì chỉ chọn ở sprint; có PR từ trạm thì bản ở máy thành đã chọn', OPTS, async () => {
+  const { b, B } = await setup();
+  const at = { projectId: b.projectId };
+  const local = async (title: string) => (await b.app.command<{ note: { id: string; rev: number } }>('memory.note.save', { ...at, content: content(title) })).note;
+  const [x, y, z] = [await local('lên trạm'), await local('ở máy'), await local('gộp')];
+  const state = (id: string) => b.app.engine().services.db.prepare('SELECT state FROM memory_notes WHERE id = ?').get<{ state: string }>(id)?.state;
+  await b.app.command('memory.note.toStation', { ...at, noteId: x.id, rev: x.rev });
+  await expect.poll(async () => (await B.read()).some((n) => n.id === x.id), NEWS).toBe(true);
+  await expect.poll(async () => (await b.app.query<ApiOutput<'memory.notes'>>('memory.notes', at)).items.find((n) => n.id === x.id)?.onStation, NEWS).toBe(true);
+
+  const see = (...lessons: MemoryLesson[]) => b.app.command<Preview>('memory.lessons.preview', { ...at, lessons });
+  const mixed = await see({ noteId: x.id }, { noteId: y.id });
+  expect([mixed.problems, mixed.files.flatMap((f) => f.noteIds)]).toEqual([[{ noteId: x.id, code: 'on_station' }], [y.id]]);
+  expect(await see({ noteId: z.id, merged: [x.id] })).toMatchObject({ batchId: null, files: [], problems: [{ noteId: z.id, code: 'on_station' }] });
+
+  await B.decide({ chosen: [{ noteId: x.id, rev: 1, merged: [] }], dropped: [] });
+  await B.make(await B.see({ noteId: x.id }));
+  expect([x, y].map((n) => state(n.id))).toEqual(['chosen', 'open']);
+});
+
+it.skipIf(NO_AGENT)('F15 R38: gom nhóm ghi nhớ của sprint; ghi nhớ vừa đổi trong lúc AI nghĩ thì bỏ nhóm đó', OPTS, async () => {
+  const groups = [{ notes: [1, 2], outcome: 'failure', title: 'Gộp', what: 'x', why: 'y', next: 'z' }];
+  let wait = false;
+  const { a, b, notes, sprintId } = await setup(() => ({ text: '', structured: { groups }, until: () => !wait }));
+  const ask = () => b.app.command<ApiOutput<'memory.lessons.group'>>('memory.lessons.group', { projectId: b.projectId, sprintId, noteIds: notes.map((n) => n.id), agent: { provider: 'fake', model: 'fake-large' } });
+  expect((await ask()).groups.map((g) => g.noteIds)).toEqual([[notes[0]?.id, notes[1]?.id]]);
+  wait = true;
+  const before = b.turns.length;
+  const next = ask();
+  await expect.poll(() => b.turns.length).toBeGreaterThan(before);
+  await a.app.command('board.note.save', { projectId: a.projectId, noteId: notes[0]?.id, expectedRev: 1, content: content('khác') });
+  wait = false;
+  expect((await next).groups).toEqual([]);
+});

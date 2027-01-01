@@ -1,7 +1,8 @@
 // Cổng mà `engine-host` nối vào service-board.
 import type { ApiInput, ApiOutput, BoardSettings, ExpectedWorkflow, PrContinues, ReworkPr, StationKeyOutcome } from '@aidev/contracts';
 import type { KernelRouter } from '@aidev/kernel';
-import type { NoteSender, SendableNotes, StationLessons } from '@aidev/service-board-notes';
+import type { StationLessons } from '@aidev/service-station-link';
+import type { NoteSender, SendableNotes } from '@aidev/service-board-notes';
 
 /** `version: null` = không đọc được workflow, luôn kèm `blocked`. */
 export interface WorkflowVersion {

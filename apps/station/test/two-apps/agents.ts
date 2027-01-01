@@ -111,7 +111,9 @@ export async function team() {
     const errors: unknown[] = [];
     const real = defaultEngineGit(tempPath('git'), (e) => errors.push(e));
     if (!real) throw new Error(`không có git: ${errors.map(String).join('; ')}`);
-    const app: App = openApp(name, { engine: { providers, git: { ...real, gh: fakeGh() }, workflowsDir: builtInWorkflowsDir(common) } });
+    // PR bài học đi qua `workspace`, vốn giữ `gh` thật của máy: thay đúng bước đó.
+    const workspace = { ...real.workspace, createPr: () => Promise.resolve({ kind: 'pr' as const, url: PR_URL }) } as NonNullable<EngineGit['workspace']>;
+    const app: App = openApp(name, { engine: { providers, git: { ...real, gh: fakeGh(), workspace }, workflowsDir: builtInWorkflowsDir(common) } });
     const chain = [claude ? { provider: 'claude', model: 'haiku' } : { provider: 'fake', model: 'fake-large' }];
     await app.command('settings.update', { board: { level: 0, ...board }, agents: { roles: { planner: { chain }, implementer: { chain } } } });
     await app.join(station);
