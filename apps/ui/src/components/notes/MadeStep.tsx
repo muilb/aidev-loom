@@ -10,13 +10,20 @@ import { toApiError, type EngineTransport } from '../../engine/transport.ts';
 import type { Explain } from './NoteForm.tsx';
 import type { Batch } from './usePreview.ts';
 
-/** `unpushed`: đã có commit ở branch này mà chưa đẩy được. */
-export type Made = { batch: Batch } & ({ out: ApiOutput<'memory.lessons.createPr'>; unpushed?: never } | { unpushed: string; out?: never });
+/** `unpushed`: đã có commit ở branch này mà chưa đẩy được; `cause`: `origin` khác địa chỉ project đã ghi nhận (F10 R5). */
+export type Made = { batch: Batch } & ({ out: ApiOutput<'memory.lessons.createPr'>; unpushed?: never } | { unpushed: string; cause?: 'remote_changed'; out?: never });
 
 function Result({ made }: { made: Made }) {
   const { t } = useTranslation('f15');
   const branch = shown(made.out ? made.out.branch : made.unpushed);
-  if (!made.out) return <p className="sh-warn-line">{t('notes.make.unpushed', { branch })}</p>;
+  if (!made.out) {
+    return (
+      <>
+        <p className="sh-warn-line">{t('notes.make.unpushed', { branch })}</p>
+        {made.cause === 'remote_changed' && <p className="sh-hint">{t('notes.make.remoteChanged')}</p>}
+      </>
+    );
+  }
   const { prUrl, compareUrl, fallbackReason } = made.out;
   if (prUrl !== null) return <p>{t('notes.make.made')} <PrLink url={prUrl} /></p>;
   return (
@@ -52,7 +59,8 @@ export function MadeStep({ projectId, made, explain, onMade, onDone }: { project
     try {
       onMade({ batch: made.batch, out: await engine.call('memory.lessons.createPr', { projectId, ...made.batch }) });
     } catch (err) {
-      setError(explain?.(err) ?? t('notes.make.failed', { code: toApiError(err).code }));
+      const { code, details } = toApiError(err);
+      setError(details?.['cause'] === 'remote_changed' ? t('notes.make.remoteChanged') : explain?.(err) ?? t('notes.make.failed', { code }));
     } finally {
       setBusy(false);
     }

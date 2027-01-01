@@ -392,6 +392,23 @@ it('T-15-43: đang thêm thì sang ghi nhớ khác: lưu xong không kéo ngư�
   expect([screen.queryByRole('article', { name: 'Bài 1' }) !== null, document.activeElement === at]).toEqual([true, true]);
 });
 
+it('AC-10-71, R39: origin khác địa chỉ project đã ghi nhận → nói lý do và cách đi tiếp, cả khi bấm lại vẫn bị chặn; lỗi đẩy khác thì không có câu đó', async () => {
+  const blocked = () => { throw new ApiFailure(apiError('conflict', 'x', { reason: 'push_failed', details: { branch: 'aidev/an/memory-7', cause: 'remote_changed' } })); };
+  const t = await open({ notes: [note(1)], pr: blocked });
+  await t.preview('Bài 1');
+  await t.user.click(button('Tạo PR'));
+  const why = /^Lý do: địa chỉ origin của repo khác địa chỉ project đã ghi nhận/;
+  expect((await screen.findByText(why)).textContent).toContain('xác nhận địa chỉ mới ở trang project');
+  await t.user.click(button('Tạo PR lại'));
+  expect((await screen.findByRole('alert')).textContent).toMatch(why);
+  cleanup();
+  const other = await open({ notes: [note(1)], pr: () => { throw new ApiFailure(apiError('conflict', 'x', { reason: 'push_failed', details: { branch: 'aidev/an/memory-7' } })); } });
+  await other.preview('Bài 1');
+  await other.user.click(button('Tạo PR'));
+  await screen.findByText(/^Chưa đẩy được branch/);
+  expect(screen.queryByText(why)).toBeNull();
+});
+
 const NOTHING = 'Không còn bài học nào để đưa vào PR.';
 const building = () => screen.queryAllByText('Đang dựng bản xem trước…').length;
 

@@ -7,8 +7,8 @@ import { createProjectStore } from '@aidev/service-project';
 import { ownPin, startPin } from './pr-clean-copy.ts';
 
 const SESSION_FIX = 'Nếu bạn tự đổi origin, hãy tạo session mới từ branch base để app ghi nhận địa chỉ mới; nếu không, trả origin về địa chỉ cũ rồi chạy tiếp.';
-const LESSON_FIX = 'Nếu không phải bạn đổi, trả origin về địa chỉ cũ rồi bấm "Tạo PR" lại. Project vẫn giữ địa chỉ lúc thêm project, nên repo đã chuyển sang địa chỉ mới thì chưa tạo được PR bài học từ project này.';
-const CLEANUP_FIX = 'Nếu không phải bạn đổi, trả origin về địa chỉ cũ rồi xoá lại.';
+const LESSON_FIX = 'Nếu bạn tự đổi origin hay repo đã chuyển địa chỉ, hãy xác nhận địa chỉ mới ở trang project rồi bấm "Tạo PR" lại; nếu không, trả origin về địa chỉ cũ.';
+const CLEANUP_FIX = 'Nếu bạn tự đổi origin hay repo đã chuyển địa chỉ, hãy xác nhận địa chỉ mới ở trang project rồi xoá lại; nếu không, trả origin về địa chỉ cũ.';
 
 type At = Parameters<ExpectedOrigin['matches']>[0];
 /** Phần project cần để so: địa chỉ chính lúc thêm project, và nơi lấy về, nơi đẩy lên đã ghi nhận. */

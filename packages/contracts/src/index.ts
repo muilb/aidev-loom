@@ -103,6 +103,7 @@ export * from './board/station-api.ts';
 export * from './board/station-notes.ts';
 export * from './board/settings.ts';
 export * from './board/repo-url.ts';
+export * from './origin-match.ts';
 export * from './board/events.ts';
 export * from './api/board.ts';
 // Góp ý trên PR (F10 R8b, R11–R16; T-10-34).

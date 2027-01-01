@@ -9,6 +9,7 @@ import { toApiError } from '../../engine/transport.ts';
 import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
 import { editField, useDraft } from '../../shell/drafts.ts';
 import { BaseNotice } from './BaseNotice.tsx';
+import { OriginNotice } from './OriginNotice.tsx';
 import { Card, Field } from './Card.tsx';
 import { FetchFailed } from './FetchFailed.tsx';
 import { useLocalConfig, useProjectCommand, useRefreshBadges } from './hooks.ts';
@@ -204,6 +205,7 @@ export function OverviewTab({ project, onRemoved }: { project: Project; onRemove
     <div className="pj-cards">
       <TrustRow key={`trust-${project.id}`} project={project} />
       {project.suggestedBase !== undefined && <BaseNotice key={`base-${project.id}`} project={project} suggested={project.suggestedBase} />}
+      {project.originToConfirm !== undefined && <OriginNotice key={`origin-${project.id}`} project={project} ask={project.originToConfirm} />}
       <Card title={t('projects.overview.git')}>
         <dl className="pj-rows">
           <div className="pj-field">

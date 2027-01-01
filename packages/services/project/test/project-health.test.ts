@@ -122,20 +122,47 @@ describe('service-project — projects.health Phase 2 (F12 R22; T-12-44)', () =>
     expect(createProjectStore(env.services.db).get(id)?.meta.origin).toEqual({ fetch: ['https://mirror.example.com/r.git'], push: ['https://example.com/me/r.git'] });
   });
 
-  it('F10 R5: project thêm trước khi app ghi nhận → ghi ở lần kiểm kế tiếp khi địa chỉ chính vẫn như cũ; địa chỉ chính đã đổi thì không ghi', async () => {
-    for (const changed of [false, true]) {
-      env = kernelEnv();
-      const repo = fakeRepo();
-      repo.add(A, { origin: null });
-      registerProjectHandlers(env.router, { repo });
-      const { id } = (await env.call('project.register', { path: A })).project;
-      const store = createProjectStore(env.services.db);
-      expect(store.get(id)?.meta.origin).toBeNull();
-      const origin = { fetch: ['https://example.com/r.git'], push: ['https://example.com/me/r.git'] };
-      repo.add(A, { origin, ...(changed && { remote: 'https://khac.example.com/r.git' }) });
-      await env.call('projects.health', { projectId: id });
-      expect(store.get(id)?.meta).toMatchObject({ remote: 'https://example.com/r.git', origin: changed ? null : origin });
-    }
+  it('F10 R5: project thêm trước khi app ghi nhận → mọi địa chỉ là repo chính thì ghi luôn; có địa chỉ khác thì không ghi, hỏi một lần', async () => {
+    env = kernelEnv();
+    const repo = fakeRepo();
+    repo.add(A, { origin: null });
+    registerProjectHandlers(env.router, { repo });
+    const { id } = (await env.call('project.register', { path: A })).project;
+    const store = createProjectStore(env.services.db);
+    expect(store.get(id)?.meta.origin).toBeNull();
+    const same = { fetch: ['https://example.com/r.git'], push: ['git@example.com:r.git'] };
+    repo.add(A, { origin: same });
+    expect((await env.call('projects.health', { projectId: id })).items[0]?.originToConfirm).toBeUndefined();
+    expect(store.get(id)?.meta).toMatchObject({ origin: same, originToConfirm: null });
+
+    store.patch(id, () => ({ origin: null }));
+    const fork = { fetch: ['https://example.com/r.git'], push: ['https://example.com/me/r.git'] };
+    repo.add(A, { origin: fork });
+    const ask = { kept: { fetch: ['https://example.com/r.git'], push: ['https://example.com/r.git'] }, now: fork };
+    expect((await env.call('projects.health', { projectId: id })).items[0]?.originToConfirm).toEqual(ask);
+    expect(store.get(id)?.meta).toMatchObject({ origin: null, originToConfirm: fork });
+    expect((await env.call('projects.list', {})).items[0]?.project).toMatchObject({ originToConfirm: ask });
+  });
+
+  it('F10 R5: xác nhận đúng địa chỉ đã hiện → ghi làm mốc, hết hỏi, có event; origin vừa đổi nữa → conflict, không ghi gì; repo chuyển địa chỉ cũng dùng cách này', async () => {
+    env = kernelEnv();
+    const repo = fakeRepo();
+    const first = { fetch: ['https://example.com/r.git'], push: ['https://example.com/r.git'] };
+    repo.add(A, { origin: first });
+    registerProjectHandlers(env.router, { repo });
+    const { id } = (await env.call('project.register', { path: A })).project;
+    const moved = { fetch: ['https://new.example.com/team/r.git'], push: ['https://new.example.com/team/r.git'] };
+    repo.add(A, { origin: moved });
+    expect((await env.call('projects.health', { projectId: id })).items[0]?.originToConfirm).toEqual({ kept: first, now: moved });
+    const store = createProjectStore(env.services.db);
+    expect(await env.callError('project.confirmOrigin', { projectId: id, ...first })).toMatchObject({ code: 'conflict', reason: 'origin_changed' });
+    expect(store.get(id)?.meta.origin).toEqual(first);
+    const out = await env.call('project.confirmOrigin', { projectId: id, ...moved });
+    expect(out.project.originToConfirm).toBeUndefined();
+    expect(store.get(id)?.meta).toMatchObject({ origin: moved, originToConfirm: null });
+    expect((await env.call('projects.health', { projectId: id })).items[0]?.originToConfirm).toBeUndefined();
+    const changes = env.services.db.prepare("SELECT payload_json AS p FROM events WHERE type = 'project_updated'").all<{ p: string }>().map((r) => JSON.parse(r.p) as { changes: object });
+    expect(changes.at(-1)?.changes).toEqual({ origin: { before: 'fetch: https://example.com/r.git; push: https://example.com/r.git', after: 'fetch: https://new.example.com/team/r.git; push: https://new.example.com/team/r.git' } });
   });
 
   it('có remote mà không có branch base (HEAD rời, remote không báo branch mặc định) → không có gì để fetch, không bật badge mãi', async () => {

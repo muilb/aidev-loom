@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 // T-12-32: tab Repo lớn (F12 R3d, F10 R1d, R9) trên engine giả, gắn trong khung thật.
-import { CLEANUP_DEFAULT_DAYS, CLEANUP_LIMITS } from '@aidev/contracts';
+import { ApiFailure, apiError, CLEANUP_DEFAULT_DAYS, CLEANUP_LIMITS } from '@aidev/contracts';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { FAKE_PROJECT_IDS, createFakeProjects } from '../src/screens/projects/fake.ts';
 import { createFakeCleanup, type FakeCleanupSeed } from '../src/screens/projects/fake-cleanup.ts';
+import type { FakeHandlers } from '../src/dev/fake-engine.ts';
 import { renderInShell, seededSettings } from './f12-shell-harness.tsx';
 
 afterEach(cleanup);
@@ -23,11 +24,11 @@ const payload = (durationMs: number) => ({
 });
 const lastCreated = () => screen.getByText('Worktree tạo gần nhất').nextElementSibling?.textContent;
 
-async function setup(seed: FakeCleanupSeed = {}) {
+async function setup(seed: FakeCleanupSeed = {}, over: FakeHandlers = {}) {
   const store = createFakeProjects();
   const fake = createFakeCleanup(seed);
   const settings = seededSettings({ lastScreen: 'projects', projects: { projectId: FAKE_PROJECT_IDS.webShop, tab: 'large-repo' } });
-  const { engine } = await renderInShell({ ...store.handlers, ...settings.handlers, ...fake.handlers });
+  const { engine } = await renderInShell({ ...store.handlers, ...settings.handlers, ...fake.handlers, ...over });
   await screen.findByRole('tab', { name: 'Repo lớn', selected: true });
   return { store, fake, engine, user: userEvent.setup() };
 }
@@ -206,6 +207,15 @@ describe('Tab Repo lớn (T-12-32, F12 R3d)', () => {
     expect(within(result).getByText('aidev/dev/1-s1: đã xoá')).toBeTruthy();
     expect(within(result).getByText('aidev/dev/2-s2: không xoá — branch đã có commit mới sau khi liệt kê')).toBeTruthy();
     expect(within(result).getByText('aidev/dev/3-s3: không xoá — session kết thúc chưa đủ số ngày')).toBeTruthy();
+  });
+
+  it('AC-10-71, F10 R9: origin khác địa chỉ project đã ghi nhận → không xoá gì, nói lý do và cách đi tiếp', async () => {
+    const env = await setup({ branches: [branch('1-s1', SHA.a)] }, { 'project.deleteRemoteBranches': () => { throw new ApiFailure(apiError('conflict', 'x', { reason: 'remote_changed' })); } });
+    await env.user.click(screen.getByRole('button', { name: 'Dọn branch trên remote…' }));
+    await env.user.click(await screen.findByRole('checkbox', { name: /aidev\/dev\/1-s1/ }));
+    await env.user.click(screen.getByRole('button', { name: 'Xoá 1 branch đã chọn…' }));
+    await env.user.click(within(screen.getByRole('group', { name: /Xoá 1 branch trên remote/ })).getByRole('button', { name: 'Xoá trên remote' }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/^Chưa xoá branch nào: địa chỉ origin của repo khác.*xác nhận địa chỉ mới ở tab Tổng quan/);
   });
 
   it('F10 R9: chọn quá giới hạn (200 branch) → báo giới hạn, nút xoá khoá; bỏ bớt một → xoá được', async () => {

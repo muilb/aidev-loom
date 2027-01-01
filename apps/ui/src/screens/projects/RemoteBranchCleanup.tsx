@@ -98,7 +98,11 @@ export function BranchCleanup({ projectId, days }: { projectId: string; days: nu
         </div>
       )}
       {del.data && <DeleteResult result={del.data} />}
-      {del.isError && <p className="pj-error" role="alert">{t('projects.saveError', { code: toApiError(del.error).code })}</p>}
+      {del.isError && (
+        <p className="pj-error" role="alert">
+          {toApiError(del.error).reason === 'remote_changed' ? t('projects.largeRepo.remoteChanged') : t('projects.saveError', { code: toApiError(del.error).code })}
+        </p>
+      )}
     </div>
   );
 }

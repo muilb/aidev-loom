@@ -169,6 +169,22 @@ describe('engine-host dọn dẹp (T-10-13, git thật + remote bare + gh giả)
     expect(git(s.remote, 'rev-parse', `refs/heads/${branch}`)).toBe(git(s.repo, 'rev-parse', 'HEAD'));
   }, 120_000);
 
+  it('AC-10-71, F10 R9: nơi đẩy lên của origin đổi sang repo khác → không xoá gì ở repo nào, lý do remote_changed; trả lại thì xoá được', async () => {
+    const s = await setup();
+    const other = path.join(s.root, 'khac.git');
+    git(s.root, 'init', '-q', '--bare', '-b', 'main', other);
+    git(s.repo, 'push', '-q', other, `${s.base}:refs/heads/aidev/dev/1-merged`);
+    git(s.repo, 'config', 'remote.origin.pushurl', other);
+    const heads = (bare: string) => git(bare, 'for-each-ref', '--format=%(refname:short)', 'refs/heads/aidev/dev/1-merged');
+    const del = () => s.call('command', 'project.deleteRemoteBranches', { projectId: s.projectId, branches: ['aidev/dev/1-merged'] });
+    const blocked = await del();
+    expect(blocked).toMatchObject({ ok: false, error: { code: 'conflict', reason: 'remote_changed' } });
+    expect([heads(s.remote), heads(other)]).toEqual(['aidev/dev/1-merged', 'aidev/dev/1-merged']);
+    git(s.repo, 'config', '--unset', 'remote.origin.pushurl');
+    expect(await del()).toMatchObject({ ok: true, output: { deleted: ['aidev/dev/1-merged'] } });
+    expect([heads(s.remote), heads(other)]).toEqual(['', 'aidev/dev/1-merged']);
+  }, 120_000);
+
   it('T-10-44: thư mục tạo dở của session không còn trong dữ liệu hiện trong danh sách; có file lạ thì để nguyên, dọn file rồi thì gỡ được', async () => {
     const s = await setup();
     const sessionId = '01JF0000000000000000000044';

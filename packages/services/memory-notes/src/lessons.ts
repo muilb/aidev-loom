@@ -123,7 +123,9 @@ function lessonPr(services: KernelRouter['services'], store: NoteStore, git: Les
     } catch (err) {
       batches.setState(b.id, 'failed');
       const why = err instanceof Error ? err.message : String(err);
-      throw new ApiFailure(apiError('conflict', `Chưa đẩy được branch ${b.branch}: ${why}`.slice(0, 4000), { reason: 'push_failed', details: { branch: b.branch } }));
+      // `origin` khác địa chỉ project đã ghi nhận (F10 R5): màn hình nói lý do và cách đi tiếp.
+      const cause: Record<string, string> = (err as { reason?: unknown } | null)?.reason === 'remote_changed' ? { cause: 'remote_changed' } : {};
+      throw new ApiFailure(apiError('conflict', `Chưa đẩy được branch ${b.branch}: ${why}`.slice(0, 4000), { reason: 'push_failed', details: { branch: b.branch, ...cause } }));
     }
     if (!pushed) return { ...out, prUrl: null };
     batches.setState(b.id, 'pushed');

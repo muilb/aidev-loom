@@ -80,6 +80,7 @@ export async function registerProject(
   const base: ProjectMeta = {
     remote: redactRemote(info.remote),
     origin: info.remote === null ? null : redactOrigin(info.origin),
+    originToConfirm: null,
     baseBranch: info.remoteDefaultBranch ?? info.headBranch,
     lastFetchAt,
     fetchedBase: lastFetchAt !== null ? info.remoteDefaultBranch : null,

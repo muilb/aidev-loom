@@ -1,7 +1,7 @@
 // INV-12: địa chỉ remote được lưu và hiện chỉ còn máy và đường dẫn.
-import { webUrlOf } from '@aidev/contracts';
+import { originMatches, webUrlOf } from '@aidev/contracts';
 import { expect, it } from 'vitest';
-import { redactRemote } from '../src/remote.ts';
+import { redactOrigin, redactRemote } from '../src/remote.ts';
 
 it.each<[string, string, string]>([
   ['tên và mật khẩu', 'https://an:pw@example.com/a/b.git', 'https://example.com/a/b.git'],
@@ -55,4 +55,16 @@ it('địa chỉ dài cố ý làm chậm vẫn xong nhanh', () => {
   const t0 = Date.now();
   for (const s of ['a@', ':', '/~', '?a=', '[', 'a@b:']) for (const head of ['https://', '']) redactRemote(`${head}${s.repeat(50_000)}`);
   expect(Date.now() - t0).toBeLessThan(2_000);
+});
+
+it.each([
+  'codecommit://dev-profile@app',
+  'codecommit::ap-northeast-1://dev-profile@app',
+  'https://an:pw@example.com/a/b.git',
+  'git@example.com:a/b.git',
+])('F10 R5: địa chỉ đã ghi nhận (bỏ thông tin đăng nhập) khớp với chính địa chỉ lúc đẩy: %s', (raw) => {
+  const kept = redactOrigin({ fetch: [raw], push: [raw] });
+  expect(kept).not.toBeNull();
+  expect(originMatches({ fetch: [raw], push: [raw] }, kept ?? { fetch: [], push: [] })).toBe(true);
+  expect(originMatches({ fetch: [raw], push: ['codecommit::ap-northeast-1://dev-profile@khac'] }, kept ?? { fetch: [], push: [] })).toBe(false);
 });

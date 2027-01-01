@@ -4,6 +4,7 @@ import { IdSchema, TimestampSchema } from '../common.ts';
 import { EmptyInputSchema, OkOutputSchema, ProjectRefSchema, endpoint } from './endpoint.ts';
 import { GuardTestInputSchema, GuardTestOutputSchema, ProjectConfigOutputSchema, ProjectSettingsPatchSchema, ProjectSettingsV2Schema } from './project-config.ts';
 import { ProjectHealthSchema } from './session-views.ts';
+import { OriginAddressesSchema } from '../origin-match.ts';
 import { CheckNameSchema, CheckRunResultSchema, CHECK_LIMITS } from '../checks.ts';
 import { ChecksFileViewSchema } from './checks-view.ts';
 import { ChecksDraftRunSchema, checksDraftCommands, checksDraftQueries } from './checks-draft.ts';
@@ -41,6 +42,11 @@ export const ProjectSchema = z.strictObject({
    * Vắng = không chờ gì, UI không cần đọc lại.
    */
   baseUnconfirmed: z.literal(true).optional(),
+  /**
+   * Nơi lấy về hay nơi đẩy lên của `origin` lúc này khác địa chỉ project đã ghi nhận (F10 R5): PR bài học và xoá branch trên remote chờ người dùng xác nhận
+   * bằng `project.confirmOrigin` (gửi lại đúng `now`). `kept` của project thêm trước khi app ghi nhận là địa chỉ chính lúc thêm. Vắng = khớp.
+   */
+  originToConfirm: z.strictObject({ kept: OriginAddressesSchema, now: OriginAddressesSchema }).optional(),
   lastFetchAt: TimestampSchema.nullable(),
   /** Danh tính git dùng cho commit (F12 R3c); null = thiếu. */
   identity: z.strictObject({ name: z.string().max(200), email: z.string().max(320) }).nullable(),
@@ -93,6 +99,9 @@ export const ProjectUpdateInputSchema = z.strictObject({
 /** `configSha` null = `project.trustInfo` không đọc được commit cấu hình (gửi lại đúng giá trị đã nhận). */
 export const ProjectTrustInputSchema = z.strictObject({ projectId: IdSchema, configSha: CommitShaSchema.nullable(), commandsHash: sha256 });
 const ProjectOutputSchema = z.strictObject({ project: ProjectSchema });
+
+/** `project.confirmOrigin` (F10 R5): `fetch`, `push` là đúng `originToConfirm.now` đã hiện. `origin` đã khác nữa → `conflict` (`origin_changed`), không ghi gì. */
+export const ProjectConfirmOriginInputSchema = z.strictObject({ projectId: IdSchema, ...OriginAddressesSchema.shape });
 
 /** Gợi ý `@` tối đa 50 mục (F04 §6). */
 export const PROJECT_FILES_MAX = 50;
@@ -297,6 +306,7 @@ export const projectCommands = {
   'project.remove': endpoint(ProjectRefSchema, OkOutputSchema),
   'project.trust': endpoint(ProjectTrustInputSchema, ProjectOutputSchema),
   'project.fetch': endpoint(ProjectRefSchema, ProjectOutputSchema),
+  'project.confirmOrigin': endpoint(ProjectConfirmOriginInputSchema, ProjectOutputSchema),
   'project.selfTestChecks': endpoint(ProjectSelfTestChecksInputSchema, ProjectSelfTestChecksOutputSchema),
   'project.cleanupWorktrees': endpoint(ProjectCleanupWorktreesInputSchema, ProjectCleanupWorktreesOutputSchema),
   'project.deleteRemoteBranches': endpoint(ProjectDeleteRemoteBranchesInputSchema, ProjectDeleteRemoteBranchesOutputSchema),
@@ -309,7 +319,7 @@ export const projectQueries = {
   'projects.list': endpoint(EmptyInputSchema, z.strictObject({ items: z.array(ProjectListItemSchema).max(500) })),
   'projects.health': endpoint(
     z.strictObject({ projectId: IdSchema.optional() }),
-    z.strictObject({ items: z.array(z.strictObject({ projectId: IdSchema, health: ProjectHealthSchema, trust: ProjectTrustSchema })).max(500) }),
+    z.strictObject({ items: z.array(z.strictObject({ projectId: IdSchema, health: ProjectHealthSchema, trust: ProjectTrustSchema, originToConfirm: ProjectSchema.shape.originToConfirm })).max(500) }),
   ),
   'project.files': endpoint(ProjectFilesInputSchema, ProjectFilesOutputSchema),
   /** F12 R2: màn tin cậy (lúc thêm và từ tab Tổng quan) — chỉ gọi khi mở màn đó. */

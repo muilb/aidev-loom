@@ -186,6 +186,17 @@
       "switch": "Đổi sang {{branch}}",
       "keep": "Giữ {{branch}}"
     },
+    "originNotice": {
+      "title": "Địa chỉ origin của repo khác địa chỉ project đã ghi nhận",
+      "why": "Lúc này app chưa tạo PR bài học và chưa xoá branch trên remote cho project này. Session đã chạy vẫn đẩy như thường.",
+      "kept": "Địa chỉ đã ghi nhận",
+      "now": "Địa chỉ lúc này",
+      "fetch": "Lấy về:",
+      "push": "Đẩy lên:",
+      "how": "Nếu bạn tự đổi origin hay repo đã chuyển địa chỉ, hãy bấm xác nhận. Nếu không phải bạn đổi, hãy trả origin về địa chỉ cũ.",
+      "confirm": "Xác nhận địa chỉ mới",
+      "changedAgain": "Địa chỉ origin vừa đổi nữa nên app chưa ghi gì. Hãy xem lại địa chỉ rồi xác nhận lại."
+    },
     "namespace": {
       "label": "Namespace của branch",
       "use": "Dùng {{slug}}",
@@ -651,7 +662,8 @@
         "session_active": "session chưa kết thúc",
         "too_recent": "session kết thúc chưa đủ số ngày",
         "base_branch": "đang là branch base của project"
-      }
+      },
+      "remoteChanged": "Chưa xoá branch nào: địa chỉ origin của repo khác địa chỉ project đã ghi nhận. Nếu bạn tự đổi origin hay repo đã chuyển địa chỉ, hãy xác nhận địa chỉ mới ở tab Tổng quan rồi xoá lại. Nếu không phải bạn đổi, hãy trả origin về địa chỉ cũ."
     },
     "openWindow": "Mở project trong cửa sổ mới"
   },
