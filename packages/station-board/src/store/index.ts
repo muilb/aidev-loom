@@ -6,6 +6,8 @@ import { STATION_MIGRATIONS } from './schema.ts';
 /** Mở (tạo nếu chưa có) DB của trạm; lần đầu cấp mã đợt dữ liệu, giữ nguyên cho tới khi khôi phục bản sao lưu (R32). */
 export function openStationStore(file: string, now: number = Date.now()): Db {
   const db = openStore(file, STATION_MIGRATIONS);
+  // Theo từng kết nối, không lưu trong file: SQLite ghi đè chỗ trống khi xoá hay sửa dòng.
+  db.exec('PRAGMA secure_delete = ON');
   db.prepare("INSERT INTO meta (key, value) VALUES ('epoch', ?) ON CONFLICT (key) DO NOTHING").run(newId(now));
   return db;
 }

@@ -263,6 +263,7 @@ Phải quyết trước T-17-19: xem câu hỏi 1 ở §10. T-17-18 nhỏ, vẫn
 | Luật ở app và trạm lệch nhau | Một hàm `checkMove` trong `contracts`, trạm quyết cuối; test chạy cùng một bảng ca ở cả hai phía |
 | Workflow trong repo đổi thường xuyên làm thẻ "Cần nhận lại" nhiều lần | Đúng theo R11; đo ở sprint thử rồi mới xét đổi |
 | Session của thẻ xong khi đang mất mạng rồi thẻ bị trả lại cho người khác | Mã giữ cũ hết hiệu lực, kết quả thành bình luận (R27); AC-17-11 |
+| Dữ liệu hết hạn, dòng bị xoá hay sửa | Trạm mở SQLite với `secure_delete = ON`: chỗ trống trong file được ghi đè ngay lúc xoá |
 | Trạm bị tắt giữa lúc ghi | SQLite ghi đồng bộ (`synchronous = FULL`), mỗi lệnh một transaction gồm cả dòng lịch sử và kết quả `commandId` |
 | `better-sqlite3` trên Linux | T-17-05 chạy một test mở DB trên runner ubuntu trước khi viết trạm |
 | Hai task cùng chạm `engine-host/src/registrars.ts` | Mỗi feature một file nối riêng; F17 chỉ thêm một dòng đăng ký ở T-17-16 |
