@@ -3,7 +3,7 @@ import type { ApiOutput, Project, ProjectSettingsPatch } from '@aidev/contracts'
 import { type KernelServices, redactDeep } from '@aidev/kernel';
 import { projectFail } from './register.ts';
 import { type ConfigGitPort, type ConfigHealth, configHealthOf, isBranchName, readTeamConstraints } from '@aidev/service-config';
-import { redactRemote } from './remote.ts';
+import { redactOrigin, redactRemote } from './remote.ts';
 import type { RepoInspector } from './repo-port.ts';
 import { patchProjectSettings, settingsChangeEvents } from './settings.ts';
 import { healthOf, isUsable, type ProjectRow, type ProjectStore, teamRefOf, toProject, trustOf, withBaseBranch } from './store.ts';
@@ -102,11 +102,16 @@ export async function freshIdentity(repo: Pick<RepoInspector, 'identity'> | unde
 /**
  * Remote `origin` thêm sau khi đăng ký (F12 R3): lưu lại, từ lần fetch được kế tiếp cấu hình và quy tắc của nhóm đọc ở `origin/<base>`.
  * Chỉ theo chiều thêm: đã có remote rồi thì gỡ hay đổi `origin` trong repo không làm app quay về đọc branch trên máy.
+ * Cùng lúc ghi nhận nơi lấy về và nơi đẩy lên (F10 R5) nếu chưa có, khi địa chỉ chính vẫn là `remote` đã lưu.
  */
-export async function withNewRemote(db: KernelServices['db'], store: ProjectStore, repo: Pick<RepoInspector, 'remote'> | undefined, row: ProjectRow): Promise<ProjectRow> {
-  if (!repo || row.meta.remote !== null) return row;
+export async function withNewRemote(db: KernelServices['db'], store: ProjectStore, repo: Pick<RepoInspector, 'remote' | 'origin'> | undefined, row: ProjectRow): Promise<ProjectRow> {
+  if (!repo || (row.meta.remote !== null && (row.meta.origin !== null || !repo.origin))) return row;
   const remote = redactRemote(await repo.remote(row.path).catch(() => null));
-  return remote === null ? row : (db.tx(() => store.patch(row.id, ({ meta }) => ({ remote: meta.remote ?? remote }))) ?? row);
+  if (remote === null) return row;
+  const same = row.meta.remote === null || row.meta.remote === remote;
+  const origin = same ? redactOrigin(await repo.origin?.(row.path).catch(() => null)) : null;
+  if (row.meta.remote !== null && origin === null) return row;
+  return db.tx(() => store.patch(row.id, ({ meta }) => ({ remote: meta.remote ?? remote, origin: meta.origin ?? (meta.remote === null || meta.remote === remote ? origin : null) }))) ?? row;
 }
 
 /** Phần sức khoẻ của `service-config` (`requires`, major lạ, local khác bản nhóm; T-12-44); đọc lỗi → giữ giá trị cũ. */

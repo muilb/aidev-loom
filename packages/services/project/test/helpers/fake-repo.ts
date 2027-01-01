@@ -43,6 +43,9 @@ export function fakeRepo(): FakeRepo {
     async remote(root) {
       return repos.get(path.resolve(root).toLowerCase())?.remote ?? null;
     },
+    async origin(root) {
+      return repos.get(path.resolve(root).toLowerCase())?.origin ?? null;
+    },
     async remoteDefault(root) {
       fake.asked++;
       const r = repos.get(path.resolve(root).toLowerCase());

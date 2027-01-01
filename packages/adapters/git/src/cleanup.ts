@@ -10,7 +10,7 @@ import { worktreeGitDir } from './clean.ts';
 import { hasOrigin } from './fetch.ts';
 import { ghOk, type GhClient } from './gh.ts';
 import { NETWORK_TIMEOUT_MS, WorkspaceError } from './git.ts';
-import { assertOwnBranch, type PushCtx } from './push.ts';
+import { assertOrigin, assertOwnBranch, type PushCtx } from './push.ts';
 import { assertSubmodulesSafe } from './submodule-links.ts';
 
 /** Số PR tối đa đọc qua `gh pr list`; chạm trần mà không thấy branch → `unknown` thay vì `none`. */
@@ -173,6 +173,7 @@ export async function deleteRemoteBranches(c: PushCtx, req: DeleteRemoteBranches
     return sha === undefined ? [`:refs/heads/${b}`] : [`--force-with-lease=refs/heads/${b}:${sha}`, `:refs/heads/${b}`];
   });
   await c.locked(req.repo, req.signal, async () => {
+    await assertOrigin(c.git, req.repo, { remote: 'origin', expectOrigin: req.expectOrigin, signal: req.signal });
     for (const args of chunkByLength(groups)) {
       const leases = args.filter((a) => a.startsWith('--'));
       const refs = args.filter((a) => !a.startsWith('--'));

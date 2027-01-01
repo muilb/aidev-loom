@@ -3,7 +3,7 @@ import path from 'node:path';
 import { ApiFailure, apiError, DEFAULT_PROJECT_SETTINGS, type ApiOutput, type ApiErrorCode, type REGISTER_WARNINGS } from '@aidev/contracts';
 import { eventText, type KernelServices } from '@aidev/kernel';
 import type { RepoInspection, RepoInspector } from './repo-port.ts';
-import { redactRemote } from './remote.ts';
+import { redactOrigin, redactRemote } from './remote.ts';
 import { type ProjectMeta, type ProjectRow, type ProjectStore, isUsable, newUlid, reviewMeta, teamRefOf, toProject } from './store.ts';
 import type { ConfigGitPort } from './trust-config.ts';
 import { readTrustReview } from './trust-read.ts';
@@ -79,6 +79,7 @@ export async function registerProject(
   const name = input.name ?? (path.basename(info.root) || info.root);
   const base: ProjectMeta = {
     remote: redactRemote(info.remote),
+    origin: info.remote === null ? null : redactOrigin(info.origin),
     baseBranch: info.remoteDefaultBranch ?? info.headBranch,
     lastFetchAt,
     fetchedBase: lastFetchAt !== null ? info.remoteDefaultBranch : null,

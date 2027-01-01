@@ -5,13 +5,18 @@ import path from 'node:path';
 import { type Db, DEFAULT_PROJECT_SETTINGS, type Project, type ProjectHealth, ProjectSchema, type ProjectSettingsV2, type TrustCommand, type WorkflowTrustFile } from '@aidev/contracts';
 import type { ConfigHealth, TeamProjectRef } from '@aidev/service-config';
 import { fitProject } from './fit.ts';
-import type { GitIdentity } from './repo-port.ts';
-import { redactRemote } from './remote.ts';
+import type { GitIdentity, OriginRecord } from './repo-port.ts';
+import { redactOrigin, redactRemote } from './remote.ts';
 import { parseProjectSettings } from './settings.ts';
 import type { ProjectTrustReview, TeamUnreadable } from './trust-read.ts';
 
 export interface ProjectMeta {
   remote: string | null;
+  /**
+   * Nơi lấy về và nơi đẩy lên thật của `origin` lúc thêm project (sau `insteadOf`, `pushurl`), để kiểm trước khi đẩy (F10 R5). Null = chưa ghi nhận:
+   * project thêm trước khi app lưu trường này thì ghi ở lần kiểm kế tiếp, khi địa chỉ chính vẫn là `remote`.
+   */
+  origin: OriginRecord | null;
   baseBranch: string | null;
   lastFetchAt: number | null;
   /**
@@ -59,7 +64,7 @@ export interface ProjectRow {
 }
 
 const EMPTY_META: ProjectMeta = {
-  remote: null, baseBranch: null, lastFetchAt: null, fetchedBase: null, identity: null, trustedCommandsHash: null, currentCommandsHash: null,
+  remote: null, origin: null, baseBranch: null, lastFetchAt: null, fetchedBase: null, identity: null, trustedCommandsHash: null, currentCommandsHash: null,
   trustedCommands: [], currentCommands: [], configSha: null, currentTeamGuards: [], trustedTeamGuards: [], teamUnreadable: null, trustedWorkflowFiles: [], removedAt: null, baseUnconfirmed: false, suggestedBase: null, fetchFailedAt: null, configHealth: null,
   settings: DEFAULT_PROJECT_SETTINGS,
 };
@@ -83,7 +88,7 @@ function parseMeta(json: string | null): ProjectMeta {
   const trustedWorkflowFiles = (Array.isArray(files) ? files : []).filter((f): f is WorkflowTrustFile => typeof f === 'object' && f !== null);
   // Địa chỉ được đưa về dạng gọn lúc đọc; lần lưu kế tiếp ghi dạng đó.
   const remote = typeof v.remote === 'string' ? { remote: redactRemote(v.remote) } : {};
-  return { ...EMPTY_META, ...v, ...remote, fetchedBase, trustedWorkflowFiles, settings: parseProjectSettings(v.settings) };
+  return { ...EMPTY_META, ...v, ...remote, origin: redactOrigin(v.origin), fetchedBase, trustedWorkflowFiles, settings: parseProjectSettings(v.settings) };
 }
 
 const toRow = (r: RawRow): ProjectRow => ({ id: r.id, name: r.name, path: r.path, createdAt: r.createdAt, meta: parseMeta(r.settingsJson) });

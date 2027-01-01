@@ -7,7 +7,7 @@ import { PrUrlInputSchema } from './board/card.ts';
 import { type AbortSignalLike, IdSchema } from './common.ts';
 import { EventOmittedSchema } from './event-payloads.ts';
 import { utf8Bytes } from './memory.ts';
-import type { Workspace } from './process.ts';
+import type { ExpectedOrigin, Workspace } from './process.ts';
 import { GitConfigSnapshotSchema, GitDirSchema } from './git-config-snapshot.ts';
 
 /** Tên branch base (không có `refs/heads/`), như `main`, `release/1.2`. */
@@ -198,6 +198,9 @@ export type PrPushBlock = (typeof PR_PUSH_BLOCKS)[number];
 /** Output của lần chạy `git.pr` bị `failed` vì một trong các lý do trên; lần chạy lỗi vì lý do khác không có output này. */
 export const GitPrBlockedOutputSchema = z.strictObject({ pushBlocked: z.enum(PR_PUSH_BLOCKS) });
 export type GitPrBlockedOutput = z.infer<typeof GitPrBlockedOutputSchema>;
+/** Output của lần chạy `git.pr` bị `failed` vì `origin` lúc đẩy khác địa chỉ app đã ghi nhận (`remote_changed`, F10 R5): không đẩy gì. Màn hình hiện cách đi tiếp. */
+export const GitPrRemoteChangedOutputSchema = z.strictObject({ remoteChanged: z.literal(true) });
+export type GitPrRemoteChangedOutput = z.infer<typeof GitPrRemoteChangedOutputSchema>;
 
 // ───────────────────────── Payload event (F13 R1) ─────────────────────────
 
@@ -345,6 +348,8 @@ export interface GitWorkspacePort extends Workspace {
     branches: readonly string[];
     /** Branch → sha lúc liệt kê (`RemoteBranch.sha`); khoá phải thuộc `branches`. */
     expectedShas?: Readonly<Record<string, string>>;
+    /** Địa chỉ `origin` app đã ghi nhận: khác thì không xoá gì, lỗi `remote_changed` (F10 R5, R9). */
+    expectOrigin?: ExpectedOrigin | undefined;
     signal?: AbortSignalLike;
   }): Promise<RemoteBranchDeleteResult>;
 }

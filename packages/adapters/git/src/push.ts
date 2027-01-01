@@ -50,8 +50,8 @@ const SIG = (signal: AbortSignalLike | undefined) => ({ signal, timeoutMs: NETWO
 type PushTarget = Pick<PushCheckedRequest, 'remote' | 'branch' | 'user' | 'checkedSha' | 'expectOrigin' | 'signal'>;
 
 /**
- * Ngay trước khi đẩy, kể cả phần LFS: `origin` phải còn đúng địa chỉ app đã ghi nhận (F10 R5). Khác, hay có thêm địa chỉ thứ hai, thì không đẩy gì.
- * Dùng chung cho commit của session và commit PR bài học.
+ * Ngay trước khi đẩy (trước phần LFS, rồi lại ngay trước khi đẩy branch), và trước khi xoá branch trên remote: `origin` phải còn đúng địa chỉ app đã ghi nhận (F10 R5). Khác, hay có thêm địa chỉ thứ hai, thì không đẩy gì.
+ * Dùng chung cho commit của session, commit PR bài học và xoá branch (F10 R9).
  */
 export async function assertOrigin(git: GitClient, dir: string, r: Pick<PushTarget, 'remote' | 'expectOrigin' | 'signal'>): Promise<void> {
   const expected = r.expectOrigin;
@@ -102,6 +102,8 @@ export async function pushChecked(c: PushCtx, req: PushCheckedRequest): Promise<
         const chunk = oids.slice(i, i + LFS_OIDS_PER_CALL);
         await guard('lfs_push_failed', () => write(req.worktree, ['lfs', 'push', '--object-id', req.remote, ...chunk], sig));
       }
+      // Phần LFS có thể lâu: kiểm lại ngay trước khi đẩy branch.
+      await assertOrigin(git, req.worktree, req);
     }
     await pushRef(c, req.worktree, req);
   });

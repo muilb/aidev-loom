@@ -1,6 +1,6 @@
 // T-10-52 (F10 R6e, AC-10-71): địa chỉ git thật sự dùng cho `origin`, và bản băm giữ cùng session.
 import { beforeEach, describe, expect, it } from 'vitest';
-import { type GitClient, originHash, originIsRepo, readOrigin, shownAddress } from '../src/index.ts';
+import { type GitClient, originHash, originIsRepo, originMatches, originRecord, readOrigin, shownAddress } from '../src/index.ts';
 import { initRepo, makeKit, tmp } from './helpers.ts';
 
 const ORIGIN = 'https://git.example.test/team/app.git';
@@ -83,5 +83,29 @@ describe('địa chỉ của `origin`', () => {
     expect(originIsRepo({ fetch: [local], push: [local] }, local)).toBe(true);
     expect(originIsRepo({ fetch: [local], push: ['C:\\kho\\khac.git'] }, local)).toBe(false);
     expect(originIsRepo({ fetch: [local], push: [local] }, 'C:\\kho\\khac.git')).toBe(false);
+  });
+
+  it.each<[string, string[][]]>([
+    ['bí danh `gh:` qua insteadOf', [['remote', 'set-url', 'origin', 'gh:team/app'], ['config', 'url.https://github.com/.insteadOf', 'gh:']]],
+    ['máy chủ bản sao qua insteadOf', [['config', 'url.https://mirror.example.test/.insteadOf', 'https://git.example.test/']]],
+    ['lấy từ repo gốc, đẩy lên fork', [['config', 'remote.origin.pushurl', 'git@git.example.test:me/app.git']]],
+  ])('AC-10-71: đặt sẵn %s lúc thêm project → khớp với địa chỉ đã ghi nhận; https hay ssh, có đăng nhập vẫn khớp; thêm nơi đẩy lên lạ thì không', async (_name, steps) => {
+    await git.run(repo, ['remote', 'add', 'origin', ORIGIN]);
+    for (const args of steps) await git.run(repo, args);
+    const now = async () => (await readOrigin(git, repo)) ?? { fetch: [], push: [] };
+    const kept = originRecord(await now());
+    expect(originMatches(await now(), kept)).toBe(true);
+    // Địa chỉ lúc đẩy có thể kèm đăng nhập; địa chỉ ghi nhận thì không.
+    expect(originMatches({ fetch: kept.fetch.map((u) => u.replace('https://', 'https://dev:matkhau@')), push: [...kept.push] }, kept)).toBe(true);
+    await git.run(repo, ['config', '--add', 'remote.origin.pushurl', OTHER]);
+    expect(originMatches(await now(), kept)).toBe(false);
+  });
+
+  it('ghi nhận: bỏ đăng nhập và bỏ trùng; nơi đẩy lên đổi sang repo khác, hay danh sách rỗng → không khớp', () => {
+    expect(originRecord({ fetch: ['https://dev:matkhau@git.example.test/team/app.git', ORIGIN], push: [ORIGIN] })).toEqual({ fetch: [ORIGIN], push: [ORIGIN] });
+    const kept = { fetch: [ORIGIN], push: ['git@git.example.test:me/app.git'] };
+    expect(originMatches({ fetch: ['git@git.example.test:team/app'], push: ['https://git.example.test/me/app'] }, kept)).toBe(true);
+    expect(originMatches({ fetch: [ORIGIN], push: [ORIGIN] }, kept)).toBe(false);
+    expect(originMatches({ fetch: [ORIGIN], push: [] }, kept)).toBe(false);
   });
 });

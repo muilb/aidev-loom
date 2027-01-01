@@ -2,7 +2,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { kernelEnv, type KernelEnv } from '@aidev/kernel/testing';
 import type { ConfigDoc, ConfigGitPort } from '@aidev/service-config';
-import { registerProjectHandlers } from '../src/index.ts';
+import { createProjectStore, registerProjectHandlers } from '../src/index.ts';
 import { fakeRepo, type FakeRepo } from './helpers/fake-repo.ts';
 
 let env: KernelEnv;
@@ -111,6 +111,31 @@ describe('service-project — projects.health Phase 2 (F12 R22; T-12-44)', () =>
     repo.add(A, {});
     expect((await env.call('projects.health', { projectId: id })).items[0]?.health.fetchStale).toBe(true);
     expect((await env.call('project.fetch', { projectId: id })).project).toMatchObject({ remote: 'https://example.com/r.git', health: { fetchStale: false } });
+  });
+
+  it('F10 R5: lúc thêm project ghi nhận nơi lấy về và nơi đẩy lên thật của origin, không có đăng nhập', async () => {
+    env = kernelEnv();
+    const repo = fakeRepo();
+    repo.add(A, { origin: { fetch: ['https://mirror.example.com/r.git'], push: ['https://dev:matkhau@example.com/me/r.git'] } });
+    registerProjectHandlers(env.router, { repo });
+    const { id } = (await env.call('project.register', { path: A })).project;
+    expect(createProjectStore(env.services.db).get(id)?.meta.origin).toEqual({ fetch: ['https://mirror.example.com/r.git'], push: ['https://example.com/me/r.git'] });
+  });
+
+  it('F10 R5: project thêm trước khi app ghi nhận → ghi ở lần kiểm kế tiếp khi địa chỉ chính vẫn như cũ; địa chỉ chính đã đổi thì không ghi', async () => {
+    for (const changed of [false, true]) {
+      env = kernelEnv();
+      const repo = fakeRepo();
+      repo.add(A, { origin: null });
+      registerProjectHandlers(env.router, { repo });
+      const { id } = (await env.call('project.register', { path: A })).project;
+      const store = createProjectStore(env.services.db);
+      expect(store.get(id)?.meta.origin).toBeNull();
+      const origin = { fetch: ['https://example.com/r.git'], push: ['https://example.com/me/r.git'] };
+      repo.add(A, { origin, ...(changed && { remote: 'https://khac.example.com/r.git' }) });
+      await env.call('projects.health', { projectId: id });
+      expect(store.get(id)?.meta).toMatchObject({ remote: 'https://example.com/r.git', origin: changed ? null : origin });
+    }
   });
 
   it('có remote mà không có branch base (HEAD rời, remote không báo branch mặc định) → không có gì để fetch, không bật badge mãi', async () => {

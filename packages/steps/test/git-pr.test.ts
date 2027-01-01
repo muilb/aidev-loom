@@ -103,13 +103,14 @@ describe('steps/git-pr (T-10-11)', () => {
     expect(await gitPrStep.run(p.c)).toMatchObject({ status: 'failed', reason: 'workspace_error', message: '[pin_missing] Session thiếu workspace_pin_json' });
   });
 
-  it('AC-10-30: PR cũ không đẩy tiếp được → giữ mã lý do ở output; lỗi git khác, kể cả chưa đọc được PR, thì không có', async () => {
+  it('AC-10-30, F10 R5: PR cũ không đẩy tiếp được, hay origin đã đổi → giữ mã lý do ở output; lỗi git khác, kể cả chưa đọc được PR, thì không có', async () => {
     const output = async (err: Error) => {
       const r = await gitPrStep.run(setup(() => Promise.reject(err)).c);
       expect(r.status).toBe('failed');
       return 'output' in r ? r.output : undefined;
     };
     for (const pushBlocked of PR_PUSH_BLOCKS) expect(await output(new FakeWorkspaceError(pushBlocked, 'x'))).toEqual({ pushBlocked });
+    expect(await output(new FakeWorkspaceError('remote_changed', 'Địa chỉ của origin lúc này khác'))).toEqual({ remoteChanged: true });
     for (const err of [new FakeWorkspaceError('pr_unreadable', 'x'), new FakeWorkspaceError('lock_busy', '[pr_not_open] x'), Object.assign(new Error('x'), { code: 'config_error', reason: 'pr_not_open' }), new Error('pr_not_open')]) expect(await output(err)).toBeUndefined();
   });
 

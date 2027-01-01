@@ -273,6 +273,14 @@
     "resumeHint": "Cấu hình git hiện tại sẽ được chụp lại làm mốc. Không muốn chạy tiếp thì cứ để nguyên, session đã dừng.",
     "loadFailed": "Không tải được lý do dừng ({{code}})."
   },
+  "remoteChanged": {
+    "title": "Chưa đẩy: địa chỉ origin đã đổi",
+    "why": "Địa chỉ origin của repo lúc này khác địa chỉ app đã ghi nhận lúc tạo session, nên app chưa đẩy gì lên đâu.",
+    "fix": "Nếu bạn tự đổi origin, hãy tạo session mới từ branch base để app ghi nhận địa chỉ mới. Nếu không phải bạn đổi, hãy trả origin về địa chỉ cũ rồi chạy tiếp.",
+    "resume": "Chạy tiếp",
+    "resumeHint": "App kiểm lại địa chỉ origin trước khi đẩy.",
+    "loadFailed": "Không tải được lý do dừng ({{code}})."
+  },
   "failReason": {
     "step_failed": "bước thất bại",
     "policy_violation": "vi phạm policy",

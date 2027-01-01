@@ -10,6 +10,11 @@ export interface OriginAddress {
   push: string[];
 }
 
+/** Bỏ `user:pass@` khỏi URL remote (INV-12). */
+export function stripCredentials(url: string): string {
+  return url.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^@/]*@/i, '$1');
+}
+
 /** Null = repo không có `origin` hay `origin` không có địa chỉ (git trả lại chính cái tên), hoặc không đọc được. */
 export async function readOrigin(git: GitClient, dir: string, opts: Pick<GitRunOptions, 'signal'> = {}): Promise<OriginAddress | null> {
   const urls = async (...how: string[]): Promise<string[]> =>
@@ -30,16 +35,37 @@ export function shownAddress(url: string): string | null {
   }
 }
 
-/**
- * Mọi nơi lấy về và đẩy lên của `origin` đều là repo `remote`. So theo `repoKey`, nên https, ssh, có hay không `.git` là như nhau; địa chỉ trên máy
- * thì phải giống hệt, trừ dấu `/` ở cuối. `remote` null = không có gì để so.
- */
-export function originIsRepo({ fetch, push }: { fetch: readonly string[]; push: readonly string[] }, remote: string | null): boolean {
-  if (remote === null) return false;
-  const key = repoKey(remote);
-  const local = (url: string): string => url.replace(/[\\/]+$/, '');
-  return [...fetch, ...push].every((url) => (key === null ? local(url) === local(remote) : repoKey(url) === key));
+/** Cùng một repo: so theo `repoKey` (https, ssh, có hay không `.git`, có hay không thông tin đăng nhập là như nhau); địa chỉ trên máy hay địa chỉ
+ * không tách được thì phải giống hệt sau khi bỏ đăng nhập, trừ dấu `/` ở cuối. */
+function sameRepo(a: string, b: string): boolean {
+  const [ka, kb] = [repoKey(a), repoKey(b)];
+  if (ka !== null || kb !== null) return ka === kb;
+  const bare = (url: string): string => stripCredentials(url).replace(/[\\/]+$/, '');
+  return bare(a) === bare(b);
 }
+
+/** Mọi nơi lấy về và đẩy lên của `origin` đều là repo `remote`. `remote` null = không có gì để so. Dùng khi project chưa ghi nhận `origin`. */
+export function originIsRepo({ fetch, push }: { fetch: readonly string[]; push: readonly string[] }, remote: string | null): boolean {
+  return remote !== null && [...fetch, ...push].every((url) => sameRepo(url, remote));
+}
+
+/** Địa chỉ `origin` app đã ghi nhận lúc thêm project: nơi lấy về và nơi đẩy lên sau `insteadOf`, `pushurl` (F10 R5), đã bỏ thông tin đăng nhập. */
+export interface OriginRecord {
+  fetch: readonly string[];
+  push: readonly string[];
+}
+
+/** Mỗi nơi lấy về lúc này là một nơi lấy về đã ghi nhận, mỗi nơi đẩy lên là một nơi đẩy lên đã ghi nhận. Thêm một địa chỉ lạ, hay đổi nơi đẩy lên, thì không khớp. */
+export function originMatches(at: { fetch: readonly string[]; push: readonly string[] }, kept: OriginRecord): boolean {
+  const within = (now: readonly string[], known: readonly string[]) => now.length > 0 && now.every((url) => known.some((k) => sameRepo(url, k)));
+  return within(at.fetch, kept.fetch) && within(at.push, kept.push);
+}
+
+/** Địa chỉ để ghi nhận: bỏ đăng nhập, bỏ trùng. */
+export const originRecord = ({ fetch, push }: OriginAddress): OriginRecord => {
+  const clean = (urls: readonly string[]) => [...new Set(urls.map(stripCredentials))];
+  return { fetch: clean(fetch), push: clean(push) };
+};
 
 export const sameOrigin = (a: OriginAddress | null, b: OriginAddress | null): boolean => JSON.stringify([a?.fetch, a?.push]) === JSON.stringify([b?.fetch, b?.push]);
 

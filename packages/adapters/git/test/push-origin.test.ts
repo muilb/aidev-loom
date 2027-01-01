@@ -52,4 +52,17 @@ describe('kiểm origin trước khi đẩy (F10 R5)', () => {
     await push();
     expect(await s.refs(s.other)).toBe(`refs/heads/${branch}`);
   });
+
+  it('AC-10-71, F10 R9: xoá branch trên remote: nơi đẩy lên đổi sang repo khác → không xoá gì ở repo nào, remote_changed; trả lại thì xoá được', async () => {
+    const s = await setup();
+    const branch = 'aidev/t/2-cu';
+    for (const bare of [s.remote, s.other]) await s.git.run(s.repo, ['push', '-q', bare, `${s.sha}:refs/heads/${branch}`]);
+    await s.git.run(s.repo, ['config', 'remote.origin.pushurl', s.other]);
+    const del = () => s.ws.deleteRemoteBranches({ repo: s.repo, user: 't', branches: [branch], expectOrigin: s.expectOrigin });
+    await expect(del()).rejects.toMatchObject({ reason: 'remote_changed', message: expect.stringContaining('Cách sửa.') as string });
+    expect([await s.refs(s.remote), await s.refs(s.other)]).toEqual([`refs/heads/${branch}`, `refs/heads/${branch}`]);
+    await s.git.run(s.repo, ['config', '--unset', 'remote.origin.pushurl']);
+    expect(await del()).toEqual({ deleted: [branch], failed: [] });
+    expect([await s.refs(s.remote), await s.refs(s.other)]).toEqual(['', `refs/heads/${branch}`]);
+  });
 });

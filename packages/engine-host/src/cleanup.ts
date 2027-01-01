@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import { type GhClient, type GitClient, type GitWorkspace, dirSize, ghLogin, halfWorktreesIn, isForgotten, resolveNamespace } from '@aidev/adapter-git';
 import type { CleanupPort } from '@aidev/service-project';
+import { cleanupOriginExpect, type ProjectOrigin } from './origin-expect.ts';
 
 export interface CleanupDeps {
   git: GitClient;
@@ -16,6 +17,8 @@ export interface CleanupDeps {
   onError?: ((err: unknown) => void) | undefined;
   /** So ảnh chụp cấu hình git còn chờ của worktree trước khi chạy git trên đó (`EngineWorktreePort.beforeGit`). */
   beforeGit?: ((at: string) => Promise<void>) | undefined;
+  /** Địa chỉ `origin` project đã ghi nhận, theo thư mục repo, để kiểm trước khi xoá branch trên remote (F10 R5, R9); vắng → không kiểm. */
+  projectOrigin?: ((repo: string) => ProjectOrigin | null) | undefined;
 }
 
 export function cleanupPort(d: CleanupDeps): CleanupPort {
@@ -58,6 +61,9 @@ export function cleanupPort(d: CleanupDeps): CleanupPort {
       return half ? d.workspace.removeHalfWorktree(half, idle) : { state: 'busy' };
     },
     listRemoteBranches: (req) => d.workspace.listRemoteBranches(req),
-    deleteRemoteBranches: (req) => d.workspace.deleteRemoteBranches(req),
+    deleteRemoteBranches: (req) => {
+      const project = d.projectOrigin?.(req.repo);
+      return d.workspace.deleteRemoteBranches({ ...req, expectOrigin: project ? cleanupOriginExpect(project) : undefined });
+    },
   };
 }

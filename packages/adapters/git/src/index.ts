@@ -24,7 +24,7 @@ export type { GitClient, GitClientOptions, GitRunOptions } from './git.ts';
 export { LOCK_RETRY_DELAYS_MS, LOCK_WAIT_WARN_MS, RepoMutex, isGitLockError, withLockRetry } from './lock.ts';
 export { MAX_SUBMODULE_DEPTH, assertSubmodulesSafe } from './submodule-links.ts';
 export { CleanCopyRemoteError, withCleanCopy, type CleanCopyRequest } from './clean-copy.ts';
-export { originHash, originIsRepo, readOrigin, shownAddress, type OriginAddress } from './origin-address.ts';
+export { originHash, originIsRepo, originMatches, originRecord, readOrigin, shownAddress, type OriginAddress, type OriginRecord } from './origin-address.ts';
 export { isOriginKey, type OriginState, readOriginState, settleOrigin } from './origin-state.ts';
 export { cleanTree, inSparseCone, initializedSubmodules, worktreeGitDir, type CleanTreeRequest } from './clean.ts';
 export { commitsBetween, filePatch, isAncestorOf, parseNumstat, parseRaw, readDiff, showFile, withRangeDiff, type DiffStatus, type FilePatch, type RangeDiff, type RawDiffEntry } from './diff.ts';
