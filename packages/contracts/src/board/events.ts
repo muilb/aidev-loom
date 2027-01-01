@@ -25,4 +25,6 @@ export const BOARD_EVENT_PAYLOAD_SCHEMAS = {
   board_drafts_sent: z.strictObject({ projectId: IdSchema, source: DraftSourceSchema, items: z.array(z.tuple([DraftIndexSchema, IdSchema])).min(1).max(DRAFT_LIMITS.file) }),
   /** Trạm đã tạo thẻ; `number` là số việc, ví dụ 21 của `WS-21`. */
   board_draft_created: z.strictObject({ ...card, source: DraftSourceSchema, index: DraftIndexSchema, commandId: IdSchema, number: z.number().int().positive() }),
+  /** Trạm đã nhận ghi nhớ của máy này (R50). `actor`: `system` = app tự gửi, `user` = người dùng bấm. */
+  board_notes_sent: z.strictObject({ count: z.number().int().positive() }),
 } as const;

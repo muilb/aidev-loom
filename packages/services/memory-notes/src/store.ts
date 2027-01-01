@@ -83,6 +83,10 @@ export function createNoteStore({ db, now }: Pick<KernelServices, 'db' | 'now'>)
       db.prepare(`${SELECT} WHERE auto_send = 'ok' AND state = 'open' AND ${EDITED} = 0 AND (station_note_id IS NOT NULL) = ? AND session_id = coalesce(?, session_id)
         AND session_id IN (SELECT session_id FROM board_link) ORDER BY id DESC LIMIT 500`)
         .all<Row>(onStation ? 1 : 0, sessionId).map(view),
+    find(id: string): MemoryNote | undefined {
+      const r = db.prepare(`${SELECT} WHERE id = ?`).get<Row>(id);
+      return r && view(r);
+    },
     autoSend: (id: string): string | null => db.prepare('SELECT auto_send AS a FROM memory_notes WHERE id = ?').get<{ a: string | null }>(id)?.a ?? null,
     sent: (id: string): void => void db.prepare('UPDATE memory_notes SET station_note_id = id WHERE id = ?').run(id),
     /** Trạm không nhận: giữ lý do và thôi tự gửi. */
