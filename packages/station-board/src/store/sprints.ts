@@ -18,8 +18,8 @@ export function insertSprint(db: Db, s: Sprint, at: number): void {
     .run(s.id, s.projectId, s.name, s.goal, s.startsOn, s.endsOn, s.state, at);
 }
 
-export function markSprintClosed(db: Db, id: string): void {
-  db.prepare("UPDATE sprints SET state = 'closed' WHERE id = ?").run(id);
+export function markSprintClosed(db: Db, id: string, at: number): void {
+  db.prepare("UPDATE sprints SET state = 'closed', closed_at = ? WHERE id = ?").run(at, id);
 }
 
 /** Thẻ của sprint chưa tới trạng thái cuối. */

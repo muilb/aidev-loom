@@ -2,9 +2,9 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { request } from 'node:https';
 import { PassThrough } from 'node:stream';
-import { STATION_PATHS, StationChangeSchema, type StationChange } from '@aidev/contracts';
+import { STATION_NOTE_PATHS, STATION_NOTES_LINE, STATION_PATHS, StationChangeSchema, StationNoteReplySchema, SprintNotesSchema, type StationChange } from '@aidev/contracts';
 import { createInvite, joinStation, readEpoch, revokeDevice } from '@aidev/station-board';
-import { appendChange, draft, sprint } from '@aidev/station-board/testing';
+import { appendChange, draft, newId, sprint } from '@aidev/station-board/testing';
 import { expect, it } from 'vitest';
 import { STREAM_LIMITS } from '../../src/http/change-streams.ts';
 import { errorCode } from './client.ts';
@@ -19,7 +19,7 @@ async function board() {
   const epoch = readEpoch(s.db);
   /** Nghe như app: gom thay đổi, đếm nhịp, biết lúc bị đóng. */
   const listen = async (device: Device, after: number, project = projectId) => {
-    const heard = { changes: [] as StationChange[], beats: 0, closed: false };
+    const heard = { changes: [] as StationChange[], beats: 0, notes: 0, closed: false };
     const options = { host: '127.0.0.1', port: s.port, path: STATION_PATHS.changes(project, epoch, after), headers: device.headers, ca: cert.certPem, agent: false, checkServerIdentity: () => undefined };
     let rest = '';
     const req = await new Promise<ReturnType<typeof request>>((resolve, reject) => {
@@ -29,6 +29,7 @@ async function board() {
           rest = lines.pop() ?? '';
           for (const line of lines) {
             if (line.startsWith(':')) heard.beats += 1;
+            if (line === STATION_NOTES_LINE) heard.notes += 1;
             if (line.startsWith('data:')) heard.changes.push(StationChangeSchema.parse(JSON.parse(line.slice(5))));
           }
         }).on('close', () => (heard.closed = true)).on('error', () => undefined);
@@ -248,5 +249,35 @@ it('R32: đợt dữ liệu khác, hoặc số lớn hơn số cuối của tr�
   expect(await code(STATION_PATHS.changes(s.projectId, s.epoch, s.seq() + 1))).toBe('epoch_changed');
   expect(await code(STATION_PATHS.changes(none, s.epoch, 0))).toBe('not_found');
   for (const after of [-1, 0.5, Number.NaN]) expect(await code(STATION_PATHS.changes(s.projectId, s.epoch, after)), String(after)).toBe('invalid_input');
+  expect(s.errors).toEqual([]);
+});
+
+it('T-17-99: ghi nhớ đi đường riêng: máy khác được báo tải lại, không có dòng thay đổi nào; quá 30 ngày thì nhịp của trạm tự xoá', async () => {
+  const s = await board();
+  const sprintId = await create(s.an, 'sprint.open', { projectId: s.projectId, sprint: sprint() });
+  const [app, seq] = [await s.listen(s.binh, s.seq()), s.seq()];
+  const note = (over: object = {}) => ({
+    commandId: newId(1), name: 'note.add',
+    input: { noteId: newId(1), sprintId, cardId: null, origin: 'user', stop: null, commit: null, prUrl: null, content: { outcome: 'success', title: 'Viết test trước', what: '', why: '', next: '', paths: [], tags: [] }, ...over },
+  });
+  const sent = await s.an.post(STATION_NOTE_PATHS.commands, note());
+  expect([sent.status, StationNoteReplySchema.parse(sent.json).ok]).toEqual([200, true]);
+  await expect.poll(() => app.heard.notes).toBe(1);
+  const refused = await s.an.post(STATION_NOTE_PATHS.commands, note({ sprintId: newId(1) }));
+  expect([refused.status, StationNoteReplySchema.parse(refused.json)]).toEqual([200, { ok: false, error: { code: 'not_found' }, notes: [] }]);
+  const list = async () => SprintNotesSchema.parse((await s.binh.get(STATION_NOTE_PATHS.sprint(sprintId))).json).notes;
+  const id = (await list())[0]?.id ?? '';
+  expect((await s.binh.get(STATION_NOTE_PATHS.log(id))).json).toMatchObject([{ action: 'note.add', memberId: s.an.member.id }]);
+  expect([app.heard.changes, app.heard.notes, s.seq()]).toEqual([[], 1, seq]);
+  const stranger = await s.an.get(STATION_NOTE_PATHS.sprint(newId(1)));
+  expect([stranger.status, errorCode(stranger.json)]).toEqual([404, 'not_found']);
+
+  await s.an.send('sprint.close', { sprintId, toBacklog: [], toNext: [], next: null });
+  s.clock.now += 31 * 24 * 60 * MINUTE;
+  s.streams.beat();
+  expect(await list()).toEqual([]);
+  revokeDevice(s.db, s.binh.deviceId, s.clock.now);
+  expect(errorCode((await s.binh.get(STATION_NOTE_PATHS.sprint(sprintId))).json)).toBe('revoked');
+  expect(errorCode((await s.binh.post(STATION_NOTE_PATHS.commands, note())).json)).toBe('revoked');
   expect(s.errors).toEqual([]);
 });
