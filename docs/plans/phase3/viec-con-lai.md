@@ -31,7 +31,6 @@ Mỗi task một PR. T-15-31 (#1251) và T-15-34 (#1258) đã vào `int`. Thứ 
 
 | Đợt | Task | Một việc | Cần trước | Máy |
 |---|---|---|---|---|
-| 3 | T-15-38 | Ba phần màn hình dùng chung | T-15-33 | Cloud 3 |
 | 4 | T-17-100 | App gửi ghi nhớ lên trạm | T-15-36, T-17-99 | Cloud 2 |
 | 5 | T-15-39 | Tab "Ghi nhớ tạm" ở màn Memory | T-15-37, T-15-38 | Cloud 3 |
 | 5 | T-17-101 | "Ghi nhớ (n)" trong sprint | T-15-38, T-17-100 | Cloud 3 |
