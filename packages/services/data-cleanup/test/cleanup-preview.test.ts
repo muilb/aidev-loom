@@ -6,7 +6,7 @@ import { symlinkOrSkip } from '@aidev/kernel/testing';
 import { describe, expect, it } from 'vitest';
 import {
   type AuditPorts, type CleanupItems, type CleanupPlans, createCleanupPlans, PLAN_TTL_MS, PLANS_MAX, registerAuditHandlers, scanCleanup, SPLIT_CALLS_MAX,
-} from '../src/index.ts';
+} from './helpers/with-jobs.ts';
 import { id, kind, NOW, providers, sessionFiles, setup, tmp, tree } from './helpers/cleanup.ts';
 
 describe('service-audit — data.cleanupPreview (T-13-10)', () => {
