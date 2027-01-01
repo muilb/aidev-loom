@@ -76,7 +76,7 @@ Mọi chỗ workflow cần "rẽ nhánh theo phán đoán" (việc này thuộc 
 ### 4.3 State gửi đi (dữ liệu rời máy)
 - R9. Jev là dịch vụ ngoài: state gửi đi chứa mô tả task, diff, finding — **tức là code rời khỏi máy**.
   - Bật theo project (`decisions: on|off`, mặc định **off**). Bật thì hỏi xác nhận, giải thích dữ liệu nào được gửi và gửi tới host nào.
-  - Chat không bao giờ gửi tới Jev. Gợi ý workflow (R12) gửi chữ ở ô Yêu cầu **trước khi** bấm Bắt đầu, nên có công tắc riêng, mặc định tắt, và không gửi khi đang chọn `chat` (F02 R10b, *chờ Owner*).
+  - Chat không bao giờ gửi tới Jev. Gợi ý workflow (R12) gửi chữ ở ô Yêu cầu **trước khi** bấm Bắt đầu, nên có công tắc riêng, mặc định tắt, và không gửi khi đang chọn `chat` (F02 R10b, Owner chốt 2027-01-01).
 - R10. State do **engine** dựng từ dữ liệu engine đã có (params, output bước, diff đã commit, finding).
   - Không đọc thêm file ngoài phạm vi đọc (02 §7.3).
   - State qua bộ che secret (INV-12) trước khi gửi.

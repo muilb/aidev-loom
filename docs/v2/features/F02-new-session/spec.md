@@ -1,5 +1,5 @@
 # F02 — Tạo session: nhập yêu cầu, chọn workflow có sẵn
-Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; R9 định nghĩa tham số chính, §6 `budget?` khi duyệt F14, Owner duyệt cùng ngày; R6 thêm nhãn cảnh báo provider không bị giới hạn đọc (AC-06-18, T-06-50), Owner chốt 2026-12-23, duyệt khi merge PR; R6, R6b, R7, §5 hộp hai cột, Xem trước luôn mở, Owner chốt 2026-12-28 (issue #447, #690), chờ Owner duyệt câu chữ khi merge PR; R7 liên kết mở tab Checks khi repo chưa có `checks.yaml` (F08 R12, Phase 3), Owner chốt hướng 2026-12-29 (chat Claude Duet), chờ Owner duyệt câu chữ khi merge PR; R7b, AC-02-15 (bắt đầu từ một PR, F10 R17), chờ Owner duyệt khi gộp PR; R10, R10b–R10e, §5, §6, AC-02-16 đến AC-02-21 (gợi ý workflow, T-02-17), chờ Owner duyệt khi gộp PR)   Phase: 1 (tối thiểu: chat), 2 (đầy đủ)   Liên quan: F04, F05, F14, 02 §3.2, §3.4, §3.9, §3.10
+Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; R9 định nghĩa tham số chính, §6 `budget?` khi duyệt F14, Owner duyệt cùng ngày; R6 thêm nhãn cảnh báo provider không bị giới hạn đọc (AC-06-18, T-06-50), Owner chốt 2026-12-23, duyệt khi merge PR; R6, R6b, R7, §5 hộp hai cột, Xem trước luôn mở, Owner chốt 2026-12-28 (issue #447, #690), chờ Owner duyệt câu chữ khi merge PR; R7 liên kết mở tab Checks khi repo chưa có `checks.yaml` (F08 R12, Phase 3), Owner chốt hướng 2026-12-29 (chat Claude Duet), chờ Owner duyệt câu chữ khi merge PR; R7b, AC-02-15 (bắt đầu từ một PR, F10 R17), chờ Owner duyệt khi gộp PR; R10, R10b–R10e, §5, §6, AC-02-16 đến AC-02-21 (gợi ý workflow, T-02-17), Owner chốt 2027-01-01 phần không hỏi khi đang chọn Chat, phần còn lại chờ Owner duyệt khi gộp PR)   Phase: 1 (tối thiểu: chat), 2 (đầy đủ)   Liên quan: F04, F05, F14, 02 §3.2, §3.4, §3.9, §3.10
 
 ## 1. Mục tiêu
 Tạo session nhanh:
@@ -71,7 +71,7 @@ Sau đó workflow **chạy tự động**, chỉ dừng ở các điểm cần n
   - Bấm Bắt đầu không chờ Jev. Jev trả lời sau 3 giây, hoặc yêu cầu, project đã đổi trong lúc chờ → bỏ câu trả lời.
 - R10b. **Khi nào hỏi.** Phải đủ mọi điều sau; thiếu một điều thì không có byte nào được gửi. Engine tự kiểm lại mọi điều, trừ hai điều chỉ hộp thoại biết (bắt đầu từ PR, yêu cầu điền sẵn):
   - project bật Jev, bật "Gợi ý workflow", và nhóm không cấm (`restrict.decisions`, 02 §12.1); máy có khoá Jev;
-  - workflow đang chọn **không phải `chat`** *(chờ Owner)*: F14 R9 ghi chữ của Chat không gửi tới Jev, mà lúc này chưa biết người dùng định chat hay không. Đổi sang workflow khác → hỏi như vừa ngừng gõ;
+  - workflow đang chọn **không phải `chat`** (Owner chốt 2027-01-01): F14 R9 ghi chữ của Chat không gửi tới Jev, mà lúc này chưa biết người dùng định chat hay không. Đổi sang workflow khác → hỏi như vừa ngừng gõ;
   - bắt đầu từ branch base (R7b): bắt đầu từ một PR thì F10 R20 đã chọn sẵn workflow;
   - người dùng đã tự gõ hoặc sửa ô Yêu cầu. Yêu cầu điền sẵn ("Chạy lại", mở từ chat, từ thẻ) chưa sửa thì không hỏi;
   - yêu cầu có từ 10 ký tự trở lên, không tính khoảng trắng;
