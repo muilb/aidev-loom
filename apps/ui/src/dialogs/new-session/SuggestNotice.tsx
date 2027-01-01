@@ -4,6 +4,18 @@ import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SuggestLine } from './suggest.ts';
 
+/** Con số trong câu chữ lấy từ trần chung với engine. */
+const LIMITS: Partial<Record<SuggestLine['kind'], { max?: number; min?: number }>> = {
+  full: { max: WORKFLOW_SUGGEST_LIMITS.perDialog },
+  dayFull: { max: WORKFLOW_SUGGEST_LIMITS.perDay },
+  tooFew: { min: WORKFLOW_SUGGEST_LIMITS.minWorkflows },
+  tooMany: { max: WORKFLOW_SUGGEST_LIMITS.maxWorkflows },
+};
+
+/** Câu chung luôn kèm số lần; câu khác chỉ kèm khi đã gửi; hai câu chạm trần thì tự nói số rồi. */
+const showSent = (line: SuggestLine): line is Exclude<SuggestLine, { kind: 'off' }> =>
+  line.kind === 'ask' || (line.kind !== 'off' && line.kind !== 'full' && line.kind !== 'dayFull' && line.sent > 0);
+
 export function SuggestNotice({ line, onTurnOff }: { line: SuggestLine | null; onTurnOff(): void }) {
   const { t } = useTranslation('f02');
   const box = useRef<HTMLDivElement>(null);
@@ -12,8 +24,8 @@ export function SuggestNotice({ line, onTurnOff }: { line: SuggestLine | null; o
   return (
     <div ref={box} className="ns-suggest" tabIndex={-1}>
       <p className="ns-hint" role={line.kind === 'off' ? 'status' : undefined}>
-        {line.kind !== 'off' ? t(`suggest.${line.kind}`, { host: line.host }) : line.error ? t('suggest.offFailed', { code: line.error.code }) : t('suggest.off')}
-        {(line.kind === 'ask' || (line.kind === 'chat' && line.sent > 0)) && ` ${t('suggest.sent', { count: line.sent, max: WORKFLOW_SUGGEST_LIMITS.perDialog })}`}
+        {line.kind !== 'off' ? t(`suggest.${line.kind}`, { host: line.host, ...LIMITS[line.kind] }) : line.error ? t('suggest.offFailed', { code: line.error.code }) : t('suggest.off')}
+        {showSent(line) && ` ${t('suggest.sent', { count: line.sent, max: WORKFLOW_SUGGEST_LIMITS.perDialog })}`}
       </p>
       {(line.kind !== 'off' || failed) && (
         <button

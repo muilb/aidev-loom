@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // T-02-18: gợi ý workflow bằng Jev ở hộp Session mới (F02 R10, R10b–R10e), trên engine giả. Engine thật: T-02-17.
-import { WORKFLOW_SUGGEST_LIMITS, type ProjectSettingsV2, type WorkflowSuggestOutput } from '@aidev/contracts';
+import { WORKFLOW_SUGGEST_LIMITS, type ProjectSettingsV2, type WorkflowSuggestOutput, type WorkflowSuggestSkip } from '@aidev/contracts';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
@@ -141,7 +141,7 @@ it('AC-02-18: gõ liên tục rồi dừng → một lần; nội dung cũ khôn
 it('AC-02-18: đủ trần trong ngày → nói rõ và thôi hỏi; lần không gửi không tính vào 5 lần', async () => {
   const env = await setup({ reply: () => ({ suggestion: null, sent: false, skipped: 'day_limit' }) });
   await typeAndWait(TEXT);
-  expect(line(/Hôm nay đã hỏi Jev đủ 200 lần/)).toBeTruthy();
+  expect(line(new RegExp(`Hôm nay đã hỏi Jev đủ ${WORKFLOW_SUGGEST_LIMITS.perDay} lần`))).toBeTruthy();
   await typeAndWait(`${TEXT} nữa`);
   expect(env.asks()).toHaveLength(1);
 });
@@ -151,6 +151,43 @@ it('R10c: lần engine không gửi thì không tính vào 5 lần', async () =>
   for (let i = 1; i <= 6; i++) await typeAndWait(`${TEXT} ${i}`);
   expect(env.asks()).toHaveLength(6);
   expect(line(/Đã gửi 0\/5 lần/)).toBeTruthy();
+});
+
+it.each([
+  ['no_key', /Máy này chưa có khoá Jev nên không gửi gì/],
+  ['too_few', /dưới 2 workflow để gợi ý, nên không gửi gì/],
+  ['too_many', /hơn 50 workflow, quá nhiều để gợi ý, nên không gửi gì/],
+  ['disabled', /Gợi ý đang tắt ở project hoặc do nhóm, nên không gửi gì/],
+  ['shadow', /Jev đang chỉ ghi lại nên không gợi ý, không gửi gì/],
+] as [WorkflowSuggestSkip, RegExp][])('R10e: engine không gửi vì %s → dòng báo nói đúng lý do, không nói "app gửi"; gửi được thì trở lại câu thường', async (skipped, text) => {
+  const env = await setup({ reply: (n) => (n === 1 ? { suggestion: null, sent: false, skipped } : HIT) });
+  await typeAndWait(TEXT);
+  expect(line(text)).toBeTruthy();
+  expect(line(/app gửi ô Yêu cầu|Đã gửi/)).toBeNull();
+  fireEvent.click(radio(/^Chat/));
+  expect(line(text)).toBeTruthy();
+  expect(line(/Chọn workflow khác để được gợi ý/)).toBeNull();
+  fireEvent.click(radio(/^Sửa lỗi/));
+  await typeAndWait(`${TEXT} nữa`);
+  expect(env.asks()).toHaveLength(2);
+  expect(line(text)).toBeNull();
+  expect(line(/app gửi ô Yêu cầu.*Đã gửi 1\/5 lần/)).toBeTruthy();
+});
+
+it('R10e: lý do không gửi của project này không hiện ở project khác, và hết khi cài đặt đổi', async () => {
+  const env = await setup({ reply: () => ({ suggestion: null, sent: false, skipped: 'disabled' }) });
+  await typeAndWait(TEXT);
+  const project = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Project' });
+  const other = [...project.options].find((o) => o.value !== '' && o.value !== web)?.value ?? '';
+  fireEvent.change(project, { target: { value: other } });
+  await flush(50);
+  expect(line(/Gợi ý đang tắt ở project/)).toBeNull();
+  fireEvent.change(project, { target: { value: web } });
+  await flush(50);
+  expect(line(/Gợi ý đang tắt ở project/)).toBeTruthy();
+  await env.engine.call('project.update', { projectId: web, settings: { suggestWorkflow: false } });
+  await typeAndWait(`${TEXT} 2`);
+  expect(line(/gợi ý|tới Jev/i)).toBeNull();
 });
 
 it('R10b: bắt đầu từ một PR → không hỏi và không có dòng báo', async () => {
