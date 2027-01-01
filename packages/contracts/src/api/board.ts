@@ -6,7 +6,7 @@ import { DRAFT_LIMITS, DraftIndexSchema, DraftSourceSchema } from '../board/draf
 import { PLAN_MAX, SprintPlanSchema } from '../board/plan.ts';
 import { REWORK_BLOCKS, ReworkChoiceSchema, ReworkPrSchema } from '../board/rework.ts';
 import { CertFingerprintSchema, Sha256Schema, StationAddressSchema } from '../board/settings.ts';
-import { SprintNotesSchema, StationNoteDecideSchema, StationNoteLogSchema, StationNoteSchema } from '../board/station-notes.ts';
+import { SprintNotesSchema, STATION_NOTE_COMMANDS, STATION_NOTE_LIMITS, StationNoteLogSchema, StationNoteSchema } from '../board/station-notes.ts';
 import { InviteCodeSchema } from '../board/station-api.ts';
 import {
   BoardCardSchema, BoardSnapshotSchema, CardLogSchema, ProjectKeySchema, STATION_LIMITS, StationMemberSchema, StationNameSchema,
@@ -29,14 +29,14 @@ const rev = { expectedRev: z.number().int().positive() };
  * thiếu mục, vừa đổi hoặc đã rời Backlog; `plan_sending`: đang đưa đi nên chưa sửa được (R40). `draft_same_title`: bảng đã có thẻ cùng tiêu đề,
  * phải hỏi người dùng (R45); `drafts_sending`: đang tạo thẻ từ chính danh sách nháp này.
  * `no_open_sprint`: đưa ghi nhớ lên trạm mà project chưa có sprint nào đang mở (R50). `note_changed`, `already_decided`, `too_old`: như
- * `STATION_NOTE_ERRORS`; `station_old`: trạm chưa nhận ghi nhớ, cần cập nhật.
+ * `STATION_NOTE_ERRORS`; `station_old`: trạm chưa nhận ghi nhớ, cần cập nhật; `pr_taken`: máy khác đang tạo PR bài học.
  */
 export const BOARD_ERROR_REASONS = [
   'card_claimed', 'card_changed', 'claim_expired', 'transition_not_allowed', 'station_version', 'station_offline',
   'not_joined', 'project_not_linked', 'cert_not_confirmed', 'cert_changed', 'invite_invalid', 'too_many_attempts', 'key_storage_unavailable',
   'not_accepted', 'sprint_already_open', 'sprint_cards', 'project_exists', 'limit_reached', 'board_too_large',
   'plan_changed', 'plan_not_ready', 'plan_sending', 'draft_same_title', 'drafts_sending', 'no_open_sprint',
-  'note_changed', 'already_decided', 'pr_taken', 'too_old', 'station_old', ...REWORK_BLOCKS,
+  'note_changed', 'already_decided', 'too_old', 'station_old', 'pr_taken', ...REWORK_BLOCKS,
 ] as const;
 
 export const STATION_CONNECTIONS = ['not_joined', 'connecting', 'online', 'offline', 'version_mismatch', 'cert_changed', 'revoked'] as const;
@@ -264,12 +264,15 @@ export const boardCommands = {
   ),
   /** Thêm một ghi nhớ bằng tay vào sprint (R51). */
   'board.note.add': endpoint(z.strictObject({ projectId: IdSchema, sprintId: IdSchema, content: MemoryNoteContentSchema }), NoteOutputSchema),
-  /** Trạm đã có bản mới hơn `expectedRev` → `note_changed`, không lưu gì (R52). */
+  /** Trạm đã có bản mới hơn `expectedRev` → `note_changed`, không lưu gì (R52). `lesson`: phần sửa ở màn xem trước; vắng = giữ nguyên, null = bỏ. */
   'board.note.save': endpoint(z.strictObject({ ...note, ...rev, content: MemoryNoteContentSchema, lesson: MemoryLessonEditSchema.nullable().optional() }), NoteOutputSchema),
-  /** Chốt bài học của sprint (R52). Ghi nhớ không nêu thì để nguyên. Có bản mới hơn, hoặc đã có người chốt → từ chối cả lần chốt. */
-  'board.notes.decide': endpoint(StationNoteDecideSchema.safeExtend({ projectId: IdSchema }), z.strictObject({ notes: z.array(StationNoteSchema) })),
   /** "Muốn giữ" của người đang dùng máy này; không tính là sửa. */
   'board.note.want': endpoint(z.strictObject({ ...note, want: z.boolean() }), NoteOutputSchema),
+  /**
+   * Chốt bài học của sprint (R52): trạm nhận cả lần hoặc không nhận gì. Có ghi nhớ đã đổi sau bản `rev` đang xem → `note_changed`; đã chốt ở máy
+   * khác → `already_decided`. PR bài học tạo sau, bằng `memory.lessons.preview` với `sprintId`.
+   */
+  'board.notes.decide': endpoint(STATION_NOTE_COMMANDS['notes.decide'].safeExtend({ projectId: IdSchema }), z.strictObject({ notes: z.array(StationNoteSchema).max(STATION_NOTE_LIMITS.sprint) })),
   /** Thay cả bản đang soạn. `planRev` khác bản đang lưu → `plan_changed`. */
   'board.plan.save': endpoint(z.strictObject({ ...plan, plan: SprintPlanSchema }), BoardPlanSchema),
   /** Bỏ bản đang soạn; không đổi gì trên bảng. */

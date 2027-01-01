@@ -1,6 +1,7 @@
 // Cổng mà `engine-host` nối vào service-board.
 import type { ApiInput, ApiOutput, BoardSettings, ExpectedWorkflow, PrContinues, ReworkPr, StationKeyOutcome } from '@aidev/contracts';
 import type { KernelRouter } from '@aidev/kernel';
+import type { StationLessons } from '@aidev/service-station-link';
 import type { NoteSender, SendableNotes } from '@aidev/service-board-notes';
 
 /** `version: null` = không đọc được workflow, luôn kèm `blocked`. */
@@ -48,8 +49,8 @@ export interface BoardDeps {
   sessions: SessionPort;
   /** Vắng: máy không đọc được PR nào, lần sửa luôn mở PR mới. */
   pr?: ReworkPort | undefined;
-  /** Ghi nhớ trên máy (R50); `enabled`: project còn bật ghi nhớ tạm; `attach` nhận phần gửi để màn Memory dùng. Vắng = không gửi ghi nhớ nào. */
-  notes?: { store: SendableNotes; enabled(projectId: string): Promise<boolean>; attach(sender: NoteSender): void } | undefined;
+  /** Ghi nhớ trên máy (R50); `enabled`: project còn bật ghi nhớ tạm; `attach` nhận phần gửi để màn Memory dùng; `onOnline`: vừa hỏi được trạm. Vắng = không gửi ghi nhớ nào. */
+  notes?: { store: SendableNotes; enabled(projectId: string): Promise<boolean>; attach(station: NoteSender & { lessons: StationLessons }): void; onOnline?: (() => void) | undefined } | undefined;
   /** Lỗi không của lệnh nào đang chờ trả lời. */
   onError?: ((err: unknown) => void) | undefined;
   projects: {

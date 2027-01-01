@@ -24,6 +24,8 @@ export type LessonAction = { kind: 'new' } | { kind: 'update' | 'supersede' | 'd
 export interface LessonChoice {
   key: string;
   note: LessonNote;
+  /** Người chốt và ngày chốt của riêng bài này; vắng = theo `LessonStamp`. */
+  decided?: Pick<LessonStamp, 'decidedBy' | 'date'> | undefined;
   id?: MemoryLessonEdit['id'];
   type?: MemoryLessonEdit['type'];
   summary?: MemoryLessonEdit['summary'];

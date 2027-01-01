@@ -16,7 +16,7 @@ it('đủ lệnh và query của plan F17 §5.3', () => {
   expect(names(ENGINE_QUERIES)).toEqual(['board.acceptPreview', 'board.card', 'board.drafts.get', 'board.get', 'board.note.log', 'board.notes', 'board.plan.get', 'board.projects', 'board.status']);
   expect(names(ENGINE_COMMANDS)).toEqual([
     'board.card.accept', 'board.card.comment', 'board.card.move', 'board.card.release', 'board.card.review', 'board.card.save',
-    'board.card.setPrLink', 'board.card.start', 'board.confirmCert', 'board.drafts.create', 'board.join', 'board.leave', 'board.linkProject', 'board.note.add', 'board.note.save', 'board.note.want', 'board.pause',
+    'board.card.setPrLink', 'board.card.start', 'board.confirmCert', 'board.drafts.create', 'board.join', 'board.leave', 'board.linkProject', 'board.note.add', 'board.note.save', 'board.note.want', 'board.notes.decide', 'board.pause',
     'board.plan.discard', 'board.plan.resume', 'board.plan.save', 'board.plan.send', 'board.probe', 'board.resume', 'board.sprint.close', 'board.sprint.open', 'board.stopAll',
   ]);
 });
@@ -132,6 +132,7 @@ it('F13 R1: các event audit có trong danh sách đóng và không nhận nội
     board_drafts_sent: { projectId: c.projectId, source: { kind: 'file', hash: HASH }, items: [[0, id(30)]] },
     board_draft_created: { ...c, source: { kind: 'chat', sessionId: id(20), stepRunId: id(21), turn: 2 }, index: 0, commandId: id(30), number: 21 },
     board_notes_sent: { count: 1 },
+    board_lessons_chosen: { sprintId: id(40), chosen: 2, dropped: 1 },
   };
   expect(Object.keys(BOARD_EVENT_PAYLOAD_SCHEMAS).sort()).toEqual(Object.keys(valid).sort());
   expect(domainEventPayloadSchema('board_card_released')?.safeParse({ ...valid.board_card_released, cause: 'lý do tự gõ' }).success).toBe(false);

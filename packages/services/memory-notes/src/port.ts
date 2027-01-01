@@ -2,7 +2,7 @@
 import { evalWhen, isAgentStep, MEMORY_NOTE_LIMITS, type NOTES_OFF_REASONS, parseWhen, StepRunReasonSchema, stepTakesNotes, type WorkflowStep } from '@aidev/contracts';
 import { type KernelServices, type NotesPort, pinOf, readSnapshot, requireSessionRow, rowBudget, rowUsage, type SessionRow, type Snapshot } from '@aidev/kernel';
 import { agentNotes } from './clean.ts';
-import { usableNotePaths } from './files/paths.ts';
+import { usableNotePaths } from '@aidev/service-memory-lessons';
 import type { NoteStore } from './store.ts';
 
 /** Commit hiện tại của session và mọi file ở đó. null = session không có worktree. */

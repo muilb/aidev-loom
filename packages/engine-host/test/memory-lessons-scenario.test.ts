@@ -26,6 +26,7 @@ async function setup(o: Partial<ScenarioOptions> & { kho?: Record<string, string
     if (!r.output) throw new Error(JSON.stringify(r.error));
     return r.output;
   };
+  const unfinished = async () => (await s.call<ApiOutput<'memory.lessons.unfinished'>>('query', 'memory.lessons.unfinished', { projectId: s.projectId })).items;
   const noteState = (id: string) => s.db.prepare('SELECT state FROM memory_notes WHERE id = ?').get<{ state: string }>(id)?.state;
   /** Người khác đẩy thẳng lên branch base của remote; repo đang mở không đổi. */
   const teammate = (files: Record<string, string>) => {
@@ -37,7 +38,7 @@ async function setup(o: Partial<ScenarioOptions> & { kho?: Record<string, string
   /** Lần fetch trong 60 giây dùng lại kết quả cũ: bỏ qua bằng cách fetch tay. */
   const fetched = () => git(s.repo, 'fetch', '-q', 'origin', '+refs/heads/main:refs/remotes/origin/main');
   const branches = () => git(s.repo, 'for-each-ref', '--format=%(refname:short)', 'refs/heads/aidev').split('\n').filter(Boolean);
-  return { ...s, add, see, sendPr: send, make, noteState, teammate, fetched, branches };
+  return { ...s, add, see, sendPr: send, make, unfinished, noteState, teammate, fetched, branches };
 }
 
 describe('PR bài học (R39)', () => {
@@ -97,6 +98,8 @@ describe('PR bài học (R39)', () => {
     expect(p.files.at(-1)?.text).toContain('Chốt: dev-a, ');
     const made = await s.make(p);
     expect(made).toEqual({ branch: 'aidev/dev-a/memory-1', commitSha: git(s.repo, 'rev-parse', 'aidev/dev-a/memory-1'), prUrl: null });
+    // Commit là kết quả cuối, không phải làm dở.
+    expect(await s.unfinished()).toEqual([]);
     expect(s.db.prepare('SELECT state, decided_by AS who, branch FROM memory_batches').all()).toEqual([{ state: 'committed', who: 'dev-a', branch: made.branch }]);
     await s.call('command', 'memory.note.restore', { projectId: s.projectId, noteId: b });
     expect([a, b, c].map(s.noteState)).toEqual(['chosen', 'open', 'dropped']);
@@ -211,11 +214,14 @@ describe('những gì chặn hoặc làm dở', () => {
 
   it('không đẩy được → báo tên branch, giữ commit; bấm lại thì đẩy đúng commit đó', OPTS, async () => {
     const s = await setup();
-    const p = await s.see({ noteId: await s.add('một') });
+    const noteId = await s.add('một');
+    const p = await s.see({ noteId });
+    expect(await s.unfinished()).toEqual([]);
     const hook = path.join(s.root, 'remote.git', 'hooks', 'pre-receive');
     fs.writeFileSync(hook, '#!/bin/sh\nexit 1\n', { mode: 0o755 });
     expect(await s.sendPr(p)).toMatchObject({ ok: false, error: { code: 'conflict', reason: 'push_failed', details: { branch: 'aidev/dev-a/memory-1' } } });
     const sha = git(s.repo, 'rev-parse', 'aidev/dev-a/memory-1');
+    expect(await s.unfinished()).toEqual([{ batchId: p.batchId, contentHash: p.contentHash, sprintId: null, branch: 'aidev/dev-a/memory-1', commitSha: sha, step: 'push', noteIds: [noteId], decidedAt: expect.any(Number) as number }]);
     fs.rmSync(hook);
     expect(await s.make(p)).toEqual({ branch: 'aidev/dev-a/memory-1', commitSha: sha, prUrl: PR_URL });
     expect([s.remoteRef('aidev/dev-a/memory-1'), s.branches().length]).toEqual([sha, 1]);
@@ -227,8 +233,13 @@ describe('những gì chặn hoặc làm dở', () => {
     const p = await s.see({ noteId: await s.add('một') });
     const first = await s.make(p);
     expect(first).toMatchObject({ prUrl: null, fallbackReason: 'gh_failed' });
+    expect((await s.unfinished()).map((b) => [b.step, b.branch])).toEqual([['pr', first.branch]]);
+    // Quá 30 ngày thì thôi nhắc; commit, branch và việc làm tiếp vẫn còn.
+    s.db.prepare('UPDATE memory_batches SET decided_at = decided_at - ?').run(31 * 86_400_000);
+    expect(await s.unfinished()).toEqual([]);
     broken = false;
     expect(await s.make(p)).toMatchObject({ branch: first.branch, commitSha: first.commitSha, prUrl: PR_URL });
+    expect(await s.unfinished()).toEqual([]);
   });
 
   it('app tắt ngay sau khi host đã tạo PR → bấm lại thì tìm thấy PR đó, không tạo PR thứ hai', OPTS, async () => {

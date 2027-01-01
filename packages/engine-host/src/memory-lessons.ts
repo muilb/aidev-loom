@@ -167,6 +167,7 @@ export function lessonGit(services: KernelServices, d: LessonGitDeps): LessonGit
       await workspace.createBranchAt({ repo: p.path, branch, sha, signal });
       return { branch, sha };
     },
+    hasRemote: (projectId) => hasOrigin(git, project(projectId).path),
     async push({ projectId, branch, sha }) {
       const p = project(projectId);
       if (!(await hasOrigin(git, p.path))) return false;
