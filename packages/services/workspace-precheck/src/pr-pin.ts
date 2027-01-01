@@ -2,13 +2,12 @@
 // của project, không theo PR và không theo branch mà PR nhắm tới.
 import { ApiFailure, apiError, type PR_SOURCE_CHANGED } from '@aidev/contracts';
 import type { ProjectGatePinned, PrTarget } from '@aidev/kernel';
-import type { ProjectRow } from './store.ts';
-import { type WorkspacePrecheckPort, block } from './workspace-precheck.ts';
+import { type PrecheckProject, type WorkspacePrecheckPort, block } from './precheck.ts';
 
 const MOVED: (typeof PR_SOURCE_CHANGED)[number] = 'pr_head_moved';
 
 /** `pinBase`: chốt branch base mặc định của project (fetch, ghi mốc fetch của project). */
-export async function pinPr(port: WorkspacePrecheckPort, row: ProjectRow, pr: PrTarget, pinBase: () => Promise<ProjectGatePinned>): Promise<ProjectGatePinned> {
+export async function pinPr(port: WorkspacePrecheckPort, row: PrecheckProject, pr: PrTarget, pinBase: () => Promise<ProjectGatePinned>): Promise<ProjectGatePinned> {
   const config = await pinBase();
   if (config.blocked || !config.pin) return config;
   const { baseSha: configSha, baseBranch, projectBase, fetchedAt, fetchStale } = config.pin;
