@@ -83,7 +83,8 @@ Có nhiều ghi nhớ giống nhau thì bấm **Nhờ AI gom nhóm** ở màn ch
 
 - Trên nút có ghi gửi gì và cho AI nào. App gửi loại, tiêu đề và ba ô chữ của các ghi nhớ đang hiện; không gửi tên người, thẻ hay đường dẫn.
 - AI chỉ gợi ý. Đọc từng gợi ý rồi bấm **Nhận** hoặc **Bỏ qua**.
-- Nhận nhầm thì bấm **Tách ra** trước khi rời màn. Rời màn rồi thì không lấy lại chữ cũ được.
+- Sang màn khác thì lượt gom vẫn chạy tiếp và vẫn tốn token. Muốn thôi thì bấm **Dừng**.
+- Nhận nhầm thì bấm **Tách ra**, chữ cũ trở lại. Bấm **Thôi chọn**, **Tạo PR sau**, đổi project hoặc đóng app thì không lấy lại chữ cũ được nữa.
 
 ## 7. PR bài học
 
