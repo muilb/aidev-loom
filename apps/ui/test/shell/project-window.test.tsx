@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// T-16-41: cửa sổ theo project — F16 §4.9 (R23–R27), AC-16-19, AC-16-20, AC-16-23, AC-16-25 (phần UI, bridge giả).
+// T-16-41: cửa sổ theo project — F16 §4.9 (R23–R27), AC-16-19, AC-16-20, AC-16-23, AC-16-25 (phần UI, bridge giả), và các dải báo ở khung.
 import type { ApprovalSummary, SessionsTopicEvent, SettingsPatch } from '@aidev/contracts';
 import { act, cleanup, configure, render, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
@@ -168,6 +168,19 @@ describe('AC-16-19: cửa sổ project chỉ có project của nó', () => {
   });
 });
 
+describe('F01 R2: nút + của thư mục project ở cửa sổ chính', () => {
+  it('hộp thoại Session mới chọn đúng project của hàng vừa bấm, không phải project đang chọn trước đó', async () => {
+    const { user } = await open(makeEngine(), { kind: 'main' });
+    for (const [name, id] of [['web-shop', WEB], ['api', API], ['web-shop', WEB]] as const) {
+      await user.click(await screen.findByRole('button', { name: `Session mới trong ${name}` }));
+      const dialog = await screen.findByRole('dialog', { name: 'Session mới' });
+      await waitFor(() => expect(within(dialog).getByRole<HTMLSelectElement>('combobox', { name: 'Project' }).value).toBe(id));
+      await user.click(within(dialog).getByRole('button', { name: 'Huỷ' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    }
+  });
+});
+
 describe('F16 R23: mở project trong cửa sổ mới từ cửa sổ chính', () => {
   it('menu chuột phải và Shift+F10 của thư mục project trong cây', async () => {
     const { user } = await open(makeEngine(), { kind: 'main' });
@@ -231,6 +244,48 @@ describe('AC-16-20: mỗi cửa sổ nhớ vị trí riêng', () => {
     cleanup();
     await open(env, project(API));
     expect((await screen.findByRole('tab', { name: 'Agent' })).getAttribute('aria-selected')).toBe('true');
+  });
+});
+
+describe('F16 R20, R24, R29: dải báo ở khung của cửa sổ project', () => {
+  const interrupted = (env: Env) =>
+    env.engine.handle('session.tree', () =>
+      fakeTree({ projects: [{ project: { id: WEB, name: 'web-shop', path: 'D:\\repos\\web shop' }, roots: [{ ...WEB_NODE, state: 'failed', stateReason: 'interrupted', resumable: true }] }] }),
+    );
+
+  it('R24: session bị gián đoạn → chỉ cửa sổ chính báo; cửa sổ project không báo, không đọc danh sách để đếm', async () => {
+    const env = makeEngine();
+    interrupted(env);
+    const { unmount } = await open(env, { kind: 'main' });
+    expect(await screen.findByText('1 session bị gián đoạn khi thoát app')).toBeTruthy();
+    unmount();
+
+    const own = makeEngine();
+    interrupted(own);
+    await open(own, project(WEB));
+    // Cây vẽ xong session đó rồi mới kết luận: cửa sổ đã có đủ dữ liệu để báo.
+    expect(await screen.findByRole('treeitem', { name: /Sửa giỏ hàng/ })).toBeTruthy();
+    expect(screen.queryByText(/bị gián đoạn khi thoát app/)).toBeNull();
+    expect(own.engine.calls.filter((c) => c.name === 'session.tree' && (c.input as { projectId?: string }).projectId === undefined)).toEqual([]);
+  });
+
+  it('AC-16-26: engine dừng → cửa sổ project cũng báo; hết lượt tự chạy lại thì "Thử lại" gọi main', async () => {
+    const env = makeEngine();
+    const { user } = await open(env, project(WEB));
+    act(() => env.engine.setConnection({ state: 'down', generation: 1, cause: 'exited', restarting: true }));
+    expect(await screen.findByText('Engine đã dừng — đang chạy lại…')).toBeTruthy();
+    act(() => env.engine.setConnection({ state: 'down', generation: 4, cause: 'fatal', restarting: false }));
+    await user.click(await screen.findByRole('button', { name: 'Thử lại' }));
+    await waitFor(() => expect(env.engine.restarts()).toBe(1));
+  });
+
+  it('AC-13-11, AC-16-25: khoá audit hỏng → cửa sổ project cũng báo; "Mở Settings › Bảo mật" mở ở cửa sổ chính, cửa sổ này giữ màn', async () => {
+    Object.assign((globalThis as { aidev?: object }).aidev ?? {}, { audit: { state: async () => ({ status: 'active_key_lost', keyCount: 1 }), rotateKey: vi.fn(), resetKey: vi.fn() } });
+    const { user } = await open(makeEngine(), project(WEB));
+    expect(await screen.findByText(/Không đọc được khoá audit/)).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Mở Settings › Bảo mật' }));
+    expect(focusMain.mock.calls).toEqual([[{ screen: 'settings', location: 'security' }]]);
+    expect(current()).toBe('sessions');
   });
 });
 

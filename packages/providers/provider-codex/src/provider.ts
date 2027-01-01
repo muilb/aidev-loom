@@ -1,14 +1,16 @@
 // Agent provider Codex trên `@openai/codex-sdk` (Codex → Thread.runStreamed), chỉ đọc ở v1 (02 §5, 02 §7.1).
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Codex, type CodexOptions, type ThreadEvent, type ThreadOptions, type TurnOptions } from '@openai/codex-sdk';
+import { Codex, type CodexOptions, type Input, type ThreadEvent, type ThreadOptions, type TurnOptions } from '@openai/codex-sdk';
 import {
   agentError,
   pickAgentEnv,
+  readImages,
   type AgentEvent,
   type AgentProvider,
   type AgentRunInput,
@@ -16,13 +18,13 @@ import {
   type ModelInfo,
 } from '@aidev/contracts';
 import { CODEX_AUTH_ENV, CODEX_MANIFEST, CODEX_SANDBOX, CODEX_STATIC_MODELS, codexModels, codexSupportsProfile, type CodexCatalogModel } from './manifest.ts';
-import { codexError, codexTerminal, codexTurnUsage, isResumeMissing, mapThreadEvent, newCodexState } from './map.ts';
+import { codexCut, codexTerminal, codexTurnUsage, isResumeMissing, mapThreadEvent, newCodexState } from './map.ts';
 import { codexSessionFiles, type CodexThreadDelete } from './session-files.ts';
 import { turnControl, untilStopped } from './turn-control.ts';
 
 /** Phần của Thread / Codex mà provider dùng — chỗ cắm cho fixture replay. */
 export interface CodexThreadLike {
-  runStreamed(input: string, turnOptions?: TurnOptions): Promise<{ events: AsyncGenerator<ThreadEvent> }>;
+  runStreamed(input: Input, turnOptions?: TurnOptions): Promise<{ events: AsyncGenerator<ThreadEvent> }>;
 }
 export interface CodexClientLike {
   startThread(options?: ThreadOptions): CodexThreadLike;
@@ -47,6 +49,11 @@ export interface CodexProviderOptions {
 export function createCodexProvider(opts: CodexProviderOptions = {}): AgentProvider {
   const env = opts.env ?? process.env;
   const auth = (): AuthStatus => codexAuthStatus(env, opts.homeDir ?? os.homedir());
+  const readModels = async (): Promise<ModelInfo[]> => {
+    const list = codexModels(await (opts.catalog ?? (() => codexCatalog(env, undefined, opts.codexPathOverride)))());
+    if (!list.length) throw new Error('catalog của Codex rỗng');
+    return list;
+  };
   let models: Promise<ModelInfo[]> | undefined;
   let modelsFor: AuthStatus['state'] | undefined;
   return {
@@ -56,12 +63,13 @@ export function createCodexProvider(opts: CodexProviderOptions = {}): AgentProvi
       const { state } = auth();
       if (state !== modelsFor) models = undefined;
       modelsFor = state;
-      models ??= (opts.catalog ?? (() => codexCatalog(env, undefined, opts.codexPathOverride)))()
-        .then(codexModels)
-        .then((list) => (list.length ? list : CODEX_STATIC_MODELS))
-        .catch(() => CODEX_STATIC_MODELS);
+      models ??= readModels().catch(() => CODEX_STATIC_MODELS);
       return models;
     },
+    readModels,
+    fallbackModels: CODEX_STATIC_MODELS,
+    accountMark: () => codexAccountMark(env, opts.homeDir ?? os.homedir()),
+    accountMarkCanDrift: envKey(env) === undefined,
     authStatus: () => Promise.resolve(auth()),
     run: (input) => runCodex(input, opts, env),
     // F06 R17, F13 R9: dọn rollout của các thread aidev đã ghi (T-06-43).
@@ -80,11 +88,24 @@ export function createCodexProvider(opts: CodexProviderOptions = {}): AgentProvi
  * (nguyên văn); hướng dẫn đăng nhập do UI dịch từ `manifest.auth.loginHintKey` kèm `loginCommand` (NFR-10, AC-12-41).
  */
 export function codexAuthStatus(env: Readonly<Record<string, string | undefined>>, home: string): AuthStatus {
-  const key = ['OPENAI_API_KEY', 'CODEX_API_KEY'].find((k) => (env[k] ?? '').trim() !== '');
+  const key = envKey(env);
   if (key) return { state: 'ok', method: 'env-key', detail: key };
-  const dir = env['CODEX_HOME']?.trim() || path.join(home, '.codex');
-  if (fs.existsSync(path.join(dir, 'auth.json'))) return { state: 'ok', method: 'cli-login' };
+  if (fs.existsSync(loginFile(env, home))) return { state: 'ok', method: 'cli-login' };
   return { state: 'missing' };
+}
+
+const envKey = (env: Readonly<Record<string, string | undefined>>) => ['OPENAI_API_KEY', 'CODEX_API_KEY'].find((k) => (env[k] ?? '').trim() !== '');
+const loginFile = (env: Readonly<Record<string, string | undefined>>, home: string) => path.join(env['CODEX_HOME']?.trim() || path.join(home, '.codex'), 'auth.json');
+
+/**
+ * Dấu nhận tài khoản (F12 R6). `auth.json` chứa khoá đăng nhập nên không mở ra đọc, chỉ xem lúc ghi và cỡ: CLI tự làm mới đăng nhập thì dấu
+ * cũng đổi, khi đó đọc lại danh sách một lần.
+ */
+export function codexAccountMark(env: Readonly<Record<string, string | undefined>>, home: string): string | null {
+  const key = envKey(env);
+  const file = key ? undefined : fs.statSync(loginFile(env, home), { throwIfNoEntry: false });
+  if (!key && !file) return null;
+  return createHash('sha256').update(key ? `${key}:${env[key]}` : `login:${file?.mtimeMs}/${file?.size}`).digest('hex').slice(0, 16);
 }
 
 /** Gói native của Codex theo nền tảng, như `@openai/codex-sdk` tìm (`findCodexPath`). */
@@ -206,6 +227,13 @@ export function buildThreadOptions(input: AgentRunInput, cwd: string = input.cwd
   };
 }
 
+/** Prompt của lượt; có ảnh đính kèm (F18 R15) thì kèm đường dẫn. Kiểm trước là file đọc được: không gửi thiếu ảnh. */
+async function codexInput({ prompt, attachments = [] }: AgentRunInput): Promise<Input> {
+  if (attachments.length === 0) return prompt;
+  await readImages(attachments, (a) => fs.promises.access(a.path, fs.constants.R_OK));
+  return [{ type: 'text', text: prompt }, ...attachments.map((a) => ({ type: 'local_image' as const, path: a.path }))];
+}
+
 async function* runCodex(input: AgentRunInput, opts: CodexProviderOptions, env: Readonly<Record<string, string | undefined>>): AsyncGenerator<AgentEvent> {
   const st = newCodexState();
   if (!codexSupportsProfile(input.profile)) {
@@ -222,7 +250,7 @@ async function* runCodex(input: AgentRunInput, opts: CodexProviderOptions, env: 
     if (!ctl.reason()) {
       const client = (opts.codex ?? ((o: CodexOptions) => new Codex(o)))(buildCodexClientOptions(input, opts, env));
       const thread = input.resumeSessionId ? client.resumeThread(input.resumeSessionId, buildThreadOptions(input, emptyDir)) : client.startThread(buildThreadOptions(input, emptyDir));
-      const { events } = await thread.runStreamed(input.prompt, {
+      const { events } = await thread.runStreamed(await codexInput(input), {
         signal: ctl.controller.signal,
         ...(input.outputSchema ? { outputSchema: input.outputSchema } : {}),
       });
@@ -241,7 +269,7 @@ async function* runCodex(input: AgentRunInput, opts: CodexProviderOptions, env: 
   const why = ctl.reason();
   if (why) yield agentError(why, why === 'timeout' ? `codex: hết ${input.limits.timeoutMin} phút` : 'codex: aborted');
   else if (thrown !== undefined && !st.failure) {
-    yield isResumeMissing(thrown, input.resumeSessionId) ? agentError('session_not_found', thrown) : codexError(thrown);
+    yield isResumeMissing(thrown, input.resumeSessionId) ? agentError('session_not_found', thrown) : codexCut(thrown, st);
   }
   else yield codexTerminal(st, input.outputSchema !== undefined);
 }

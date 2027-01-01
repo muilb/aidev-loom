@@ -1,5 +1,6 @@
 // cleanTree: cây phải đúng là bản checkout của HEAD, kể cả khi git chuyển đổi file theo thuộc tính (02 §6.4, INV-07).
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -91,11 +92,10 @@ describe('hasOddIdent, trackedFiles', () => {
     const pick = (n: number): number => (seed = (seed * 48271) % 2147483647) % n;
     const texts = Array.from({ length: 400 }, () => Array.from({ length: 2 + pick(8) }, () => parts[pick(parts.length)]).join(''));
     write(dir, Object.fromEntries(texts.map((t, i) => [`f${i}`, t])));
-    const plain = tmp('ident thô ');
-    write(plain, Object.fromEntries(texts.map((t, i) => [`f${i}`, t.replace(/\$Id: [0-9a-f]{40} \$/g, '$Id$')])));
+    // Mã băm khi không qua bộ lọc nào, tính thẳng thay vì ghi thêm 400 file: đĩa của máy CI có lúc nghẽn, ca này từng quá 20 giây.
+    const kept = texts.map((t) => t.replace(/\$Id: [0-9a-f]{40} \$/g, '$Id$')).map((t) => createHash('sha1').update(`blob ${Buffer.byteLength(t)}\0${t}`).digest('hex'));
     const names = texts.map((_, i) => `f${i}\n`).join('');
     const seen = (await git.run(dir, ['hash-object', '--stdin-paths'], { stdin: names })).stdout.trim().split('\n');
-    const kept = (await git.run(plain, ['hash-object', '--no-filters', '--stdin-paths'], { stdin: names })).stdout.trim().split('\n');
     expect(texts.map((t, i) => [t, seen[i] !== kept[i]])).toEqual(texts.map((t) => [t, hasOddIdent(t)]));
   });
 
@@ -216,7 +216,7 @@ describe('cleanTree: ident từ mọi nguồn (02 §6.4)', { timeout: 60_000 }, 
         denied = true;
       }
       // Windows và root bỏ qua quyền đọc.
-      if (!denied) return ctx.skip();
+      if (!denied) return ctx.skip('máy này không chặn được bằng quyền đọc');
       await expectRefused(t, 'a.js');
     } finally {
       fs.chmodSync(file, 0o644);

@@ -41,7 +41,7 @@ function useNoticeText() {
 export function useMoveNotice(sprintId: string | null) {
   const text = useNoticeText();
   const [notice, setNotice] = useState<Notice | null>(null);
-  useEffect(() => setNotice(null), [sprintId]);
+  useEffect(() => void setNotice(null), [sprintId]);
   useEffect(() => {
     if (notice === null || !isDone(notice)) return;
     const timer = setTimeout(() => setNotice(null), DONE_MS);

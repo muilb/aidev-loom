@@ -8,7 +8,7 @@ import type { PromptBlob, WorkflowSourcePort } from '@aidev/service-workflow-cat
 import type { WorkflowTextPort } from '@aidev/service-workflow-library';
 import { type PromptFileSource, promptSource } from './prompt-files.ts';
 import type { EngineGit } from './runtime.ts';
-import { localDir, removeFile, UnsafePathError, writeFiles } from './safe-files.ts';
+import { localDir, pathInside, removeFile, UnsafePathError, writeFiles } from './safe-files.ts';
 import type { UserWorkflows } from './user-workflows.ts';
 import { previewPromptText } from './workflow-trust.ts';
 
@@ -20,28 +20,36 @@ export interface WorkflowTextDeps {
   onError?: ((err: unknown) => void) | undefined;
 }
 
-/** Không đủ hay không phải UTF-8 → null: đưa bản méo cho người dùng sửa rồi lưu là mất chữ gốc. */
-function wholeText(blob: PromptBlob): string | null {
-  if (!('data' in blob) || blob.data.length !== blob.bytes || blob.bytes > WORKFLOW_TRUST_LIMITS.promptBytes) return null;
+/** Không phải UTF-8 → null: đưa bản méo cho người dùng sửa rồi lưu là mất chữ gốc. */
+export function utf8Text(data: Uint8Array): string | null {
   try {
-    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(blob.data);
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(data);
   } catch {
     return null;
   }
 }
 
+const wholeText = (blob: PromptBlob): string | null =>
+  !('data' in blob) || blob.data.length !== blob.bytes || blob.bytes > WORKFLOW_TRUST_LIMITS.promptBytes ? null : utf8Text(blob.data);
+
 /** Lỗi đường dẫn thành lỗi của lệnh; câu lỗi không có đường dẫn. */
-function guarded<T>(where: string, fn: () => T): T {
+function guarded<T>(where: string, fn: () => T, verb = 'ghi được vào'): T {
   try {
     return fn();
   } catch (err) {
-    if (err instanceof UnsafePathError) throw new ApiFailure(apiError('unsupported', `Không ghi được vào ${where}: ${err.message}`));
+    if (err instanceof UnsafePathError) throw new ApiFailure(apiError('unsupported', `Không ${verb} ${where}: ${err.message}`));
     throw err;
   }
 }
 
 const dataOf = ({ path: p, text }: { path: string; text: string }) => ({ path: p, data: Buffer.from(text, 'utf8') });
 const OWN = 'thư mục workflows';
+
+/** File prompt đang có trong thư mục của người dùng, đúng tên thật trên đĩa; không có → null, có mà không đọc được đủ → `text` null. */
+export const userPromptReader = (userFiles: UserWorkflows) => (file: string): { text: string | null } | null => guarded(OWN, () => {
+  const at = fs.existsSync(userFiles.dir) ? fs.lstatSync(pathInside(localDir(userFiles.dir), file), { throwIfNoEntry: false }) : undefined;
+  return at ? { text: at.isFile() ? wholeText(userFiles.promptBlob(file)) : null } : null;
+}, 'đọc được từ');
 
 export function workflowTextPort({ db, git, workflows, userFiles, onError }: WorkflowTextDeps): WorkflowTextPort {
   const store = createProjectStore(db);
@@ -68,6 +76,6 @@ export function workflowTextPort({ db, git, workflows, userFiles, onError }: Wor
       return writeFiles(root(), files.map((f) => ({ ...dataOf(f), replace: f.replace, opened: f.opened })));
     }),
     remove: (file) => guarded(OWN, () => removeFile(root(), file)),
-    export: (targetDir, files) => guarded('thư mục đã chọn', () => writeFiles(localDir(targetDir), files.map((f) => ({ ...dataOf(f), replace: false })), { fresh: true })),
+    export: (targetDir, files, avoid) => guarded('thư mục đã chọn', () => writeFiles(localDir(targetDir), files.map((f) => ({ ...dataOf(f), replace: false })), { fresh: true, avoid })),
   };
 }

@@ -38,6 +38,17 @@ const counts = async () => {
 };
 
 describe('màn Bảng việc', () => {
+  it('F17 R44, R47: "Dán bảng hoặc mở file" mở được cả khi mất kết nối; quay lại thì focus về nút menu (T-17-93)', async () => {
+    const { user } = await open({ status: { connection: 'offline' } });
+    await counts();
+    await user.click(screen.getByRole('button', { name: 'Cách khác để thêm việc' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Dán bảng hoặc mở file' }));
+    expect(await screen.findByRole('heading', { name: 'Dán bảng hoặc mở file' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { level: 2, name: /^Backlog/ })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Quay lại bảng' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cách khác để thêm việc' }));
+  });
+
   it('AC-17-35: Ctrl+6 mở bảng của project đang chọn; đổi project ở màn không đổi project đang chọn', async () => {
     const { engine, user } = await open();
     expect(await counts()).toEqual(['1', '1', '1', '1', '1']);

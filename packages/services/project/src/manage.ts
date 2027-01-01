@@ -1,11 +1,12 @@
 // `project.update / remove`, `projects.list`, `projects.health` (F12 R3, R4, R22; F01 R3b).
 import type { ApiOutput, Project, ProjectSettingsPatch } from '@aidev/contracts';
-import type { KernelServices } from '@aidev/kernel';
+import { type KernelServices, redactDeep } from '@aidev/kernel';
 import { projectFail } from './register.ts';
 import { type ConfigGitPort, type ConfigHealth, configHealthOf, isBranchName, readTeamConstraints } from '@aidev/service-config';
+import { redactRemote } from './remote.ts';
 import type { RepoInspector } from './repo-port.ts';
 import { patchProjectSettings, settingsChangeEvents } from './settings.ts';
-import { healthOf, type ProjectRow, type ProjectStore, teamRefOf, toProject, trustOf, withBaseBranch } from './store.ts';
+import { healthOf, isUsable, type ProjectRow, type ProjectStore, teamRefOf, toProject, trustOf, withBaseBranch } from './store.ts';
 import { type TeamLock, assertTeamAllows } from './team-lock.ts';
 
 /** Số session đang chạy / chờ người của từng project (badge R22). Session lưu trữ không tính. */
@@ -20,13 +21,15 @@ export function requireActive(store: ProjectStore, projectId: string): ProjectRo
   return row;
 }
 
+const listable = (store: ProjectStore): ProjectRow[] => store.active().filter(isUsable).slice(0, 500);
+
 export function listProjects(services: Pick<KernelServices, 'db'>, store: ProjectStore): ApiOutput<'projects.list'> {
   const counts = new Map<string, { running: number; waiting: number }>();
   for (const c of services.db.prepare(COUNTS_SQL).all<{ projectId: string; running: number; waiting: number }>()) {
     counts.set(c.projectId, { running: Number(c.running), waiting: Number(c.waiting) });
   }
   return {
-    items: store.active().slice(0, 500).map((row) => ({ project: toProject(row), ...(counts.get(row.id) ?? { running: 0, waiting: 0 }) })),
+    items: listable(store).map((row) => ({ project: toProject(row), ...(counts.get(row.id) ?? { running: 0, waiting: 0 }) })),
   };
 }
 
@@ -69,7 +72,7 @@ export function updateProject(
   };
   services.events.transact((emit) => {
     store.save(next);
-    if (Object.keys(changes).length) emit({ type: 'project_updated', actor: 'user', payload: { projectId: row.id, changes } });
+    if (Object.keys(changes).length) emit({ type: 'project_updated', actor: 'user', payload: { projectId: row.id, changes: redactDeep(changes) } });
     for (const e of settingsEvents) emit(e);
   });
   return toProject(next);
@@ -80,7 +83,7 @@ export function removeProject(services: Pick<KernelServices, 'events' | 'now'>, 
   const row = requireActive(store, projectId);
   services.events.transact((emit) => {
     store.save({ ...row, meta: { ...row.meta, removedAt: services.now() } });
-    emit({ type: 'project_removed', actor: 'user', payload: { projectId: row.id, name: row.name, path: row.path } });
+    emit({ type: 'project_removed', actor: 'user', payload: redactDeep({ projectId: row.id, name: row.name, path: row.path }) });
   });
 }
 
@@ -92,6 +95,16 @@ export async function freshIdentity(repo: Pick<RepoInspector, 'identity'> | unde
   } catch {
     return row.meta.identity;
   }
+}
+
+/**
+ * Remote `origin` thêm sau khi đăng ký (F12 R3): lưu lại, từ lần fetch được kế tiếp cấu hình và quy tắc của nhóm đọc ở `origin/<base>`.
+ * Chỉ theo chiều thêm: đã có remote rồi thì gỡ hay đổi `origin` trong repo không làm app quay về đọc branch trên máy.
+ */
+export async function withNewRemote(db: KernelServices['db'], store: ProjectStore, repo: Pick<RepoInspector, 'remote'> | undefined, row: ProjectRow): Promise<ProjectRow> {
+  if (!repo || row.meta.remote !== null) return row;
+  const remote = redactRemote(await repo.remote(row.path).catch(() => null));
+  return remote === null ? row : (db.tx(() => store.patch(row.id, ({ meta }) => ({ remote: meta.remote ?? remote }))) ?? row);
 }
 
 /** Phần sức khoẻ của `service-config` (`requires`, major lạ, local khác bản nhóm; T-12-44); đọc lỗi → giữ giá trị cũ. */
@@ -123,8 +136,9 @@ export async function projectsHealth(
   deps: HealthDeps,
   projectId: string | undefined,
 ): Promise<ApiOutput<'projects.health'>> {
-  const rows = projectId === undefined ? store.active().slice(0, 500) : [requireActive(store, projectId)];
-  const one = async (row: ProjectRow): Promise<ApiOutput<'projects.health'>['items'][number]> => {
+  const rows = projectId === undefined ? listable(store) : [requireActive(store, projectId)];
+  const one = async (saved: ProjectRow): Promise<ApiOutput<'projects.health'>['items'][number]> => {
+    const row = await withNewRemote(services.db, store, deps.repo, saved);
     const [identity, configHealth] = await Promise.all([freshIdentity(deps.repo, row), freshConfigHealth(deps, row)]);
     let current = row;
     if (JSON.stringify([identity, configHealth]) !== JSON.stringify([row.meta.identity, row.meta.configHealth])) {

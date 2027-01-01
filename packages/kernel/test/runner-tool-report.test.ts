@@ -74,3 +74,13 @@ describe('kernel/runner — báo tool call đã chạy xong (T-15-12)', () => {
     expect(ch.row(s.id).usage).not.toHaveProperty('memory');
   });
 });
+
+it('INV-12: provider không tự che lý do chặn → event tool_blocked vẫn che khoá', async () => {
+  ch = boot();
+  // Khoá giả dựng lúc chạy để secret-scan không báo nhầm.
+  const reason = `không được chạy với ghp_${'a1B2'.repeat(9)}`;
+  ch.fake.push(() => [call('t1', 'Bash', { command: 'x' }), { type: 'tool_blocked', id: 't1', name: 'Bash', rule: 'guard', reason }, ...reply('xong')]);
+  await ch.create('chạy');
+  await ch.settle();
+  expect(ch.committed.find((e) => e.type === 'tool_blocked')?.payload).toMatchObject({ tool: 'Bash', reason: 'không được chạy với [REDACTED]' });
+});

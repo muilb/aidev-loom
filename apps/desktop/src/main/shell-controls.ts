@@ -5,17 +5,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  type ApprovalsTopicEvent, type EngineApi, GLOBAL_SHORTCUTS, type SlotsTopicEvent, redactSecrets,
+  type ApprovalsTopicEvent, type EngineApi, GLOBAL_SHORTCUTS, type SlotsTopicEvent,
 } from '@aidev/contracts';
 import { type BrowserWindow, Menu, type NativeImage, Notification, Tray, app, nativeImage } from 'electron';
 import { listActiveSessions } from './active-sessions.ts';
 import type { SubscriptionHub } from './bridge.ts';
 import type { DraftCounts } from './draft-counts.ts';
 import { type ActiveSessions, type CloseAction, type Lifecycle, type LifecycleDeps, createLifecycle, keyEventsFor } from './lifecycle.ts';
-import type { Log } from './log.ts';
+import { errorText, type Log } from './log.ts';
 import { OVERLAY_SIZE, type Overlay, type OverlayState, createOverlay, overlayBitmap } from './overlay.ts';
 import { type OsNotice, createNotifier } from './os-notify.ts';
-import { askDiscard, askQuit, showWaiting } from './quit-dialog.ts';
+import { askDiscard, askQuit, askReload, showWaiting } from './quit-dialog.ts';
 import { type MainStrings, TRAY_ICON_PNG_BASE64, mainStrings } from './strings.ts';
 import { TRAY_REFRESH_MS, createCoalescer } from './tray-status.ts';
 import type { WorkWindows } from './work-windows.ts';
@@ -44,6 +44,8 @@ export interface ShellControls {
   dropTray(): void;
   /** Hộp "Bỏ thay đổi / Ở lại" (F12 R25); `true` = bỏ. */
   confirmDiscard(win: BrowserWindow | null, count: number, why: 'quit' | 'close'): Promise<boolean>;
+  /** Cửa sổ trắng liên tiếp (T-12-76): `true` = tải lại nữa. */
+  confirmReload(win: BrowserWindow | null): Promise<boolean>;
   /** Số lần nhận push `slots` thật từ engine (engine-host đẩy trạng thái đầu khi subscribe). */
   slotsPushes(): number;
   /** Tooltip (= dòng đầu menu) đang hiện trên khay và lúc vẽ (ms epoch); `null` khi không có khay. */
@@ -131,7 +133,7 @@ function approvalNotices(
     // Bản E2E chỉ ghi lại (T-04-27, T-16-28 đếm qua móc), không gửi thông báo thật.
     show: __AIDEV_E2E__ ? (notice, onClick) => void recorded.push({ notice, onClick }) : showOsNotice,
     open: (target) => void opts.windows.navigate(target),
-    onError: (err) => opts.log('notify:error', { message: redactSecrets(err instanceof Error ? err.message : String(err)) }),
+    onError: (err) => opts.log('notify:error', { message: errorText(err) }),
   });
   return {
     notices: () => recorded.map((r) => r.notice),
@@ -209,11 +211,12 @@ function quitDialogs(
   windows: ShellControlsOptions['windows'],
   strings: () => MainStrings,
   refreshStrings: () => Promise<unknown>,
-): Pick<ShellControls, 'confirmDiscard'> & Pick<LifecycleDeps, 'confirmQuit' | 'showWaiting'> {
+): Pick<ShellControls, 'confirmDiscard' | 'confirmReload'> & Pick<LifecycleDeps, 'confirmQuit' | 'showWaiting'> {
   const fresh = async (): Promise<MainStrings> => (await refreshStrings().catch(() => undefined), strings());
   return {
     confirmQuit: async (active, titles) => askQuit(windows.current(), await fresh(), active, titles),
     confirmDiscard: async (win, count, why) => askDiscard(win, await fresh(), count, why),
+    confirmReload: async (win) => askReload(win, await fresh()),
     showWaiting: (steps, signal) => showWaiting(windows.current(), strings(), steps, signal),
   };
 }
@@ -293,7 +296,7 @@ export function installShellControls(opts: ShellControlsOptions): ShellControls 
   const overlay = taskbarOverlay(opts.windows, () => strings, settings);
   const topics = listenTopics(opts.hub, lifecycle, refreshTray, (n) => (overlay.setCount(n), (pendingApprovals = n)));
   return {
-    lifecycle, tray: () => tray, showWindow, dropTray, confirmDiscard: dialogs.confirmDiscard, trayStatus: () => trayStatus, overlay: () => overlay.state(), ...topics,
+    lifecycle, tray: () => tray, showWindow, dropTray, confirmDiscard: dialogs.confirmDiscard, confirmReload: dialogs.confirmReload, trayStatus: () => trayStatus, overlay: () => overlay.state(), ...topics,
     ...approvalNotices(opts, settings),
     attachWindow: (win) => void win.on('show', () => overlay.onShown()).on('focus', () => overlay.reapply()),
   };

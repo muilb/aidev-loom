@@ -3,6 +3,7 @@
 import { Suspense, useCallback, useEffect, useReducer, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from 'react';
 import { Tooltip } from 'radix-ui';
 import { useTranslation } from 'react-i18next';
+import { RenderGuard } from '../components/RenderGuard.tsx';
 import { NewSessionShellBinding } from '../dialogs/new-session/ShellBinding.tsx';
 import { getScreen, type ScreenId } from '../screens/registry.ts';
 import { ScreenScope, ShellContext, type ShellApi } from './context.tsx';
@@ -18,6 +19,7 @@ import { SidebarResizer } from './SidebarResizer.tsx';
 import { StatusBar } from './status/StatusBar.tsx';
 import { useGlobalShortcuts } from './useGlobalShortcuts.ts';
 import { openFromMain, useOpenOldest } from './useOpenOldest.ts';
+import { usePreloadScreens } from './usePreloadScreens.ts';
 import { MAIN_WINDOW, useShellApi } from './useShellApi.ts';
 import { useMainWindowNavigation } from './window-bridge.ts';
 import './shell.css';
@@ -45,11 +47,12 @@ export function Shell({ initialScreen, initialState, showIconLabels = false, onS
   const rootRef = useRef<HTMLDivElement>(null);
   useGlobalShortcuts(rootRef, api);
   useOpenOldest(api);
+  usePreloadScreens(state.active);
   // Nhận điều hướng từ cửa sổ khác (focusMain → onNavigate, R12, R26) và từ thông báo OS (R11).
   useMainWindowNavigation((nav) => openFromMain(api, nav));
   const onChange = useRef(onStateChange);
   onChange.current = onStateChange;
-  useEffect(() => onChange.current?.(state), [state]);
+  useEffect(() => void onChange.current?.(state), [state]);
 
   const active = getScreen(state.active);
   const shown = api.sidebarShown;
@@ -86,15 +89,19 @@ export function Shell({ initialScreen, initialState, showIconLabels = false, onS
                 <SidebarResizer width={sidebar.width} controls={SIDEBAR_ID} onResize={(width) => dispatch({ type: 'setSidebarWidth', screen: state.active, width })} />
               ) : null}
               <main className="shell-main" data-region="main" tabIndex={-1} onPointerDown={overlayClose.onMainPointerDown}>
-                <EngineDownBanner />
-                <AuditKeyBanner />
-                {api.windowKind === 'main' ? <InterruptedBanner /> : null}
+                <RenderGuard area="banner">
+                  <EngineDownBanner />
+                  <AuditKeyBanner />
+                  {api.windowKind === 'main' ? <InterruptedBanner /> : null}
+                </RenderGuard>
                 {state.visited.map((id) => (
                   <ScreenHost key={id} screen={id} active={id === state.active} sidebarTarget={targets.get(id)} />
                 ))}
               </main>
               <footer className="shell-statusbar" aria-label={t('f16:statusBar.label')} data-region="statusbar" tabIndex={-1}>
-                <StatusBar />
+                <RenderGuard area="statusbar">
+                  <StatusBar />
+                </RenderGuard>
               </footer>
             </div>
           </Tooltip.Provider>
@@ -130,9 +137,11 @@ export function ScreenHost({ screen, active, sidebarTarget }: { screen: ScreenId
   return (
     <div className="shell-screen" hidden={!active} data-screen={screen}>
       <ScreenScope screen={screen} sidebarTarget={sidebarTarget}>
-        <Suspense fallback={<p role="status">{t('common:status.loading')}</p>}>
-          <Screen />
-        </Suspense>
+        <RenderGuard area="screen">
+          <Suspense fallback={<p role="status">{t('common:status.loading')}</p>}>
+            <Screen />
+          </Suspense>
+        </RenderGuard>
       </ScreenScope>
     </div>
   );

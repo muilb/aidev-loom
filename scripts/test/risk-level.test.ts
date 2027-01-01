@@ -64,12 +64,16 @@ describe('risk-level — 03 §11.2', () => {
       // ADR-014 §2: bốn package mới (T-06-44).
       'packages/services/decisions/src/a.ts', 'packages/services/audit/src/a.ts', 'packages/services/review/package.json',
       'packages/services/config/src/a.ts',
+      // ADR-034: phần tin cậy lệnh tách từ `config` (T-10-53).
+      'packages/services/config-trust/src/a.ts',
       // ADR-018 §4: phần truy xuất memory (T-15-26).
       'packages/services/memory-retrieval/src/a.ts',
       // ADR-027: phần finding tách từ `review` (T-07-03).
       'packages/services/findings/src/a.ts',
       // ADR-028: workflow của người dùng (T-05-19).
       'packages/services/workflow-library/src/a.ts',
+      // ADR-032: ảnh và file đính kèm (T-18-03).
+      'packages/services/attachments/src/a.ts',
     ]) {
       expect(classifyPath(p, 'M').level, p).toBe(2);
     }
@@ -79,11 +83,25 @@ describe('risk-level — 03 §11.2', () => {
     expect(classifyPath('packages/services/views/test/tree.test.ts', 'A').level).toBe(0);
   });
 
+  it('ADR-035: services/session-views là mức 1 như services/views, quy tắc chung vẫn nâng lên mức 2', () => {
+    expect(classifyPath('packages/services/session-views/src/diff.ts', 'M')).toMatchObject({ level: 1, rule: expect.stringContaining('ADR-035') });
+    for (const p of ['packages/services/session-views/src/git-config-failure.ts', 'packages/services/session-views/src/guard.ts', 'packages/services/session-views/migrations/001.sql', 'packages/services/session-viewsx/src/a.ts']) {
+      expect(classifyPath(p, 'M').level, p).toBe(2);
+    }
+  });
+
   it('ADR-019 §2: trạm tin và service-board là mức 2, kể cả khi chỉ thêm test', () => {
     for (const p of ['apps/station/src/index.ts', 'apps/station/test/store.test.ts', 'packages/services/board/src/index.ts', 'packages/services/station-link/src/pin.ts', 'packages/services/board-take/src/taker.ts', 'packages/services/board-claims/src/claim.ts', 'packages/station-board/src/store/schema.ts']) {
       expect(classifyPath(p, 'A').level, p).toBe(2);
     }
     expect(classifyPath('apps/station/src/index.ts', 'M').rule).toContain('apps/station');
+  });
+
+  it('ADR-038 §B3: gói tách từ lõi là mức 2 theo luật riêng, kể cả khi chỉ thêm hay sửa một file test', () => {
+    for (const status of ['A', 'M'] as const) {
+      expect(classifyPath('packages/guard/test/paths.test.ts', status)).toMatchObject({ level: 2, rule: 'guard (tách từ kernel, ADR-038)' });
+      expect(classifyPath('packages/event-log/test/log.test.ts', status)).toMatchObject({ level: 2, rule: 'event-log (tách từ kernel, ADR-038)' });
+    }
   });
 
   it('ADR-013 §5: quy tắc chung vẫn nâng services/views lên mức 2', () => {

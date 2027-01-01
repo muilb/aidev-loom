@@ -1,5 +1,8 @@
 import fs from 'node:fs';
+import net from 'node:net';
 import path from 'node:path';
+import { createProcessRunner } from '@aidev/adapter-process';
+import type { ProcessRunner } from '@aidev/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDefaultGit, createRepoInspector, stripCredentials } from '../src/index.ts';
 import { initRepo, tmp } from './helpers.ts';
@@ -9,13 +12,33 @@ const prevGlobal = process.env.GIT_CONFIG_GLOBAL;
 const prevNoSystem = process.env.GIT_CONFIG_NOSYSTEM;
 let globalCfg: string;
 
-function kit() {
+function kit({ runner, ...o }: { remoteHeadTimeoutMs?: number; runner?: ProcessRunner } = {}) {
   const { git } = createDefaultGit({
     emptyHooksDir: path.join(tmp('f12 hooks '), 'empty'),
     extraConfig: { 'commit.gpgsign': 'false', 'core.autocrlf': 'false', 'protocol.file.allow': 'always' },
     passEnv: ['GIT_CONFIG_GLOBAL', 'GIT_CONFIG_NOSYSTEM'],
+    ...(runner ? { runner } : {}),
   });
-  return { git, repo: createRepoInspector({ git }) };
+  return { git, repo: createRepoInspector({ git, ...o }) };
+}
+
+/**
+ * Runner thật, nhưng hạn của `ls-remote` chỉ bắt đầu tính khi remote đã nhận kết nối. Hạn thật tính từ lúc mở process: máy chậm
+ * thì git bị dừng trước khi kịp nối, và test không còn kiểm được remote im lặng.
+ */
+function clockFromConnect(connected: Promise<void>, limits: number[]): ProcessRunner {
+  const real = createProcessRunner();
+  return {
+    ...real,
+    run: async (req) => {
+      if (!req.args.includes('ls-remote')) return real.run(req);
+      limits.push(req.timeoutMs);
+      const stop = new AbortController();
+      void connected.then(() => setTimeout(() => stop.abort(), req.timeoutMs));
+      const res = await real.run({ ...req, timeoutMs: 45_000, signal: stop.signal });
+      return res.outcome === 'aborted' ? { ...res, outcome: 'timeout' } : res;
+    },
+  };
 }
 
 beforeAll(() => {
@@ -52,6 +75,10 @@ describe('adapters/git — kiểm repo khi thêm project (F12 R1)', () => {
       kind: 'ok', hasCommit: true, identity: { name: 'S6 Test', email: 's6@example.invalid' }, remote: null,
       remoteDefaultBranch: null, headBranch: 'main', usesLfs: false, hasSubmodules: false,
     });
+    // T-07-30: remote thêm sau, đọc lại được và bỏ thông tin đăng nhập.
+    expect(await repo.remote(root)).toBeNull();
+    await git.run(root, ['remote', 'add', 'origin', 'https://dev:khoa@example.com/r.git']);
+    expect(await repo.remote(root)).toBe('https://example.com/r.git');
   }, 60_000);
 
   it('AC-12-31 (adapter): repo chưa commit, thiếu user.email → hasCommit false, identity null', async () => {
@@ -77,7 +104,27 @@ describe('adapters/git — kiểm repo khi thêm project (F12 R1)', () => {
     await git.run(root, ['remote', 'set-url', 'origin', path.join(base, 'mất.git')]);
     await git.run(root, ['branch', 'origin/trunk']);
     await git.run(root, ['tag', 'origin/trunk']);
-    expect(await repo.inspect(root)).toMatchObject({ kind: 'ok', remoteDefaultBranch: 'trunk' });
+    expect(await repo.inspect(root)).toMatchObject({ kind: 'ok', remoteDefaultBranch: 'trunk', remoteReachable: false });
+  }, 60_000);
+
+  it('T-12-64: remote nhận kết nối mà không trả lời → hết hạn ngắn thì xong, không có branch mặc định, báo không tới được', async () => {
+    const sockets: net.Socket[] = [];
+    const limits: number[] = [];
+    const server = net.createServer((s) => void sockets.push(s.on('error', () => undefined)));
+    const connected = new Promise<void>((done) => void server.once('connection', () => done()));
+    const { git, repo } = kit({ remoteHeadTimeoutMs: 1_500, runner: clockFromConnect(connected, limits) });
+    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+    try {
+      const root = path.join(tmp(), 'repo');
+      await initRepo(git, root);
+      await git.run(root, ['remote', 'add', 'origin', `http://127.0.0.1:${(server.address() as net.AddressInfo).port}/r.git`]);
+      expect(await repo.inspect(root)).toMatchObject({ kind: 'ok', remoteDefaultBranch: null, remoteReachable: false, headBranch: 'main' });
+      expect(sockets.length).toBeGreaterThan(0);
+      expect(limits, 'chỉ hỏi remote một lần, với hạn ngắn').toEqual([1_500]);
+    } finally {
+      for (const s of sockets) s.destroy();
+      server.close();
+    }
   }, 60_000);
 
   it('remote origin: branch mặc định qua ls-remote, fetch được; URL bỏ thông tin đăng nhập; LFS + submodule', async () => {
@@ -91,10 +138,12 @@ describe('adapters/git — kiểm repo khi thêm project (F12 R1)', () => {
     const root = path.join(base, 'clone');
     await git.run(base, ['clone', '-q', remote, root]);
     const res = await repo.inspect(root);
-    expect(res).toMatchObject({ kind: 'ok', remoteDefaultBranch: 'trunk', usesLfs: true, hasSubmodules: true });
+    expect(res).toMatchObject({ kind: 'ok', remoteDefaultBranch: 'trunk', remoteReachable: true, usesLfs: true, hasSubmodules: true });
     expect(await repo.fetchBranch(root, 'trunk')).toEqual({ ok: true });
-    expect(await repo.fetchBranch(root, 'không-có')).toEqual({ ok: false });
-    expect(await repo.fetchBranch(root, '--upload-pack=x')).toEqual({ ok: false });
+    expect(await repo.fetchBranch(root, 'không-có')).toMatchObject({ ok: false, why: 'no_branch' });
+    expect(await repo.fetchBranch(root, '--upload-pack=x')).toMatchObject({ ok: false, why: 'other' });
+    await git.run(root, ['remote', 'set-url', 'origin', path.join(base, 'mất.git')]);
+    expect(await repo.fetchBranch(root, 'trunk')).toMatchObject({ ok: false, why: 'access' });
     expect(stripCredentials('https://user:tok3n@example.com/a.git')).toBe('https://example.com/a.git');
     expect(stripCredentials('git@example.com:a/b.git')).toBe('git@example.com:a/b.git');
   }, 120_000);

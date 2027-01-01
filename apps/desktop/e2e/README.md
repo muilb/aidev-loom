@@ -55,6 +55,11 @@ Khoá `partial` của kịch bản `aidev/fake-script@1` là danh sách mẩu ch
 Đo bằng DOM, không so ảnh (AC-16-28): mỗi màn của bảng F16 R31 ở cửa sổ 1 280, 1 920, 2 560 px; các nhóm của Settings ở khung
 chính 1 200 và 1 199 px, VI và JA. Thêm màn mới vào bảng R31 thì thêm một lần đo ở đây.
 
+## Kết quả PR khi app không tạo được PR — T-10-29 (`pr-compare.e2e.ts`)
+
+Lệnh tạo PR của project (`.aidev/project.yaml`) chạy lỗi: branch vẫn lên remote, "Chi tiết" có link, hai nút sao chép, lý do và phần cuối stderr
+(AC-10-21). Ảnh sáng và tối, VI / JA chỉ để xem ở artifact `e2e-screens`.
+
 ## Bảng việc nhóm, mức 0 — T-17-33 (`team-board.e2e.ts`)
 
 Trạm thật chạy bằng dòng lệnh của người giữ trạm, ở một tiến trình riêng (`station.ts`): không import `apps/station` (01 §3.1). Cổng do
@@ -71,6 +76,30 @@ Máy tự lấy thẻ đã nhận (AC-17-02, 08, 09). Bước `code` của agent
 nào đang chạy mà không phải canh giờ: ba thẻ chạy lần lượt tới bước duyệt, tạm dừng còn sau khi mở lại app, "Dừng hết" trong 10 giây.
 
 Ảnh chuẩn của màn Bảng việc và Settings › Trạm ở `team-board-shots.e2e.ts`: VI và JA, cửa sổ 1280×800 và 1920×1080.
+
+## Soạn workflow của tôi — T-05-33 (`workflows-edit.e2e.ts`)
+
+Nhân bản `implement`, thêm bước `lint`, lưu rồi chạy tới bước duyệt bằng agent giả (AC-05-01); xuất YAML, không ghi vào repo và không đè file đã
+có (AC-05-07); sửa file bằng chương trình khác khi chưa sửa và khi đang sửa dở, thời hạn 2 giây (AC-05-13). Hộp chọn thư mục của hệ điều hành được
+thay bằng câu trả lời có sẵn. Mở file prompt đang có trên đĩa: chỉ ghi đè đúng bản đã mở, workflow khác đang dùng thì mang chữ sang tên khác
+(T-05-38). Ảnh chuẩn VI / JA: màn soạn có lỗi, chạy thử, hỏi khi file đổi.
+
+## Bắt đầu session từ một PR — T-10-62 (`start-from-pr.e2e.ts`)
+
+`gh` giả trả một PR đang mở theo khuôn GraphQL của GitHub; `origin` ghi link GitHub nhưng git đi về remote bare trên máy. Chọn PR, bỏ một bình
+luận, đồng ý chạy `check`; PR có commit mới ngay trước lúc bấm thì phải xem và đồng ý lại; review xong hiện nhận xét ở tab Kiểm tra; "Chạy lại"
+mở đúng PR đó. Không có ảnh chuẩn.
+
+## "Nhờ AI review" từ thẻ — T-10-62 (`team-board-ask-ai.e2e.ts`)
+
+Trạm thật và `gh` giả: thẻ có link PR và một bình luận, bấm nút trên thẻ thì hộp Session mới có đủ PR, nội dung thẻ và bình luận; session xong
+mà thẻ trên trạm không đổi (AC-17-62). Không có ảnh chuẩn.
+
+## Đăng nhận xét lên PR và phía người viết — T-10-66 (`pr-review-post.e2e.ts`)
+
+Đủ một vòng với `gh` giả: `implement` mở PR, một session khác review PR đó, xem trước rồi đăng một nhận xét; nhận xét thứ hai GitHub đã nhận
+nhưng app mất câu trả lời, "Kiểm tra lại" tìm thấy và không đăng thêm; người viết thấy góp ý có nhãn "AI", không chọn sẵn, chọn rồi giao sửa
+(AC-10-56, 57, 58, 61). Không gọi GitHub. Không có ảnh chuẩn.
 
 ## Lập sprint — T-17-81 (`sprint-plan.e2e.ts`)
 
@@ -116,3 +145,14 @@ Test dùng `shot` phải khởi động app với `SHOT_ARGS` và gắn tag `SHO
 3. Tải artifact, chép các PNG vào `apps/desktop/e2e/__screenshots__/<file test>/` (ghi đè), **xem từng ảnh**
    (không chữ tràn / cắt, JA không ra ô vuông), rồi commit vào PR.
    Hoặc: `gh run download <run-id> -n e2e-screenshot-baselines -D apps/desktop/e2e/__screenshots__`.
+
+## Đính kèm — T-18-13 (`attachments.e2e.ts`)
+
+Dùng clipboard thật của máy và đường kéo thả của Chromium (CDP `Input.dispatchDragEvent`), nên đừng chép dán gì trong lúc test chạy.
+Khoá `record` của kịch bản `aidev/fake-script@1` (đường dẫn tuyệt đối) nhận mỗi lượt một dòng JSON `{stepId, attempt, prompt, images}`:
+đúng prompt và ảnh provider giả nhận được.
+
+## Nhập kit YAML — T-05-57 (`workflow-kit.e2e.ts`)
+
+Kit sinh trong thư mục tạm có đủ ca của AC-05-25 đến AC-05-27: file hỏng, trùng workflow có sẵn của app, đuôi `.yml`, thư mục con. Đi từ bảng kiểm tới
+lúc một workflow chạy được, còn các workflow khác vẫn bị từ chối (INV-21). Kit đặt trong `.aidev/workflows/` (AC-05-29) kiểm ở `engine-host/test/workflow-kit.test.ts`.

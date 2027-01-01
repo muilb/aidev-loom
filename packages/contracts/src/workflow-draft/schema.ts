@@ -1,8 +1,8 @@
-// Khuôn workflow gửi cho AI (F04 R12): lấy từ `workflowJsonSchemas`, bỏ những chỗ bản AI viết không được dùng và phần thừa, để vừa trần phần kèm.
-import { workflowJsonSchemas } from '../workflow-steps.ts';
+// Khuôn workflow gửi cho AI (F04 R12): lấy từ `workflow.schema` của engine, bỏ những chỗ bản AI viết không được dùng và phần thừa, để vừa trần phần kèm.
+import type { workflowJsonSchemas } from '../workflow-steps.ts';
 
 type Json = null | string | number | boolean | Json[] | { [k: string]: Json };
-type Schemas = ReturnType<typeof workflowJsonSchemas>;
+export type WorkflowJsonSchemas = ReturnType<typeof workflowJsonSchemas>;
 
 /** `agent`: chọn model. `policy`: do app chèn. `loop`: chỉ của chat. */
 const HIDDEN_FIELDS: ReadonlySet<string> = new Set(['agent', 'policy', 'loop']);
@@ -25,8 +25,7 @@ function trim(v: Json, named = false): Json {
   }));
 }
 
-let cached: Schemas | undefined;
-export function aiWorkflowSchemas(): Schemas {
-  cached ??= trim(workflowJsonSchemas() as unknown as Json, false) as unknown as Schemas;
-  return cached;
+/** Nhận khuôn từ ngoài vào: gói giao diện không có phần sinh JSON Schema của zod (`dropUnusedParts`). */
+export function aiWorkflowSchemas(full: WorkflowJsonSchemas): WorkflowJsonSchemas {
+  return trim(full as unknown as Json) as unknown as WorkflowJsonSchemas;
 }

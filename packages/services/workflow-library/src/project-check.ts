@@ -2,7 +2,7 @@
 // Không có luật riêng: gọi đúng các hàm mà `session.create` và Xem trước dùng, ở đây chỉ đổi kết quả thành lỗi có đường dẫn và gợi ý.
 import { AGENT_ROLES, type ApiError, ApiFailure, type AppSettings, isAgentStep, stepRoleUses, type Workflow, type WorkflowDraftIssue } from '@aidev/contracts';
 import type { ProviderRegistry } from '@aidev/kernel';
-import { type AgentServices, loadProjectLayer, type ProjectAgentConfig, type ProjectAgentLayer, requireProviders } from '@aidev/service-agents';
+import { type AgentServices, loadProjectLayer, type ProjectAgentConfig, type ProjectAgentLayer, requireProviders, roleRefusal } from '@aidev/service-agents';
 import { createSettingsStore } from '@aidev/service-settings';
 import { checkProject, resolveWorkflowAgents, type WorkflowProblem, workflowRoleIssues } from '@aidev/service-workflow-catalog';
 import { nearest } from './suggest.ts';
@@ -42,6 +42,8 @@ const pathOf = (key: string) => key.split('.').map((k) => (/^\d+$/.test(k) ? Num
 
 const ROLE_TEXT: Readonly<Record<string, string>> = {
   role_capability: 'chuỗi agent của vai trò này trong .aidev/roles.yaml có provider không ghi được file',
+  roles_file_invalid: 'file .aidev/roles.yaml của project không đọc được nên không dùng được vai trò tuỳ chỉnh',
+  role_instructions_invalid: 'vai trò này trong .aidev/roles.yaml có khai file hướng dẫn nhưng khai sai',
   role_needs_implementer: 'bước ghi file cần vai trò có base implementer',
   role_needs_assistant: 'bước chat cần vai trò có base assistant',
   role_needs_reviewer: 'bước review cần vai trò có base reviewer',
@@ -50,7 +52,7 @@ const ROLE_TEXT: Readonly<Record<string, string>> = {
 
 function roleProblems(w: Workflow, scope: Scope): Found[] {
   const { settings, project } = scope;
-  const custom = [...(settings.agents.customRoles ?? []), ...(project?.roles ?? [])].map((r) => r.id).filter((id) => !project?.rejected?.includes(id));
+  const custom = [...(settings.agents.customRoles ?? []), ...(project?.roles ?? [])].map((r) => r.id).filter((id) => roleRefusal(id, project) === null);
   const roleAt = new Map(stepRoleUses(w).map((u) => [u.at, u.role]));
   return Object.entries(workflowRoleIssues(w, scope)).map(([key, code]) => {
     const path = pathOf(key);
@@ -66,12 +68,17 @@ async function providerProblems(w: Workflow, scope: Scope, skip: ReadonlySet<num
   const allowed = scope.project?.restrictProviders;
   if (!allowed) return [];
   const agents = await resolveWorkflowAgents({ ...w, steps: w.steps.filter((_, i) => !skip.has(i)) }, scope);
-  return agents.flatMap(({ step, resolution: { selected, skipped } }) => {
+  return agents.flatMap(({ step, resolution: { selected, skipped, reviewer } }): Found[] => {
     if (selected !== null || !skipped.every((x) => x.reason === 'team_restricted')) return [];
     const i = w.steps.findIndex((s) => s.id === step);
     const s = w.steps[i];
+    const text = `ràng buộc nhóm chỉ cho provider ${allowed.join(', ')}`;
+    if (reviewer !== undefined) {
+      const n = Number(reviewer.split('#')[1]);
+      return [{ path: ['steps', i, 'with', 'reviewers', n - 1], code: 'team_restricted', text: `bước ${step}, reviewer ${n}: ${text}` }];
+    }
     const own = s !== undefined && isAgentStep(s) && s.with.agent !== undefined;
-    return [{ path: ['steps', i, 'with', own ? 'agent' : 'role'], code: 'team_restricted', text: `bước ${step}: ràng buộc nhóm chỉ cho provider ${allowed.join(', ')}` }];
+    return [{ path: ['steps', i, 'with', own ? 'agent' : 'role'], code: 'team_restricted', text: `bước ${step}: ${text}` }];
   });
 }
 

@@ -8,6 +8,7 @@ import { SaveBar } from '../../components/SaveBar.tsx';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { reread } from '../../engine/reread.ts';
 import { toApiError } from '../../engine/transport.ts';
+import { whileOpen } from '../../engine/while-open.ts';
 import { editField, useDraft } from '../../shell/drafts.ts';
 import { useCoalescedTopic } from '../../shell/status/useCoalescedTopic.ts';
 import { Columns } from './Columns.tsx';
@@ -26,7 +27,7 @@ function useProviderLoad() {
   const engine = useEngine();
   const qc = useQueryClient();
   const live = useCoalescedTopic('slots', null, keepLatest);
-  const status = useQuery({ queryKey: ['providers.status', {}], queryFn: () => engine.call('providers.status', {}), refetchOnMount: 'always' });
+  const status = useQuery({ queryKey: ['providers.status', {}], ...whileOpen(() => engine.call('providers.status', {})) });
   const limitedAt = (live?.providers ?? []).map((p) => p.rateLimitedUntil ?? '').join();
   useEffect(() => {
     if (/\d/.test(limitedAt)) void reread(qc, ['providers.status']);

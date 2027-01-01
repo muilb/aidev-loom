@@ -24,7 +24,7 @@ function setup(patch: Partial<PrFeedbackView> = {}, lng: 'vi' | 'ja' = 'vi') {
   const engine = createFakeEngine();
   const set = registerFakePrFeedback(engine, S, patch);
   const navigate = vi.fn();
-  const shell = { windowKind: 'main', windowProjectId: null, navigate } as unknown as ShellApi;
+  const shell = { windowKind: 'main', windowProjectId: null, selectedProjectId: S.projectId, setExtra: vi.fn(), navigate } as unknown as ShellApi;
   renderWithEngine(<ShellContext.Provider value={shell}><SessionHeader session={S} /></ShellContext.Provider>, { engine, lng });
   const started = () => engine.calls.filter((c) => c.name === 'pr.feedback.start').map((c) => c.input);
   return { engine, set, navigate, started, user: userEvent.setup() };
@@ -62,6 +62,18 @@ describe('dòng góp ý ở header', () => {
   it('AC-03-29: chỉ còn góp ý đã giao hoặc của bot → còn nút, không ghi số mới', async () => {
     setup({ entries: VIEW.entries.slice(3) });
     expect((await screen.findByRole('button', { name: 'Xem góp ý' })).parentElement?.textContent).toBe('1 người yêu cầu sửaXem góp ý');
+  });
+
+  it('AC-10-61: góp ý do AI đăng mang nhãn "AI", không chọn sẵn, không tính là mới; chọn rồi giao được', async () => {
+    const { ui, user, give, started } = await open({ entries: [fakeEntry(1, { ai: true, body: 'AI: thiếu test' }), fakeEntry(2)] });
+    expect(screen.getByText('1 góp ý mới')).toBeTruthy();
+    expect(ui.getAllByText('AI')).toHaveLength(1);
+    expect(checked(ui).slice(0, 2)).toEqual([false, true]);
+    await user.click(ui.getAllByRole('checkbox')[0] as HTMLElement);
+    await user.click(ui.getAllByRole('checkbox')[1] as HTMLElement);
+    expect(preview(ui)).toContain('AI: thiếu test');
+    await user.click(give());
+    expect(started()).toMatchObject([{ items: [{ id: 'C_1' }] }]);
   });
 
   it('AC-03-29: góp ý bị sửa sau khi giao → tính là mới, có nhãn đã đổi, không chọn sẵn', async () => {
@@ -143,14 +155,45 @@ describe('màn chọn góp ý', () => {
     expect(give().disabled).toBe(true);
   });
 
+  it('AC-10-39: từng góp ý trong trần mà cả yêu cầu quá dài → khoá, nêu số ký tự vượt', async () => {
+    const { ui, give } = await open({ entries: [1, 2, 3, 4, 5].map((n) => fakeEntry(n, { body: 'x'.repeat(4000) })) });
+    expect(ui.getByText(/^Cả yêu cầu dài 2\d\.\d{3} ký tự, vượt [\d.]+ ký tự\.$/)).toBeTruthy();
+    expect(give().disabled).toBe(true);
+  });
+
+  it('AC-10-40: PR đang có session sửa → khoá, có nút mở session đó', async () => {
+    const block = { reason: 'fix_running' as const, sessionId: OTHER };
+    const { ui, user, give, navigate } = await open({ runningSessionId: OTHER, ...target({ blockContinue: block, blockNewPr: block }) });
+    expect(give().disabled).toBe(true);
+    await user.click(ui.getByRole('button', { name: 'Mở session đang sửa' }));
+    expect(navigate).toHaveBeenCalledWith('sessions', OTHER);
+  });
+
+  it('AC-10-41: đã giao 3 vòng → vòng thứ 4 có dòng nhắc, vẫn giao được; 2 vòng thì chưa nhắc', async () => {
+    const { ui, give } = await open({ rounds: 3 });
+    expect(ui.getByText(/^Đã giao sửa 3 vòng trên PR này/)).toBeTruthy();
+    expect(give().disabled).toBe(false);
+    cleanup();
+    expect((await open({ rounds: 2 })).ui.queryByText(/^Đã giao sửa/)).toBeNull();
+  });
+
+  it('AC-10-33: góp ý của bot, của chủ PR, đã đánh dấu xong, review đã rút → đúng nhãn từng mục', async () => {
+    const { ui } = await open({ entries: [
+      fakeEntry(1, { bot: true }), fakeEntry(2, { prAuthor: true }), fakeEntry(3, { resolved: true }), fakeEntry(4, { kind: 'review', reviewState: 'dismissed' }), fakeEntry(5),
+    ] });
+    const own = new Set(['Bot', 'Chủ PR', 'Đã đánh dấu xong', 'Đã rút']);
+    const tags = within(ui.getByRole('list', { name: 'Các góp ý' })).getAllByRole('listitem').map((li) => [...li.querySelectorAll('.sh-badge')].map((b) => b.textContent ?? '').filter((x) => own.has(x)));
+    expect(tags).toEqual([['Bot'], ['Chủ PR'], ['Đã đánh dấu xong'], ['Đã rút'], []]);
+  });
+
   it('AC-03-30: thẻ đang "Chờ review" mà phải mở PR mới → khoá, nhờ thành viên khác', async () => {
     const { ui, user, give, navigate } = await open(target({ blockNewPr: { reason: 'card_in_review', cardId: OTHER } }));
     expect(give().disabled).toBe(false);
     await user.click(ui.getByRole('radio', { name: 'Mở PR mới' }));
     expect(give().disabled).toBe(true);
     expect(ui.getByText('Nhờ một thành viên khác bấm "Cần sửa" trên thẻ.')).toBeTruthy();
-    await user.click(ui.getByRole('button', { name: 'Mở Bảng việc' }));
-    expect(navigate).toHaveBeenCalledWith('board');
+    await user.click(ui.getByRole('button', { name: 'Mở thẻ' }));
+    expect(navigate).toHaveBeenCalledWith('board', OTHER, { kind: 'card', id: OTHER });
   });
 
   it('AC-03-31: bị từ chối vì góp ý đã đổi → nạp bản mới, giữ mục không đổi và chữ đã ghi, bỏ chọn mục đã đổi', async () => {
@@ -173,12 +216,26 @@ describe('màn chọn góp ý', () => {
     expect(navigate).not.toHaveBeenCalled();
   });
 
+  it('T-07-32: không đọc được quy tắc của nhóm → nói rõ như hộp Session mới, không chỉ hiện mã lỗi', async () => {
+    const { engine, ui, user, give } = await open();
+    engine.handle('pr.feedback.start', () => { throw new ApiFailure(apiError('validation_failed', 'fake', { reason: 'team_rules_unreadable' })); });
+    await user.click(give());
+    expect((await ui.findByRole('alert')).textContent).toMatch(/^Không đọc được quy tắc hoặc skill của nhóm .*chọn lại branch base\./);
+  });
+
   it('AC-10-37: mất mạng → vẫn hiện bản đã đọc và lý do; phải đọc lại được PR, không tự chuyển sang PR mới', async () => {
     const { ui, give } = await open({ error: 'offline', ...target({ blockContinue: { reason: 'pr_unreadable' } }) });
     expect(ui.getAllByRole('checkbox')).toHaveLength(5);
     expect(ui.getByText(/Không kết nối được tới GitHub\. Đọc lần cuối/)).toBeTruthy();
     expect(ui.getByText('Cần đọc lại được PR trước khi giao.')).toBeTruthy();
     expect(ui.getByRole<HTMLInputElement>('radio', { name: 'Sửa tiếp trong PR này' }).checked).toBe(true);
+    expect(give().disabled).toBe(true);
+  });
+
+  it('AC-10-37: `gh` chưa đăng nhập → vẫn hiện bản đã đọc, đúng lý do', async () => {
+    const { ui, give } = await open({ error: 'not_logged_in', ...target({ blockContinue: { reason: 'pr_unreadable' } }) });
+    expect(ui.getAllByRole('checkbox')).toHaveLength(5);
+    expect(ui.getByText(/gh chưa đăng nhập GitHub\. Đọc lần cuối/)).toBeTruthy();
     expect(give().disabled).toBe(true);
   });
 

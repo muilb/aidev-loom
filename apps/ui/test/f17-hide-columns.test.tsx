@@ -36,10 +36,10 @@ function dragOver(code: string, target: Element) {
 }
 
 /** Thêm WS-15 đủ mục ở Backlog; WS-9 của Bình có sẵn, đang chờ mình review. */
-function open(ui: UiSettingsPatch = {}) {
+function open(ui: UiSettingsPatch = {}, shown?: string) {
   const board = defaultFakeBoard();
   board.cards.push(fakeCard(15, { title: 'Đủ mục', assigneeId: FAKE_MEMBERS.an, position: 15 }));
-  return openBoard({ board, ui });
+  return openBoard({ board, ui, ...(shown && { shown }) });
 }
 
 describe('AC-17-41: ẩn và hiện cột', () => {
@@ -168,6 +168,22 @@ describe('AC-17-41: nhớ cột ẩn', () => {
     await user.click(fold(/^Hiện cột Xong/));
     await user.click(fold(/^Hiện cột Backlog/));
     expect(await saved(env)).toEqual({ projectId: WEB, hiddenColumns: { [API]: ['ready'] } });
+  });
+
+  it('mở app với "Backlog" và "Xong" đã ẩn → hai dải hẹp có tên và số thẻ, ba cột còn lại rộng bằng nhau; thả thẻ "Chờ review" lên dải "Xong" thì cột vẫn ẩn', async () => {
+    const { user } = await open({ board: { projectId: WEB, hiddenColumns: { [WEB]: ['backlog', 'done'], [API]: ['ready'] } } }, 'WS-9');
+    expect(folds().map((l) => l?.replace(/, \d+ thẻ$/, ''))).toEqual(['Hiện cột Backlog', 'Ẩn cột Sẵn sàng', 'Ẩn cột Đang làm', 'Ẩn cột Chờ review', 'Hiện cột Xong']);
+    expect([count('Backlog'), count('Xong')]).toEqual(['Backlog 2', 'Xong 1']);
+    for (const name of ['Backlog', 'Xong']) expect(within(column(name)).queryAllByRole('listitem')).toEqual([]);
+    const open3 = Array(3).fill('minmax(var(--bd-col-min), 1fr)').join(' ');
+    expect(column('Backlog').parentElement?.style.gridTemplateColumns).toBe(`var(--bd-strip) ${open3} var(--bd-strip)`);
+
+    dragOver('WS-9', column('Xong'));
+    fireEvent.drop(column('Xong'));
+    await user.click(within(await screen.findByRole('dialog', { name: /WS-9/ })).getByRole('button', { name: 'Xác nhận xong' }));
+    await status('WS-9 đã sang Xong.');
+    await waitFor(() => expect(fold(/^Hiện cột Xong, 2 thẻ$/).getAttribute('aria-expanded')).toBe('false'));
+    expect(within(column('Xong')).queryAllByRole('listitem')).toEqual([]);
   });
 
   it('mở lại app thì cửa sổ chính và cửa sổ project mỗi bên giữ cột ẩn của mình', () => {

@@ -12,8 +12,7 @@
  * Ghi ref nhóm (review #261 follow-up, review agent local #264): ràng buộc nhóm đọc ở `refs/remotes/origin/<base>`
  * (02 §3.9). Lệnh đổi được ref đó, hay đổi nơi / cách fetch vào đó, không phân tích được: `update-ref` / `symbolic-ref`
  * chạm `refs/remotes/` hay `refs/replace/` (`update-ref` với cờ khác `-d` / `-m` / `--no-deref` / `--create-reflog`, nên cả
- * `--stdi`), `remote` ngoài `-v` / `show` / `get-url` / `add`, `remote add` với `--mirror` hay tên có `/` / khác `origin`
- * chỉ ở hoa thường hay `.` cuối; refspec `fetch` / `pull` có đích (đã chuẩn hoá như git: `remotes/x` → `refs/remotes/x`) là
+ * `--stdi`), `remote` ngoài `-v` / `show` / `get-url`; refspec `fetch` / `pull` có đích (đã chuẩn hoá như git: `remotes/x` → `refs/remotes/x`) là
  * ref nhóm, `--refmap`; `branch -r` kèm xoá / đổi tên / chép; `receive-pack`, `fetch-pack`, `fetch --stdin`, `replace` (trừ liệt kê),
  * `fast-import`, `filter-branch`, `filter-repo`; cờ chạy lệnh tuỳ ý
  * (`--upload-pack`, `--receive-pack`, `--exec`, URL `ext::`, `grep -O`, `rebase -x`, `bisect run`, `submodule foreach`, `difftool -x`); khoá
@@ -66,7 +65,8 @@ const RISKY_KEY = /^((alias|include|includeif)(\.|$)|(remote|url)\.|receive\.|pr
 const GLOBAL_VALUE = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--super-prefix', '--config-env', '--list-cmds', '--attr-source']);
 /** Cờ chung không nhận giá trị ở từ kế. Cờ ngoài hai danh sách → không biết đâu là lệnh con. */
 const GLOBAL_FLAG = /^(-[vhpP]|--(version|help|paginate|no-pager|no-replace-objects|bare|(literal|glob|noglob|icase)-pathspecs|no-optional-locks|no-lazy-fetch|no-advice|html-path|man-path|info-path|exec-path)|--[a-z-]+=.*)$/s;
-const CONFIG_VALUE = new Set(['--file', '-f', '--blob', '--type', '--default', '--comment', '--value', '--url']);
+/** Cờ của `git config` nhận giá trị ở từ kế (cờ dài kể cả viết tắt, cờ ngắn kể cả gộp). */
+const configValued = (v: string): boolean => /^-[a-eg-z]*f$/.test(v) || (!v.includes('=') && isLong(v, 'file', 'blob', 'type', 'default', 'comment', 'value', 'url'));
 const CONFIG_READ = /^(-l|--list|--get|--get-all|--get-regexp|--get-urlmatch|--get-color|--get-colorbool)$/;
 const CONFIG_SUB = /^(set|unset|get|get-all|get-regexp|get-urlmatch|get-color|get-colorbool|list|edit|rename-section|remove-section|replace-all|add)$/;
 
@@ -116,22 +116,30 @@ function globals(args: readonly string[], expand: ExpandArg): { sub: number } | 
 /**
  * `git config`: khoá là alias / include → không phân tích được, khoá không tĩnh cũng vậy. Với `rename-section` tên mới
  * cũng là khoá (`--rename-section x alias`). Giá trị không xét (trừ từ kế khoá đúng bằng `alias…`: chặn thừa, hiếm).
+ * Git chỉ nhận cờ đứng trước đối số đầu tiên, và lệnh con ở ngay đầu: cờ đọc (`--get`, `--list`) hay `get` ở chỗ khác chỉ là chữ.
  */
 function configRisk(rest: readonly string[], expand: ExpandArg): string | null {
   const pos: (readonly string[] | null)[] = [];
+  let read = false;
+  let edit = false;
   for (let i = 0; i < rest.length; i++) {
     const a = rest[i] ?? '';
-    if (CONFIG_VALUE.has(a)) i++;
+    if (pos.length === 0) {
+      read ||= CONFIG_READ.test(a);
+      edit ||= /^-[a-dg-z]*e/.test(a) || isLong(a, 'edit');
+    }
+    if (configValued(a)) i++;
     else if (!a.startsWith('-')) pos.push(expand(a));
   }
   const first = pos[0];
-  const subWord = first?.length === 1 && CONFIG_SUB.test(first[0] ?? '') ? (first[0] ?? '') : null;
+  const subWord = !rest[0]?.startsWith('-') && first?.length === 1 && CONFIG_SUB.test(first[0] ?? '') ? (first[0] ?? '') : null;
   const [key, next] = subWord ? pos.slice(1, 3) : pos.slice(0, 2);
   // Chỉ đọc (`--get alias.co`, `git config get …`, `--list`): không ghi khoá nào.
-  if (rest.some((a) => CONFIG_READ.test(a)) || /^(get|list)/.test(subWord ?? '')) return null;
-  const rename = subWord === 'rename-section' || rest.includes('--rename-section');
+  if ((read && !edit) || /^(get|list)/.test(subWord ?? '')) return null;
+  const rename = subWord === 'rename-section' || rest.some((a) => isLong(a, 'rename-section'));
+  if (edit || subWord === 'edit') return 'git config mở trình soạn thảo, không thấy khoá nào được ghi; dùng git config <khoá> <giá trị>';
   if (key === null || (rename && next === null)) return 'git config với khoá không tĩnh';
-  if (key?.some(riskyKey) || next?.some((v) => RISKY_KEY.test(v))) return 'git config ghi alias / include / remote / url (đổi nghĩa lệnh git hay nguồn fetch, còn lại cho lệnh sau)';
+  if (key?.some(riskyKey) || next?.some((v) => RISKY_KEY.test(v) || SHARED_KEY.test(v))) return 'git config ghi alias / include / remote / url (đổi nghĩa lệnh git hay nguồn fetch, còn lại cho lệnh sau)';
   return null;
 }
 
@@ -163,12 +171,11 @@ const isLong = (v: string, ...names: string[]): boolean => {
 const isShort = (v: string, letters: string): boolean => /^-[^-]/.test(v) && [...v.slice(1)].some((c) => letters.includes(c));
 /** Cờ là glob: shell mở theo tên file agent tạo được (`--refm*` → file tên `--refmap=…`). */
 const flagGlob = (v: string): boolean => v.startsWith('-') && hasGlob(v);
-/** `git remote` chỉ đọc hay thêm remote mới (không đụng `refs/remotes/origin/*`). */
-const REMOTE_SAFE = new Set(['show', 'get-url', 'add']);
-const REMOTE_WRITE = 'git remote đổi / xoá ref hay URL của remote (đổi được bản nhóm refs/remotes/origin/*)';
+/** `git remote` chỉ đọc: danh sách remote do người dùng quản lý, dùng chung với repo chính. */
+const REMOTE_READ = new Set(['show', 'get-url']);
+const REMOTE_WRITE = 'git remote chỉ được đọc (-v / show / get-url): remote dùng chung với repo chính, do người dùng quản lý';
 const SYMREF_VALUE = new Set(['-m']);
 const UPDATE_REF_VALUE = new Set(['-m']);
-const REMOTE_ADD_VALUE = new Set(['-t', '-m', '--track', '--master']);
 /** Cờ của `update-ref` không đổi được ref nào ngoài đối số vị trí (cờ khác, kể cả viết tắt của `--stdin`, bị chặn). */
 const UPDATE_REF_SAFE = new Set(['--', '-d', '-m', '--no-deref', '--create-reflog']);
 /** Lệnh con nhận URL / repo (đối số hay giá trị cờ). */
@@ -246,17 +253,7 @@ function refsRisk(sub: string, rest: readonly string[], expand: ExpandArg): stri
   }
   if (sub === 'remote') {
     const action = all.find((v) => !v.startsWith('-'));
-    if (action === undefined) return null;
-    if (!REMOTE_SAFE.has(action)) return REMOTE_WRITE;
-    if (action !== 'add') return null;
-    if (all.some((v) => isLong(v, 'mirror') || flagGlob(v))) return 'git remote add --mirror (fetch ghi đè mọi ref)';
-    // Tên remote mới thành thư mục `refs/remotes/<tên>/`: tên có `/` (`origin/release` ghi đè `origin/release/1.2`) hay chỉ
-    // khác `origin` ở hoa thường / `.` / dấu cách cuối (cùng thư mục trên NTFS) chạm bản nhóm (review #264). Đúng tên
-    // `origin`: git từ chối khi đã có; chưa có origin thì chưa có bản nhóm.
-    const pos = positionals(rest, expand, REMOTE_ADD_VALUE);
-    const name = pos?.[1];
-    if (name === undefined) return null;
-    return name.some((n) => /[\\/:]/.test(n) || (n !== 'origin' && n.replace(/[. ]+$/, '').toLowerCase() === 'origin') || hasGlob(n)) ? `git remote add tên ${name.join(' ')} trùng thư mục ref nhóm refs/remotes/origin/` : null;
+    return action === undefined || REMOTE_READ.has(action) ? null : REMOTE_WRITE;
   }
   if (sub === 'fetch' || sub === 'pull') {
     // Không khai cờ nhận giá trị (giá trị bị lấy làm repo thì refspec vẫn nằm sau, chỉ xét thừa).
@@ -283,15 +280,19 @@ const fromVar = (a: string, expand: ExpandArg): string | null => {
 
 /**
  * Lý do không phân tích được của một lệnh git (đối số sau tên `git`), hoặc `null`. `program`: gọi thẳng file `git-<tên>` (không qua
- * alias), hay chữ `git` có thể chỉ là tên thư mục, nên lệnh con lạ không bị chặn.
+ * alias), hay chữ `git` có thể chỉ là tên thư mục, nên lệnh con lạ không bị chặn. `arrays` (PowerShell): mảng nằm trong biến, hay viết có
+ * khoảng trắng cạnh dấu phẩy, đi thành nhiều đối số; `a,b` viết liền là một đối số. Lexer không giữ dấu nháy nên xét cả dạng nguyên lẫn dạng tách.
  */
-export function gitRisk(args: readonly string[], expand: ExpandArg, program = false): string | null {
+export function gitRisk(args: readonly string[], expand: ExpandArg, { program = false, arrays = false } = {}): string | null {
+  const spaced = arrays && args.some((a) => /^,|,$/.test(a));
   // Biến không nháy có khoảng trắng: bash tách thành nhiều đối số (`git -C $x status`).
   const split = args.flatMap((a) => {
     const v = fromVar(a, expand);
-    return v !== null && /\s/.test(v) ? v.trim().split(/\s+/) : [a];
+    if (v === null) return spaced ? a.split(',').filter(Boolean) : [a];
+    const parts = v.split(arrays ? /[\s,]+/ : /\s+/).filter(Boolean);
+    return parts.length > 1 ? parts : [a];
   });
-  return commandRisk(args, expand, program) ?? (split.length > args.length ? commandRisk(split, expand, program) : null);
+  return commandRisk(args, expand, program) ?? (split.some((v, i) => v !== args[i]) ? commandRisk(split, expand, program) : null);
 }
 
 function commandRisk(args: readonly string[], expand: ExpandArg, program: boolean): string | null {

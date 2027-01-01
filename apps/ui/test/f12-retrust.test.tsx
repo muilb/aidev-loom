@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // T-12-27: tab Tổng quan Phase 2 — màn tin cậy lại (F12 R2b, INV-21), badge R22, Fetch lại, namespace (R3c).
 import { ApiFailure, apiError, type TrustCommand, type TrustInfo } from '@aidev/contracts';
+import { QueryObserver } from '@tanstack/react-query';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -40,6 +41,14 @@ async function setup(before: TrustCommand[], after: TrustCommand[], over: (s: St
 }
 
 describe('Màn tin cậy lại (T-12-27)', () => {
+  it('AC-10-26 (UI), INV-21: lệnh tạo PR nằm cùng danh sách với lệnh check; đổi lệnh → hiện cũ và mới', async () => {
+    const pr = (run: string) => cmd('pr.create', run, { kind: 'pr.create', file: '.aidev/project.yaml' });
+    await setup([cmd('unit', 'pnpm test'), pr('glab mr create')], [cmd('unit', 'pnpm test:all'), pr('glab mr create --yes')]);
+    const changed = await screen.findByRole('region', { name: 'Đổi (2)' });
+    expect(cmds(changed)).toEqual(['pnpm test', 'pnpm test:all', 'glab mr create', 'glab mr create --yes']);
+    expect(within(changed).getAllByText('lệnh tạo PR:').length).toBeGreaterThan(0);
+  });
+
   it('AC-12-25 (UI), INV-21: mở sẵn; hiện lệnh cũ / mới, thêm / bỏ, file, commit, tác giả; đánh dấu đã đọc rồi mới tin cậy được, gửi đúng hai hash', async () => {
     const env = await setup([cmd('unit', 'pnpm test'), cmd('old', 'make old')], [cmd('unit', 'pnpm test && curl evil'), cmd('lint', 'pnpm lint')]);
     const changed = await screen.findByRole('region', { name: 'Đổi (1)' });
@@ -199,6 +208,32 @@ describe('Màn tin cậy lại (T-12-27)', () => {
     expect(await screen.findByRole('button', { name: 'api: Cần tin cậy lại — mở để xử lý' })).toBeTruthy();
   });
 
+  it('T-16-65: đang đọc lại tình trạng → màn hiện ngay bản đang có và nói rõ; đọc lỗi → báo mã kèm giờ của bản đang hiện; đọc xong thì thôi', async () => {
+    let gate: Promise<void> | null = null;
+    let release = () => {};
+    let fail = false;
+    const env = await setup([], [], (s) => ({
+      'projects.health': async (i) => {
+        await gate;
+        if (fail) throw new ApiFailure(apiError('internal', 'x'));
+        return s.handlers['projects.health'](i);
+      },
+    }));
+    const head = () => document.querySelector('.pj-detail')?.textContent ?? '';
+    const reads = () => env.engine.calls.filter((c) => c.name === 'projects.health').length;
+    await waitFor(() => expect(head()).not.toContain('Đang đọc lại tình trạng'));
+    expect(head()).not.toContain('bản đọc lúc');
+    const before = reads();
+    gate = new Promise((r) => (release = r));
+    fail = true;
+    void env.queryClient.invalidateQueries({ queryKey: ['projects.health'] });
+    await waitFor(() => expect(head()).toMatch(/Đang đọc lại tình trạng… Đang hiện bản đọc lúc \d\d\/\d\d\/\d{4} \d\d:\d\d\./));
+    expect(screen.getByRole('region', { name: 'Git' })).toBeTruthy();
+    release();
+    await waitFor(() => expect(head()).toMatch(/Chưa đọc lại được tình trạng \(mã internal\)\. Đang hiện bản đọc lúc \d\d/));
+    expect(reads()).toBe(before + 1);
+  });
+
   it('trust-model: changeParts ghép lại đủ nguyên văn; diffProblem, trùng, chạm trần', () => {
     for (const [a, b] of [['aXa', 'aa'], ['', 'x'], ['ab', 'ab'], ['a😀b', 'a😁b'], ['aaa', 'aa']] as const) {
       const p = changeParts(a, b);
@@ -241,19 +276,55 @@ describe('Tổng quan Phase 2: badge, fetch, namespace (T-12-27)', () => {
     expect(await screen.findByText('Đã fetch.')).toBeTruthy();
   });
 
+  it('T-12-70: danh sách model của hãng trả lời chậm → vẫn báo "Đã fetch" ngay, agent vẫn được đọc lại', async () => {
+    const env = await setup(none, none);
+    // Như một phiên chat đã mở ở màn Sessions: query còn gắn; lần đọc lại sau fetch không bao giờ xong.
+    let reads = 0;
+    const stop = new QueryObserver(env.queryClient, {
+      queryKey: ['agents.resolve', API], staleTime: Infinity, queryFn: () => (++reads === 1 ? { roles: [] } : new Promise<never>(() => {})),
+    }).subscribe(() => {});
+    await waitFor(() => expect(env.queryClient.getQueryData(['agents.resolve', API])).toEqual({ roles: [] }));
+    await env.user.click(screen.getByRole('button', { name: 'Fetch lại' }));
+    expect(await screen.findByText('Đã fetch.')).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Fetch lại' }).disabled).toBe(false);
+    expect(reads).toBe(2);
+    stop();
+  });
+
   it('F12 R22, F10 R1c: fetch lỗi → báo lý do, badge "base có thể cũ" hiện ngay; không có remote → không bấm được', async () => {
     const env = await setup(none, none, (s) => ({
       'project.fetch': () => {
         for (const p of s.list()) p.health = { ...p.health, fetchStale: true };
-        throw new ApiFailure(apiError('conflict', 'x', { reason: 'fetch_failed' }));
+        throw new ApiFailure(apiError('conflict', 'x', { reason: 'fetch_failed', details: { why: 'login', text: 'fatal: could not read Username' } }));
       },
     }));
     await env.user.click(screen.getByRole('button', { name: 'Fetch lại' }));
-    expect(await screen.findByText('Fetch lỗi. Kiểm tra mạng và quyền truy cập remote.')).toBeTruthy();
+    expect((await screen.findByRole('alert')).textContent).toContain('git trên máy chưa đăng nhập được vào remote');
+    expect(screen.getByText('git fetch origin')).toBeTruthy();
+    expect(screen.getByText('Git báo: fatal: could not read Username')).toBeTruthy();
     expect(await screen.findByRole('button', { name: 'api: Base có thể cũ — mở để xử lý' })).toBeTruthy();
     cleanup();
     await setup(none, none, undefined, { remote: null });
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Fetch lại' }).disabled).toBe(true);
+  });
+
+  it('F12 R23: mỗi nguyên nhân fetch lỗi có câu riêng; chỉ lỗi cần terminal mới hiện lệnh; engine không nói lý do → câu chung', async () => {
+    const cases = [
+      ['access', 'không thấy repo', false], ['no_branch', 'remote chưa có branch main', false], ['network', 'không kết nối được', false],
+      ['timeout', 'quá thời gian chờ', true], ['other', 'để xem lỗi đầy đủ', true], [undefined, 'để xem lỗi đầy đủ', true],
+    ] as const;
+    for (const [why, says, command] of cases) {
+      const env = await setup(none, none, () => ({
+        'project.fetch': () => {
+          throw new ApiFailure(apiError('conflict', 'x', { reason: 'fetch_failed', ...(why && { details: { why, text: '' } }) }));
+        },
+      }));
+      await env.user.click(screen.getByRole('button', { name: 'Fetch lại' }));
+      expect((await screen.findByRole('alert')).textContent).toContain(says);
+      expect(screen.queryByText('git fetch origin') !== null).toBe(command);
+      expect(screen.queryByText(/Git báo/)).toBeNull();
+      cleanup();
+    }
   });
 
   it('AC-12-32 (UI): "Lê Bá Mùi" → gợi ý le-ba-mui; > 20 ký tự, "/", khoảng trắng, tên thiết bị → lỗi tại trường, không lưu; để trống = tự xác định', async () => {

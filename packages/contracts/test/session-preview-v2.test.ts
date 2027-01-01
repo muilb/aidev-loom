@@ -50,6 +50,15 @@ describe('T-02-05 workflow.preview Phase 2', () => {
     expect(PreviewBaseSchema.safeParse({ ...local, sha: 'xyz' }).success).toBe(false);
   });
 
+  it('T-12-74: agentsPending chỉ đi với agents rỗng; hỏi nhanh bằng quick', () => {
+    expect(WorkflowPreviewSchema.safeParse({ ...preview, agents: [], agentsPending: true }).success).toBe(true);
+    expect(WorkflowPreviewSchema.safeParse({ ...preview, agentsPending: false }).success).toBe(false);
+    const agents = [{ role: 'planner', base: 'planner', selected: null, skipped: [], remaining: [] }];
+    expect(WorkflowPreviewSchema.safeParse({ ...preview, agents }).success).toBe(true);
+    expect(WorkflowPreviewSchema.safeParse({ ...preview, agents, agentsPending: true }).success).toBe(false);
+    expect(ENGINE_QUERIES['workflow.preview'].input.safeParse({ id: 'chat', quick: true }).success).toBe(true);
+  });
+
   it('AC-02-12: cảnh báo .aidev/ chưa commit không trùng; ràng buộc nhóm cùng kiểu project.config, null khi không có project', () => {
     expect(PREVIEW_WARNINGS).toEqual(['aidev_uncommitted']);
     expect(WorkflowPreviewSchema.safeParse({ ...preview, warnings: ['aidev_uncommitted'] }).success).toBe(true);
@@ -102,7 +111,7 @@ describe('T-02-05 workflow.preview Phase 2', () => {
 
 describe('T-02-05 cổng tạo session', () => {
   it('AC-02-13: lý do chặn là danh sách đóng, gửi qua validation_failed + reason; tin cậy lại dùng trust_required kèm diff', () => {
-    // Thứ tự = thứ tự chặn: 3 lý do workspace trước tin cậy, `constraints_invalid` sau `requires_unmet` (T-10-08, review #219).
+    // Thứ tự = thứ tự chặn: 3 lý do workspace trước tin cậy, `constraints_invalid` sau `requires_unmet` (T-10-08, review #219). Quy tắc của nhóm kiểm sau cùng (T-07-30).
     expect(SESSION_CREATE_BLOCK_REASONS).toEqual([
       'base_unavailable',
       'namespace_missing',
@@ -112,6 +121,7 @@ describe('T-02-05 cổng tạo session', () => {
       'constraints_invalid',
       'project_required',
       'identity_missing',
+      'team_rules_unreadable',
     ]);
     for (const reason of SESSION_CREATE_BLOCK_REASONS) {
       expect(ApiErrorSchema.safeParse(apiError('validation_failed', 'chặn', { reason })).success).toBe(true);

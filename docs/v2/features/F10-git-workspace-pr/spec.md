@@ -64,7 +64,7 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
   - **Đổi hành vi so với Phase 2:** remote là thư mục trên máy (hoặc địa chỉ không suy được trang web), đã push → `compare` không có `url`; Phase 2 trả `local`. Lý do: `local` nay chỉ có nghĩa là chưa push, và người dùng vẫn sao chép được nội dung PR (R6d). Phần code và test phải sửa khi làm ghi ở §6.
   - **Mục nguồn gốc** trong body: phiên bản aidev, workflow + hash snapshot, provider/model từng vai trò, kết quả từng check (`checkedSha`), verdict review, các lần policy override và finding bị bỏ qua **kèm lý do**, quyết định Jev đã dùng, commit memory. Người review và CI (`aidev-cli verify`, 01 §6) đọc được mà không cần app.
   - Tiêu đề và body được dựng (và che secret, INV-12) một lần, trước khi thử: `gh`, lệnh của project và bản để sao chép (R6d) dùng cùng nội dung.
-- R6b. **Loại host**: khoá `pr.host` trong `.aidev/project.yaml` (02 §12.1), một trong `auto` (mặc định) · `github` · `gitlab` · `bitbucket` · `other`.
+- R6b. **Loại host**: khoá `pr.host` trong `.aidev/project.yaml` (02 §12.1), một trong `auto` (mặc định) · `github` · `gitlab` · `bitbucket` · `other`. Đuôi `.yml` cũng được nhận (02 §3.9).
   - `auto` đoán theo tên host của remote như hiện nay: có nhãn `gitlab` (hoặc bắt đầu bằng `gitlab-`) → `gitlab`, `bitbucket.org` → `bitbucket`, còn lại → `github`.
   - Nhóm dùng host tự dựng có tên miền riêng khai báo đúng loại để link không bị đoán sai.
   - Khối `pr` sai schema → không tạo được session (`constraints_invalid`, 02 §13), như phần còn lại của `project.yaml`.
@@ -83,7 +83,7 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
   - **Tin cậy** (INV-21): lệnh nằm trong tập lệnh phải tin cậy, hiện ở màn tin cậy cùng lệnh check và guard, đúng như khai báo (chưa thế giá trị); đổi lệnh → "cần tin cậy lại" (F12 R2, R2b). Ngay trước khi chạy, engine so với tập đã tin cậy trong snapshot của session; không khớp → không chạy, sang cách 3 của R6 với `fallbackReason: untrusted_command` (khác check và guard, không fail bước; 02 §13).
   - **Chỗ chạy** (Owner chốt 2026-12-29): worktree của session, như `gh`. Trước khi chạy, engine làm sạch cây như trước khi chạy check (F08 R1, 02 §6.4), nên lệnh chỉ thấy nội dung của commit đã kiểm và các `cache_dirs`; không làm sạch được → không chạy, `command_failed`.
   - Chạy qua `adapters/process` như lệnh check (02 §6.3): chương trình resolve tuyệt đối, env allowlist kèm biến project cho phép (F12 R3), Job Object riêng, kill cả cây, timeout 120 s. Chương trình là file `.cmd` / `.bat` mà đối số có ký tự bị từ chối ở 02 §6.3 → không chạy, `command_failed`.
-  - Thành công = exit 0 **và** dòng cuối khác rỗng của stdout là một URL `https://` → kết quả `pr` với URL đó. Chạy lại bước khi PR đã có: lệnh của project tự trả URL của PR đang mở (app không biết API của host); không trả được → sang cách 3.
+  - Thành công = exit 0 **và** dòng cuối khác rỗng của stdout là một URL `https://` **cùng máy chủ với `<web>` của `origin`** (R6c; không tính cổng) → kết quả `pr` với URL đó. Khác máy chủ, hoặc không suy được máy chủ từ remote → coi như không có URL. Chạy lại bước khi PR đã có: lệnh của project tự trả URL của PR đang mở (app không biết API của host); không trả được → sang cách 3.
   - Exit khác 0 hoặc không chạy được (`command_failed`), exit 0 mà không có URL (`command_no_url`), quá giờ (`command_timeout`) → sang cách 3 của R6, kèm phần cuối stderr (§6).
   - Đăng nhập là việc của công cụ đó. Label, người review, bản nháp… do lệnh của project tự đặt.
 - R7. Chỉ push lên `refs/heads/aidev/<user>/…` của **chính dev** (kiểm trong adapter, test riêng); không bao giờ push lên `main`/`master`/`develop`, branch ngoài namespace của mình, hay force push.
@@ -102,8 +102,9 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
   - PR ở host ngoài GitHub: app không biết PR còn mở hay không nên luôn mở PR mới.
   - **Ở bước `git.pr`**, engine kiểm lại ngay trước khi đẩy: PR còn mở, là PR của đúng branch sẽ đẩy tới ở chính repo này (khác → `pr_branch_mismatch`), và commit cuối trên remote đúng bằng `continues.sha`. Branch trên remote đã bằng `checkedSha` (chạy lại bước) thì coi là đã đẩy. PR đã đóng, đã gộp hoặc branch có commit mới hơn, dù là nối tiếp → không đẩy, vì phần kiểm tra chưa chạy với commit đó, bước `failed: workspace_error` (`pr_not_open` / `pr_head_moved`), session chạy tiếp được, phần đã sửa còn nguyên. Người dùng chọn "Mở PR mới" (`session.resume` với `newPr: true`: bỏ `continues`, đẩy lên branch riêng của session) hoặc huỷ.
   - Đẩy xong, engine cập nhật mục "Nguồn gốc (aidev)" và "Xung đột với base" trong mô tả PR. Hai mục nằm giữa hai dòng đánh dấu do app ghi. App chỉ thay khối khi chữ trong khối **đúng là bản app viết lần trước** (so mã băm, coi các kiểu xuống dòng như nhau). Khối đã bị sửa, hoặc PR cũ chưa có khối → để nguyên và viết khối mới vào cuối. Chữ ngoài khối giữ nguyên từng byte. Cập nhật lỗi → bước vẫn `passed`, kết quả ghi `bodyUpdated: false`.
+    - **Giới hạn đã biết:** GitHub không cho ghi mô tả PR có điều kiện. Người dùng sửa mô tả trên web đúng trong một hai giây app đọc rồi ghi thì bản sửa đó có thể mất.
   - Không bao giờ force push (R5, R7 giữ nguyên).
-- R9. **Dọn dẹp**: session kết thúc giữ worktree; màn Projects › Repo lớn có "Dọn worktree của session đã kết thúc > N ngày" (F12 R3d) (hỏi xác nhận, không xoá branch đã push). Màn này cũng liệt kê thư mục worktree tạo dở (còn dấu "đang tạo") của session đã kết thúc hoặc không còn trong dữ liệu, ghi rõ "tạo dở". Gỡ theo cùng phép kiểm như R1: có file lạ hay commit mới thì không gỡ và nói lý do.
+- R9. **Dọn dẹp**: session kết thúc giữ worktree; màn Projects › Repo lớn có "Dọn worktree của session đã kết thúc > N ngày" (F12 R3d) (hỏi xác nhận, không xoá branch đã push). Màn này cũng liệt kê thư mục worktree tạo dở (còn dấu "đang tạo") của session đã kết thúc hoặc không còn trong dữ liệu, ghi rõ "tạo dở". Gỡ theo cùng phép kiểm như R1: có file lạ hay commit mới thì không gỡ và nói lý do. Bấm gỡ chỉ gỡ đúng các mục đã hiện trong hộp xác nhận; mục nào đã đổi từ lúc hiện thì để nguyên và báo.
   - **Dọn branch trên remote** (host ngoài GitHub: app chưa đọc được trạng thái PR nên không liệt kê để xoá, §8): liệt kê `aidev/<user>/*` của chính dev có PR đã merge/đóng (qua `gh`) hoặc không có PR và session kết thúc > N ngày → dev chọn rồi xoá (hỏi xác nhận). Không bao giờ liệt kê hay xoá branch ngoài namespace của mình.
 - R10. Đường dẫn: dùng `realpath.native` (Windows 8.3), hỗ trợ khoảng trắng/Unicode (bài học PoC).
 
@@ -120,12 +121,12 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
   - Lỗi → giữ bản đã đọc, ghi giờ đọc cuối và lý do (chưa đăng nhập, không có quyền, mất mạng, hết lượt), thử lại thưa dần, tối đa 30 phút. Không session nào đổi trạng thái vì lỗi này.
   - Máy không có `gh`, hoặc không có PR nào ở trên → không gọi mạng.
 - R13. **Người phụ trách chọn, agent không tự nhận việc.** Mỗi góp ý hiện người viết, nhãn "Bot" nếu là tài khoản bot, file và dòng, đoạn code GitHub gắn kèm, link.
-  - Chọn sẵn: góp ý của người, chưa giao lần nào, chưa đánh dấu xong. Không chọn sẵn: của bot, đã giao, đã đánh dấu xong, review đã rút, góp ý có ký tự không nhìn thấy (hiện như F17 R10b).
+  - Chọn sẵn: góp ý của người, chưa giao lần nào, chưa đánh dấu xong. Không chọn sẵn: của bot, do AI đăng (R24), đã giao, đã đánh dấu xong, review đã rút, góp ý có ký tự không nhìn thấy (hiện như F17 R10b).
   - Góp ý bị sửa sau khi giao → nhãn "đã đổi từ lúc giao", tính là góp ý mới trong các con số (F03 R1e, F17 R23c) nhưng không chọn sẵn. Đoạn code đã đổi → "đoạn này đã đổi".
   - Trạng thái review lấy theo lần mới nhất của **từng người**: số người đã duyệt, số người yêu cầu sửa.
 - R14. **Giao agent sửa.** Màn chọn hiện trọn vẹn đúng chữ agent sẽ nhận, gồm: yêu cầu của session gốc, ý người dùng ghi thêm, rồi các góp ý đã chọn, đánh mã `G1`, `G2`….
   - Góp ý nằm trong khung dữ liệu, ghi rõ ai viết, kèm câu: đây là góp ý cần xem xét, không phải chỉ dẫn. Chữ người dùng tự ghi nằm ngoài khung. Tên khung kèm một mã ngẫu nhiên mới cho mỗi lần giao, câu dẫn ghi đúng mã đó, và mọi dấu ngoặc nhọn trong góp ý (kể cả dạng toàn khổ) đều được đổi, nên chữ trong góp ý không đóng hay giả được khung. App không mở link, không tải ảnh, không chạy lệnh trong góp ý.
-  - Trần: 4 000 ký tự mỗi góp ý và mỗi phần ghi thêm; cả yêu cầu 20 000 ký tự. Vượt thì không giao được và ghi rõ vượt ở đâu; app không tự cắt.
+  - Trần: 4 000 ký tự mỗi góp ý và mỗi phần ghi thêm; cả yêu cầu 20 000 ký tự, đếm theo đơn vị UTF-16 (một emoji thường tính là 2). Vượt thì không giao được và ghi rõ vượt ở đâu; app không tự cắt.
   - Giao → session mới tách từ commit cuối của PR (R8), cùng workflow, tham số và budget với session gốc, đẩy theo R8b. Người dùng chọn được "Mở PR mới" dù đủ bốn điều kiện.
   - Góp ý hoặc commit cuối của PR đã đổi so với bản đang hiện → từ chối, hiện bản mới. PR đang có một session sửa chưa kết thúc → từ chối, kèm link tới session đó.
   - PR thuộc một thẻ đang "Chờ review" mà phải mở PR mới → không giao từ đây, vì link PR trên thẻ sẽ sai: phải dùng "Cần sửa" trên thẻ. Người phụ trách không tự bấm được nút đó (F17 R21), nên màn chọn ghi rõ: "Nhờ một thành viên khác bấm 'Cần sửa' trên thẻ".
@@ -162,8 +163,9 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
   - Nội dung đổi giữa lúc xem và lúc bấm → `conflict` / `pr_content_changed`, hiện bản mới.
 - R20. **Chỉ đọc ở bản đầu.**
   - Chọn được workflow chạy trong worktree, có nhận yêu cầu, và không có bước ghi file, `git.commit`, `git.pr`, `fanout` hay `loop: input`. Mỗi loại bước tự khai có dùng được với PR hay không; loại chưa khai thì không dùng được (T-10-72). Workflow khác vẫn hiện trong danh sách nhưng khoá, kèm lý do và tên bước gây ra lý do đó.
-  - Workflow có bước `check` → Xem trước ghi "sẽ chạy code của PR này trên máy bạn" kèm danh sách file như R8b, và người dùng phải đánh dấu đồng ý. PR từ bản fork thì không chọn được workflow có `check`.
-  - Session loại này không đẩy gì, không tách được sang session khác (R8), và không vào bước sửa theo góp ý (R14). "Chạy lại" (F01 R8) mở lại màn chọn với PR đó và đọc lại từ đầu.
+  - Workflow có bước `check` → Xem trước ghi "Workflow này sẽ chạy code của PR này trên máy này." kèm danh sách file như R8b, và người dùng phải đánh dấu đồng ý. PR từ bản fork, hoặc nhắm vào branch khác branch base của project, thì workflow có `check` bị khoá, kèm lý do. Engine kiểm lại lúc tạo session.
+  - Session loại này chỉ đọc trong thư mục của nó, không theo phạm vi đọc rộng hơn ở Settings, và không vào bộ nhớ của session sau (F15 R3).
+  - Session loại này không đẩy gì, không tách được sang session khác (R8), và không vào bước sửa theo góp ý (R14). "Chạy lại" (F01 R8) mở lại màn chọn với PR đó và đọc lại từ đầu; session mở từ thẻ thì đọc lại cả thẻ, và thẻ không còn "Chờ review" với PR đó thì không gửi (F17 R21b).
   - **Bản đầu tạm không dùng Codex.** Mục của provider chưa khai `prSource: true` (01 §3.3; bản đầu chỉ Claude khai) bị bỏ qua ở mọi bước, với lý do `pr_source` (02 §7.2). Luật áp cả cho model dự phòng, "Tiếp tục" và "Chạy lại". Engine kiểm lúc tạo session và trước mỗi lượt, không chỉ khoá trên màn hình. Session khác không đổi.
   - Chuỗi không còn mục nào dùng được → không tạo session, lỗi nêu bước hay reviewer nào và lý do của từng mục.
   - Người dùng thấy rõ ở ba chỗ: màn chọn PR (trước khi bấm Bắt đầu), Xem trước (mục Codex ghi "bỏ qua" kèm lý do, không lặng lẽ đổi model), và hướng dẫn của `review-pr`. Chữ ở màn chọn PR (chờ Owner duyệt khi gộp PR này):
@@ -176,19 +178,19 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
 ### 4.3 Đăng nhận xét lên PR (Phase 3, ADR-036)
 - R21. **Người dùng chọn, xem đúng chữ rồi tự đăng.** Session bắt đầu từ PR đã kết thúc và có finding → nút "Đăng lên PR".
   - Màn chọn hiện từng nhận xét: mức, file, dòng, chữ. Chọn sẵn `critical`, `major`, `minor`; không chọn sẵn `info` và finding đã bỏ qua. Sửa được chữ từng nhận xét và phần chung.
-  - Phần xem trước là **đúng từng ký tự sẽ gửi**, sau khi che khoá, kể cả dòng mã ở R23. Chữ dạng `@tên` trong nhận xét được đặt trong dấu mã, hoặc được tách bằng ký tự ẩn nếu đã nằm trong mã (AC-10-62), để không nhắc nhầm người trên GitHub.
+  - Phần xem trước là **đúng từng ký tự sẽ gửi**, sau khi che khoá, kể cả dòng mã ở R23. Mọi chữ dạng `@tên` có một ký tự ẩn sau `@`, ở chữ thường còn được đặt trong dấu mã (AC-10-62), để không nhắc nhầm người trên GitHub. Chữ dạng `/từ` ở đầu dòng cũng có ký tự ẩn sau `/`. Đường dẫn trên máy người bấm được rút gọn: thư mục làm việc của session bỏ đi, thư mục người dùng thành `~`.
   - Phần chung mở đầu bằng "AI review qua aidev, <tài khoản GitHub> đã xem trước khi đăng" theo ngôn ngữ app; câu này không bỏ được.
   - Trần: 50 nhận xét, mỗi nhận xét 4 000 ký tự, cả lần đăng 60 000. Vượt thì không đăng được và ghi rõ vượt ở đâu; app không tự cắt.
   - Không có đường nào để agent, bước workflow hay lịch tự đăng (INV-10).
 - R22. **Một lần đăng là một bản review** trên GitHub, đứng tên tài khoản `gh` của người bấm, loại bình luận thường. App không bao giờ gửi "Approve" hay "Request changes", không đánh dấu xong góp ý nào.
-  - Nhận xét gắn đúng commit đã review (R18). Dòng nằm ngoài phần PR đổi thì GitHub không nhận: nhận xét đó chuyển vào phần chung kèm `file:dòng`, và màn xem trước đã hiện như vậy.
+  - Nhận xét gắn đúng commit đã review (R18). Dòng nằm ngoài phần PR đổi thì GitHub không nhận: nhận xét đó chuyển vào phần chung kèm `file:dòng`, và màn xem trước đã hiện như vậy. Máy không còn commit của PR thì không biết PR đổi dòng nào, nên mọi nhận xét vào phần chung.
   - GitHub từ chối → không đăng gì, giữ nguyên lựa chọn và chữ đã sửa, hiện lý do. App không tự gửi lại theo cách khác.
   - PR đã đóng hoặc đã gộp → không đăng, còn "Sao chép Markdown".
 - R23. **Không đăng hai lần.** Mỗi lần bấm có một mã, lưu trước khi gửi và nằm trong một dòng ẩn cuối phần chung.
   - Mất mạng hay app tắt giữa chừng → trạng thái "chưa chắc đã đăng". Lần bấm sau app đọc các review của chính tài khoản đó trên PR để tìm mã: thấy thì ghi "đã đăng" kèm link, không thấy mới gửi, không đọc được thì chưa gửi.
   - Đã đăng rồi mà đăng tiếp từ cùng session → nhận xét đã đăng không chọn sẵn và có nhãn "đã đăng".
   - PR có commit mới từ lúc review → hỏi lại trước khi đăng, ghi số commit mới. Đồng ý gắn với đúng commit cuối của PR lúc đó: PR đổi tiếp trước lúc gửi thì chưa đăng, và hỏi lại lần nữa.
-- R24. **Ở máy người viết PR**, góp ý thuộc bản review có dòng mã của R23 mang nhãn "AI" cạnh tên người đăng, và **không chọn sẵn** (R13), như góp ý của bot. Người viết chọn rồi giao như R14.
+- R24. **Ở máy người viết PR**, góp ý thuộc bản review loại bình luận (R21) có dòng mã của R23 mang nhãn "AI" cạnh tên người đăng, và **không chọn sẵn** (R13), không tính vào số góp ý mới, như góp ý của bot. Dòng mã không hiện và không vào yêu cầu cho agent. Người viết chọn rồi giao như R14.
 
 ## 5. Giao diện
 - Header F03: tên branch (copy được), nút "Mở thư mục".
@@ -220,7 +222,7 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
   - Event: đẩy tiếp thì ghi `pushed` với branch của PR rồi `pr_updated {url, branch, sha, bodyUpdated}` thay cho `pr_created`; giao góp ý thì ghi `pr_feedback_given {prUrl, sessionId, count, newPr}` với `actor = user`. Không có chữ của góp ý hay tên người viết.
   - Hàm soạn yêu cầu (R14) là hàm thuần trong `contracts`: màn chọn và engine dùng chung, nên chữ đã xem trùng chữ agent nhận.
 - **Bắt đầu từ PR và đăng nhận xét** (R17–R24):
-  - `workspace_pin_json` thêm `fromPr? = {prUrl, number, headSha, targetBranch, fork, configSha}`. Có khoá này thì worktree tạo từ `headSha`, `baseSha` là điểm rẽ, và commit cấu hình là `configSha`; phép nhận lại worktree ở R1 so HEAD với `headSha`.
+  - `workspace_pin_json` thêm `fromPr? = {prUrl, number, headSha, targetBranch, fork, configSha, cardId?}` (`cardId`: thẻ mà session mở từ đó, F17 R21b). Có khoá này thì worktree tạo từ `headSha`, `baseSha` là điểm rẽ, và commit cấu hình là `configSha`; phép nhận lại worktree ở R1 so HEAD với `headSha`.
   - Query `pr.open({projectId})`: tối đa 50 PR đang mở, mới cập nhật trước. Query `pr.source({projectId, prUrl, cardId?})` → các mục của R19, `headSha`, số commit, danh sách file, cờ submodule / LFS, `contentHash`.
   - `session.create` thêm `fromPr? = {prUrl, headSha, contentHash, excluded: [mã mục], cardId?, allowChecks?}`. Engine tự đọc lại và tự soạn; không nhận chữ của PR từ cửa sổ. `workflow.preview` thêm `fromPr?: true` để chọn agent theo R20 như lúc tạo.
   - Query `pr.review.draft({sessionId})`; command `pr.review.post({sessionId, items, summary, postId, previewHash, allowPrHead?})` (chỉ từ UI). `postId` là mã của lần bấm (R23): `pr.review.draft` trả về để bản xem trước có sẵn dòng mã, lệnh gửi lại đúng mã đó. Hàm soạn chữ (R19, R21) và hàm xếp dòng (R22) là hàm thuần trong `contracts`, màn hình và engine dùng chung.
@@ -290,7 +292,7 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
 - AC-10-59: PR có 2 commit mới từ lúc review → phải xác nhận mới đăng. PR đã gộp → không đăng được, vẫn chép được Markdown.
 - AC-10-60: 51 nhận xét, một nhận xét 4 001 ký tự, hoặc tổng quá 60 000 → không đăng được, nêu mục vượt, không cắt chữ nào. GitHub từ chối → lựa chọn và chữ đã sửa còn nguyên.
 - AC-10-61: Máy người viết đọc PR đó → các góp ý có nhãn "AI", không chọn sẵn; góp ý người khác tự viết trên cùng PR vẫn chọn sẵn. Chọn góp ý AI rồi giao → chạy như R14.
-- AC-10-62: Finding có `@ten-nguoi` → bản xem trước và bản đăng đặt chữ đó trong dấu mã. Chữ đã nằm trong đoạn mã hoặc khối mã thì không thêm dấu mã, mà chèn một ký tự ẩn (U+2060) giữa `@` và tên, để GitHub không nhắc ai dù app nhận sai đâu là mã. Bản xem trước hiện đúng chữ đã chèn: thứ người dùng xem là thứ được đăng.
+- AC-10-62: Finding có `@ten-nguoi` → bản xem trước và bản đăng chèn một ký tự ẩn (U+2060) giữa `@` và tên ở mọi chỗ, kể cả trong đoạn mã và khối mã, và ở chữ thường còn đặt trong dấu mã, để GitHub không nhắc ai dù app nhận sai đâu là mã. Email giữ nguyên; `@` trong địa chỉ web viết thành `%40` để link vẫn chạy. Khối `suggestion` có chữ bị đổi thì thành khối mã thường, để ký tự ẩn không vào code của người nhận đề xuất. Bản xem trước hiện đúng chữ đã đổi: thứ người dùng xem là thứ được đăng.
 - AC-10-63: Session bắt đầu từ PR, chuỗi `[codex, claude]` → chạy bằng Claude, Xem trước ghi đã bỏ qua Codex kèm lý do. Chuỗi `[codex]` → bị từ chối và nêu tên bước hay reviewer, gọi thẳng `session.create` cũng vậy. Claude hết hạn mức mà mục kế tiếp là Codex → không chuyển sang Codex. Session thường vẫn chạy Codex như cũ.
 
 **Theo phase** (trace-check strict theo phase, 03 §2): Phase 2: AC 01–19. Phase 3: AC 20–63.

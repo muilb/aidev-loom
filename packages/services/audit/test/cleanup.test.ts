@@ -8,6 +8,7 @@ import { PassThrough } from 'node:stream';
 import zlib from 'node:zlib';
 import { type AuditJobEvent, AuditJobEventSchema, type CleanupPlan } from '@aidev/contracts';
 import { readTurnText } from '@aidev/kernel';
+import { symlinkOrSkip } from '@aidev/kernel/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   type AuditJobs, type AuditPorts, IDLE_AFTER_MS, IDLE_CHECK_MS, IDLE_EVERY_MS, idleGzip, prepareExport, PROVIDER_FAILS_MAX, registerAuditHandlers, runExport, scanCleanup,
@@ -85,7 +86,7 @@ describe('service-audit — data.cleanup (T-13-11)', () => {
     });
     expect(r.e).toMatchObject({ state: 'done', progress: { done: 7, total: 7 } });
     expect(r.e.result).toEqual({ kinds: r.plan.kinds.map((k) => ({ ...k, skipped: 0 })) });
-    expect(r.kinds).toEqual({ transcript_gzip: [2, Buffer.byteLength(LONG) + 6, 0], transcript_purge: [3, 9, 0], sdk_session: [2, 120, 0] });
+    expect(r.kinds).toEqual({ transcript_gzip: [2, Buffer.byteLength(LONG) + 6, 0], transcript_purge: [3, 9, 0], sdk_session: [2, 120, 0], attachments: [0, 0, 0] });
     // Nén: đọc lại nguyên văn, tệp gốc và phần nén dở không còn.
     expect(readTurnText(turn(s, mid, 1, '.jsonl.gz'))).toBe(LONG);
     expect(fs.readdirSync(path.dirname(turn(s, mid, 1))).sort()).toEqual([1, 2].map((n) => path.basename(turn(s, mid, n, '.jsonl.gz'))));
@@ -137,7 +138,7 @@ describe('service-audit — data.cleanup (T-13-11)', () => {
     await t.clean();
     expect(t.recorded()).toHaveLength(1);
     const again = await t.clean();
-    expect(again.plan.kinds.map((k) => k.items)).toEqual([0, 0, 0]);
+    expect(again.plan.kinds.map((k) => k.items)).toEqual([0, 0, 0, 0]);
     expect(again.e.state).toBe('done');
     expect(t.recorded()).toHaveLength(1);
   });
@@ -217,14 +218,14 @@ describe('service-audit — data.cleanup (T-13-11)', () => {
     expect(Object.values(tree(out))).toEqual(['x', 'x']);
   });
 
-  it.skipIf(process.platform === 'win32')('F13 R9: tệp phụ (.gz, .gz.part) là liên kết ra ngoài → không ghi, không xoá đích', async () => {
+  it('F13 R9: tệp phụ (.gz, .gz.part) là liên kết ra ngoài → không ghi, không xoá đích', async (ctx) => {
     const s = setup();
     s.retention(30);
     const target = path.join(tmp(), 'của dev.txt');
     fs.writeFileSync(target, 'giữ nguyên');
     const mid = s.add({ endedDaysAgo: 10, turns: [{ file: 'nén' }] });
     const old = s.add({ endedDaysAgo: 100, turns: [{ file: 'xoá' }] });
-    for (const sid of [mid, old]) for (const ext of ['.jsonl.gz', '.jsonl.gz.part']) fs.symlinkSync(target, turn(s, sid, 1, ext));
+    for (const sid of [mid, old]) for (const ext of ['.jsonl.gz', '.jsonl.gz.part']) symlinkOrSkip(ctx, target, turn(s, sid, 1, ext));
     const t = start(s);
     await t.clean();
     expect(fs.readFileSync(target, 'utf8')).toBe('giữ nguyên');
@@ -251,7 +252,7 @@ describe('service-audit — data.cleanup (T-13-11)', () => {
     expect(await s.e.callError('data.cleanup', { planId: b.planId })).toMatchObject({ reason: 'job_running', details: { jobId } });
     await t.finish(jobId);
     const again = await s.e.call('data.cleanup', { planId: b.planId });
-    expect((await t.finish(again.jobId)).result).toMatchObject({ kinds: [{ items: 0, skipped: 1 }, {}, {}] });
+    expect((await t.finish(again.jobId)).result).toMatchObject({ kinds: [{ items: 0, skipped: 1 }, {}, {}, {}] });
   });
 
   it('F13 R4b: khoá audit không ghi được → audit_unavailable, không file nào đổi', async () => {
@@ -503,7 +504,7 @@ describe('service-audit — hai lượt dọn sát nhau (T-13-11)', () => {
     release[0]?.();
     await vi.waitFor(() => expect(release).toHaveLength(2));
     release[1]?.();
-    expect((await t.finish(two.jobId)).result).toMatchObject({ kinds: [{}, {}, { items: 1, bytes: 5, skipped: 1 }] });
+    expect((await t.finish(two.jobId)).result).toMatchObject({ kinds: [{}, {}, { items: 1, bytes: 5, skipped: 1 }, {}] });
     expect(claude.deleted).toEqual(['a', 'b']);
   });
 });

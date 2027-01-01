@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { createProviderRegistry } from '@aidev/kernel';
 import { defaultSettings, registerSettingsHandlers } from '@aidev/service-settings';
-import { claudeLike, kernelEnv, type KernelEnv } from '@aidev/kernel/testing';
+import { claudeLike, codexLike, kernelEnv, type KernelEnv } from '@aidev/kernel/testing';
 import {
   canonicalJson, loadCatalog, registerWorkflowCatalogHandlers, resolveWorkflowAgents, stepChain, workflowAgentIssues, workflowBudget, workflowHash, workflowRoleIssues,
   type WorkflowFile,
@@ -90,8 +90,9 @@ describe('service-workflow-catalog — nạp built-in (02 §3.9)', () => {
 
   it('AC-07-16, quy tắc 9: file nhạy cảm ghi thẳng trong context.files của review → lỗi; mẫu * và template để lúc chạy', () => {
     const issues = (...context: unknown[]) => workflowAgentIssues({ steps: [{ id: 'r', uses: 'review', with: { context } }] });
-    expect(issues({ text: '.env' }, { files: ['docs/a.md', '.env', 'config\\Key.PEM', '.env.example'] }, { files: ['a/.env.local/'] })).toEqual({
+    expect(issues({ text: '.env' }, { files: ['docs/a.md', '.env', 'config\\Key.PEM', '.env.example'] }, { files: ['a/.env.local/', 'docs/.ssh/config', '.env/a.md'] })).toEqual({
       'steps.0.with.context.1.files.1': 'sensitive_path', 'steps.0.with.context.1.files.2': 'sensitive_path', 'steps.0.with.context.2.files.0': 'sensitive_path',
+      'steps.0.with.context.2.files.1': 'sensitive_path', 'steps.0.with.context.2.files.2': 'sensitive_path',
     });
     expect(issues({ files: ['config/**', '**/*.pem', '{{params.f}}.env'] })).toEqual({});
     for (const bad of [null, 'x', { files: '.env' }, { files: [1] }]) expect(issues(bad)).toEqual({});
@@ -224,6 +225,52 @@ describe('service-workflow-catalog — workflow.preview (F02 R6)', () => {
       budgetCap: { tokens: 2_000_000, turns: 200, minutes: 240 },
       isolationLevel: 'A', decisions: 'off', base: null, warnings: [], teamRestrictions: null,
     });
+  });
+
+  it('AC-10-63 (Xem trước): bắt đầu từ PR → ghi mục đã bỏ qua kèm lý do; bản thường của cùng workflow vẫn chọn provider đó', async () => {
+    const chain = [{ provider: 'codex', model: 'default' }, { provider: 'claude', model: 'opus' }];
+    const soat = { schema: 'aidev/workflow@1', id: 'soat', title: 'Soát', steps: [{ id: 'soat', uses: 'review', with: { reviewers: [{ agent: chain }] } }] };
+    setup([{ file: 'soat.yaml', data: soat }]).register(codexLike());
+    const settings = await env.call('settings.get', {});
+    await env.call('settings.update', { security: { ...settings.security, readScope: 'unrestricted' } } as never);
+    const agent = async (more: object) => (await env.call('workflow.preview', { id: 'soat', ...more })).agents[0];
+    expect(await agent({ fromPr: true })).toMatchObject({ reviewer: 'soat#1', selected: { provider: 'claude' }, skipped: [{ ref: { provider: 'codex' }, reason: 'pr_source' }] });
+    expect(await agent({})).toMatchObject({ selected: { provider: 'codex' }, skipped: [] });
+  });
+
+  it('AC-07-10, AC-07-11 (Xem trước): mỗi reviewer một mục, khoá <bước>#<thứ tự>, khác implementer và khác reviewer trước; bước đứng trước vẫn chọn sau implementer', async () => {
+    const chain = [{ provider: 'codex', model: 'default' }, { provider: 'claude', model: 'opus' }, { provider: 'claude', model: 'sonnet' }];
+    const review = (w: object) => ({ ...FIX, id: 'soat', steps: [{ id: 'soat', uses: 'review', with: { reviewers: [{ agent: chain }, { agent: chain }], ...w } }, FIX.steps[1]] });
+    const registry = setup();
+    const settings = await env.call('settings.get', {});
+    const brief = async (w: object) => (await resolveWorkflowAgents(w as unknown as Workflow, { registry, settings }))
+      .map(({ step, resolution: a }) => [step, a.reviewer, a.selected?.model, a.skipped.map((s) => [s.ref.model, s.reason])]);
+    expect(await brief(review({}))).toEqual([
+      ['code', undefined, 'claude-opus-x', []],
+      ['soat', 'soat#1', 'claude-sonnet-x', [['default', 'unknown_provider'], ['opus', 'diversity']]],
+      ['soat', 'soat#2', undefined, [['default', 'unknown_provider'], ['opus', 'diversity'], ['sonnet', 'diversity']]],
+    ]);
+    // `diversity: none` ghi trong bước chỉ bỏ so với implementer, không bỏ so giữa các reviewer.
+    expect((await brief(review({ diversity: 'none' }))).map((x) => x[2])).toEqual(['claude-opus-x', 'claude-opus-x', 'claude-sonnet-x']);
+  });
+
+  it('T-16-66: chọn agent cho bước đầu còn đang đọc model thì provider của bước sau đã được hỏi', async () => {
+    const asked: string[] = [];
+    const registry = createProviderRegistry();
+    registry.register(claudeLike());
+    registry.register(codexLike());
+    const settings = defaultSettings(['vi-VN']);
+    const watched = { ...registry, modelList: (id: string) => (asked.push(id), undefined), models: () => new Promise<never>(() => {}), check: () => new Promise<never>(() => {}) };
+    const step = (id: string, role: string, provider: string) => ({ id, uses: 'agent', with: { role, prompt: 'x', profile: 'read-only', agent: { provider, model: 'default' } } });
+    void resolveWorkflowAgents(entry({ schema: 'aidev/workflow@1', id: 'hai', title: 'Hai', workspace: 'none', steps: [step('a', 'planner', 'claude'), step('b', 'reviewer', 'codex')] }), { registry: watched, settings });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(asked).toEqual(['claude', 'codex']);
+    // Reviewer của bước `review` cũng vậy.
+    asked.length = 0;
+    const review = { id: 'c', uses: 'review', with: { reviewers: [{ agent: { provider: 'codex', model: 'default' } }] } };
+    void resolveWorkflowAgents(entry({ schema: 'aidev/workflow@1', id: 'soat', title: 'Soát', steps: [step('a', 'planner', 'claude'), review] }), { registry: watched, settings });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(asked).toEqual(['claude', 'codex']);
   });
 
   it('AC-05-09 (engine, một phần): bước ở Xem trước mang when và on_fail (camelCase), vắng on_fail → stop', async () => {

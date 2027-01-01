@@ -1,6 +1,6 @@
 // `toolGuard` của một lượt agent (02 §7.3): bước 1–3 ở `createToolGuard`, bước 4 = guard script của session (T-06-23).
 import type { ProviderToolProfile, ToolGuard } from '@aidev/contracts';
-import { createToolGuard, type SessionGuards, STRUCTURED_OUTPUT_TOOL } from '../guard/index.ts';
+import { createToolGuard, type SessionGuards, STRUCTURED_OUTPUT_TOOL } from '@aidev/guard';
 import type { KernelServices } from '../services.ts';
 import { sessionReadScope } from '../session/read-scope.ts';
 import { requireSessionRow } from '../session/repo.ts';

@@ -1,13 +1,13 @@
 // T-10-08 (F10 R1, §6; 02 §3.9): base chốt lúc tạo session → `workspace_pin_json` cùng transaction; khi `running` lần đầu
 // tạo worktree từ đúng `baseSha` đã chốt → `workspace_json` + event `workspace_created` cùng transaction; `ctx.workspace`.
 import {
-  ApiFailure, GIT_CONFIG_ERROR_MESSAGE_MAX, GitConfigFailureOutputSchema, WorkflowSchema, type GitConfigEnforceResult, type GitConfigSnapshot,
+  ApiFailure, apiError, pinStartSha, GIT_CONFIG_ERROR_MESSAGE_MAX, GitConfigFailureOutputSchema, WorkflowSchema, type GitConfigEnforceResult, type GitConfigSnapshot,
   type SessionDetail, type Workflow, type WorkspacePin,
 } from '@aidev/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 import { failureOutput } from '../src/runner/git-config-guard.ts';
 import type { StepContext, StepType } from '../src/runner/index.ts';
-import type { ProjectGate, ProjectGatePinRequest, SessionWorktreePort } from '../src/session/index.ts';
+import { type ProjectGate, type ProjectGatePinRequest, type PrTarget, runtimeOf, type SessionWorktreePort } from '../src/session/index.ts';
 import { type ChatHarness, chatHarness } from './helpers/chat-harness.ts';
 import { TEST_AGENT_STEP, fail, reply } from './helpers/fake-agent.ts';
 import { CHAT_WORKFLOW, PROJECT_ID } from './helpers/runtime-stub.ts';
@@ -67,7 +67,7 @@ function worktrees(o: { head?: string; current?: string; errors?: unknown[]; gua
       created.push(req);
       const e = errors.shift();
       if (e) throw e;
-      return { path: WT_PATH, branch: `aidev/${req.pin.user}/${req.seq}-them-validate`, headSha: o.head ?? req.pin.baseSha, gitDir: GIT_DIR, durationMs: 42 };
+      return { path: WT_PATH, branch: `aidev/${req.pin.user}/${req.seq}-them-validate`, headSha: o.head ?? pinStartSha(req.pin), gitDir: GIT_DIR, durationMs: 42 };
     },
     readHead: (r) => (pinned.push(`head ${r.path} ${r.gitDir}`), Promise.resolve(o.current ?? BASE)),
     changedFiles: (r) => (pinned.push(`changed ${r.path} ${r.gitDir} ${r.baseSha}`), Promise.resolve(['src/a.ts'])),
@@ -162,6 +162,19 @@ describe('kernel — workspace của session (T-10-08)', () => {
     // Agent chạy trong worktree, không phải thư mục project của dev; ctx.project giữ project thật.
     expect(c.fake.inputs[0]?.cwd).toBe(WT_PATH);
     expect(seen[0]?.project?.path).toBe('C:/repo/web-shop');
+  });
+
+  it('INV-12: khoá trong đường dẫn worktree bị che ở event workspace_created, workspace_json giữ đường dẫn thật', async () => {
+    const wt = worktrees();
+    // Khoá giả dựng lúc chạy để secret-scan không báo nhầm.
+    const dir = `${WT_PATH}/ghp_${'a1B2'.repeat(9)}`;
+    const make = wt.port.create.bind(wt.port);
+    wt.port.create = async (req, ...rest) => ({ ...(await make(req, ...rest)), path: dir });
+    const { h: c } = setup({ wt });
+    const s = await create(c);
+    await c.settle();
+    expect(c.committed.find((e) => e.type === 'workspace_created')?.payload).toMatchObject({ path: `${WT_PATH}/[REDACTED]` });
+    expect(JSON.parse(cols(c, s.id)?.ws ?? 'null')).toMatchObject({ path: dir });
   });
 
   it('session không có pin (chat có project) → không tạo worktree, không có ctx.workspace', async () => {
@@ -413,6 +426,61 @@ describe('kernel — session.resume giữ worktree, HEAD phải trùng commit cu
     await c.settle();
     expect(c.row(s.id).state).toBe('succeeded');
     expect(wt.created).toHaveLength(1);
+  });
+
+  const ATT = '01JF000000000000000000000A';
+  /** Session từ PR ở commit `d…`; cổng PR và kho đính kèm là bản giả ghi lại từng lần gọi. */
+  function fromPrSetup(o: { check?: () => void; send?: () => void } = {}) {
+    const [head, configSha] = ['d'.repeat(40), 'e'.repeat(40)];
+    const target: PrTarget = { prUrl: 'https://github.com/a/b/pull/7', number: 7, headSha: head, targetBranch: 'main', fork: false };
+    const wt = worktrees({ current: head });
+    const { h: c, g } = setup({ wt, pin: { ...PIN, fromPr: { ...target, configSha } } });
+    const rt = runtimeOf(c.services);
+    if (!rt) throw new Error('chưa gắn runtime');
+    const log: unknown[] = [];
+    rt.prSource = {
+      open: (req) => {
+        log.push(['open', req]);
+        return Promise.resolve({ target, check: (w) => (log.push(['check', w.id]), o.check?.()), keep: () => (log.push(['keep']), 'cua-pr') });
+      },
+    };
+    rt.attachments = {
+      send: (ids, _at, write) => (o.send?.(), write(() => void log.push(['send', ids]))),
+      drop: (ids) => void log.push(['drop', ids]),
+      files: () => [], list: () => [], copy: () => [],
+    };
+    Object.assign(rt.providers.get('fake')?.manifest.capabilities ?? {}, { prSource: true });
+    const fromPr = { prUrl: target.prUrl, headSha: head, contentHash: '0'.repeat(64), excluded: [] };
+    return { c, g, wt, log, target, fromPr };
+  }
+
+  it('F10 R18, R19: session bắt đầu từ PR → pin theo PR, file chữ của PR gắn sau đính kèm của người dùng; worktree ở commit cuối của PR, chạy tiếp so HEAD với commit đó', async () => {
+    const { c, g, wt, log, target, fromPr } = fromPrSetup();
+    c.fake.push(fail('internal'));
+    const s = await create(c, 'build', { fromPr, attachments: [ATT] });
+    expect(log).toEqual([['open', { projectId: PROJECT_ID, fromPr }], ['check', 'build'], ['keep'], ['send', [ATT, 'cua-pr']]]);
+    expect(g.reqs).toMatchObject([{ projectId: PROJECT_ID, fromPr: target }]);
+    await c.settle();
+    expect(c.row(s.id).state).toBe('failed');
+    // Mốc file của bước ghi: chỉ file chưa commit, không phải cả phần PR đổi.
+    expect(wt.states).toEqual([target.headSha]);
+    await c.call('session.resume', { sessionId: s.id });
+    await c.settle();
+    expect(c.row(s.id).state).toBe('succeeded');
+  });
+
+  it('F10 R20: workflow không được phép → không giữ file nào; tạo session hỏng sau khi giữ → bỏ file của PR, đính kèm của người dùng còn nguyên', async () => {
+    const no = () => {
+      throw new ApiFailure(apiError('validation_failed', 'x', { reason: 'pr_workflow' }));
+    };
+    const refused = fromPrSetup({ check: no });
+    await expect(create(refused.c, 'build', { fromPr: refused.fromPr })).rejects.toMatchObject({ error: { reason: 'pr_workflow' } });
+    expect(refused.log.map((x) => (x as unknown[])[0])).toEqual(['open', 'check']);
+    refused.c.dispose();
+    const broken = fromPrSetup({ send: no });
+    await expect(create(broken.c, 'build', { fromPr: broken.fromPr, attachments: [ATT] })).rejects.toMatchObject({ error: { reason: 'pr_workflow' } });
+    expect(broken.log.slice(2)).toEqual([['keep'], ['drop', ['cua-pr']]]);
+    expect(broken.c.db.prepare('SELECT COUNT(*) AS n FROM sessions').get()).toEqual({ n: 0 });
   });
 
   it('không đọc được HEAD (worktree bị xoá) → conflict workspace_missing', async () => {

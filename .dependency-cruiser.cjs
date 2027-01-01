@@ -8,16 +8,20 @@ const TESTKITS = '^packages/providers/(provider|decision)-(testkit|fake)/';
 const SERVICE_DEPS = {
   settings: [],
   // ADR-022: phần dọn worktree / branch tách thành package riêng, không import package dịch vụ nào.
-  project: ['config', 'project-checks', 'project-cleanup'],
+  project: ['config', 'project-checks', 'project-cleanup', 'workspace-precheck'],
   // ADR-029: phần của tab Checks tách từ `project` và `config`; bản ghi project đi qua tham số.
   'project-checks': ['checks-detect', 'config'],
   // ADR-029: bộ dò của đề xuất `checks.yaml`, hàm thuần.
   'checks-detect': [],
   'project-cleanup': [],
+  // ADR-041: phần chốt base và namespace tách từ `project`; bản ghi project đi qua tham số.
+  'workspace-precheck': [],
   agents: ['settings'],
   'workflow-catalog': ['agents'],
   diagnostics: ['settings'],
   views: ['project'],
+  // ADR-035: phần của màn session tách từ `views`; hai phần không gọi nhau.
+  'session-views': [],
   decisions: [],
   audit: ['views', 'settings', 'diagnostics'],
   review: [],
@@ -25,24 +29,36 @@ const SERVICE_DEPS = {
   'workflow-library': ['workflow-catalog', 'agents', 'settings'],
   // ADR-028: phần chạy thử tách từ `workflow-library`; gói đó không import ngược lại.
   'workflow-dry-run': ['workflow-library'],
+  // ADR-037: nhập kit, tách từ `workflow-library`; gói đó không import ngược lại.
+  'workflow-kit': ['workflow-library'],
+  // ADR-040: mục lục của repo; đọc git qua cổng do engine-host nối.
+  'repo-outline': [],
   // ADR-027: phần finding tách từ `review`; hai phần không gọi nhau.
   findings: [],
-  config: ['settings'],
+  config: ['settings', 'config-trust'],
+  // ADR-034: phần tin cậy lệnh (INV-21) tách từ `config`.
+  'config-trust': [],
   // Q1-F15-1 (plan F15 §7), ADR-018 §2: service-memory chỉ import phần truy xuất (project / cấu hình đọc qua cổng của lõi).
   memory: ['memory-retrieval'],
   'memory-retrieval': [],
   // ADR-019 §2: cổng tạo session, tin cậy, provider đi qua port do engine-host nối.
-  board: ['station-link', 'board-claims', 'board-take', 'board-plan'],
+  board: ['station-link', 'board-claims', 'board-take', 'board-plan', 'board-drafts'],
   // ADR-024: phần máy tự lấy thẻ tách từ `board`; chỉ đọc trạng thái nối và cách phân loại lỗi.
   'board-take': ['station-link'],
   // ADR-026: phần giữ thẻ và báo trạm tách từ `board`; bảng việc và lần nhận đi qua cổng.
   'board-claims': ['station-link'],
   // ADR-031: bản nháp kế hoạch sprint và lần đưa đi; bảng và cửa gửi đi qua cổng.
   'board-plan': ['station-link'],
+  // ADR-033: tạo nhiều thẻ từ danh sách nháp, dùng phần gửi theo loạt của `board-plan`; gói đó không import ngược lại.
+  'board-drafts': ['board-plan', 'station-link'],
   // ADR-030: đọc GitHub và hỏi git đi qua cổng do engine-host nối.
   'pr-feedback': [],
   // ADR-030: phần giao sửa tách từ `pr-feedback`; hai phần không gọi nhau.
   'pr-fix': [],
+  // ADR-036: bắt đầu session từ một PR đang mở; đọc GitHub, thẻ và bản nháp đính kèm đi qua cổng.
+  'pr-review': [],
+  // ADR-032: ảnh và file đính kèm; lõi hỏi qua cổng.
+  attachments: [],
   // ADR-023: phần gọi trạm tách từ `board`.
   'station-link': [],
 };
@@ -101,6 +117,20 @@ module.exports = {
       to: { path: '^packages/services/' },
     },
     {
+      name: 'guard-event-log-only-contracts',
+      comment: 'ADR-038 §B1: gói tách từ lõi nằm dưới lõi, chỉ import contracts, không import nhau, kể cả test.',
+      severity: 'error',
+      from: { path: '^packages/(guard|event-log)/' },
+      to: { path: '^(packages|apps)/', pathNot: '^packages/($1|contracts)/' },
+    },
+    {
+      name: 'guard-event-log-via-kernel',
+      comment: 'ADR-038 §B1: chỉ lõi import thẳng gói tách từ nó; nơi khác lấy qua @aidev/kernel.',
+      severity: 'error',
+      from: { pathNot: '^packages/(kernel|guard|event-log)/' },
+      to: { path: '^packages/(guard|event-log)/' },
+    },
+    {
       name: 'services-no-upper',
       comment: 'ADR-013 §3: package dịch vụ không import steps / engine-host / adapter / provider / app.',
       severity: 'error',
@@ -126,10 +156,10 @@ module.exports = {
     },
     {
       name: 'kernel-testing-only-in-tests',
-      comment: 'ADR-013 bước 5: chỉ file test được import @aidev/kernel/testing (packages/kernel/test/).',
+      comment: 'ADR-013 bước 5: chỉ file test được import @aidev/kernel/testing (packages/kernel/test/); ADR-038 §B2: @aidev/event-log/testing cũng vậy.',
       severity: 'error',
       from: { pathNot: TEST },
-      to: { path: '^packages/kernel/test/' },
+      to: { path: '^packages/(kernel|event-log)/test/' },
     },
     {
       name: 'station-link-testing-only-in-tests',
@@ -272,9 +302,9 @@ module.exports = {
     },
     {
       name: 'no-http-outside-decision-jev',
-      comment: '01 §3.1, ADR-013 §3: không ai ngoài decision-jev gọi HTTP tới Jev; kernel/services/steps/contracts/station-board không dùng http(s).',
+      comment: '01 §3.1, ADR-013 §3: không ai ngoài decision-jev gọi HTTP tới Jev; kernel/guard/event-log/services/steps/contracts/station-board không dùng http(s).',
       severity: 'error',
-      from: { path: '^packages/(contracts|kernel|services|station-board|steps)/', pathNot: '^packages/services/station-link/' },
+      from: { path: '^packages/(contracts|event-log|guard|kernel|services|station-board|steps)/', pathNot: '^packages/services/station-link/' },
       to: { dependencyTypes: ['core'], path: '^(node:)?(http|https|http2|net|tls)$' },
     },
     {
@@ -288,23 +318,23 @@ module.exports = {
     // raiseBudget ở budget) do scripts/decision-static.ts kiểm; ca vi phạm ở scripts/test/decision-static.test.ts.
     {
       name: 'decider-only-ledger',
-      comment: 'INV-15, AC-14-10: kernel/decider chỉ dùng budget (đếm lượt), events, services, newId; không guard / human / runner / session.',
+      comment: 'INV-15, AC-14-10: kernel/decider chỉ dùng budget (đếm lượt), event-log, services, newId; không guard / human / runner / session.',
       severity: 'error',
       from: { path: '^packages/kernel/src/decider/' },
-      to: { path: '^packages/kernel/', pathNot: '^packages/kernel/src/(decider/|budget/index\\.ts$|events/|services\\.ts$|session/ids\\.ts$)' },
+      to: { path: '^packages/(kernel|guard)/', pathNot: '^packages/kernel/src/(decider/|budget/index\\.ts$|services\\.ts$|session/ids\\.ts$)' },
     },
     {
       name: 'steps-decide-isolated',
-      comment: 'INV-15, AC-14-10: bước decide không import bước khác (policy, approval, git…).',
+      comment: 'INV-15, AC-14-10: bước decide và chỗ hỏi Jev của bước review không import bước khác (policy, approval, git…).',
       severity: 'error',
-      from: { path: '^packages/steps/src/decide/' },
+      from: { path: '^packages/steps/src/(decide/|review/ask-yes\\.ts$)' },
       to: { path: '^packages/steps/', pathNot: '^packages/steps/src/decide/' },
     },
     {
       name: 'decision-no-node-core',
       comment: 'INV-15, AC-14-10: code quyết định không tự ghi file, chạy lệnh hay mở DB; chỉ được dùng crypto (hash, seed).',
       severity: 'error',
-      from: { path: '^packages/(kernel/src/decider|services/decisions/src|steps/src/decide)/' },
+      from: { path: '^packages/(kernel/src/decider|services/decisions/src|steps/src/decide)/|^packages/steps/src/review/ask-yes\\.ts$' },
       to: { dependencyTypes: ['core'], pathNot: '^(node:)?crypto$' },
     },
     {

@@ -1,15 +1,14 @@
 // Workflow của người dùng (F05 R1, R3; T-05-19): `<AIDEV_HOME>/workflows/*.yaml` và file prompt dưới thư mục đó. Đọc lại mỗi lần hỏi, vì
-// người dùng sửa được file ngoài app (F05 R10); `service-workflow-library` giữ kết quả khi nội dung chưa đổi. Không tạo thư mục.
+// người dùng sửa được file ngoài app (F05 R10); `user-source.ts` giữ kết quả khi nội dung chưa đổi. Không tạo thư mục.
 import fs from 'node:fs';
 import path from 'node:path';
-import { UserWorkflowPathSchema, WORKFLOW_LIMITS, WORKFLOW_TRUST_LIMITS } from '@aidev/contracts';
-import type { PromptBlob, UserWorkflowSource } from '@aidev/service-workflow-catalog';
-import { type UserWorkflowText, userWorkflowSource } from '@aidev/service-workflow-library';
+import { UserWorkflowPathSchema, WORKFLOW_LIMITS, WORKFLOW_LIST_MAX, WORKFLOW_TRUST_LIMITS } from '@aidev/contracts';
+import { overLimitSkips, type PromptBlob, type UserWorkflowSource } from '@aidev/service-workflow-catalog';
 import { badSegment, dirPromptFile, type PromptFileSource, promptText, readInside } from './prompt-files.ts';
+import { type UserWorkflowText, userWorkflowSource } from './user-source.ts';
 import { WORKFLOWS_DIR } from './workflows.ts';
 
-/** Nhiều hơn số dòng `workflow.list` trả được. */
-const MAX_FILES = 500;
+const yamlNames = (dir: string): string[] => fs.readdirSync(dir).filter((n) => /\.ya?ml$/i.test(n)).sort();
 
 function readFile(dir: string, name: string): UserWorkflowText {
   const file = `${WORKFLOWS_DIR}/${name}`;
@@ -19,11 +18,20 @@ function readFile(dir: string, name: string): UserWorkflowText {
   return { file, text: data.toString('utf8') };
 }
 
+/** Tên mọi file workflow, kể cả phần quá số lượng app nạp; chưa có thư mục hay không đọc được → rỗng. */
+export function workflowFileNames(dir: string): string[] {
+  try {
+    return yamlNames(dir);
+  } catch {
+    return [];
+  }
+}
+
 /** Chưa có thư mục → rỗng; thư mục không đọc được → một dòng bị bỏ qua, danh mục vẫn có built-in và project. */
 export function readUserWorkflowTexts(dir: string): UserWorkflowText[] {
   try {
-    const names = fs.readdirSync(dir).filter((n) => /\.ya?ml$/i.test(n)).sort();
-    return names.slice(0, MAX_FILES).map((n) => readFile(dir, n));
+    const names = yamlNames(dir);
+    return [...names.slice(0, WORKFLOW_LIST_MAX).map((n) => readFile(dir, n)), ...overLimitSkips(names.slice(WORKFLOW_LIST_MAX).map((n) => `${WORKFLOWS_DIR}/${n}`))];
   } catch (err) {
     return (err as NodeJS.ErrnoException).code === 'ENOENT' ? [] : [{ file: `${WORKFLOWS_DIR}/`, reason: 'invalid', message: 'Không đọc được thư mục workflows' }];
   }

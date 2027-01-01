@@ -47,6 +47,13 @@ describe('transcript/model (F03 R4)', () => {
     expect(rows[3]).toMatchObject({ name: 'Bash', target: 'npm test', status: 'blocked', blocked: { rule: 'profile.chat' } });
   });
 
+  it('F06 R17: mã phiên của hãng (`provider_session`) không thành dòng, không ngắt khối đang hiện', () => {
+    const said = [entry(S1, 1, { type: 'text', text: 'một' }), entry(S1, 2, { type: 'text', text: 'hai' })];
+    const opened = entry(S1, 1, { type: 'provider_session', sdkSessionId: 'phien-1' });
+    expect(buildRows([opened, ...said])).toEqual(buildRows(said));
+    expect(buildRows([opened])).toEqual([]);
+  });
+
   it('kết quả tool không có call (call ở trang cũ chưa tải) vẫn có dòng riêng', () => {
     const rows = buildRows([entry(S1, 1, { type: 'tool_result', id: 'z', ok: false, summary: 'lỗi' })]);
     expect(rows).toMatchObject([{ kind: 'tool', status: 'failed', resultSummary: 'lỗi' }]);
@@ -109,6 +116,16 @@ describe('tab Hội thoại (T-03-02)', () => {
     expect((await screen.findByText('Đã dừng lượt.')).className).toBe('tr-note');
     expect([...document.querySelectorAll('.tr-error')].map((e) => e.textContent)).toEqual(['Lượt agent gặp lỗi (timeout).', 'Lượt agent gặp lỗi (internal).']);
     expect(screen.queryByText(/aborted/)).toBeNull();
+  });
+
+  it('T-04-41: hết hạn mức, giới hạn tốc độ → báo bằng câu, có giờ dùng lại được khi hãng báo; không hiện mã', async () => {
+    const at = new Date(2026, 11, 31, 15, 40).getTime();
+    const error = (n: number, code: AgentErrorCode, availableAt?: number) => entry(S1, n, { type: 'error', code, message: 'x', retryable: false, ...(availableAt === undefined ? {} : { availableAt }) });
+    setup(new Map([[S1, [error(1, 'quota', at), error(2, 'quota'), error(3, 'rate_limited')]]]));
+    expect((await screen.findByText(/^Agent đã hết hạn mức\. Dùng lại được từ .*15:40.*\.$/)).textContent).toContain('31');
+    expect(screen.getByText('Agent đã hết hạn mức. Hãng không báo giờ dùng lại được.')).toBeTruthy();
+    expect(screen.getByText('Hãng đang giới hạn tốc độ, lượt này chưa chạy xong.')).toBeTruthy();
+    expect(screen.queryByText(/quota|rate_limited/)).toBeNull();
   });
 
   it('F03 R4: tool call thu gọn một dòng, bấm (hoặc Enter) để bung input + kết quả', async () => {

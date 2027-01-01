@@ -1,13 +1,13 @@
 // Query xem session (F03 §6, T-03-04): `session.get`, `session.transcript` (trang ≤ 200, mới nhất trước, đọc lùi theo
 // vị trí dòng; trang mới nhất kèm `live`: chữ đang viết, tin chưa chạy, F03 R4d), `session.events` (event miền của session theo id, tăng dần hoặc mới nhất trước). Không query nào đọc quá 500 bản ghi (INV-11).
 import { ApiFailure, apiError, type ApiParsedInput, type DomainEventView, type SessionTranscriptPage, type TranscriptEntry } from '@aidev/contracts';
-import type { EventRow } from '../events/index.ts';
-import { toView } from '../events/event-log.ts';
+import { type EventRow, toView } from '@aidev/event-log';
 import type { KernelServices } from '../services.ts';
 import { requireSessionRow } from '../session/repo.ts';
 import type { KernelRuntime } from '../session/runtime.ts';
+import { withCurrentState } from './attachments.ts';
 import { sessionLive } from './live.ts';
-import { listTurnFiles, readTurn, type TurnFile } from './transcript.ts';
+import { listTurnFiles, readTurnCounted, type TurnFile } from './transcript.ts';
 
 type Page<T> = { items: T[]; nextCursor: string | null };
 
@@ -38,13 +38,16 @@ export function sessionTranscript(services: KernelServices, rt: KernelRuntime, i
   if (input.stepRunId) files = files.filter((f) => f.stepRunId === input.stepRunId);
   const picked: TranscriptEntry[] = [];
   let more = false;
+  let skipped = 0;
   for (let i = files.length - 1; i >= 0; i--) {
     const f = files[i];
     if (!f) continue;
     const pos = c ? before(f, c) : -1;
     if (pos === 1) continue;
-    let entries = readTurn(f);
-    if (pos === 0 && c) entries = entries.slice(0, c.line);
+    const turn = readTurnCounted(f);
+    skipped += turn.skipped;
+    let entries = turn.entries;
+    if (pos === 0 && c) entries = entries.filter((e) => parseEntryCursor(e.id).line < c.line);
     const room = input.limit - picked.length;
     if (entries.length > room) {
       picked.unshift(...entries.slice(entries.length - room));
@@ -57,8 +60,9 @@ export function sessionTranscript(services: KernelServices, rt: KernelRuntime, i
       break;
     }
   }
+  if (skipped > 0) rt.onError?.(new Error(`session.transcript: bỏ qua ${skipped} mục có loại chưa biết (do bản app mới hơn ghi)`));
   const first = picked[0];
-  const page = { items: picked, nextCursor: more && first ? first.id : null };
+  const page = { items: withCurrentState(rt, row.id, picked), nextCursor: more && first ? first.id : null };
   return c ? page : { ...page, live: sessionLive(services, rt, row, input.stepRunId) };
 }
 

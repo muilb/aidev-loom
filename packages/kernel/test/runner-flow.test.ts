@@ -4,6 +4,7 @@ import { WorkflowSchema, type Finding, type SessionDetail, type StepResult, type
 import { afterEach, describe, expect, it } from 'vitest';
 import type { FindingScope, FindingsPort, StepContext, StepType } from '../src/runner/index.ts';
 import { templateRoot } from '../src/runner/flow.ts';
+import { readSnapshot } from '../src/runner/snapshot.ts';
 import { readSessionRow } from '../src/session/repo.ts';
 import type { KernelServices } from '../src/services.ts';
 import { type ChatHarness, chatHarness } from './helpers/chat-harness.ts';
@@ -172,7 +173,7 @@ describe('runner Phase 2 — luồng bước (T-06-11)', () => {
         };
       },
       selectFeedback: () => () => 'ok',
-      feedback: () => [],
+      accepted: () => false, stuck: () => false, feedback: () => [],
     };
     const id = await run(workflow(LOOP), { results: { test: [failed('step_failed', [f]), failed('env_error', [f])] }, findings: port });
     expect(h?.row(id).state).toBe('failed');
@@ -216,7 +217,7 @@ describe('runner Phase 2 — luồng bước (T-06-11)', () => {
     async (reason) => {
       const scopes: FindingScope[] = [];
       const port: FindingsPort = {
-        applyFindings: (sr, _f, scope) => (sr.stepId === 'test' && scopes.push(scope), () => 'ok'), selectFeedback: () => () => 'ok', feedback: () => [],
+        applyFindings: (sr, _f, scope) => (sr.stepId === 'test' && scopes.push(scope), () => 'ok'), selectFeedback: () => () => 'ok', accepted: () => false, stuck: () => false, feedback: () => [],
       };
       await run(workflow([{ id: 'code', uses: 'test.script' }, { id: 'test', uses: 'test.script', on_fail: 'continue' }]), {
         results: { test: [failed(reason)] }, findings: port,
@@ -227,7 +228,7 @@ describe('runner Phase 2 — luồng bước (T-06-11)', () => {
 
   it('INV-18, INV-03: phần ghi finding báo conflict → rollback kết quả bước (không goto, không tăng bộ đếm), session failed internal_error', async () => {
     const port: FindingsPort = {
-      applyFindings: (sr) => () => (sr.stepId === 'test' ? 'conflict' : 'ok'), selectFeedback: () => () => 'ok', feedback: () => [],
+      applyFindings: (sr) => () => (sr.stepId === 'test' ? 'conflict' : 'ok'), selectFeedback: () => () => 'ok', accepted: () => false, stuck: () => false, feedback: () => [],
     };
     const id = await run(workflow(LOOP), { results: { test: [failed('step_failed')] }, findings: port });
     expect(h?.row(id)).toMatchObject({ state: 'failed', stateReason: 'internal_error', resumable: 1 });
@@ -264,7 +265,7 @@ describe('runner Phase 2 — luồng bước (T-06-11)', () => {
     });
     const row = readSessionRow(services.db, id);
     if (!row || !h) throw new Error('thiếu session');
-    const root = templateRoot({ ...services, db }, h.rt, row) as { steps: Record<string, { status: string; output?: unknown }> };
+    const root = templateRoot({ ...services, db }, h.rt, row, readSnapshot(services.db, row.snapshot)) as { steps: Record<string, { status: string; output?: unknown }> };
     expect(root.steps).toEqual({ a: { status: 'passed', output: { ok: true, step: 'a' } }, b: { status: 'passed', output: { ok: true, step: 'b' } } });
     expect(maxRows).toBeLessThanOrEqual(2);
   });

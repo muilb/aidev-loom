@@ -1,8 +1,8 @@
-// Renderer build (01 §8: React + Vite). Bundle đo bởi `scripts/size-check.ts` (≤ 2,25 MiB, 01 §3.2, ADR-028); phần cắt cỡ ở vite-bundle.ts.
+// Renderer build (01 §8: React + Vite). Bundle đo bởi `scripts/size-check.ts` (tổng ≤ 2,5 MiB, nạp lúc mở app ≤ 1,5 MiB; 01 §3.2, ADR-039); phần cắt cỡ ở vite-bundle.ts.
 // Không import Node builtin ở đây: dependency-cruiser cấm `apps/ui` dùng Node (renderer sandboxed).
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
-import { packLocales, pureModules, readOnlyGfm } from './vite-bundle.ts';
+import { directReact, dropUnusedParts, splitLocales, pureContracts, pureModules, readOnlyGfm } from './vite-bundle.ts';
 
 /**
  * CSP cho `vite dev` (trình duyệt, engine giả): HMR cần `ws://localhost:5173` và style nội tuyến. Chỉ chèn khi chạy dev
@@ -44,7 +44,7 @@ export function devCsp(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), devCsp(), packLocales(), readOnlyGfm()],
+  plugins: [react(), devCsp(), directReact(), splitLocales(), readOnlyGfm(), pureContracts(), dropUnusedParts()],
   // Electron nạp `index.html` qua file:// / custom protocol → đường dẫn tương đối.
   base: './',
   build: {

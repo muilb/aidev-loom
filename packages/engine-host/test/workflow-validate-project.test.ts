@@ -44,7 +44,7 @@ function boot(builtIn: Record<string, string> = {}) {
   put(workflowsDir, builtIn);
   const providers = createProviderRegistry();
   providers.register(createFakeProvider({ script: echoScript }));
-  const engine = startEngine({ aidevHome: tempHome(), keyring: RING, dbFile: ':memory:', providers, git: g, workflowsDir, hiddenWorkflows: [], appVersion: '2.0.0', onError: (e) => errors.push(String(e)) });
+  const engine = startEngine({ aidevHome: tempHome(), keyring: RING, dbFile: ':memory:', providers, git: g, workflowsDir, appVersion: '2.0.0', onError: (e) => errors.push(String(e)) });
   engines.push(engine);
   let seq = 0;
   const call = async (kind: 'query' | 'command', name: string, input: unknown) =>
@@ -107,6 +107,8 @@ describe('engine-host: workflow.validate theo project (T-05-21)', () => {
     expect(issue).toMatchObject({ line: 11, severity: 'error', code: 'team_restricted', path: ['steps', 0, 'with', 'agent'] });
     expect(issue?.message).toContain('claude');
     expect(await brief(`${HEAD}${agent('reviewer')}`, id)).toEqual([[8, 'error', 'team_restricted']]);
+    const review = `${HEAD}${agent('assistant', '      agent: claude/x\n')}  - id: soat\n    uses: review\n    with:\n      reviewers:\n        - agent: claude/x\n        - agent: fake/fake-large\n`;
+    expect((await issues(review, id)).filter((x) => x.code === 'team_restricted').map((x) => [x.code, x.path, x.message])).toEqual([['team_restricted', ['steps', 1, 'with', 'reviewers', 1], 'bước soat, reviewer 2: ràng buộc nhóm chỉ cho provider claude']]);
     // Còn provider được phép trong chuỗi: máy chưa cài hay chưa đăng nhập không phải lỗi của workflow.
     expect(await brief(own.replace('fake/fake-large', '[fake/fake-large, claude/x]'), id)).toEqual([]);
     expect(await brief(own)).toEqual([[11, 'warning', 'agent_needs_project']]);

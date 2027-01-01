@@ -1,9 +1,9 @@
 // `continue_session` (F06 R15; AC-06-25, AC-06-37; T-06-22): tiếp phiên SDK của lần chạy trước cùng bước khi context của phiên
 // ≤ 50 % cửa sổ của model, không thì mở phiên mới kèm gói bàn giao. Không biết mức context hay cửa sổ → coi như vượt (Q6-F06-6).
-import { type AgentStep, type HandoffReason, redactSecrets } from '@aidev/contracts';
+import { type AgentStep, escapeFrameText, type HandoffReason, redactSecrets } from '@aidev/contracts';
 import type { AgentTurnRequest, PreviousRun, StepContext } from '@aidev/kernel';
 import { pluginRequest } from './plugin.ts';
-import { bytes, clipBytes, escapeData, feedbackLines, findingLine, type FirstMessageParts, framedRaw } from './prompt.ts';
+import { bytes, clipBytes, feedbackLines, findingLine, type FirstMessageParts, framedRaw } from './prompt.ts';
 
 /** Phần cửa sổ model mà phiên cũ được chiếm để còn tiếp tục (F06 R15). */
 export const CONTINUE_MAX_RATIO = 0.5;
@@ -20,12 +20,12 @@ export function handoffReason(p: Pick<PreviousRun, 'sameProvider' | 'contextToke
 }
 
 /** Danh sách file tới trần; phần bị bỏ ghi số lượng. */
-function fileLines(files: readonly string[]): string[] {
+export function fileLines(files: readonly string[]): string[] {
   const note = (n: number) => `(còn ${n} file nữa)`;
   const lines: string[] = [];
   let left = HANDOFF_FILES_MAX_BYTES - bytes(note(files.length)) - 1;
   for (const f of files) {
-    const line = escapeData(redactSecrets(f.replace(/\r?\n/g, ' ')));
+    const line = escapeFrameText(redactSecrets(f.replace(/\r?\n/g, ' ')));
     left -= bytes(line) + 1;
     if (left < 0) break;
     lines.push(line);
@@ -35,12 +35,12 @@ function fileLines(files: readonly string[]): string[] {
 
 /**
  * Gói bàn giao (F06 R15) do engine dựng từ dữ liệu đã ghi: kết quả lần chạy trước, file đã đổi, finding đang mở chưa có trong khối
- * feedback. Chữ do agent trước, checker viết nên đi qua bộ che secret, có trần, và nằm trong khung dữ liệu đã thoát ký tự.
+ * feedback hay danh sách lỗi của bước (R20). Chữ do agent trước, checker viết nên đi qua bộ che secret, có trần, và nằm trong khung dữ liệu đã thoát ký tự.
  */
 export function handoffBlock(p: Pick<PreviousRun, 'finalText' | 'findings'>, files: readonly string[], feedback: FirstMessageParts['feedback'] = []): string {
   const shown = new Set(feedback.map(findingLine));
   const open = p.findings.filter((f) => !shown.has(findingLine(f))).map((f) => ({ ...f, file: f.file === null ? null : redactSecrets(f.file), message: redactSecrets(f.message) }));
-  const text = p.finalText?.trim() ? clipBytes(escapeData(redactSecrets(p.finalText.trim())), HANDOFF_TEXT_MAX_BYTES) : null;
+  const text = p.finalText?.trim() ? clipBytes(escapeFrameText(redactSecrets(p.finalText.trim())), HANDOFF_TEXT_MAX_BYTES) : null;
   const body = [
     ...(text === null ? [] : ['Kết quả lần chạy trước:', text]),
     ...(files.length ? ['File đã đổi:', ...fileLines(files)] : []),
@@ -85,11 +85,12 @@ export async function sessionRequest(ctx: Ctx, parts: FirstMessageParts | null, 
   if (!cfg.continue_session || ctx.step.loop === 'input' || parts === null) return plain(parts);
   const prev = (await ctx.agents.previous?.(cfg.role)) ?? null;
   if (!prev) return keep(await plain(parts));
-  const full = await plain({ ...parts, handoff: handoffBlock(prev, await changedFiles(ctx, prev), parts.feedback) });
+  const full = await plain({ ...parts, handoff: handoffBlock(prev, await changedFiles(ctx, prev), [...(parts.feedback ?? []), ...(parts.open?.shown ?? [])]) });
   if ('error' in full) return full;
   const reason = handoffReason(prev);
   if (reason) return keep({ ...full, handoff: { fromSdkSession: prev.sdkSessionId, reason } });
-  return keep({ ...full, ...(await plain(parts)), resumeSessionId: prev.sdkSessionId, freshPrompt: full.prompt });
+  // Phiên cũ đã có đính kèm của yêu cầu: `prompt` là bản không kèm, `freshPrompt` mang đủ (F18 R16).
+  return keep({ ...full, ...(await plain({ ...parts, prompt })), resumeSessionId: prev.sdkSessionId, freshPrompt: full.prompt });
 }
 
 const keep = <T extends object>(r: T): T | (T & { persistSession: true }) => ('error' in r ? r : { ...r, persistSession: true });

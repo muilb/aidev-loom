@@ -29,6 +29,7 @@ interface Opts extends FakeNewSessionOptions {
   projectId?: string | null;
   workflowId?: string;
   createError?: ApiError;
+  previewError?: ApiError;
 }
 
 async function open(opts: Opts = {}) {
@@ -36,6 +37,12 @@ async function open(opts: Opts = {}) {
   const projects = createFakeProjects(items);
   const ns = createFakeNewSession({ workflows: [FAKE_CHAT_WORKFLOW, FAKE_IMPLEMENT_WORKFLOW], ...opts });
   const handlers = { ...createFakeSettings().handlers, ...projects.handlers, ...ns.handlers };
+  const { previewError } = opts;
+  if (previewError) {
+    handlers['workflow.preview'] = () => {
+      throw new ApiFailure(previewError);
+    };
+  }
   if (opts.createError) {
     const err = opts.createError;
     handlers['session.create'] = () => {
@@ -56,7 +63,7 @@ async function open(opts: Opts = {}) {
     </EngineProvider>,
   );
   const user = userEvent.setup();
-  await screen.findByRole('textbox', { name: 'Token' });
+  if (!previewError) await screen.findByRole('textbox', { name: 'Token' });
   const calls = (name: string) => engine.calls.filter((c) => c.name === name).map((c) => c.input as Record<string, unknown>);
   return { engine, user, projects, items, calls, onOpenTrust, onOpenChange };
 }
@@ -120,7 +127,7 @@ describe('Base trong Xem trước (F02 R6, R7)', () => {
     expect(rest).toEqual([]);
     const controls = [...(left as HTMLElement).querySelectorAll('select, textarea, legend, input[maxlength="200"]')].map((e) => e.closest('fieldset')?.querySelector('legend')?.textContent ?? document.querySelector(`label[for="${e.id}"]`)?.textContent);
     expect([...new Set(controls)]).toEqual(['Project', expect.stringMatching(/^Yêu cầu/), 'Workflow', 'Tham số', 'Tiêu đề']);
-    expect([...(right as HTMLElement).querySelectorAll('legend, h3')].map((e) => e.textContent)).toEqual(['Base', 'Budget', 'Xem trước']);
+    expect([...(right as HTMLElement).querySelectorAll('legend, h3')].map((e) => e.textContent)).toEqual(['Bắt đầu từ', 'Base', 'Budget', 'Xem trước']);
     expect(within(screen.getByRole('region', { name: 'Xem trước' })).getByText('Các bước')).toBeTruthy();
     expect(document.querySelector('.ns-dialog details')).toBeNull();
     for (const name of ['Huỷ', /Bắt đầu/]) expect(screen.getByRole('button', { name }).closest('.ns-body')).toBeNull();
@@ -135,7 +142,7 @@ describe('Base trong Xem trước (F02 R6, R7)', () => {
     await enabled();
   });
 
-  it('T-06-33: lưu ý kèm chi tiết của engine (max_turns, file bị làm sạch, nhãn decide) hiện từng dòng, vẫn bắt đầu được', async () => {
+  it('T-06-33, AC-06-54: lưu ý kèm chi tiết của engine (max_turns, file bị làm sạch, nhãn decide) hiện từng dòng, vẫn bắt đầu được', async () => {
     const files = Array.from({ length: 20 }, (_, i) => (i === 0 ? '.claude/commands/a\u202e.md' : `.claude/skills/s${i}/SKILL.md`));
     await open({
       warnings: ['aidev_uncommitted'],
@@ -144,6 +151,7 @@ describe('Base trong Xem trước (F02 R6, R7)', () => {
         { code: 'plugin_files_sanitized', files, total: 23 },
         { code: 'unknown_decide_label', stepId: 'go', decideStepId: 'triage', label: 'dosc' },
         { code: 'pr_without_approval', stepId: 'pr' },
+        { code: 'changes_not_committed', stepId: 'soat', after: 'code' },
       ],
     });
     const notes = screen.getAllByRole('note').map((n) => n.textContent);
@@ -153,6 +161,7 @@ describe('Base trong Xem trước (F02 R6, R7)', () => {
       expect.stringMatching(/^23 file trong \.claude\/ sẽ bị làm sạch hoặc bỏ khi chép cho session:\.claude\/commands\/a⟨U\+202E⟩\.md\.claude\/skills\/s1\/SKILL\.md.*và 3 file khác$/),
       'Bước go: điều kiện when so với nhãn "dosc", nhưng bước decide triage không có nhãn này. Kiểm tra lại tên nhãn.',
       'Bước pr mở PR, nhưng có thể không có bước duyệt (approval) nào chạy trước nó.',
+      'Bước soat: changes chỉ gồm phần đã commit, nhưng sau bước code chưa có git.commit nên phần vừa sửa có thể không nằm trong prompt.',
     ]);
     await enabled();
   });
@@ -249,7 +258,7 @@ describe('Lý do chặn nút Bắt đầu (F02 R5, R7)', () => {
   it('blockReason: nhiều lý do cùng lúc → theo thứ tự của session.create', () => {
     const all: BlockInput = {
       loading: false, workflow: FAKE_IMPLEMENT_WORKFLOW, project: { health: { ...HEALTH, trustRequired: true, requiresUpdate: true, identityMissing: true }, trust: { state: 'needs_retrust' } },
-      projectId: WEB, uses: ['git.commit'], baseOk: false, valid: false, budgetOk: false, previewPending: false, unresolved: [], creating: false,
+      projectId: WEB, uses: ['git.commit'], baseOk: false, valid: false, budgetOk: false, attachments: null, previewPending: false, unresolved: [], creating: false,
     };
     const order = [blockReason(all)];
     const p = structuredClone(all.project) as NonNullable<BlockInput['project']>;
@@ -272,9 +281,12 @@ describe('Lỗi session.create ở cổng tạo session (F02 R7)', () => {
     ['identity_missing', 'Thiếu danh tính git cho workflow có bước ghi file. Đặt bằng git config user.name / user.email.'],
     ['project_required', 'Workflow này cần một project.'],
     ['base_unavailable', 'Không xác định được commit base. Kiểm tra branch base của project, kết nối tới remote, hoặc chọn branch local.'],
+    ['team_rules_unreadable', 'Không đọc được quy tắc hoặc skill của nhóm (CLAUDE.md, .claude/skills) ở branch base. Vào Projects › Tổng quan bấm Fetch lại hoặc chọn lại branch base. Vẫn lỗi thì nhờ người quản lý repo kiểm các file này.'],
     ['lfs_missing', 'Repo dùng Git LFS nhưng máy chưa cài git lfs.'],
-  ])('%s → câu giải thích thay cho mã lỗi, đọc lại sức khoẻ project', async (reason, text) => {
-    const env = await open({ createError: apiError('validation_failed', 'fake', { reason }) });
+    ['namespace_taken', 'Repo có sẵn branch tên “aidev/mui” nên git không tạo được branch cho session. Đổi tên branch đó rồi thử lại.', { branch: 'aidev/mui', remote: false }],
+    ['namespace_taken', 'Remote có sẵn branch tên “aidev/mui” nên không đẩy được branch của session. Nhờ người quản lý repo đổi tên branch đó rồi thử lại.', { branch: 'aidev/mui', remote: true }],
+  ])('%s → câu giải thích thay cho mã lỗi, đọc lại sức khoẻ project', async (reason, text, details: Record<string, string | boolean> = {}) => {
+    const env = await open({ createError: apiError('validation_failed', 'fake', { reason, details }) });
     await enabled();
     const before = env.calls('projects.health').length;
     await env.user.click(start());
@@ -282,9 +294,14 @@ describe('Lỗi session.create ở cổng tạo session (F02 R7)', () => {
     await waitFor(() => expect(env.calls('projects.health').length).toBeGreaterThan(before));
   });
 
+  it('T-07-30: Xem trước không đọc được quy tắc của nhóm → nói rõ, không chỉ hiện mã lỗi', async () => {
+    await open({ previewError: apiError('validation_failed', 'fake', { reason: 'team_rules_unreadable' }) });
+    expect(await screen.findByText(/^Không đọc được quy tắc hoặc skill của nhóm/)).toBeTruthy();
+  });
+
   it.each([
     ['cũ → nêu thư mục cần xoá, ký tự ẩn hiện ra', { brokenRecent: false }, 'thư mục “D:/web/.git/worktrees/x⟨U+202E⟩” do một lần tạo worktree bị ngắt để lại'],
-    ['vừa ghi → chờ rồi thử lại', { brokenRecent: true }, 'Chờ một phút rồi thử lại.'],
+    ['vừa ghi → chờ rồi thử lại', { brokenRecent: true }, 'ở thư mục “D:/web/.git/worktrees/x⟨U+202E⟩”. Chờ một phút rồi thử lại.'],
   ])('T-10-49: bản ghi worktree ghi dở, %s', async (_name, more, text) => {
     const env = await open({ createError: apiError('validation_failed', 'fake', { reason: 'base_unavailable', details: { brokenWorktree: 'D:/web/.git/worktrees/x\u202e', ...more } }) });
     await enabled();

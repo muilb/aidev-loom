@@ -3,17 +3,18 @@
 // F04 R2); `input.submit` → `queued` → scheduler → lượt sau.
 import type { DecisionRecord, PauseReason, TrustDiff, WorkflowStep, WorkspaceInfo } from '@aidev/contracts';
 import { emitBudgetExceeded } from '../budget/index.ts';
-import type { Emit } from '../events/index.ts';
-import { createSessionGuards, type SessionGuards } from '../guard/index.ts';
+import type { Emit } from '@aidev/event-log';
+import { createSessionGuards, type SessionGuards } from '@aidev/guard';
 import type { KernelServices } from '../services.ts';
 import { type Publish, readSessionRow, requireSessionRow, type SessionRow } from '../session/repo.ts';
 import type { KernelRuntime } from '../session/runtime.ts';
 import { transition, transitionIn } from '../session/transition.ts';
 import { createAgentGateway, realCwd } from './agent-gateway.ts';
+import { stepAttachments } from './attachments.ts';
 import { createGitConfigGuard, settleGitConfigFailure, type GitConfigFailure, type GitConfigGuard } from './git-config-guard.ts';
 import { createGitGateway } from './git-gateway.ts';
 import { headRecorder } from './heads.ts';
-import { openStepRun, renderConfig, sessionReason, settleStep, skipStep, templateRoot, whenHolds } from './flow.ts';
+import { openStepRun, renderConfig, renderCriteria, sessionReason, settleStep, skipStep, templateRoot, whenHolds } from './flow.ts';
 import { ReviewConflict } from './findings.ts';
 import { readSnapshot, type Snapshot } from './snapshot.ts';
 import { chatState, closeCancelledRuns, finishStepRun, gotoOrigin, latestStepRun, readStepRun, writeChatState, type StepRunRow } from './step-runs.ts';
@@ -112,8 +113,14 @@ function buildContext(
       host: rt.guardScripts, trust: rt.guardTrust, cwd: realCwd(agentProject.path), projectPath: project.path, onError: d.onError,
     });
   }
-  const agents = createAgentGateway({ services, rt, publish: d.publish, snapshot: snap, project: agentProject, sessionId: row.id, stepRun: sr, signal: a.ac.signal, guards: a.guards });
   const humanFeedback = humanFeedbackOf(services.db, sr);
+  const message = chat && chat.pendingInput !== null ? { no: chat.messageNo, text: chat.pendingInput } : null;
+  const attached = stepAttachments(rt, snap, step, { sessionId: row.id, message },
+    (block) => (renderConfig(step, templateRoot(services, rt, row, snap), snap, block) as { prompt?: string }).prompt);
+  const agents = createAgentGateway({
+    services, rt, publish: d.publish, snapshot: snap, project: agentProject, sessionId: row.id, stepRun: sr, signal: a.ac.signal, guards: a.guards,
+    ...(attached ? { attachments: attached.sent } : {}),
+  });
   return {
     // Spread trước: khoá của lõi đứng sau nên không bị bản cài gateway đè.
     ...rt.stepGateways({ sessionId: row.id, stepRunId: sr.id, projectId: row.projectId }),
@@ -125,6 +132,7 @@ function buildContext(
     promptText: snap.prompts[(step.with as { prompt_file?: string } | undefined)?.prompt_file ?? ''],
     config, step, project, stepRunId: sr.id, attempt: sr.attempt, iteration: sr.iteration, cause: sr.cause ?? 'start',
     ...(feedback?.length ? { feedback } : {}),
+    ...(attached ? { attachments: attached.step } : {}),
     ...resumeNoteOf(services, row.id, step),
     ...(ws && rt.worktrees ? { workspace: workspaceHandle(rt.worktrees, ws, stepPendingFiles({ services, port: rt.worktrees, ws }, sr)) } : {}),
     // `ctx.git` thật cho session có worktree (T-10-09); đứng sau `stepGateways` nên thay bản `unsupported`.
@@ -194,7 +202,7 @@ async function runStep(d: RunnerDeps, row: SessionRow, snap: Snapshot, step: Wor
     transition(services, row.id, 'failed', { reason: 'config_error', from: ['running'], detail: { stepId: step.id } });
     return false;
   }
-  const root = templateRoot(services, rt, row);
+  const root = templateRoot(services, rt, row, snap);
   if (latestStepRun(services.db, row.id, step.id)?.state !== 'running' && !whenHolds(step, root)) return skipStep(services, row, snap, step);
   const sr = openStepRun(services, row, step);
   const chat = step.loop === 'input' ? chatState(sr) : null;
@@ -206,8 +214,10 @@ async function runStep(d: RunnerDeps, row: SessionRow, snap: Snapshot, step: Wor
   const decided = rt.review && step.loop !== 'input' ? resumeHumanWait(services, rt.review, { row, snap, step, sr, type }) : null;
   if (decided !== null) return decided;
   let config: unknown;
+  let criteria: string | undefined;
   try {
     config = type.parseConfig(renderConfig(step, root, snap));
+    criteria = renderCriteria(step, root, snap);
   } catch (err) {
     services.events.transact((emit) => {
       finishStepRun(services, emit, sr, 'failed', { reason: err instanceof TemplateError ? 'template_error' : 'config_error' });
@@ -226,7 +236,7 @@ async function runStep(d: RunnerDeps, row: SessionRow, snap: Snapshot, step: Wor
   let result: StepResult;
   const closeDecisions = openDecisions(services, sr);
   try {
-    result = await type.run(buildContext(d, row, snap, step, sr, config, a, ws, guard));
+    result = await type.run({ ...buildContext(d, row, snap, step, sr, config, a, ws, guard), ...(criteria === undefined ? {} : { criteria }) });
   } catch (err) {
     d.onError?.(err);
     result = { status: 'failed', reason: 'internal_error', findings: [] };

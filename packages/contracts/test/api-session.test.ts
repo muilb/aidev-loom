@@ -131,7 +131,7 @@ describe('api session / chat (02 §11, F01–F04 §6)', () => {
     expect(SessionDetailSchema.safeParse(sampleSession()).success).toBe(true);
     expect(SessionDetailSchema.safeParse({ ...sampleSession(), extra: 1 }).success).toBe(false);
     const fromPr = { prUrl: 'https://github.com/acme/web/pull/12', number: 12, headSha: 'a'.repeat(40) };
-    expect([fromPr, { ...fromPr, headSha: 'x' }, { ...fromPr, configSha: 'b'.repeat(40) }].map((p) => SessionDetailSchema.safeParse({ ...sampleSession(), fromPr: p }).success)).toEqual([true, false, false]);
+    expect([fromPr, { ...fromPr, headSha: 'x' }, { ...fromPr, configSha: 'b'.repeat(40) }, { ...fromPr, cardId: sampleSession().id }, { ...fromPr, cardId: 'x' }].map((p) => SessionDetailSchema.safeParse({ ...sampleSession(), fromPr: p }).success)).toEqual([true, false, false, true, false]);
     expect(SessionDetailSchema.safeParse(sampleSession({ stateReason: 'interrupted', state: 'failed', waitingFor: null })).success).toBe(true);
     const prOk = { ...node, prUrl: 'https://github.com/o/r/pull/1' };
     const prBad = { ...node, prUrl: 'javascript:alert(1)' };

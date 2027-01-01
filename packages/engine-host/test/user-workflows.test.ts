@@ -83,6 +83,14 @@ describe('engine-host: workflow của người dùng (T-05-19)', () => {
     expect(JSON.stringify(skipped) + e.errors.join()).not.toMatch(/bi-mat|aidev home/);
   });
 
+  it('T-05-59: quá 500 file → 500 file đầu có mặt, file thứ 501 báo over_limit; danh sách bị cắt vì có thêm workflow có sẵn cũng báo', async () => {
+    const id = (i: number) => `w${String(i).padStart(3, '0')}`;
+    const e = boot(Object.fromEntries(Array.from({ length: 501 }, (_, i) => [`workflows/${id(i)}.yaml`, yaml(id(i), 'W')])));
+    const { items, skipped } = await e.list();
+    expect(items).toHaveLength(500);
+    expect(skipped).toEqual([500, 499].map((i) => ({ file: `workflows/${id(i)}.yaml`, reason: 'over_limit', source: 'user', message: 'Quá 500 workflow' })));
+  });
+
   it('F05 R6: prompt_file chỉ đọc trong thư mục của người dùng và chỉ cho nguồn user', async () => {
     const home = tempHome();
     put(home, { 'workflows/prompts/a.md': 'nội dung', 'ngoai.md': 'x' });
@@ -127,7 +135,7 @@ describe('engine-host: workflow của người dùng (T-05-19)', () => {
       fs.symlinkSync(path.join(dir, 'khac', 'trong.txt'), path.join(dir, 'trong.yaml'), 'file');
     } catch (err) {
       // Windows chỉ cho tạo liên kết file khi có quyền hoặc bật Developer Mode.
-      if ((err as NodeJS.ErrnoException).code === 'EPERM') return ctx.skip();
+      if ((err as NodeJS.ErrnoException).code === 'EPERM') return ctx.skip('không có quyền tạo liên kết tới file');
       throw err;
     }
     const { items, skipped } = await e.list();

@@ -111,7 +111,7 @@ function start(w: World, plan: Script) {
       return Promise.resolve(ok(args[0] === 'api' ? 'dev-a\n' : args[0] === 'pr' && args[1] === 'create' ? `${PR_URL}\n` : ''));
     },
   };
-  const engine = startEngine({ aidevHome: w.home, keyring: RING, providers, git: { ...real, gh }, workflowsDir: w.wf, hiddenWorkflows: [], onError: (e) => errors.push(e) });
+  const engine = startEngine({ aidevHome: w.home, keyring: RING, providers, git: { ...real, gh }, workflowsDir: w.wf, onError: (e) => errors.push(e) });
   ref.engine = engine;
   engines.push(engine);
   let seq = 0;
@@ -183,7 +183,7 @@ describe('implement — agent giả đi mọi nhánh phần agent (T-06-39)', ()
     expect(git(w.root, 'ls-remote', w.bare, `refs/heads/${branch}`).split(/\s+/)[0]).toBe(sha);
   });
 
-  it('approvePlan tắt + lỗi tạm thời: transient 2 lần rồi rate_limited → cùng step run, 4 lượt, chờ theo retryAfter; không thẻ duyệt plan', { timeout: T }, async () => {
+  it('AC-06-05, approvePlan tắt + lỗi tạm thời: transient 2 lần rồi rate_limited → cùng step run, 4 lượt đều có dòng ở agent_turns, chờ theo retryAfter; không thẻ duyệt plan', { timeout: T }, async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
     const w = world();
     const plan: Plan[] = [{ fail: 'transient' }, { fail: 'transient' }, { fail: 'rate_limited', retryAfterMs: 40 }, OK_FILES];
@@ -196,6 +196,8 @@ describe('implement — agent giả đi mọi nhánh phần agent (T-06-39)', ()
     expect(e.runs(id, 'approve-plan')).toEqual(['1:skipped']);
     expect(e.runs(id, 'code')).toEqual(['1:passed']);
     expect(e.of('code').map((t) => t.attempt)).toEqual([1, 1, 1, 1]);
+    const rows = e.engine.services.db.prepare("SELECT t.error_code AS e FROM agent_turns t JOIN step_runs r ON r.id = t.step_run_id WHERE r.step_id = 'code' ORDER BY t.rowid").all<{ e: string | null }>();
+    expect(rows.map((r) => r.e)).toEqual(['transient', 'transient', 'rate_limited', null]);
     expect(e.events(id, 'agent_rate_limited')).toEqual([expect.objectContaining({ provider: 'fake', waitMs: 40 })]);
   });
 

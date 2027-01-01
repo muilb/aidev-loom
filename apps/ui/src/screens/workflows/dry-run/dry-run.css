@@ -1,0 +1,124 @@
+/* Khung chạy thử (F05 R7; T-05-32). Kết quả có dấu kèm chữ, không chỉ dựa vào màu (NFR-09). */
+.wf-dry {
+  margin-block: var(--space-3);
+}
+
+.wf-dry h4 {
+  margin: 0;
+  font-size: 1em;
+}
+
+.wf-dry-form,
+.wf-dry-outcome,
+.wf-dry-result {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.wf-dry :is(p, .sh-hint) {
+  margin: 0;
+}
+
+/* Vùng đọc trạng thái luôn có mặt để trình đọc màn hình theo dõi; trống thì không chiếm chỗ. */
+.wf-dry-outcome > p:empty {
+  display: none;
+}
+
+.wf-dry-steps caption {
+  padding-bottom: var(--space-1);
+  font-weight: 600;
+  text-align: start;
+}
+
+.wf-dry-steps th {
+  width: 45%;
+}
+
+.wf-dry .sh-table th {
+  overflow-wrap: anywhere;
+}
+
+.wf-dry-uses {
+  color: var(--fg-muted);
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  font-weight: 400;
+}
+
+.wf-dry-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
+.wf-dry-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  max-width: 100%;
+}
+
+.wf-dry-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.wf-dry-actions [aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.wf-dry-end {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.wf-dry-end[data-state='succeeded'] {
+  color: var(--success);
+}
+
+.wf-dry-end[data-state='failed'] {
+  color: var(--danger);
+}
+
+.wf-dry-end[data-state='truncated'] {
+  color: var(--warning);
+}
+
+/* Trình tự tới 500 dòng: cuộn trong khung, hàng tiêu đề đứng yên. */
+.wf-dry-scroll {
+  max-height: 60vh;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.wf-dry-scroll thead th {
+  position: sticky;
+  top: 0;
+  background: var(--surface-raised);
+}
+
+.wf-dry-scroll [data-result='failed'] .wf-dry-mark {
+  color: var(--danger);
+}
+
+.wf-dry-scroll [data-result='passed'] .wf-dry-mark {
+  color: var(--success);
+}
+
+.wf-dry-scroll [data-result='skipped'],
+.wf-dry-result[data-old='true'] .wf-dry-scroll,
+.wf-dry-result[data-old='true'] .wf-dry-scroll .wf-dry-mark,
+.wf-dry-result[data-old='true'] .wf-dry-end {
+  color: var(--fg-muted);
+}
+
+.wf-dry-depends {
+  color: var(--warning);
+}

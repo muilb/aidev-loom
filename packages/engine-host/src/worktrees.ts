@@ -11,8 +11,9 @@ import { lstat } from 'node:fs/promises';
 import path from 'node:path';
 import {
   type GitClient, type GitWorkspace, assertSubmodulesSafe, captureConfigFile, captureGitDirGroups, createSessionWorktree, enforceGitDirFiles,
-  commitListing, filesWithoutGitDir, gitDirGroups, isPacked, markApplied, pinGit, resumeSessionWorktree, sessionSlug, uncommittedFiles,
+  commitListing, filesWithoutGitDir, gitDirGroups, isPacked, markApplied, pinGit, resumeSessionWorktree, uncommittedFiles,
 } from '@aidev/adapter-git';
+import { pinStartSha } from '@aidev/contracts';
 import type { SessionWorktreePort } from '@aidev/kernel';
 import { repoConfigCoordinator } from './git-config-repo.ts';
 import { pendingConfigGate, type PendingConfigStore } from './pending-config.ts';
@@ -75,16 +76,16 @@ export function sessionWorktreePort(d: WorktreePortDeps): EngineWorktreePort {
   return {
     async create({ repo, sessionId, seq, title, workflowId, pin, signal }) {
       await gate.ready;
-      const sparse = pin.sparse ? { sparse: pin.sparse } : {};
+      const startSha = pinStartSha(pin);
+      const from = { startSha, signal, ...(pin.sparse ? { sparse: pin.sparse } : {}), ...(pin.fromPr ? { noExtras: true } : {}) };
       const adopted = await resumeSessionWorktree(d.git, d.workspace, {
-        repo, aidevHome: d.aidevHome, sessionId, branchBase: `aidev/${pin.user}/${seq}-${sessionSlug(title, workflowId)}`, startSha: pin.baseSha,
-        signal, ...sparse,
+        repo, aidevHome: d.aidevHome, sessionId, branchPrefix: `aidev/${pin.user}/${seq}-`, ...from,
       });
       if (adopted) return { path: adopted.path, branch: adopted.branch, headSha: adopted.headSha, gitDir: adopted.gitDir, durationMs: 0 };
       const branch = await d.workspace.branchName({ repo, user: pin.user, seq, title, workflowId });
       const common = realpathSync.native(path.resolve(repo, await d.git.out(repo, ['rev-parse', '--git-common-dir'])));
       const wt = await config.create(common, () => createSessionWorktree(d.git, d.workspace, {
-        repo, aidevHome: d.aidevHome, sessionId, branch, startSha: pin.baseSha, signal, ...sparse,
+        repo, aidevHome: d.aidevHome, sessionId, branch, ...from,
       }));
       return { path: wt.path, branch, headSha: wt.headSha, gitDir: wt.gitDir, durationMs: wt.durationMs };
     },

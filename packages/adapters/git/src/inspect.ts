@@ -2,6 +2,7 @@
 // Hình dạng kết quả khớp cổng `RepoInspector` của kernel/project (kiểu cấu trúc; adapter không cần import kernel).
 import fs from 'node:fs';
 import path from 'node:path';
+import { type FetchError, fetchError } from './fetch-why.ts';
 import { type GitClient, NETWORK_TIMEOUT_MS } from './git.ts';
 import { dropHalfRecords } from './creating-mark.ts';
 import { RepoMutex } from './lock.ts';
@@ -21,16 +22,26 @@ export type RepoInspectionResult =
       identity: GitIdentityInfo | null;
       remote: string | null;
       remoteDefaultBranch: string | null;
+      /** `origin` có trả lời trong {@link REMOTE_HEAD_TIMEOUT_MS}; không có `origin` → false. */
+      remoteReachable: boolean;
       headBranch: string | null;
       usesLfs: boolean;
       lfsAvailable: boolean;
       hasSubmodules: boolean;
     };
 
+/**
+ * Chờ `origin` trả lời lúc thêm project (T-12-64). Ngắn hơn hẳn `NETWORK_TIMEOUT_MS`: câu hỏi chỉ vài trăm byte, và remote im lặng (VPN rớt)
+ * thì vẫn thêm được project bằng dữ liệu trên máy. Người dùng bấm "Fetch lại" sau, với hạn dài.
+ */
+export const REMOTE_HEAD_TIMEOUT_MS = 15_000;
+
 export interface RepoInspectorOptions {
   git: GitClient;
   /** Dùng chung với GitWorkspace để fetch không chạy song song lệnh ghi khác trên cùng repo. */
   mutex?: RepoMutex;
+  /** Test: thay {@link REMOTE_HEAD_TIMEOUT_MS}. */
+  remoteHeadTimeoutMs?: number;
 }
 
 /** Đường dẫn thật (giải 8.3 / symlink) để so gốc repo; không tồn tại → resolve thường. */
@@ -57,6 +68,21 @@ export function stripCredentials(url: string): string {
 
 const SAFE_BRANCH = /^(?!-)(?!.*\.\.)[^\s~^:?*[\\]+$/;
 
+/** Đọc `git config -z`: mỗi mục là khoá, xuống dòng, giá trị; khoá đặt nhiều nơi thì mục cuối có hiệu lực, như `--get`. */
+function identityIn(config: string): GitIdentityInfo | null {
+  const last = (key: string) => config.split('\0').findLast((e) => e.startsWith(`${key}\n`))?.slice(key.length + 1).trim();
+  const [name, email] = [last('user.name'), last('user.email')];
+  return name && email ? { name, email } : null;
+}
+
+function usesLfs(root: string): boolean {
+  try {
+    return /filter=lfs/.test(fs.readFileSync(path.join(root, '.gitattributes'), 'utf8'));
+  } catch {
+    return false;
+  }
+}
+
 export function createRepoInspector(o: RepoInspectorOptions) {
   const { git } = o;
   const mutex = o.mutex ?? new RepoMutex();
@@ -72,26 +98,22 @@ export function createRepoInspector(o: RepoInspectorOptions) {
   };
 
   async function identity(root: string): Promise<GitIdentityInfo | null> {
-    const name = await tryOut(root, ['config', '--get', 'user.name']);
-    const email = await tryOut(root, ['config', '--get', 'user.email']);
-    return name && email ? { name, email } : null;
+    return identityIn((await tryOut(root, ['config', '-z', '--get-regexp', '^user\\.(name|email)$'])) ?? '');
   }
 
-  async function remoteDefaultBranch(root: string): Promise<string | null> {
+  /** Branch mặc định: `origin/HEAD` trên máy trước, không có thì theo câu trả lời của remote. Luôn hỏi remote một lần, để biết có fetch được không. */
+  async function remoteHead(root: string): Promise<{ remoteDefaultBranch: string | null; remoteReachable: boolean }> {
     // Tên đầy đủ: `--short` thành `remotes/origin/main` khi có branch / tag local tên `origin/main` (review #252).
     const local = await tryOut(root, ['symbolic-ref', '-q', 'refs/remotes/origin/HEAD']);
-    if (local?.startsWith('refs/remotes/origin/')) return local.slice('refs/remotes/origin/'.length);
-    const ls = await tryOut(root, ['ls-remote', '--symref', 'origin', 'HEAD'], NETWORK_TIMEOUT_MS);
-    const m = ls?.match(/^ref:\s+refs\/heads\/(\S+)\s+HEAD/m);
-    return m?.[1] ?? null;
+    const known = local?.startsWith('refs/remotes/origin/') ? local.slice('refs/remotes/origin/'.length) : null;
+    const ls = await tryOut(root, ['ls-remote', '--symref', 'origin', 'HEAD'], o.remoteHeadTimeoutMs ?? REMOTE_HEAD_TIMEOUT_MS);
+    const asked = ls?.match(/^ref:\s+refs\/heads\/(\S+)\s+HEAD/m)?.[1] ?? null;
+    return { remoteDefaultBranch: known ?? asked, remoteReachable: ls !== null };
   }
 
-  function usesLfs(root: string): boolean {
-    try {
-      return /filter=lfs/.test(fs.readFileSync(path.join(root, '.gitattributes'), 'utf8'));
-    } catch {
-      return false;
-    }
+  async function remote(root: string): Promise<string | null> {
+    const url = await tryOut(root, ['config', '--get', 'remote.origin.url']);
+    return url ? stripCredentials(url) : null;
   }
 
   async function inspect(dir: string): Promise<RepoInspectionResult> {
@@ -102,16 +124,15 @@ export function createRepoInspector(o: RepoInspectorOptions) {
     const root = path.resolve(real(top));
     if (!sameDir(root, abs)) return { kind: 'not_root', root };
     const hasCommit = (await tryOut(root, ['rev-parse', '--verify', '-q', 'HEAD^{commit}'])) !== null;
-    const url = await tryOut(root, ['config', '--get', 'remote.origin.url']);
-    const remote = url ? stripCredentials(url) : null;
+    const origin = await remote(root);
     const lfs = usesLfs(root);
     return {
       kind: 'ok',
       root,
       hasCommit,
       identity: await identity(root),
-      remote,
-      remoteDefaultBranch: remote ? await remoteDefaultBranch(root) : null,
+      remote: origin,
+      ...(origin ? await remoteHead(root) : { remoteDefaultBranch: null, remoteReachable: false }),
       headBranch: await tryOut(root, ['symbolic-ref', '-q', '--short', 'HEAD']),
       usesLfs: lfs,
       lfsAvailable: lfs ? (await tryOut(root, ['lfs', 'version'])) !== null : false,
@@ -119,8 +140,8 @@ export function createRepoInspector(o: RepoInspectorOptions) {
     };
   }
 
-  async function fetchBranch(root: string, branch: string): Promise<{ ok: boolean }> {
-    if (!SAFE_BRANCH.test(branch)) return { ok: false };
+  async function fetchBranch(root: string, branch: string): Promise<{ ok: true } | ({ ok: false } & FetchError)> {
+    if (!SAFE_BRANCH.test(branch)) return { ok: false, why: 'other', text: '' };
     try {
       const common = await git.out(root, ['rev-parse', '--git-common-dir']);
       const dir = real(path.resolve(root, common));
@@ -130,11 +151,11 @@ export function createRepoInspector(o: RepoInspectorOptions) {
         })),
       );
       return { ok: true };
-    } catch {
-      return { ok: false };
+    } catch (e) {
+      return { ok: false, ...fetchError(e) };
     }
   }
 
-  return { inspect, fetchBranch, identity };
+  return { inspect, fetchBranch, remote, identity };
 }
 export type RepoInspectorImpl = ReturnType<typeof createRepoInspector>;

@@ -4,10 +4,10 @@ import type { ApiOutput, Project, ProjectSettingsPatch, TrustInfo } from '@aidev
 import type { KernelRouter, KernelServices } from '@aidev/kernel';
 import { type CleanupPort, cleanupWorktrees, deleteRemoteBranches, remoteBranches } from '@aidev/service-project-cleanup';
 import { type ChecksFilePort, type RepoRootPort, type SelfTestPort, type TrialDeps, checkDraft, createCheckRuns, projectChecks, proposeChecks, selfTestChecks, trialChecks, writeChecksDraft } from '@aidev/service-project-checks';
-import { assertBaseBranch, listProjects, projectsHealth, removeProject, requireActive, updateProject } from './manage.ts';
+import { assertBaseBranch, listProjects, projectsHealth, removeProject, requireActive, updateProject, withNewRemote } from './manage.ts';
 import { projectFail, registerProject } from './register.ts';
 import type { RepoInspector } from './repo-port.ts';
-import { createProjectStore, type ProjectRow, teamRefOf, toProject, withBaseBranch } from './store.ts';
+import { createProjectStore, isUsable, type ProjectRow, teamRefOf, toProject, withBaseBranch } from './store.ts';
 import type { ConfigGitPort } from './trust-config.ts';
 import { type TeamLock, readTeamLock } from './team-lock.ts';
 import { grantTrust, refreshTrust, trustInfo } from './trust-flow.ts';
@@ -22,7 +22,7 @@ export { createProjectReadScope, type ReadScopeDeps } from './read-scope.ts';
 export { type CleanupPort, type SessionWs, sessionWorkspaces } from '@aidev/service-project-cleanup';
 export type { ChecksFilePort, RepoRootPort, SelfTestPort } from '@aidev/service-project-checks';
 export type { ProjectGateDeps } from './gate.ts';
-export type { BaseUnavailable, PinnedBase, WorkspacePrecheckPort } from './workspace-precheck.ts';
+export type { BaseUnavailable, NamespaceTaken, PinnedBase, WorkspacePrecheckPort } from '@aidev/service-workspace-precheck';
 export { commandsHash, sortCommands } from '@aidev/service-config';
 import { registerConfigHandlers } from '@aidev/service-config';
 // Cho `service-views` (cây session đọc tên / sức khoẻ project) và test của nó (ADR-013 §2).
@@ -40,6 +40,8 @@ export interface ProjectDeps {
   /** Kiểm ghi đè chuỗi agent trước khi ghi (AC-06-11, T-06-32; `implementerChainCheck`): ném → không ghi gì. Vắng = không kiểm. */
   /** Self-test check (F08 R7, T-08-09): worktree tạm + runner; vắng (hoặc vắng `config`) → `unsupported` reason `not_configured`. */
   selfTest?: SelfTestPort | undefined;
+  /** Ghi nhật ký app. */
+  onError?: ((err: unknown) => void) | undefined;
   /** Đọc file ở gốc repo để đề xuất `checks.yaml` (F08 R13, T-08-26); vắng → `unsupported` reason `not_configured`. */
   repoRoot?: RepoRootPort | undefined;
   /** Ghi `.aidev/checks.yaml` vào thư mục repo (F08 R16, T-08-30). */
@@ -82,15 +84,16 @@ export function createProjectService(services: Pick<KernelServices, 'db' | 'even
 
   async function fetch(projectId: string): Promise<Project> {
     const repo = requireRepo(deps);
-    const row = requireRow(projectId);
+    const row = await withNewRemote(services.db, store, repo, requireRow(projectId));
     if (row.meta.remote === null || row.meta.baseBranch === null) {
       throw projectFail('invalid_input', 'Project không có remote / branch base', { reason: 'no_remote' });
     }
-    if (!(await repo.fetchBranch(row.path, row.meta.baseBranch)).ok) {
+    const got = await repo.fetchBranch(row.path, row.meta.baseBranch);
+    if (!got.ok) {
       // Ghi lại để badge "base có thể cũ" hiện (F12 R22, F10 R1c), rồi báo lỗi.
       const failedAt = services.now();
       services.db.tx(() => store.patch(row.id, () => ({ fetchFailedAt: failedAt })));
-      throw projectFail('conflict', 'Fetch thất bại', { reason: 'fetch_failed' });
+      throw projectFail('conflict', 'Fetch thất bại', { reason: 'fetch_failed', details: { why: got.why, text: got.text } });
     }
     const identity = await repo.identity(row.path);
     // Chỉ ghi khoá của fetch lên dòng đọc lại trong transaction: `project.update` chạy xen giữa không bị ghi đè.
@@ -108,7 +111,7 @@ export function createProjectService(services: Pick<KernelServices, 'db' | 'even
     require: (id) => toProject(requireRow(id)),
     get: (id) => {
       const r = store.getActive(id);
-      return r ? toProject(r) : undefined;
+      return r ? { ...toProject(r), name: r.name } : undefined;
     },
   };
 }
@@ -120,6 +123,9 @@ export function registerProjectHandlers(router: KernelRouter, deps: ProjectDeps 
   router.handle('project.fetch', async ({ projectId }) => ({ project: await svc.fetch(projectId) }));
   router.handle('project.trust', async ({ projectId, configSha, commandsHash }) => ({ project: await svc.trust(projectId, configSha, commandsHash) }));
   const store = createProjectStore(router.services.db);
+  // Mỗi lần mở app một dòng; không ghi giá trị hỏng vì có thể là đường dẫn riêng.
+  const broken = store.active().filter((row) => !isUsable(row)).length;
+  if (broken > 0) deps.onError?.(new Error(`${broken} project không hiện vì id hoặc đường dẫn đã lưu không hợp lệ`));
   router.handle('project.update', async (input) => {
     // Đổi cấu hình → đọc ràng buộc nhóm trước (git, async); `updateProject` đọc lại dòng và ghi đồng bộ sau đó.
     const config = deps.config;

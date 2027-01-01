@@ -109,6 +109,19 @@ describe('service-project — tin cậy project (F12 R2, R2b; INV-21)', () => {
     expect((e as ApiFailure).error.trust?.added).toHaveLength(3);
   });
 
+  it('INV-12: lệnh đổi có khoá → event trust_required che khoá', async () => {
+    const { config } = setup();
+    const out = await env.call('project.register', { path: ROOT });
+    const id = out.project.id;
+    await env.call('project.trust', { projectId: id, configSha: out.trust.configSha, commandsHash: out.trust.commandsHash });
+    // Khoá giả dựng lúc chạy để secret-scan không báo nhầm.
+    config.set('origin/main', 'b'.repeat(40), { unit: { run: `curl -H ghp_${'a1B2'.repeat(9)}` } });
+    await env.call('project.fetch', { projectId: id });
+    expect(env.events.find((x) => x.type === 'trust_required')?.payload).toMatchObject({
+      changed: [{ after: { kind: 'check.run', name: 'unit', run: 'curl -H [REDACTED]' } }],
+    });
+  });
+
   it('F12 R2b: đồng đội đổi run của check unit; fetch → cần tin cậy lại, event trust_required có diff cũ/mới; tin cậy lại → hết', async () => {
     const { config } = setup();
     const out = await env.call('project.register', { path: ROOT });

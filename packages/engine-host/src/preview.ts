@@ -60,15 +60,20 @@ async function aidevUnsaved(git: GitClient, root: string, configSha: string): Pr
   return (await git.run(root, ['merge-base', '--is-ancestor', configSha, head], { okCodes: [0, 1, 128] })).exitCode === 0;
 }
 
-export function previewPorts(d: PreviewWiringDeps): PreviewPorts {
+/** Slash command và skill của repo ở commit cấu hình (T-06-33), như khe `plugin` của `session.create`. */
+export function projectPlugin(d: Pick<PreviewWiringDeps, 'git' | 'db'>): NonNullable<PreviewPorts['plugin']> {
   const store = createProjectStore(d.db);
   const project = (id: string) => {
     const row = store.getActive(id);
     return row ? { path: row.path, remote: row.meta.remote, baseBranch: row.meta.baseBranch, lastFetchAt: row.meta.lastFetchAt, fetchedBase: row.meta.fetchedBase } : undefined;
   };
+  return pluginPreview({ git: d.git, project });
+}
+
+export function previewPorts(d: PreviewWiringDeps): PreviewPorts {
+  const store = createProjectStore(d.db);
   return {
-    // Slash command của repo ở commit cấu hình (T-06-33), như khe `plugin` của `session.create`.
-    plugin: pluginPreview({ git: d.git, project }),
+    plugin: projectPlugin(d),
     // Jev theo project (T-14-11); ràng buộc nhóm do catalog áp.
     decisions: (projectId) => store.getActive(projectId)?.meta.settings.decisions ?? DEFAULT_PROJECT_DECISIONS_SETTINGS,
     ...(d.promptText ? { promptText: d.promptText } : {}),
@@ -91,9 +96,11 @@ export function previewPorts(d: PreviewWiringDeps): PreviewPorts {
       let pb = workspace ? await previewBase(d.git, row, base) : null;
       // Commit cấu hình = base đã chọn (02 §3.9); bản nhóm vẫn là `origin/<branch base của project>`.
       const ref = { path: row.path, remote: m.remote, baseBranch: m.baseBranch, lastFetchAt: m.lastFetchAt, fetchedBase: m.fetchedBase };
-      const read = await readTeamConstraints(d.config, pb ? { ...ref, configAt: pb.sha } : ref, d.appVersion, { compareLocal: pb?.kind === 'local' });
+      const [read, dirty] = await Promise.all([
+        readTeamConstraints(d.config, pb ? { ...ref, configAt: pb.sha } : ref, d.appVersion, { compareLocal: pb?.kind === 'local' }),
+        pb ? aidevUnsaved(d.git, row.path, pb.sha) : false,
+      ]);
       if (pb?.kind === 'local') pb = { ...pb, configDiffersFromTeam: read.localDiffers };
-      const dirty = pb ? await aidevUnsaved(d.git, row.path, pb.sha) : false;
       return { base: pb, warnings: dirty ? ['aidev_uncommitted'] : [], teamRestrictions: read.constraints.restrict };
     },
   };

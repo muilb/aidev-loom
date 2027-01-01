@@ -7,14 +7,24 @@ import path from 'node:path';
 import { type GitClient, GitCommandError } from '@aidev/adapter-git';
 import { createFakeDecisionProvider, type FakeDecisionOptions } from '@aidev/decision-fake';
 import { createProviderRegistry, runtimeOf, type StepType } from '@aidev/kernel';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defaultEngineGit, type Engine, startEngine } from '../src/index.ts';
-import { isSensitivePath, scopeDiffText } from '../src/scope-diff.ts';
+import { isSensitivePath, SCOPE_DIFF_TIMEOUT_MS, scopeDiffText } from '../src/scope-diff.ts';
 import { fixture } from './git-fixture.ts';
 import { tempHome } from './helpers.ts';
 
 const engines: Engine[] = [];
-afterEach(() => engines.splice(0).forEach((e) => e.close()));
+afterEach(() => {
+  engines.splice(0).forEach((e) => e.close());
+  vi.restoreAllMocks();
+});
+
+/** Hạn đọc diff thật là 5 s; máy CI bận có lúc git chạy lâu hơn. Test nới hạn này, ca quá hạn thì tự đặt hạn ngắn. */
+const diffDeadline = (ms: number): void => {
+  const real = AbortSignal.timeout.bind(AbortSignal);
+  vi.spyOn(AbortSignal, 'timeout').mockImplementation((n) => real(n === SCOPE_DIFF_TIMEOUT_MS ? ms : n));
+};
+beforeEach(() => diffDeadline(60_000));
 
 const git = (cwd: string, ...a: string[]) =>
   execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...a], { cwd, stdio: 'ignore' });
@@ -70,7 +80,7 @@ async function run(o: Opts = {}) {
   const fake = createFakeDecisionProvider({ byQuestion: { scope_drift: { p: 0.9 } }, ...o.fake });
   const engine = startEngine({
     aidevHome: home, keyring: { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: randomBytes(32).toString('hex') }] }, providers: createProviderRegistry(), git: { ...real, gh: null },
-    workflowsDir, hiddenWorkflows: [], onError: (e) => errors.push(e), decisionProvider: fake,
+    workflowsDir, onError: (e) => errors.push(e), decisionProvider: fake,
   });
   engines.push(engine);
   const { db } = engine.services;
@@ -173,6 +183,18 @@ describe('approval.scope_drift trong engine (T-14-10)', () => {
     expect(e.card).toMatchObject({ state: 'pending' });
     expect(e.rows()).toMatchObject([{ cause: 'timeout', code: 'timeout', label: null }]);
     expect(e.waited).toBeLessThan(20_000);
+  }, 60_000);
+
+  it('đọc diff quá hạn → không hỏi Jev, không có gợi ý, thẻ vẫn tạo; một dòng nhật ký có session và thời gian chờ, không có tên file', async () => {
+    vi.restoreAllMocks();
+    diffDeadline(0);
+    const e = await run();
+    expect(e.fake.asks).toBe(0);
+    expect(e.card).toMatchObject({ state: 'pending' });
+    expect(e.payload.scopeDrift).toBeNull();
+    const id = e.engine.services.db.prepare('SELECT id FROM sessions').get<{ id: string }>()?.id ?? '';
+    expect(e.errors.map(String)).toEqual([expect.stringMatching(new RegExp(`^Error: scope-diff: session ${id} đọc diff quá hạn, đã chờ \\d+ ms, bỏ gợi ý phạm vi$`))]);
+    expect(e.errors[0]).not.toHaveProperty('cause');
   }, 60_000);
 
   it('INV-12: file nhạy cảm chỉ gửi tên (cả khi đổi tên từ file nhạy cảm), khoá trong file thường bị che; dữ liệu không tự đóng khung', async () => {

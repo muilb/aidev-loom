@@ -83,7 +83,7 @@ async function setup(o: { worktrees?: number; initMain?: boolean } = {}) {
   });
   /** Lưu ảnh chụp vào "DB" như lõi. */
   const save = (id: string, w: Wt, snapshot: GitConfigSnapshot): void => void rows.set(id, { sessionId: id, path: w.path, gitDir: w.gitDir, snapshot: GitConfigSnapshotSchema.parse(JSON.parse(JSON.stringify(snapshot))) });
-  const cleanup = (port: ReturnType<typeof start>) => cleanupPort({ git: g.git, workspace: g.workspace, gh: null, beforeGit: port.beforeGit });
+  const cleanup = (port: ReturnType<typeof start>) => cleanupPort({ git: g.git, workspace: g.workspace, gh: null, prHeads: () => new Set(), beforeGit: port.beforeGit });
   return { home, dir, base, wts, start, rows, save, errors, cleanup, common: path.join(dir, '.git', 'config'), main: path.join(dir, '.git', 'modules', 'libs', 'chung', 'config') };
 }
 type Setup = Awaited<ReturnType<typeof setup>>;

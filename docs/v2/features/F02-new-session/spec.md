@@ -38,6 +38,7 @@ Sau đó workflow **chạy tự động**, chỉ dừng ở các điểm cần n
 - R6. **Xem trước**. Hộp Session mới có hai cột: trái là project, yêu cầu, workflow, tham số, tiêu đề; phải là base, budget và phần Xem trước, luôn mở. Hộp hẹp thì một cột. Hàng nút Huỷ, Bắt đầu cố định ở chân hộp. Phần Xem trước gồm:
   - danh sách bước sẽ chạy (bước có `when` sai bị gạch);
   - provider + model theo vai trò (kết quả `resolveAgent`, 02 §7.2), kèm lý do bỏ qua các mục đứng trước trong chuỗi ưu tiên; bước `review` có mỗi reviewer một dòng, ghi rõ bước và reviewer thứ mấy (F07 R5); mục được chọn chỉ nhờ `allowUnscopedProviders` (`unscoped`, F12 R16) → nhãn cảnh báo "provider này không bị giới hạn đọc" (AC-06-18); vai trò không resolve được → nút Bắt đầu vô hiệu, có lý do;
+  - danh sách model còn đang đọc thì các phần khác **hiện ngay**; phần agent báo "Đang đọc danh sách model…" rồi tự điền, nút Bắt đầu khoá tới lúc đó;
   - budget;
   - mức cô lập thực tế (v1: "Mức A — agent có quyền như tài khoản của bạn");
   - Jev bật/tắt cho project;
@@ -51,7 +52,7 @@ Sau đó workflow **chạy tự động**, chỉ dừng ở các điểm cần n
 
   Chặn (nút Bắt đầu vô hiệu, có lý do): project cần tin cậy lại (F12 R2b), `requires` không thoả, thiếu danh tính git cho workflow có bước ghi file.
 
-  Workflow có bước `check` mà repo chưa có `.aidev/checks.yaml` (F08 R6) → lỗi kèm liên kết "Mở tab Checks" của đúng project, nơi có nút "Đề xuất từ repo" (F08 R12; Phase 3).
+  Workflow có bước `check` mà repo chưa có `.aidev/checks.yaml` (F08 R6) → lỗi kèm liên kết "Mở tab Checks" của đúng project, nơi có nút "Đề xuất từ repo" (F08 R12; Phase 3). Repo dùng `checks.yml` thì coi là đã có (02 §3.9).
 - R7b. **Bắt đầu từ** (Phase 3, F10 R17–R20): ở cột phải, trên dòng base, chọn "Branch base" (mặc định) hoặc "Một PR đang mở". Chọn PR từ danh sách PR đang mở của project (lọc theo số, tiêu đề, người viết) hoặc dán link, số PR. Đã chọn PR thì:
   - dòng base ghi PR, người viết, commit cuối, số commit và số file; ô chọn base ẩn đi, vì commit và điểm so do PR quyết định (F10 R18);
   - dưới ô yêu cầu có phần "Nội dung từ PR" hiện đúng chữ sẽ gửi, bỏ chọn được từng mục (F10 R19);

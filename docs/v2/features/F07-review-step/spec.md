@@ -27,6 +27,7 @@ with:
     - files: [docs/specs/**/spec.md]                # spec / AC / tài liệu trong repo
   criteria_file: prompts/review-criteria.md        # render template như prompt_file (02 §3.5)
   memory: { level: lean }       # tuỳ chọn, cùng dạng với bước agent (F15 R46); `off` = không dùng
+  project_instructions: false   # true → kèm quy tắc của nhóm: CLAUDE.md ở origin/<branch base> (R1d)
   threshold: { max_critical: 0, max_major: 0 }     # mặc định
 on_fail: { goto: code, max_attempts: 3, feedback: findings }
 ```
@@ -52,6 +53,10 @@ on_fail: { goto: code, max_attempts: 3, feedback: findings }
   - **đối chiếu với yêu cầu và `context`**: thiếu yêu cầu / AC, làm sai, sửa ngoài phạm vi → finding, mặc định `major`; `file`, `line` được để `null` khi không gắn với dòng code nào.
 
   `criteria_file` bổ sung cho chỉ dẫn này, không thay thế nó.
+- R1d. **`project_instructions: true`**: mọi reviewer nhận quy tắc của nhóm, tức `CLAUDE.md` ở **`origin/<branch base>`** của project, chốt lúc tạo session, cùng đường và cùng chỗ đặt với bước `agent` (F06 §4.1). Repo không có file này thì chạy không kèm quy tắc. **Không đọc được** (không còn `origin/<branch base>` ở máy, hoặc file bị bỏ vì là symlink trỏ ra ngoài repo, không phải UTF-8…) thì không tạo session, báo `team_rules_unreadable`; câu báo khuyên Fetch lại hoặc chọn lại branch base (project không có remote mà branch base đã đổi tên). `CLAUDE.md` là symlink tới một file thường khác **trong repo** (như `AGENTS.md`) thì đọc file đó ở **cùng commit** của branch base và làm sạch như `CLAUDE.md`; chỉ theo một bước, đích có tên nhạy cảm (`.env`, `*.pem`…) thì coi như không đọc được. Màn chọn góp ý trên PR (F10 R14) hiện cùng câu báo; Xem trước cũng báo như vậy. Áp cho cả bước `agent` bật `project_instructions`.
+  - Session tách từ session khác (F10 R8) hoặc sửa tiếp trong PR (F10 R8b) có commit cấu hình là commit của agent hay của người khác, chưa ai duyệt: quy tắc vẫn lấy ở `origin/<branch base>`. Project không có remote, hoặc chưa fetch → branch base trên máy (02 §3.9).
+  - Không đọc `CLAUDE.md` trong worktree. Thay đổi đang được review có sửa file này thì quy tắc gửi cho reviewer vẫn là bản cũ; phần sửa chỉ hiện trong diff như mọi file khác.
+  - Repo không có file → không thêm gì, không báo lỗi. Vắng hoặc `false` → như trước.
 
 - R1e. **Không có thay đổi để review**: không file nào đổi giữa `base` và `checkedSha` → không mở lượt AI nào, bước `failed: no_changes` (cùng lý do với bước agent không đổi file, F06 R7). Không ghi "đạt", vì chưa ai xem gì.
   - Xét theo danh sách file đổi, không theo phần diff đưa vào prompt: chỉ đổi file nhạy cảm, file nhị phân hay file bị cắt thì vẫn là có thay đổi, review như thường.

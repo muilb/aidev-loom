@@ -92,6 +92,17 @@ describe('service-memory — nguồn episodes (T-15-04, F15 R3)', () => {
     expect([source.id, source.tier]).toEqual(['episodes', 'episodic']);
   });
 
+  it('F10 R8b: bước tạo PR lỗi sau một lần đã đẩy → tóm tắt vẫn ghi PR đã đẩy; chưa đẩy lần nào thì không ghi PR', async () => {
+    const { add, load } = setup();
+    const blocked = { step: 'pr', state: 'failed', output: { pushBlocked: 'pr_not_open' } };
+    add('S1', { runs: [{ step: 'pr', output: { kind: 'pr', url: 'https://git.example/o/r/pull/7', pushedSha: SHA } }, blocked] });
+    add('S2', { runs: [blocked] });
+    const [s2, s1] = await load();
+    expect(s1?.provenance).toMatchObject({ sources: [{ session: 'S1', pr: 7 }] });
+    expect(s1?.body).toContain('PR: https://git.example/o/r/pull/7');
+    expect(s2?.body).not.toContain('PR:');
+  });
+
   it('chỉ session đã kết thúc của đúng project: chat không project, project khác, session đang chạy / chờ / tạm dừng không lọt', async () => {
     const { add, load, source } = setup();
     for (const state of ['queued', 'running', 'waiting', 'paused']) add(`A-${state}`, { state });
@@ -103,6 +114,17 @@ describe('service-memory — nguồn episodes (T-15-04, F15 R3)', () => {
     expect((await load('p2')).map((u) => u.id)).toEqual(['episode:C1']);
     expect(await load('')).toEqual([]);
     expect(await source.version({ ...REF, projectId: 'p9' })).toBe(NO_STORE_VERSION);
+  });
+
+  it('F10 R20: session bắt đầu từ một PR không thành episode; session khác không đổi', async () => {
+    const { db, add, load, version } = setup();
+    add('P1');
+    add('P2');
+    const before = await version();
+    db.prepare("UPDATE sessions SET workspace_pin_json = ? WHERE id = 'P1'").run(JSON.stringify({ fromPr: { number: 7 } }));
+    db.prepare("UPDATE sessions SET workspace_pin_json = ? WHERE id = 'P2'").run(JSON.stringify({ baseBranch: 'main' }));
+    expect((await load()).map((u) => u.id)).toEqual(['episode:P2']);
+    expect(await version()).not.toBe(before);
   });
 
   it('AC-15-20 (episode), INV-12: khoá trong mọi trường chữ đều bị che, kể cả khoá nằm ở mép cắt hay bị tách bằng ký tự ẩn', async () => {

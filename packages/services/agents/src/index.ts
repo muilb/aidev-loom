@@ -10,13 +10,15 @@ import { testModel } from './test-model.ts';
 
 export { type AgentServices, requireProviders } from './providers.ts';
 export {
-  DEFAULT_ROLE_ASSIGNMENTS, RESOLVE_ORDER, resolveAgent, resolveAllRoles, resolveRole, roleAssignment, roleBase, roleDefinition,
+  DEFAULT_ROLE_ASSIGNMENTS, readModelsAhead, RESOLVE_ORDER, resolveAgent, resolveAllRoles, resolveRole, roleAssignment, roleBase, roleDefinition, roleRefusal,
   type ImplementerAgent, type ProjectAgentLayer, type ResolveContext, type ResolveResult, type ResolvedAgent,
 } from './resolve.ts';
 // Tầng project của resolve (T-12-20).
 export { loadProjectLayer, type ProjectAgentConfig } from './project.ts';
 // Kiểm chuỗi sắp lưu ở `settings.update` / `project.update` (AC-06-11; T-06-32).
 export { implementerChainCheck } from './chain-check.ts';
+
+export { createModelLists, type KnownModels, type ModelStore } from './model-lists.ts';
 
 // Vai trò tuỳ chỉnh (F12 R6c; T-12-19).
 export { appCustomRoles, checkProjectRoles, listRoles, removeRole, saveRole, withProjectRoleCheck, type ProjectRolesRead, type RolesPorts } from './roles.ts';
@@ -40,7 +42,7 @@ export function registerRolesHandlers(router: KernelRouter, ports: RolesPorts = 
  * của project qua `project` (engine-host nối; vắng = `agents.resolve` theo cài đặt app). `treeKill` đọc mỗi lần hỏi
  * `isolation.status`, vì engine có thể phải chuyển sang cách dự phòng lúc đang chạy.
  */
-export function registerAgentsHandlers(router: KernelRouter, project?: ProjectAgentConfig, treeKill?: () => TreeKillMethod | undefined): void {
+export function registerAgentsHandlers(router: KernelRouter, project?: ProjectAgentConfig, treeKill?: () => TreeKillMethod | undefined, onError?: (err: unknown) => void): void {
   const services = router.services as AgentServices;
   const settings = createSettingsStore(services);
   router.handle('providers.status', () => providersStatus(services));
@@ -55,5 +57,5 @@ export function registerAgentsHandlers(router: KernelRouter, project?: ProjectAg
     const layer = projectId !== undefined && project ? await loadProjectLayer(project, { settings: s, registry }, projectId) : undefined;
     return { roles: await resolveAllRoles({ registry, settings: s, ...(layer ? { project: layer } : {}) }) };
   });
-  router.handle('agent.testModel', (input) => testModel(services, input));
+  router.handle('agent.testModel', (input) => testModel(services, input, undefined, onError));
 }

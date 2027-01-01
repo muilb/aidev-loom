@@ -7,18 +7,20 @@ import { BrowserWindow, app, dialog, ipcMain, protocol, safeStorage, session, sh
 import { openAuditKeys } from './audit.ts';
 import { openStationKey } from './station-key.ts';
 import { installBridge } from './bridge.ts';
-import { e2eCipher, e2eFirstKey, e2eShellOpener, installE2eHooks } from './e2e-hooks.ts';
+import { e2eCipher, e2eFirstKey, e2eIpcMain, e2eShellOpener, installE2eHooks } from './e2e-hooks.ts';
 import { type ShellControls, installShellControls } from './shell-controls.ts';
 import { startEngine } from './engine.ts';
 import { superviseEngine } from './engine-supervisor.ts';
 import { hardenSession, hardenWebContents } from './hardening.ts';
 import { mainLogFile, resolveHome } from './home.ts';
+import { pingEngine } from './engine-ping.ts';
 import { createLog } from './log.ts';
 import { OS_KEY_ARG, OS_KEY_TIMEOUT_MS, ensureOsKey, isOsKeyHelper, runOsKeyHelper } from './os-key.ts';
 import { APP_SCHEME, serveRendererRequest } from './renderer-protocol.ts';
 import { createSessionWindows } from './session-window.ts';
 import { type SingleInstance, claimSingleInstance } from './single-instance.ts';
 import { createShellBridge } from './shell-open.ts';
+import { markGpu } from './startup-marks.ts';
 import { createSessionWindow } from './window.ts';
 import { setupWorkWindows } from './work-window-setup.ts';
 
@@ -81,19 +83,19 @@ async function onReady(instance: SingleInstance): Promise<void> {
         stationKey: stationKey.current(),
         saveStationKey: stationKey.save,
         // Gói chẩn đoán ghi đúng phiên bản app thay cho `unknown` (01 §11).
-        appVersion: app.getVersion(),
+        appVersion: app.getVersion(), systemLanguages: app.getPreferredSystemLanguages(),
         log,
       }),
     log,
   });
   auditKeys.connect(engine);
   const preload = path.join(OUT_DIR, 'preload.cjs');
-  // Cửa sổ phụ của session (F16 R12, T-16-11): cùng hub → một kết nối subscribe (NFR-03).
-  const sessionWindows = createSessionWindows((url) => createSessionWindow(preload, app.isPackaged, url, log));
   // Cửa sổ chính và cửa sổ theo project (F16 §4.9, T-16-40).
   const work = setupWorkWindows({ preload, isPackaged: app.isPackaged, engine, controls: (): ShellControls => controls, log });
+  // Cửa sổ phụ của session (F16 R12, T-16-11): cùng hub → một kết nối subscribe (NFR-03).
+  const sessionWindows = createSessionWindows((url) => work.renderErrors.watch(createSessionWindow(preload, app.isPackaged, url, log)));
   const hub = installBridge({
-    ipcMain,
+    ipcMain: __AIDEV_E2E__ ? e2eIpcMain(ipcMain, process.env) : ipcMain,
     engine,
     pickFolder,
     audit: auditKeys,
@@ -126,14 +128,7 @@ async function onReady(instance: SingleInstance): Promise<void> {
     });
   });
 
-  // Kiểm sức khoẻ engine lúc khởi động: smoke test bản phát hành đọc sự kiện `engine:pong` trong log.
-  engine.ready
-    .then(async () => {
-      const t = Date.now();
-      await engine.call('ping', {});
-      log('engine:pong', { ms: Date.now() - t });
-    })
-    .catch((e: unknown) => log('engine:error', { message: e instanceof Error ? e.message : String(e) }));
+  void pingEngine(engine, log);
 
   work.start();
 }
@@ -145,6 +140,7 @@ function start(): void {
   const instance = claimSingleInstance(app, log);
   if (!instance.primary) return;
   ensureOsKey({ sessionData: app.getPath('sessionData'), platform: process.platform, runHelper: runKeyHelper, log });
+  markGpu(app, log);
   void app.whenReady().then(() => onReady(instance));
 }
 

@@ -24,6 +24,7 @@ describe('adapters/git — đọc .aidev/ ở commit cấu hình (F12 R2, 02 §3
       texts: [{ path: '.aidev/checks.yaml', text: 'checks:\n  unit:\n    run: pnpm test\n' }],
       workflows: [],
       tooLarge: [],
+      notLoaded: [],
     });
     const atHead = await readConfigTree(git, root, 'main');
     expect(atHead?.files).toEqual(['.aidev/checks.yaml', '.aidev/guards.yaml', '.aidev/policy.yaml', '.aidev/project.yaml']);
@@ -40,7 +41,7 @@ describe('adapters/git — đọc .aidev/ ở commit cấu hình (F12 R2, 02 §3
     expect(await readConfigTree(git, root, 'HEAD')).toMatchObject({ texts: [], tooLarge: ['.aidev/guards.yaml'] });
   }, 60_000);
 
-  it('AC-05-15 (engine), F05 R3: đọc .aidev/workflows/*.yaml ở commit cấu hình, bỏ file > 64 KB, không đọc working tree', async () => {
+  it('AC-05-15, AC-05-36 (engine), F05 R3: đọc workflow .yaml rồi .yml ở commit cấu hình, bỏ file > 64 KB, không đọc working tree', async () => {
     const { git } = makeKit();
     const root = path.join(tmp(), 'repo workflow');
     const big = `# ${'x'.repeat(70 * 1024)}\nid: big\n`;
@@ -49,6 +50,9 @@ describe('adapters/git — đọc .aidev/ ở commit cấu hình (F12 R2, 02 §3
       '.aidev/workflows/a-fix.yaml': 'id: a-fix\n',
       '.aidev/workflows/big.yaml': big,
       '.aidev/workflows/notes.yml': 'id: yml\n',
+      '.aidev/workflows/big.yml': 'id: big\n',
+      '.aidev/workflows/HOA.YML': 'id: hoa\n',
+      '.aidev/workflows/.yml': 'id: trong\n',
       '.aidev/workflows/sub/deep.yaml': 'id: deep\n',
       '.aidev/workflows/thu-muc.yaml/x.yaml': 'id: dir\n',
       '.aidev/workflows.yaml': 'id: not-in-dir\n',
@@ -62,8 +66,11 @@ describe('adapters/git — đọc .aidev/ ở commit cấu hình (F12 R2, 02 §3
     expect(tree?.workflows).toEqual([
       { path: '.aidev/workflows/a-fix.yaml', text: 'id: a-fix\n' },
       { path: '.aidev/workflows/review.yaml', text: 'id: review\n' },
+      { path: '.aidev/workflows/notes.yml', text: 'id: yml\n' },
     ]);
     expect(tree?.tooLarge).toEqual(['.aidev/workflows/big.yaml']);
+    // AC-05-36: `big.yaml` không đọc được thì `big.yml` cũng không được nạp thay. Thư mục con không phải workflow.
+    expect(tree?.notLoaded).toEqual([{ path: '.aidev/workflows/big.yml', why: 'yml_extension' }]);
     expect(tree?.texts).toEqual([]);
   }, 60_000);
 
@@ -79,6 +86,16 @@ describe('adapters/git — đọc .aidev/ ở commit cấu hình (F12 R2, 02 §3
     expect(tree?.files.includes('.aidev/workflows/review.yaml')).toBe(false);
     expect(tree?.workflows).toEqual([{ path: '.aidev/workflows/review.yaml', text: 'id: review\n' }]);
     expect(tree?.texts).toEqual([{ path: '.aidev/guards.yaml', text: 'guards: []\n' }]);
+  }, 60_000);
+
+  it('T-05-59: quá 500 workflow → đọc 500 file đầu theo tên, phần còn lại báo over_limit', async () => {
+    const { git } = makeKit();
+    const root = path.join(tmp(), 'repo nhieu workflow');
+    const name = (i: number) => `.aidev/workflows/w${String(i).padStart(3, '0')}.yaml`;
+    await initRepo(git, root, Object.fromEntries(Array.from({ length: 502 }, (_, i) => [name(i), `id: w${i}\n`])));
+    const tree = await readConfigTree(git, root, 'HEAD');
+    expect(tree?.workflows).toHaveLength(500);
+    expect(tree?.notLoaded).toEqual([500, 501].map((i) => ({ path: name(i), why: 'over_limit' })));
   }, 60_000);
 
   it('F05 R3: symlink trong .aidev/workflows/ (mode 120000) không được đọc như workflow; file chạy được (100755) vẫn đọc', async () => {

@@ -125,6 +125,15 @@ export function preToolUseHook(input: AgentRunInput, ctx: ClaudeOptionsContext, 
   return { hooks: [hook], timeout: input.toolGuardTimeoutSec ?? HOOK_TIMEOUT_SEC, onFailure: 'block' };
 }
 
+/**
+ * Hook PreCompact (F06 R16): nội dung cần giữ đi qua `systemMessage`, SDK bỏ qua `additionalContext` ở hook này (S1). Không dựng được
+ * nội dung thì để SDK nén như thường: thiếu phần giữ lại vẫn hơn hỏng cả lượt.
+ */
+export function preCompactHook(note: () => Promise<string>): HookCallbackMatcher {
+  const hook = (): Promise<HookJSONOutput> => note().then((systemMessage) => ({ systemMessage }), () => ({}));
+  return { hooks: [hook], timeout: HOOK_TIMEOUT_SEC };
+}
+
 export function buildClaudeOptions(input: AgentRunInput, ctx: ClaudeOptionsContext): Options {
   const { tools, disallowedTools } = claudeToolSet(input.profile);
   const skills = skillFilter(input);
@@ -157,7 +166,7 @@ export function buildClaudeOptions(input: AgentRunInput, ctx: ClaudeOptionsConte
     ...(input.plugin ? { plugins: [{ type: 'local' as const, path: input.plugin.path, skipMcpDiscovery: true }] } : {}),
     managedSettings: { ...LOCKDOWN },
     ...(Object.keys(settings).length ? { settings } : {}),
-    hooks: { PreToolUse: [preToolUseHook(input, ctx, skills)] },
+    hooks: { PreToolUse: [preToolUseHook(input, ctx, skills)], ...(input.compactNote ? { PreCompact: [preCompactHook(input.compactNote)] } : {}) },
     // F06 R13: preset + append cố định; phần động (cwd, git status, ngày) chuyển xuống message đầu để giữ cache.
     systemPrompt: {
       type: 'preset',

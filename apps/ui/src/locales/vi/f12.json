@@ -17,6 +17,11 @@
       "identityMissing": "Thiếu danh tính git",
       "teamConfigDiffers": "Cấu hình khác bản nhóm"
     },
+    "healthRead": {
+      "reading": "Đang đọc lại tình trạng…",
+      "failed": "Chưa đọc lại được tình trạng (mã {{code}}).",
+      "at": "Đang hiện bản đọc lúc"
+    },
     "note": {
       "requiresUpdate": "Cấu hình nhóm (.aidev/) yêu cầu phiên bản aidev khác bản đang chạy. Chưa tạo được session cho project này tới khi cập nhật aidev.",
       "fetchStale": "Base có thể cũ: chưa fetch được branch base này hoặc lần fetch gần nhất lỗi. Lệnh và cấu hình đang đọc có thể không phải bản mới nhất của nhóm.",
@@ -55,6 +60,7 @@
       "identity_missing": "Thiếu user.name / user.email của git — chưa tạo được session ghi code (chat vẫn dùng được).",
       "no_remote": "Không có remote origin.",
       "no_remote_default_branch": "Không xác định được branch mặc định của remote.",
+      "branchGuessed": "Không xác định được branch mặc định của remote. Đang dùng branch {{branch}} trên máy; đổi được ở tab Tổng quan.",
       "lfs_missing": "Repo dùng LFS nhưng máy chưa có git lfs.",
       "submodules": "Repo có submodule.",
       "fetch_failed": "Fetch branch mặc định lỗi — cấu hình nhóm có thể cũ."
@@ -82,6 +88,7 @@
         "team_config_invalid": "Không đọc được .aidev/guards.yaml của bản nhóm trên origin (file hỏng hoặc quá lớn) nên có thể thiếu lệnh guard của nhóm. Sửa file đó trên origin rồi Fetch lại; tới lúc đó chưa tin cậy được."
       },
       "trust": "Tin cậy project này",
+      "trusting": "Đang tin cậy…",
       "later": "Để sau",
       "open": "Xem và tin cậy",
       "close": "Đóng",
@@ -129,7 +136,15 @@
       },
       "fetching": "Đang fetch…",
       "fetched": "Đã fetch.",
-      "fetchFailed": "Fetch lỗi. Kiểm tra mạng và quyền truy cập remote."
+      "fetchFailed": {
+        "login": "Fetch lỗi: git trên máy chưa đăng nhập được vào remote. Mở terminal ở thư mục project, chạy lệnh dưới đây và đăng nhập khi được hỏi, rồi bấm Fetch lại.",
+        "access": "Fetch lỗi: không thấy repo, hoặc tài khoản đang dùng không có quyền đọc. Kiểm tra địa chỉ remote ở trên và xin quyền nếu cần.",
+        "no_branch": "Fetch lỗi: remote chưa có branch {{branch}}. Đẩy branch đó lên, hoặc đổi Branch base mặc định ở phần Cài đặt.",
+        "network": "Fetch lỗi: không kết nối được tới máy chủ. Kiểm tra mạng, VPN hoặc proxy, rồi bấm Fetch lại.",
+        "timeout": "Fetch lỗi: quá thời gian chờ. Mạng chậm hoặc repo lớn thì chạy lệnh dưới đây trong terminal ở thư mục project, xong thì bấm Fetch lại.",
+        "other": "Fetch lỗi. Chạy lệnh dưới đây trong terminal ở thư mục project để xem lỗi đầy đủ."
+      },
+      "gitSaid": "Git báo: {{text}}"
     },
     "namespace": {
       "label": "Namespace của branch",
@@ -183,6 +198,7 @@
           "overrides": "ghi đè"
         },
         "baseChain": "Theo vai trò gốc",
+        "instructions": "File hướng dẫn:",
         "errors": "Mục sai trong file, đã bỏ qua:",
         "error": {
           "base_changed": "không đổi được vai trò gốc của vai trò đã có ở cài đặt app. Session dùng vai trò này sẽ không tạo được tới khi sửa file.",
@@ -545,6 +561,18 @@
       "removed": "đã gỡ",
       "removeFailed": "gỡ lỗi: {{error}}",
       "endedAt": "kết thúc {{at}}",
+      "unfinished": "tạo dở",
+      "sessionGone": "bắt đầu tạo {{at}}, session không còn trong dữ liệu",
+      "kept": "không gỡ: {{reason}}",
+      "changed": "không gỡ: mục này đã đổi từ lúc bạn xem danh sách. Bấm dọn lại để xem bản mới.",
+      "keptReason": {
+        "file": "có file không phải do lần tạo này: {{path}}",
+        "commit": "branch đã có commit mới",
+        "repo": "có repo git bên trong: {{path}}",
+        "branch_used": "branch đang được dùng ở {{path}}",
+        "not_folder": "đường dẫn này không phải thư mục thật"
+      },
+      "unfinishedHint": "Thư mục ghi “tạo dở” là do app dừng khi đang tạo; agent chưa chạy trong đó. Gỡ thì xoá luôn branch chưa dùng của nó. Có file lạ hoặc commit mới thì app để nguyên và nói lý do.",
       "truncated": "Còn mục khác ngoài danh sách này — chạy lại sau khi dọn.",
       "result": "Kết quả dọn",
       "branches": "Dọn branch trên remote",
@@ -611,6 +639,11 @@
       "unknown": "Không rõ trạng thái đăng nhập"
     },
     "loginHint": "Cách đăng nhập:",
+    "modelsReading": "Đang đọc danh sách model…",
+    "modelsRereading": "Đang đọc lại danh sách model…",
+    "modelsNotReread": "Chưa đọc lại được danh sách model, đang hiện bản cũ. Model không còn dùng được thì lúc chạy sẽ báo lỗi.",
+    "modelsFallback": "Chưa đọc được danh sách model của tài khoản, đang dùng danh sách có sẵn. Vẫn nhập tay được.",
+    "modelsReadAt": "Danh sách model đọc lúc {{time}}.",
     "modelsError": "Không đọc được danh sách model; vẫn nhập tay được.",
     "rolesTitle": "Agent theo vai trò",
     "role": {
@@ -1050,6 +1083,8 @@
     "cleanup": {
       "title": "Dọn dữ liệu",
       "hint": "Transcript của session đã kết thúc quá 7 ngày được nén lại, vẫn xem và xuất được. App tự nén khi rảnh. Session đã ghim và session lỗi còn chạy tiếp được luôn được giữ nguyên. Nhật ký audit không bao giờ bị xoá.",
+      "keepDays": "Giữ ảnh và file đính kèm sau khi session kết thúc (ngày)",
+      "saveKeepDays": "Lưu số ngày giữ đính kèm",
       "purge": "Cho phép xoá nội dung transcript cũ",
       "purgeHint": "App không tự xoá. Nội dung chỉ bị xoá khi bạn bấm \"Dọn ngay\" và xác nhận.",
       "days": "Xoá khi session đã kết thúc quá (ngày)",
@@ -1071,7 +1106,8 @@
       "kind": {
         "transcript_gzip": "Nén transcript cũ",
         "transcript_purge": "Xoá nội dung transcript quá {{days}} ngày",
-        "sdk_session": "Xoá file phiên Claude / Codex không còn dùng"
+        "sdk_session": "Xoá file phiên Claude / Codex không còn dùng",
+        "attachments": "Xoá ảnh và file đính kèm của session đã kết thúc quá {{days}} ngày"
       },
       "gzipSize": "Dung lượng của phần nén là cỡ trước khi nén.",
       "irreversible": "Phần bị xoá không khôi phục được.",
@@ -1081,9 +1117,11 @@
       "done": {
         "transcript_gzip": "Đã nén {{n}} tệp transcript ({{size}} trước khi nén).",
         "transcript_purge": "Đã xoá nội dung {{n}} tệp transcript ({{size}}).",
-        "sdk_session": "Đã xoá file của {{n}} phiên Claude / Codex ({{size}})."
+        "sdk_session": "Đã xoá file của {{n}} phiên Claude / Codex ({{size}}).",
+        "attachments": "Đã xoá đính kèm của {{n}} session ({{size}})."
       },
       "doneNothing": "Không có mục nào được dọn.",
+      "unfinished": "Chưa dọn xong đính kèm của {{n}} session vì có file không xoá được. Đóng app đang mở các file đó rồi bấm \"Dọn ngay\" lần nữa.",
       "skipped": "Số mục bỏ qua vì đã thay đổi sau khi xem trước hoặc không xoá được: {{n}}.",
       "expired": "Bản xem trước đã hết hạn nên chưa dọn gì. Bấm \"Dọn ngay\" để xem lại.",
       "noKey": "Không dọn được vì app không dùng được khoá audit. Xem Settings › Bảo mật.",
@@ -1095,6 +1133,8 @@
     "connection": {
       "title": "Kết nối",
       "checking": "Đang kiểm tra khoá…",
+      "checkedAt": "Kiểm lúc",
+      "rechecking": "Đang kiểm tra lại…",
       "recheck": "Kiểm tra lại",
       "free": "Kiểm tra khoá không tốn token.",
       "loadError": "Không đọc được trạng thái Jev (mã {{code}})."
@@ -1459,9 +1499,20 @@
       "findings": "Khi quay lại, agent nhận kèm các vấn đề mà bước này tìm ra",
       "none": "Khi quay lại, agent không nhận các vấn đề mà bước này tìm ra"
     },
+    "failWhen": "Bước này chưa đạt khi câu trả lời của agent thoả điều kiện:",
+    "changes": {
+      "off": "Không đưa phần code đã đổi vào prompt (changes: off)",
+      "session": "App đưa vào prompt toàn bộ code đã đổi từ đầu session (changes: session)",
+      "round": "App đưa vào prompt phần code đổi từ lần chạy trước của bước; lần đầu thì toàn bộ từ đầu session (changes: round)",
+      "both": "App đưa vào prompt cả code đã đổi từ đầu session và phần đổi từ lần chạy trước (changes: both)"
+    },
     "promptFile": "Prompt lấy từ file",
     "prompts": "File prompt",
     "commands": "File lệnh mà prompt gọi",
+    "roles": "File hướng dẫn của vai trò",
+    "rolesHint": "Mọi bước dùng vai trò này đều nhận nội dung dưới đây ở phần chỉ dẫn hệ thống. File không cấp thêm quyền cho agent.",
+    "roleSteps": "Các bước dùng vai trò này:",
+    "roleLong": "File dài hơn 8 KB. Mọi lượt dùng vai trò này đều gửi kèm cả file nên tốn thêm token.",
     "sanitized": "Đây là bản đã làm sạch, đúng chữ sẽ chạy; khác file trong repo.",
     "truncated": "File quá lớn nên chỉ hiện phần đầu; chưa tin cậy được workflow này.",
     "fileTrust": {
@@ -1474,13 +1525,13 @@
       "missing": "Không có file này ở commit đã đọc.",
       "not_regular_file": "Không phải file thường (ví dụ symlink).",
       "not_utf8": "File không phải UTF-8.",
-      "total_too_large": "Tổng prompt và file lệnh của workflow quá 256 KB.",
+      "total_too_large": "Tổng prompt, file lệnh và file hướng dẫn của workflow quá 256 KB.",
       "read_failed": "Không đọc được file.",
       "dynamic_name": "Tên lệnh có template. Hãy viết sẵn tên lệnh trong prompt.",
       "ambiguous": "Tên lệnh ra nhiều file, hoặc trùng tên một skill.",
       "dropped": "File lệnh bị bỏ khi làm sạch (tên không an toàn, symlink, frontmatter hỏng hoặc không phải UTF-8)."
     },
-    "notTrustable": "Có prompt hoặc file lệnh không hiện đủ nên chưa tin cậy được workflow này.",
+    "notTrustable": "Có prompt, file lệnh hoặc file hướng dẫn không hiện đủ nên chưa tin cậy được workflow này.",
     "trusted": "Workflow này đã được tin cậy đúng nội dung đang hiện.",
     "replaces": "Workflow này trùng id với bản {{source}} “{{title}}” ({{id}}). Session mới của project này sẽ chạy bản của project thay cho bản {{source}}.",
     "replacesUser": "Workflow này trùng id với bản {{source}} “{{title}}” ({{id}}). Session mới sẽ chạy bản của bạn thay cho bản {{source}}, trừ khi project có bản riêng.",
@@ -1491,6 +1542,10 @@
     "failed": "Không tin cậy được workflow (mã {{code}}).",
     "entry": {
       "trusted": "Đã tin cậy đúng nội dung ở commit cấu hình.",
+      "trustedUser": "Dùng được cho session mới.",
+      "trustedSaved": "Bản đã lưu dùng được cho session mới.",
+      "untrustedUser": "File khác bản app lưu hay bạn xác nhận gần nhất, có thể do sửa ngoài app: session chưa chạy được workflow này.",
+      "untrustedSaved": "Bản đang có trên đĩa khác bản app lưu hay bạn xác nhận gần nhất, có thể do sửa ngoài app: session chưa chạy được workflow này.",
       "untrusted": "Chưa tin cậy, hoặc đã đổi từ lần tin cậy trước: session chưa chạy được workflow này.",
       "loadError": "Không đọc được trạng thái tin cậy (mã {{code}}).",
       "open": "Xem và tin cậy",

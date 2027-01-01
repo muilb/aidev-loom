@@ -49,7 +49,7 @@ export function sessionConfigWiring(
   const trustedNow = createRuntimeTrust((projectId) => store.getActive(projectId)?.meta.trustedCommands ?? null);
   return {
     snapshotSources: { team: src.team, trustedCommands: src.trustedCommands, guards: (scope) => sessionGuardSource(guardDeps, scope) },
-    snapshotSlots: [src.policySlot, ...(plugins ? [pluginSnapshotSlot({ ...plugins, project })] : [])],
+    snapshotSlots: [src.policySlot, src.prSlot, ...(plugins ? [pluginSnapshotSlot({ ...plugins, project })] : [])],
     ...(plugins ? { openPlugin: sessionPluginOpener(plugins.store) } : {}),
     trust,
     guardTrust: (r) => trust.untrusted(r.snapshotHash, r.projectId, r.guards.map(guardCommand)),

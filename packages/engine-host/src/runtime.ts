@@ -79,6 +79,8 @@ export interface EngineRuntimeOptions {
   userTrust?: { gate: NonNullable<KernelRuntime['userWorkflowGate']> } | undefined;
   /** `prompt_file` theo nguồn của workflow (`promptSource`); vắng → chỉ built-in. */
   promptFile?: SnapshotSources['promptFile'];
+  /** Chữ hướng dẫn của vai trò mà cổng vừa kiểm (F12 R6d); vắng → vai trò có khai thì không tạo được session. */
+  roleInstructions?: SnapshotSources['roleInstructions'];
   /** Ngôn ngữ ưu tiên của hệ thống (init `systemLanguages`) → ngôn ngữ mặc định của settings (F12 R13). */
   systemLocales?: readonly string[];
   /** Cổng tạo session theo project (T-12-18; `service-project` `createProjectGate`), engine.ts dựng khi có git. */
@@ -121,7 +123,7 @@ function agentResolver(registry: ProviderRegistry, settings: SettingsStore, proj
     project && ctx.projectId !== null ? await loadProjectLayer(project, { settings: s, registry }, ctx.projectId, ctx.configAt) : undefined;
   const withFamily = async ({ provider, model }: AgentRef): Promise<ImplementerAgent> => {
     const info = await registry.findModel(provider, model);
-    if (!info) throw new Error(`engine-host: không còn model ${provider}/${model} vừa chọn cho implementer`);
+    if (!info) throw new Error(`engine-host: không còn model ${provider}/${model} vừa chọn trong session`);
     return { provider, model, family: info.family };
   };
   return {
@@ -133,9 +135,9 @@ function agentResolver(registry: ProviderRegistry, settings: SettingsStore, proj
     async resolve(role, ctx) {
       const s = settings.get();
       const layer = await layerOf(s, ctx);
-      const implementers = await Promise.all((ctx.implementers ?? []).map(withFamily));
+      const [implementers, peers] = await Promise.all([ctx.implementers ?? [], ctx.peers ?? []].map((l) => Promise.all(l.map(withFamily)))) as [ImplementerAgent[], ImplementerAgent[]];
       const chain = stepChain(ctx.spec);
-      const r = await resolveRole(role, { registry, settings: s, implementers, ...(chain ? { chain } : {}), ...(layer ? { project: layer } : {}) });
+      const r = await resolveRole(role, { registry, settings: s, implementers, peers, ...(ctx.fromPr ? { fromPr: true } : {}), ...(ctx.diversity ? { diversity: ctx.diversity } : {}), ...(chain ? { chain } : {}), ...(layer ? { project: layer } : {}) });
       if (!r) return { ok: false, skipped: [] };
       const skipped = r.resolution.skipped.map((s) => ({ ref: s.ref, reason: s.reason }));
       if (!r.agent) return { ok: false, skipped };
@@ -213,7 +215,7 @@ export function createEngineRuntime(o: EngineRuntimeOptions): EngineRuntime {
     providers: o.providers,
     steps: stepRegistry(BUILTIN_STEP_TYPES),
     stepGateways: o.sessionConfig?.stepGateways ?? unsupportedStepGateways,
-    snapshotSources: { ...o.sessionConfig?.snapshotSources, promptFile: o.promptFile ?? promptSource(o.workflows, undefined), customRoles: customRolesSource(o.providers, settings, o.projectAgents) },
+    snapshotSources: { ...o.sessionConfig?.snapshotSources, promptFile: o.promptFile ?? promptSource(o.workflows, undefined), customRoles: customRolesSource(o.providers, settings, o.projectAgents), ...(o.roleInstructions ? { roleInstructions: o.roleInstructions } : {}) },
     ...(o.userTrust ? { userWorkflowGate: o.userTrust.gate } : {}),
     ...(o.sessionConfig?.snapshotSlots ? { snapshotSlots: o.sessionConfig.snapshotSlots } : {}),
     ...(o.sessionConfig?.openPlugin ? { openPlugin: o.sessionConfig.openPlugin } : {}),

@@ -2,7 +2,7 @@
 // DB trên máy; không ghi gì, không gửi đi đâu. File đã đổi lấy từ output bước agent (`filesChanged`), không cần worktree còn.
 import { createHash } from 'node:crypto';
 import { type Db, GitPrOutputSchema, type MemorySource, type MemoryUnit, TERMINAL_STATES } from '@aidev/contracts';
-import { branchOf } from '@aidev/kernel';
+import { PR_RUN_DONE, branchOf } from '@aidev/kernel';
 import { clip, EPISODE_TAGS, safeLine, usablePath, within } from '@aidev/service-memory-retrieval';
 import { NO_STORE_VERSION } from './team-source.ts';
 
@@ -16,7 +16,7 @@ export const EPISODE_LIMITS = {
 } as const;
 
 /** Tăng khi đổi cách tóm tắt hay bộ che secret: index đã lưu (R9) theo version cũ không được dùng lại. */
-const FORMAT = 1;
+const FORMAT = 3;
 /** Số session dựng giữa hai lần nhường event loop. */
 const BATCH = 20;
 const L = EPISODE_LIMITS;
@@ -31,13 +31,13 @@ const RUN_JSON = 'json_each(CASE WHEN json_valid(r.output_json) THEN r.output_js
 const STAMP_SQL = `SELECT id, json_array(title, state, state_reason, ended_at,
     CASE state WHEN 'cancelled' THEN (SELECT group_concat(x) FROM (SELECT r.state || coalesce(r.ended_at, '') AS x FROM step_runs r WHERE r.session_id = sessions.id ORDER BY r.rowid)) END,
     (SELECT group_concat(x) FROM (SELECT f.rowid || f.state AS x FROM findings f WHERE f.session_id = sessions.id ORDER BY f.state, f.rowid))) AS stamp
-  FROM sessions WHERE project_id = ? AND state IN (${TERMINAL_STATES.map((s) => `'${s}'`).join(', ')})`;
+  FROM sessions WHERE project_id = ? AND json_extract(workspace_pin_json, '$.fromPr') IS NULL AND state IN (${TERMINAL_STATES.map((s) => `'${s}'`).join(', ')})`;
 /** Id các bước dùng step type này (JSON), từ snapshot của session. */
 const stepsOf = (uses: string): string => `(SELECT json_group_array(json_extract(st.value, '$.id')) FROM json_each(w.workflow_json, '$.workflow.steps') st WHERE json_extract(st.value, '$.uses') = '${uses}')`;
 const SESSION_SQL = `SELECT s.seq, s.title, s.request, s.state, s.state_reason AS reason, json_extract(w.workflow_json, '$.workflow.title') AS workflow,
     CASE WHEN json_valid(s.workspace_json) THEN json_extract(s.workspace_json, '$.branch') END AS branch, ${stepsOf('check')} AS checkSteps, ${stepsOf('git.pr')} AS prSteps
   FROM sessions s JOIN workflow_snapshots w ON w.hash = s.workflow_snapshot WHERE s.id = ?`;
-const PR_SQL = `SELECT output_json AS out FROM step_runs WHERE session_id = ? AND output_json IS NOT NULL AND step_id IN (SELECT value FROM json_each(?))
+const PR_SQL = `SELECT output_json AS out FROM step_runs WHERE session_id = ? AND ${PR_RUN_DONE} AND step_id IN (SELECT value FROM json_each(?))
   ORDER BY rowid DESC LIMIT 1`;
 /** Chưa xử lý trước, rồi theo mức. */
 const FINDINGS_SQL = `SELECT f.file, f.line, f.severity, f.message, f.state, count(*) OVER () AS total FROM findings f WHERE ${SEEN}
@@ -137,7 +137,10 @@ function episodeReader(db: MemoryDb): (id: string) => MemoryUnit {
 const versionOf = (rows: readonly Stamp[]): string =>
   (rows[0] ? `${rows[0].id}.${createHash('sha256').update(JSON.stringify([FORMAT, rows])).digest('hex').slice(0, 32)}` : NO_STORE_VERSION);
 
-/** Nguồn `episodes`; unit mới nhất đứng trước. Bỏ qua `root` / `configSha`: dữ liệu theo project trong DB. */
+/**
+ * Nguồn `episodes`; unit mới nhất đứng trước. Session bắt đầu từ một PR không có ở đây: nhận xét của nó là về PR đó (F10 R20).
+ * Bỏ qua `root` / `configSha`: dữ liệu theo project trong DB.
+ */
 export function createEpisodeSource({ db }: { db: MemoryDb }): MemorySource {
   const all = db.prepare(`${STAMP_SQL} ORDER BY id DESC LIMIT ${L.episodes}`);
   const one = db.prepare(`${STAMP_SQL} AND id = ?`);

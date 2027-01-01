@@ -81,10 +81,13 @@ describe('provider-claude — plugin snapshot (T-06-27)', () => {
     expect(asked).toEqual([]);
   });
 
-  it('plugin không được nạp (init không liệt kê) hoặc plugin.json không đọc được → lỗi rõ, không chạy tiếp', async () => {
+  it('F07 R3b: plugin không được nạp (init không liệt kê) hoặc plugin.json không đọc được → lỗi rõ, không chạy tiếp', async () => {
     const lost = await turn({ plugin: { path: dir } }, [init({ plugins: [], plugin_errors: [{ plugin: 'repo', type: 'x', message: 'hỏng' }] }), call('Read', {}), done]);
     expect(lost.events.at(-1)).toMatchObject({ type: 'error', code: 'internal', message: expect.stringMatching(/không nạp được plugin snapshot "repo" \(repo: hỏng\)/) });
     expect(lost.events.some((e) => e.type === 'tool_call')).toBe(false);
+    // F07 R3b: phiên đã mở nhưng là lỗi cấu hình → không báo `died`, bước review dừng như cũ.
+    expect(lost.events.some((e) => e.type === 'provider_session')).toBe(true);
+    expect(lost.events.at(-1)).not.toHaveProperty('died');
     const broken = await turn({ plugin: { path: path.join(dir, 'khong-co') }, skills: 'all' });
     expect(broken.events.at(-1)).toMatchObject({ type: 'error', code: 'internal' });
   });

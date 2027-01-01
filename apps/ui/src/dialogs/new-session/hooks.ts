@@ -1,10 +1,11 @@
 // Dữ liệu + hành động của hộp thoại Session mới, qua Engine API (TanStack Query; khoá cache `[tên API, input]`).
-import { WORKFLOW_CHANGED, type ApiError, type ApiInput, type ApiName, type ApiOutput, type BudgetInput, type ExpectedWorkflow, type Params, type Project, type SessionBase, type SessionDetail, type WorkflowPreview, type WorkflowSummary } from '@aidev/contracts';
+import { plainMessage, PR_SOURCE_CHANGED, WORKFLOW_CHANGED, type ApiError, type ApiInput, type ApiName, type ApiOutput, type BudgetInput, type ExpectedWorkflow, type FromPrInput, type Params, type Project, type SessionBase, type SessionDetail, type WorkflowPreview, type WorkflowSummary } from '@aidev/contracts';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError, type EngineTransport } from '../../engine/transport.ts';
 import { useDraftState, type Draft } from './draft.ts';
+import { rememberPrWorkflow } from './from-pr/model.ts';
 import { loadHistory, pushHistory } from './history.ts';
 import { CHAT_WORKFLOW_ID, pickWorkflow } from './model.ts';
 import type { BackgroundCreate, Submitted } from './pending.ts';
@@ -48,7 +49,7 @@ export function useNewSessionData(projectProp: string | null | undefined, workfl
     workflows,
     workflow,
     missingWorkflow,
-    setWorkflowId: setWorkflowChoice,
+    setWorkflowId: (id: string | undefined) => setWorkflowChoice(id),
     loading: workflowsQ.isPending || settings.isPending,
   };
 }
@@ -80,23 +81,47 @@ export function useRefreshOnFocus() {
  * Xem trước (R6) theo tham số đang nhập: bước có `when` sai bị gạch (R6). Tham số chưa hợp lệ → dùng bộ hợp lệ gần
  * nhất của workflow này. Đổi tham số giữ dữ liệu cũ trên màn hình tới khi có bản mới (không nháy "đang tải", không chặn
  * nút Bắt đầu); đổi workflow thì không giữ.
+ *
+ * Hỏi `quick` trước: danh sách model còn đang đọc (tới 15 giây) thì engine trả ngay bước, budget, ràng buộc, còn `agentsPending`;
+ * lúc đó mới hỏi bản đủ để điền phần Agent (T-12-74).
  */
-export function usePreview(workflow: WorkflowSummary | undefined, projectId: string | null, params: Params | undefined, base: SessionBase | undefined) {
+export function usePreview(workflow: WorkflowSummary | undefined, projectId: string | null, params: Params | undefined, base: SessionBase | undefined, fromPr: boolean) {
   const engine = useEngine();
   const lastValid = useRef<{ id: string; params: Params } | null>(null);
   if (workflow && params) lastValid.current = { id: workflow.id, params };
   const used = workflow && lastValid.current?.id === workflow.id ? lastValid.current.params : {};
   const id = workflow?.id ?? CHAT_WORKFLOW_ID;
-  return useQuery({
-    ...engineQuery(engine, 'workflow.preview', { id, ...projectInput(projectId), params: used, ...(base === undefined ? {} : { base }) }),
-    enabled: workflow !== undefined,
-    // Base, lần fetch và `.aidev/` chưa commit đổi ngoài app → mở lại hộp thoại là đọc lại.
+  const input = { id, ...projectInput(projectId), params: used, ...(base === undefined ? {} : { base }), ...(fromPr && { fromPr: true as const }) };
+  // Base, lần fetch và `.aidev/` chưa commit đổi ngoài app → mở lại hộp thoại là đọc lại (`staleTime: 0`).
+  const keep = {
     staleTime: 0,
-    placeholderData: (prev: WorkflowPreview | undefined, prevQuery) => {
-      const key = prevQuery?.queryKey[1] as { id?: string; projectId?: string } | undefined;
-      return key?.id === id && (key.projectId ?? null) === projectId ? prev : undefined;
+    placeholderData: (prev: WorkflowPreview | undefined, prevQuery: { queryKey: readonly unknown[] } | undefined) => {
+      const key = prevQuery?.queryKey[1] as { id?: string; projectId?: string; fromPr?: true } | undefined;
+      return key?.id === id && (key.projectId ?? null) === projectId && (key.fromPr ?? false) === fromPr ? prev : undefined;
     },
-  });
+  };
+  const quick = useQuery({ ...engineQuery(engine, 'workflow.preview', { ...input, quick: true }), ...keep, enabled: workflow !== undefined });
+  const waiting = quick.data?.agentsPending === true;
+  const full = useQuery({ ...engineQuery(engine, 'workflow.preview', input), ...keep, enabled: workflow !== undefined && waiting });
+  return {
+    data: withAgents(quick.data, waiting ? full.data : undefined, !quick.isFetching && !full.isFetching && !full.isPlaceholderData),
+    isPending: quick.isPending,
+    isError: quick.isError || (waiting && full.isError),
+    error: quick.error ?? (waiting ? full.error : null),
+    isPlaceholderData: quick.isPlaceholderData,
+    isFetching: quick.isFetching || full.isFetching,
+  };
+}
+
+/**
+ * Bản nhanh cộng phần theo agent của bản đủ. Hai bản khác workflow hay khác commit thì không trộn: `settled` (cả hai đã đọc xong) nghĩa là
+ * workflow vừa đổi giữa hai lần hỏi, bản đủ đọc sau nên lấy cả bản đó; chưa xong thì chờ.
+ */
+function withAgents(quick: WorkflowPreview | undefined, full: WorkflowPreview | undefined, settled: boolean): WorkflowPreview | undefined {
+  if (!quick?.agentsPending || !full) return quick;
+  if (full.workflow?.hash !== quick.workflow?.hash || full.workflow?.configSha !== quick.workflow?.configSha) return settled ? full : quick;
+  const { agentsPending: _, ...rest } = quick;
+  return { ...rest, agents: full.agents, ...(full.requestRoles ? { requestRoles: full.requestRoles } : {}), ...(full.notices ? { notices: full.notices } : {}) };
 }
 
 export interface CreateArgs extends Submitted {
@@ -104,6 +129,8 @@ export interface CreateArgs extends Submitted {
   budget?: BudgetInput | undefined;
   /** Base local đã chọn (R7); vắng = `origin/<branch base>`. */
   base?: SessionBase | undefined;
+  /** PR và đúng bản đã xem (F10 R17); khi đó không có `base`. */
+  fromPr?: FromPrInput | undefined;
   /** Bản Xem trước đã đọc (`preview.workflow`, AC-05-18); vắng (engine chưa điền) → bản `workflow.get` trả lúc bấm. */
   expected?: ExpectedWorkflow | undefined;
 }
@@ -150,11 +177,13 @@ export function useCreateSession({ onDone, background, initialError }: UseCreate
       const { session } = await engine.call('session.create', {
         workflowId: a.workflow.id,
         ...projectInput(a.projectId),
-        ...(a.request === null ? {} : { request: a.request }),
+        ...(a.request === null ? {} : { request: plainMessage(a.request) }),
         params: a.params,
+        ...(!a.attachments?.length ? {} : { attachments: [...a.attachments] }),
         ...(a.title.trim() === '' ? {} : { title: a.title.trim() }),
         ...(a.budget === undefined ? {} : { budget: a.budget }),
         ...(a.base === undefined ? {} : { base: a.base }),
+        ...(a.fromPr && { fromPr: a.fromPr }),
         expectedWorkflow: await expectedOf(engine, a),
       });
       return session;
@@ -169,7 +198,9 @@ export function useCreateSession({ onDone, background, initialError }: UseCreate
       qc.setQueryData(key, session);
       void qc.invalidateQueries({ queryKey: key });
       onDone(session, a);
-      void rememberWorkflow(engine, qc, a.projectId, session.workflow.id);
+      // Workflow dùng cho PR nhớ riêng: không đổi mặc định của session thường (F02 R7b).
+      if (a.fromPr) rememberPrWorkflow(session.workflow.id);
+      else void rememberWorkflow(engine, qc, a.projectId, session.workflow.id);
     },
     onError: (err) => {
       sent.current = false;
@@ -182,6 +213,8 @@ export function useCreateSession({ onDone, background, initialError }: UseCreate
       if (e.code === 'trust_required') void qc.invalidateQueries({ queryKey: ['session.tree'] });
       // Engine vừa đọc lại project và fetch base: lý do chặn, dòng base đang hiện có thể đã cũ.
       if (e.code === 'trust_required' || e.reason !== undefined) for (const k of ['projects.health', 'workflow.preview']) void qc.invalidateQueries({ queryKey: [k] });
+      // AC-10-48: PR khác bản đã xem → đọc lại để hiện bản mới; chưa bắt đầu được tới khi đọc xong.
+      if (PR_SOURCE_CHANGED.some((r) => r === e.reason)) void qc.invalidateQueries({ queryKey: ['pr.source'] });
       // AC-05-18: bản ở base khác bản đã xem → đọc lại danh sách (tham số có thể đổi) và Xem trước; nội dung đã nhập giữ nguyên.
       if (e.reason === WORKFLOW_CHANGED) void qc.invalidateQueries({ queryKey: ['workflow.list'] });
     },

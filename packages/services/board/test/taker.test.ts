@@ -28,7 +28,7 @@ async function setup(boards: Record<string, BoardCard[]>, saved: Partial<BoardSe
   cleanups.push(() => env.close());
   env.setNow(NOON);
   env.db.exec(`CREATE TABLE board_link (claim_token TEXT PRIMARY KEY, session_id TEXT, project_id TEXT, card_id TEXT, attempt INTEGER, created_at INTEGER, closed_at INTEGER);
-    CREATE TABLE board_accept (card_id TEXT PRIMARY KEY, project_id TEXT, content_hash TEXT, workflow_source TEXT, workflow_hash TEXT, mode TEXT, accepted_at INTEGER, station_epoch TEXT, station_seq INTEGER);
+    CREATE TABLE board_accept (card_id TEXT PRIMARY KEY, project_id TEXT, content_hash TEXT, workflow_source TEXT, workflow_hash TEXT, mode TEXT, accepted_at INTEGER, station_epoch TEXT, station_seq INTEGER, pr_target TEXT, pr_head TEXT);
     CREATE TABLE approvals (id TEXT PRIMARY KEY, session_id TEXT, step_run_id TEXT, kind TEXT, state TEXT, payload_json TEXT);
     INSERT INTO workflow_snapshots (hash, workflow_json, created_at) VALUES ('h', '{}', 0)`);
   let settings: BoardSettings = { ...DEFAULT_BOARD_SETTINGS, joined: JOINED, ...saved };
@@ -88,6 +88,15 @@ it('AC-17-02: ba thẻ đã nhận → chạy lần lượt theo thứ tự trê
   expect(t.started()).toHaveLength(3);
   expect(t.taker.waiting()).toEqual([]);
   expect(t.errors).toEqual([]);
+});
+
+it('AC-17-45, R13: session sửa theo góp ý đang chạy không chiếm chỗ; máy vẫn lấy thẻ và chỉ đếm một việc', async () => {
+  const t = await setup({ [LOCAL]: [card(1, { ...READY, position: 1 }), card(2, { ...READY, position: 2 })] }, { level: 0 });
+  // Session sửa tách từ session của thẻ nhưng không giữ thẻ nào: không có dòng ở `board_link` (F17 R23c).
+  t.env.db.exec("INSERT INTO sessions (id, seq, parent_id, workflow_snapshot, title, params_json, state, created_at, updated_at) VALUES ('sửa', 100, NULL, 'h', '', '{}', 'running', 0, 0)");
+  t.set({ level: 1 });
+  expect(await t.again()).toEqual([{ reason: 'sessions_full', value: 1 }]);
+  expect(t.started()).toEqual([id(1)]);
 });
 
 it('cho chạy hai việc cùng lúc → lấy hai thẻ trong một lượt; project xếp theo mã trên trạm, không theo máy', async () => {

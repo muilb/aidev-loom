@@ -1,7 +1,8 @@
 // Đăng ký lệnh `board.*` của phần nối trạm (plan F17 §5.3).
-import type { BoardStatus, DomainEventPayloads } from '@aidev/contracts';
+import type { ApiParsedInput, BoardStatus, DomainEventPayloads } from '@aidev/contracts';
 import type { KernelRouter } from '@aidev/kernel';
 import { createClaims, createLinks, createOutbox, createTrack } from '@aidev/service-board-claims';
+import { createDraftSender } from '@aidev/service-board-drafts';
 import { createPlanSender, createPlanStore, type PlanStore } from '@aidev/service-board-plan';
 import { createRunControl, createTaker, type RunControl, type Taker } from '@aidev/service-board-take';
 import { type Connection, createConnection } from '@aidev/service-station-link';
@@ -22,20 +23,26 @@ import { createBoardView } from './view.ts';
 
 const OK = { ok: true } as const;
 
-/** Lệnh trên thẻ và sprint: gửi trạm rồi chờ trả lời, bảng tự đổi theo tin trạm đẩy xuống. */
-function registerCardHandlers(router: KernelRouter, edits: ReturnType<typeof createEdits>, self: ReturnType<typeof createSelfWork>, control: RunControl): void {
-  router.handle('board.card.save', (input) => edits.saveCard(input));
-  router.handle('board.card.move', async (input) => (await edits.moveCard(input), OK));
-  router.handle('board.card.comment', async (input) => (await edits.comment(input), OK));
-  router.handle('board.card.review', async (input) => (await edits.review(input), OK));
-  router.handle('board.card.start', control.tracked((input) => self.start(input)));
-  router.handle('board.card.release', async (input) => (await self.release(input), OK));
-  router.handle('board.card.setPrLink', async (input) => (await self.setPrLink(input), OK));
-  router.handle('board.sprint.open', (input) => edits.openSprint(input));
-  router.handle('board.sprint.close', async (input) => (await edits.closeSprint(input), OK));
+/** Lệnh trên thẻ và sprint: gửi trạm, rồi chỉ báo xong khi bảng trên máy đã có thay đổi đó, để làm tiếp ngay không bị coi là dựa trên bản cũ. */
+function registerCardHandlers(router: KernelRouter, edits: ReturnType<typeof createEdits>, self: ReturnType<typeof createSelfWork>, control: RunControl, settled: (projectId: string) => Promise<void>): void {
+  const done = async <T>(projectId: string, work: Promise<T>): Promise<T> => {
+    const out = await work;
+    return settled(projectId).then(() => out);
+  };
+  const ok = async (projectId: string, work: Promise<void>) => (await done(projectId, work), OK);
+  router.handle('board.card.save', (input) => done(input.projectId, edits.saveCard(input)));
+  router.handle('board.card.move', (input) => ok(input.projectId, edits.moveCard(input)));
+  router.handle('board.card.comment', (input) => ok(input.projectId, edits.comment(input)));
+  router.handle('board.card.review', (input) => ok(input.projectId, edits.review(input)));
+  const start = control.tracked((input: ApiParsedInput<'board.card.start'>) => self.start(input));
+  router.handle('board.card.start', (input) => done(input.projectId, start(input)));
+  router.handle('board.card.release', (input) => ok(input.projectId, self.release(input)));
+  router.handle('board.card.setPrLink', (input) => ok(input.projectId, self.setPrLink(input)));
+  router.handle('board.sprint.open', (input) => done(input.projectId, edits.openSprint(input)));
+  router.handle('board.sprint.close', (input) => ok(input.projectId, edits.closeSprint(input)));
 }
 
-/** Lập sprint (R36, R37, R40, R41): bản nháp chỉ ở máy này cho tới lúc đưa đi. Project phải đang ghép, nếu không thì không có thẻ nào để chọn. */
+/** Lập sprint (R36, R37, R40, R41) và tạo thẻ từ danh sách nháp (R45): bản nháp chỉ ở máy này cho tới lúc đưa đi. Project phải đang ghép, nếu không thì không có thẻ nào để chọn. */
 function registerPlanHandlers(router: KernelRouter, deps: BoardDeps, connection: Connection, send: Send): PlanStore & { close(): void } {
   const plans = createPlanStore({ ...router.services, member: () => deps.settings.get().joined?.memberId ?? null });
   const changed = (projectId: string): void => router.publish('board', [{ type: 'plan', projectId }]);
@@ -46,18 +53,21 @@ function registerPlanHandlers(router: KernelRouter, deps: BoardDeps, connection:
     return changed(projectId), saved;
   });
   router.handle('board.plan.discard', ({ projectId, planRev }) => (plans.discard(projectId, planRev), changed(projectId), OK));
-  const sender = createPlanSender(router.services, plans, {
-    async board(projectId) {
+  const port = {
+    async board(projectId: string) {
       const stationId = linkedStation(deps, projectId);
       return { stationId, board: await connection.use((c) => c.board(stationId)) };
     },
     send,
-    changed,
-    onError: (err) => deps.onError?.(err),
-  });
+    onError: (err: unknown) => deps.onError?.(err),
+  };
+  const sender = createPlanSender(router.services, plans, { ...port, changed });
   router.handle('board.plan.send', ({ projectId, planRev, into }) => sender.send(projectId, planRev, into));
   router.handle('board.plan.resume', ({ projectId, planRev }) => sender.resume(projectId, planRev));
-  return { ...plans, close: sender.close };
+  const drafts = createDraftSender(router.services, { ...port, changed: (projectId, source) => router.publish('board', [{ type: 'drafts', projectId, source }]) });
+  router.handle('board.drafts.get', ({ projectId, source }) => ({ send: drafts.get(projectId, source) }));
+  router.handle('board.drafts.create', (input) => drafts.create(input));
+  return { ...plans, close: () => (sender.close(), drafts.close()) };
 }
 
 /** `changed`: trạng thái tạm dừng vừa đổi. */
@@ -111,7 +121,7 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
       router.publish('board', [{ type: 'notice', notice: 'key_revoked', projectId: null, cardId: null }]);
     },
   });
-  const send = createSend(connection, () => services.now());
+  const send = createSend(connection, () => services.now(), (input, seq) => mirror.expect(input, seq));
   const plans = registerPlanHandlers(router, deps, connection, send);
   const membership = createMembership(services, deps, connection, cache, plans);
   const outbox = createOutbox(services, links, {
@@ -148,7 +158,7 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
   router.handle('board.card', ({ projectId, cardId }) => view.card(projectId, cardId));
   router.handle('board.acceptPreview', ({ projectId }) => accept.preview(projectId));
   router.handle('board.card.accept', (input) => accept.accept(input).then((out) => (publishChanged(input.projectId, null), out)));
-  registerCardHandlers(router, createEdits(deps, send), self, control);
+  registerCardHandlers(router, createEdits(deps, send), self, control, mirror.settled);
   registerRunHandlers(router, control, taker, () => (publishStatus(), taker.kick()));
 
   // Lần ngắt trước chưa xoá được tệp khoá ở main thì xoá nốt.

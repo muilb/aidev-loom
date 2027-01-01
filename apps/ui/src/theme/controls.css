@@ -375,6 +375,11 @@
   overflow-wrap: anywhere;
 }
 
+/* Câu mô tả ngắn: thân dài thì thân cuộn, câu này không bị ép mất chữ. */
+.sh-dialog-about.sh-hint {
+  flex: none;
+}
+
 .sh-dialog-about > :first-child,
 .sh-dialog-body :is(p, h4) {
   margin-top: 0;

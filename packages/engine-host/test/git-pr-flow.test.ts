@@ -15,12 +15,13 @@ import type { AgentEvent, AgentRunInput, AuditKeyring, ProcessResult } from '@ai
 import { createProviderRegistry } from '@aidev/kernel';
 import { createFakeProvider, type FakeStep } from '@aidev/provider-fake';
 import { afterEach, describe, expect, it } from 'vitest';
-import { defaultEngineGit, type Engine, sessionGitPort, startEngine } from '../src/index.ts';
+import { defaultEngineGit, type Engine, type EngineGit, sessionGitPort, startEngine } from '../src/index.ts';
 import { fixture, pushCommits } from './git-fixture.ts';
-import { tempHome } from './helpers.ts';
+import { tempHome, worktreeStatus } from './helpers.ts';
 
 const RING: AuditKeyring = { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: randomBytes(32).toString('hex') }] };
 const PR_URL = 'https://github.example/o/r/pull/9';
+const FAKE_CHAIN = { chain: [{ provider: 'fake', model: 'fake-large' }] };
 const engines: Engine[] = [];
 afterEach(() => engines.splice(0).forEach((e) => e.close()));
 
@@ -56,19 +57,27 @@ interface ProjectOpts {
   root?: string;
   /** Check `unit` chạy file này (`node long.mjs`, commit cùng project) thay cho `git --version`. */
   checkScript?: string;
+  /** Khối `pr` của `.aidev/project.yaml` (một dòng). */
+  pr?: string;
+  /** URL app đọc được cho `origin` (đẩy và tải vẫn tới remote bare trên máy). */
+  originUrl?: string;
+  /** File `pr.mjs` commit cùng project, làm công cụ tạo PR giả. */
+  prScript?: string;
+  /** Workflow có bước `review` thay cho `check`, project chưa được tin cậy. */
+  untrusted?: boolean;
 }
 
 /** Project (clone của remote bare khi `remote`) có `checks.yaml` với check `unit` chạy `git --version`. */
 function project(remote: boolean, o: ProjectOpts = {}): { repo: string; bare: string | null; root: string } {
-  const { root: own, ...content } = o;
+  const { root: own, originUrl: _url, untrusted: _untrusted, ...content } = o;
   const build = (home: string): void => buildProject(home, remote, content);
   // Thư mục gốc do ca chọn (đường dẫn đặc biệt): dựng thẳng ở đó.
-  const root = own ?? fixture('aidev pr ', [remote, content.lfs === true, content.checkScript ?? null], build);
+  const root = own ?? fixture('aidev pr ', [remote, content.lfs === true, content.checkScript ?? null, content.pr ?? null, content.prScript ?? null], build);
   if (own !== undefined) build(own);
   return { repo: path.join(root, 'dự án'), bare: remote ? path.join(root, 'remote.git') : null, root };
 }
 
-function buildProject(root: string, remote: boolean, o: Omit<ProjectOpts, 'root'>): void {
+function buildProject(root: string, remote: boolean, o: Omit<ProjectOpts, 'root' | 'originUrl'>): void {
   const repo = path.join(root, 'dự án');
   fs.mkdirSync(path.join(repo, '.aidev'), { recursive: true });
   git(repo, 'init', '-q', '-b', 'main');
@@ -76,6 +85,8 @@ function buildProject(root: string, remote: boolean, o: Omit<ProjectOpts, 'root'
   git(repo, 'config', 'user.email', 'dev@example.invalid');
   if (o.checkScript) fs.writeFileSync(path.join(repo, 'long.mjs'), o.checkScript);
   fs.writeFileSync(path.join(repo, '.aidev', 'checks.yaml'), `schema: aidev/checks@1\nchecks:\n  unit: { run: "${o.checkScript ? 'node long.mjs' : 'git --version'}", timeout: 60 }\n`);
+  if (o.prScript) fs.writeFileSync(path.join(repo, 'pr.mjs'), o.prScript);
+  if (o.pr) fs.writeFileSync(path.join(repo, '.aidev', 'project.yaml'), `schema: aidev/project@1\npr: ${o.pr}\n`);
   fs.writeFileSync(path.join(repo, 'a.ts'), 'export const a = 1;\n');
   if (o.lfs) {
     git(repo, 'lfs', 'install', '--local');
@@ -111,7 +122,7 @@ const done = (input: AgentRunInput, text: string): FakeStep[] => {
     { type: 'text', text },
     { type: 'usage', scope: 'call', input: 10, output: 5, cacheRead: 0, cacheWrite: 0 },
     { type: 'usage', scope: 'session_total', input: 10, output: 5, cacheRead: 0, cacheWrite: 0 },
-    { type: 'done', sdkSessionId: input.resumeSessionId ?? 'fake-session', finalText: text },
+    { type: 'done', sdkSessionId: input.resumeSessionId ?? 'fake-session', finalText: text, ...(input.outputSchema && { structured: { verdict: 'pass', findings: [] } }) },
   ];
   return events.map((event) => ({ kind: 'event', event }));
 };
@@ -128,6 +139,12 @@ interface BootOpts extends ProjectOpts {
   registerPath?: (repo: string) => string;
 }
 
+/** Git thật, riêng câu hỏi URL của `origin` trả `url`. */
+const withOrigin = (git: EngineGit['git'], url: string | undefined): EngineGit['git'] => url === undefined ? git : {
+  run: (cwd, args, opts) => git.run(cwd, args, opts),
+  out: (cwd, args, opts) => (args.slice(-3).join(' ') === 'remote get-url origin' ? Promise.resolve(url) : git.out(cwd, args, opts)),
+};
+
 /** Engine thật + project đã đăng ký + tin cậy; `start(agent)` tạo một session (agent chạy theo thứ tự `start`). */
 async function bootEngine(o: BootOpts) {
   const p = project(o.remote, o);
@@ -137,7 +154,7 @@ async function bootEngine(o: BootOpts) {
   if (!real) throw new Error('không có git');
   const fake = fakeGh();
   const wfDir = tempHome('aidev wf ');
-  fs.writeFileSync(path.join(wfDir, 'e2e-pr.yaml'), WORKFLOW);
+  fs.writeFileSync(path.join(wfDir, 'e2e-pr.yaml'), o.untrusted ? WORKFLOW.replace('uses: check\n    with: { checks: [unit] }', 'uses: review\n    with: { diversity: none }') : WORKFLOW);
   const queue: AgentFn[] = [];
   const providers = createProviderRegistry();
   let engine: Engine | null = null;
@@ -146,7 +163,7 @@ async function bootEngine(o: BootOpts) {
     return [...(Array.isArray(calls) ? calls as FakeStep[] : []), ...done(input, 'xong')];
   } }));
   engine = startEngine({
-    aidevHome: home, keyring: RING, dbFile: ':memory:', providers, git: { ...real, gh: fake.gh }, workflowsDir: wfDir, hiddenWorkflows: [],
+    aidevHome: home, keyring: RING, dbFile: ':memory:', providers, git: { ...real, git: withOrigin(real.git, o.originUrl), gh: fake.gh }, workflowsDir: wfDir,
     onError: (e) => errors.push(e),
   });
   const eng = engine;
@@ -154,15 +171,14 @@ async function bootEngine(o: BootOpts) {
   let seq = 0;
   const call = async (kind: 'query' | 'command', name: string, input: unknown) =>
     (await eng.dispatch({ apiVersion: 1, id: `c${seq++}`, kind, name, input } as never)) as { ok: boolean; output?: unknown; error?: unknown };
-  expect(await call('command', 'settings.update', { agents: { roles: { implementer: { chain: [{ provider: 'fake', model: 'fake-large' }] } } } })).toMatchObject({ ok: true });
+  expect(await call('command', 'settings.update', { agents: { roles: { implementer: FAKE_CHAIN, reviewer: FAKE_CHAIN } } })).toMatchObject({ ok: true });
   const reg = (await call('command', 'project.register', { path: o.registerPath ? o.registerPath(p.repo) : p.repo })) as {
     ok: boolean; output: { project: { id: string }; trust: { configSha: string; commandsHash: string } }; error?: unknown;
   };
   expect(reg.error).toBeUndefined();
   const projectId = reg.output.project.id;
   const { configSha, commandsHash } = reg.output.trust;
-  const trusted = await call('command', 'project.trust', { projectId, configSha, commandsHash });
-  expect(trusted.error).toBeUndefined();
+  if (!o.untrusted) expect((await call('command', 'project.trust', { projectId, configSha, commandsHash })).error).toBeUndefined();
   const remoteRef = (branch: string) => (p.bare ? git(p.root, 'ls-remote', p.bare, `refs/heads/${branch}`).split(/\s+/)[0] ?? '' : '');
   const start = async (agent: AgentFn, request = 'sửa a') => {
     queue.push(agent);
@@ -250,7 +266,7 @@ describe('engine-host — git.pr sau commit → check → policy (T-10-11, F10 R
     expect(s.run('policy')).toMatchObject({ state: 'passed', sha: head });
     const pr = s.run('pr');
     expect(pr?.state).toBe('passed');
-    expect(JSON.parse(pr?.out ?? '{}')).toEqual({ kind: 'pr', url: PR_URL, pushedSha: head, baseStatus: { aheadBy: 1, conflicts: ['a.ts'] } });
+    expect(JSON.parse(pr?.out ?? '{}')).toEqual({ kind: 'pr', url: PR_URL, via: 'gh', bodyBlockHash: expect.stringMatching(/^[0-9a-f]{64}$/), pushedSha: head, baseStatus: { aheadBy: 1, conflicts: ['a.ts'] } });
     // AC-10-03: remote ref == pushedSha.
     expect(s.remoteRef(s.ws().branch)).toBe(head);
     // AC-10-12: event base_conflict, body PR có mục xung đột; worktree không đổi (không merge / rebase).
@@ -261,7 +277,7 @@ describe('engine-host — git.pr sau commit → check → policy (T-10-11, F10 R
     expect(create?.stdin).toContain('## Xung đột với base');
     expect(create?.stdin).toContain('`a.ts`');
     expect(fs.readFileSync(path.join(s.ws().path, 'a.ts'), 'utf8')).toBe('export const a = 2;\n');
-    expect(git(s.ws().path, 'status', '--porcelain')).toBe('');
+    expect(worktreeStatus(s.ws().path)).toBe('');
     // T-01-09, AC-01-13 (engine): cây mang branch của worktree và URL PR `https://` từ output git.pr.
     expect(await s.treeNode()).toEqual({ branch: s.ws().branch, prUrl: PR_URL });
     // T-03-08, AC-03-14 (engine): `session.get` qua router thật mang cùng branch / PR, base đã tiến + file xung đột.
@@ -328,6 +344,84 @@ fs.writeFileSync(file, zlib.deflateSync(Buffer.concat([Buffer.from('tree ' + bod
     expect(s.run('policy')).toMatchObject({ state: 'failed', reason: 'workspace_error' });
     expect([s.run('pr'), s.remoteRef(s.ws().branch), s.events('pushed')]).toEqual([undefined, '', []]);
   }, 120_000);
+
+  it('AC-10-23, INV-04: `pr.host` lấy từ snapshot (agent sửa project.yaml không đổi) → không gọi gh, session.prContent trả tiêu đề và nội dung đã dựng', async () => {
+    const s = await boot((cwd) => {
+      fs.writeFileSync(path.join(cwd, 'a.ts'), 'export const a = 2;\n');
+      fs.writeFileSync(path.join(cwd, '.aidev', 'project.yaml'), 'schema: aidev/project@1\npr: { host: github }\n');
+    }, { remote: true, pr: '{ host: gitlab }' });
+    // Sửa `.aidev/` thì policy dừng chờ người duyệt.
+    expect(await s.waitState(['succeeded', 'failed', 'waiting'])).toMatchObject({ state: 'waiting' });
+    const card = s.db.prepare("SELECT id FROM approvals WHERE session_id = ? AND kind = 'policy_override'").get<{ id: string }>(s.sessionId);
+    expect(await s.call('command', 'approval.decide', { approvalId: card?.id, decision: 'override', comment: 'chấp nhận sửa cấu hình' })).toMatchObject({ ok: true });
+    expect(await s.waitState(['succeeded', 'failed'])).toMatchObject({ state: 'succeeded' });
+    expect(s.gh.some((c) => c.args[0] === 'pr')).toBe(false);
+    expect(s.events('pr_created')).toEqual([{ kind: 'compare', via: 'link', branch: s.ws().branch, baseBranch: 'main' }]);
+    const content = await s.call('query', 'session.prContent', { sessionId: s.sessionId });
+    expect(content).toMatchObject({ ok: true, output: { title: 'sửa a', body: expect.stringContaining('Nguồn gốc (aidev)') } });
+  }, 60_000);
+
+  const PR_ARGS = '"--source-branch={branch}", "--target-branch={base}", "--title={title}", "--description-file={body_file}"';
+  const MR_URL = 'https://git.example.test/team/app/-/merge_requests/12';
+  const COMMAND: BootOpts = {
+    remote: true, originUrl: 'git@git.example.test:team/app.git', pr: `{ host: gitlab, create: [node, pr.mjs, ${PR_ARGS}] }`,
+    prScript: `import fs from 'node:fs';
+const args = process.argv.slice(2);
+const file = args.find((a) => a.startsWith('--description-file=')).slice(19);
+fs.writeFileSync('pr-log.json', JSON.stringify({ args, file, body: fs.readFileSync(file, 'utf8'), left: fs.existsSync('rac/x') }));
+console.log('đang tạo');
+console.log('${MR_URL}');
+`,
+  };
+
+  it('AC-10-24, INV-21: `pr.create` đã tin cậy → chạy trong worktree đã làm sạch, đủ đối số, body ở file tạm đã xoá; không gọi gh', async () => {
+    const title = 'a" & echo x %PATH% !y!';
+    const s = await (await bootEngine(COMMAND)).start((cwd) => {
+      write(cwd, '.gitignore', 'rac/\n');
+      write(cwd, 'rac/x', 'agent để lại');
+    }, title);
+    expect(await s.waitState(SUCCEEDED_OR_END)).toMatchObject({ state: 'succeeded' });
+    expect(JSON.parse(s.run('pr')?.out ?? '{}')).toMatchObject({ kind: 'pr', url: MR_URL, via: 'command', pushedSha: git(s.ws().path, 'rev-parse', 'HEAD') });
+    expect(s.events('pr_created')).toEqual([{ kind: 'pr', url: MR_URL, via: 'command', branch: s.ws().branch, baseBranch: 'main' }]);
+    const log = JSON.parse(fs.readFileSync(path.join(s.ws().path, 'pr-log.json'), 'utf8')) as { args: string[]; file: string; body: string; left: boolean };
+    expect(log.args).toEqual([`--source-branch=${s.ws().branch}`, '--target-branch=main', `--title=${title}`, `--description-file=${log.file}`]);
+    expect(log.body).toContain('Nguồn gốc (aidev)');
+    expect(log.left).toBe(false);
+    expect(fs.existsSync(log.file)).toBe(false);
+    expect(s.gh.some((c) => c.args[0] === 'pr')).toBe(false);
+  }, 60_000);
+
+  it.each<[string, Partial<BootOpts>, string]>([
+    ['lệnh exit 1', { prScript: 'process.exit(1);\n' }, 'command_failed'],
+    ['lệnh không in link', { prScript: "console.log('xong');\n" }, 'command_no_url'],
+    ['project chưa tin cậy, workflow không có `check`', { untrusted: true }, 'untrusted_command'],
+  ])('AC-10-25, AC-10-26, INV-21: %s → bước vẫn đạt, branch đã đẩy, link kèm lý do', async (_name, over, fallbackReason) => {
+    const s = await boot((cwd) => write(cwd, 'a.ts', 'export const a = 2;\n'), { ...COMMAND, ...over });
+    expect(await s.waitState(SUCCEEDED_OR_END)).toMatchObject({ state: 'succeeded' });
+    const pushedSha = git(s.ws().path, 'rev-parse', 'HEAD');
+    expect(JSON.parse(s.run('pr')?.out ?? '{}')).toMatchObject({ kind: 'compare', fallbackReason, pushedSha, url: expect.stringContaining('https://git.example.test/team/app/-/merge_requests/new?') });
+    expect(s.remoteRef(s.ws().branch)).toBe(pushedSha);
+    expect(fs.existsSync(path.join(s.ws().path, 'pr-log.json'))).toBe(false);
+    expect(s.gh.some((c) => c.args[0] === 'pr')).toBe(false);
+  }, 60_000);
+
+  it.each([['khai `pr.host: bitbucket`', '{ host: bitbucket }'], ['không khai `pr`', undefined]])('AC-10-27: remote Bitbucket, %s → link mở trang tạo PR của Bitbucket, không gọi gh', async (_name, pr) => {
+    const s = await boot((cwd) => write(cwd, 'a.ts', 'export const a = 2;\n'), { remote: true, originUrl: 'git@bitbucket.org:team/app.git', ...(pr && { pr }) });
+    expect(await s.waitState(SUCCEEDED_OR_END)).toMatchObject({ state: 'succeeded' });
+    const url = `https://bitbucket.org/team/app/pull-requests/new?source=${encodeURIComponent(s.ws().branch)}&dest=main`;
+    expect(JSON.parse(s.run('pr')?.out ?? '{}')).toMatchObject({ kind: 'compare', url });
+    expect(s.gh.some((c) => c.args[0] === 'pr')).toBe(false);
+  }, 60_000);
+
+  it('INV-04, INV-21: agent đổi `pr.create` trong worktree, người dùng duyệt thay đổi đó → vẫn chạy lệnh ở commit cấu hình đã tin cậy', async () => {
+    const s = await boot((cwd) => write(cwd, '.aidev/project.yaml', `schema: aidev/project@1\npr: { create: [node, khac.mjs, ${PR_ARGS}] }\n`), COMMAND);
+    expect(await s.waitState(['succeeded', 'failed', 'waiting'])).toMatchObject({ state: 'waiting' });
+    const card = s.db.prepare("SELECT id FROM approvals WHERE session_id = ? AND kind = 'policy_override'").get<{ id: string }>(s.sessionId);
+    expect(await s.call('command', 'approval.decide', { approvalId: card?.id, decision: 'override', comment: 'chấp nhận sửa cấu hình' })).toMatchObject({ ok: true });
+    expect(await s.waitState(['succeeded', 'failed'])).toMatchObject({ state: 'succeeded' });
+    expect(fs.readFileSync(path.join(s.ws().path, '.aidev', 'project.yaml'), 'utf8')).toContain('khac.mjs');
+    expect(JSON.parse(s.run('pr')?.out ?? '{}')).toMatchObject({ kind: 'pr', url: MR_URL, via: 'command' });
+  }, 60_000);
 
   it('AC-10-06: project không có remote → git.pr passed, kind local, không push, không gọi gh pr create', async () => {
     const s = await boot((cwd) => fs.writeFileSync(path.join(cwd, 'a.ts'), 'export const a = 2;\n'), { remote: false });
@@ -421,7 +515,7 @@ describe('engine-host — kịch bản git.pr trên remote bare + gh giả (T-10
     expect(s2.remoteRef('main')).toBe(pr1.pushedSha);
     const head2 = git(s2.ws().path, 'rev-parse', 'HEAD');
     expect(s2.ws().branch).not.toBe(branch1);
-    expect(JSON.parse(s2.run('pr')?.out ?? '{}')).toEqual({ kind: 'pr', url: PR_URL, pushedSha: head2, baseStatus: { aheadBy: 1, conflicts: ['a.ts'] } });
+    expect(JSON.parse(s2.run('pr')?.out ?? '{}')).toEqual({ kind: 'pr', url: PR_URL, via: 'gh', bodyBlockHash: expect.stringMatching(/^[0-9a-f]{64}$/), pushedSha: head2, baseStatus: { aheadBy: 1, conflicts: ['a.ts'] } });
     expect(s2.remoteRef(s2.ws().branch)).toBe(head2);
     expect(s1.events('base_conflict')).toEqual([]);
     expect(s2.events('base_conflict')).toEqual([{ aheadBy: 1, files: ['a.ts'] }]);
@@ -431,7 +525,7 @@ describe('engine-host — kịch bản git.pr trên remote bare + gh giả (T-10
     expect(c2?.stdin).toContain('`a.ts`');
     // Không merge / rebase vào worktree.
     expect(fs.readFileSync(path.join(s2.ws().path, 'a.ts'), 'utf8')).toBe('export const a = 4;\n');
-    expect(git(s2.ws().path, 'status', '--porcelain')).toBe('');
+    expect(worktreeStatus(s2.ws().path)).toBe('');
     expect(git(s2.ws().path, 'rev-list', '--count', `${pr1.pushedSha}..HEAD`)).toBe('1');
   }, 180_000);
 

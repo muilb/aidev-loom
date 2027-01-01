@@ -2,6 +2,7 @@
 // danh sách, chỉ đọc, kho bản xem trước có hạn. Mọi file nằm trong thư mục tạm.
 import fs from 'node:fs';
 import path from 'node:path';
+import { symlinkOrSkip } from '@aidev/kernel/testing';
 import { describe, expect, it } from 'vitest';
 import {
   type AuditPorts, type CleanupItems, type CleanupPlans, createCleanupPlans, PLAN_TTL_MS, PLANS_MAX, registerAuditHandlers, scanCleanup, SPLIT_CALLS_MAX,
@@ -19,7 +20,7 @@ describe('service-audit — data.cleanupPreview (T-13-10)', () => {
     const plan = await s.e.call('data.cleanupPreview', {});
     expect(plan).toEqual({
       planId: expect.any(String), expiresAt: NOW + PLAN_TTL_MS,
-      kinds: [{ kind: 'transcript_gzip', items: 2, bytes: 8 }, { kind: 'transcript_purge', items: 0, bytes: 0 }, { kind: 'sdk_session', items: 2, bytes: 150 }],
+      kinds: [{ kind: 'transcript_gzip', items: 2, bytes: 8 }, { kind: 'transcript_purge', items: 0, bytes: 0 }, { kind: 'sdk_session', items: 2, bytes: 150 }, { kind: 'attachments', items: 0, bytes: 0 }],
     });
     expect(tree(s.home)).toEqual(before);
     expect(s.e.events).toEqual([]);
@@ -33,7 +34,7 @@ describe('service-audit — data.cleanupPreview (T-13-10)', () => {
     s.add({ pinned: true, endedDaysAgo: 10, turns: [{ sdk: 'ghim2', file: 'x' }] });
     const claude = sessionFiles({ ghim: 1, ghim2: 1 });
     const r = await scanCleanup(s.e.services, { home: s.home, providers: providers({ claude }) });
-    expect(r.items).toEqual({ transcripts: [], sdkSessions: [] });
+    expect(r.items).toEqual({ transcripts: [], sdkSessions: [], attachments: [] });
     expect(claude.asked).toEqual([]);
   });
 
@@ -74,7 +75,7 @@ describe('service-audit — data.cleanupPreview (T-13-10)', () => {
     s.add({ state: 'failed', resumable: true, endedDaysAgo: 10, turns: [{ file: 'x' }] });
     const claude = sessionFiles({ a: 1 });
     const r = await scanCleanup(s.e.services, { home: s.home, providers: providers({ claude }) });
-    expect(r.items).toEqual({ transcripts: [], sdkSessions: [] });
+    expect(r.items).toEqual({ transcripts: [], sdkSessions: [], attachments: [] });
   });
 
   it('F13 R9: thư mục session / transcript là liên kết trỏ ra ngoài → không đụng tới', async () => {
@@ -90,14 +91,14 @@ describe('service-audit — data.cleanupPreview (T-13-10)', () => {
     expect((await scanCleanup(s.e.services, { home: s.home })).items.transcripts).toEqual([]);
   });
 
-  it.skipIf(process.platform === 'win32')('F13 R9: tệp lượt là liên kết → không tính, không đụng', async () => {
+  it('F13 R9: tệp lượt là liên kết → không tính, không đụng', async (ctx) => {
     const s = setup();
     s.retention(30);
     const target = path.join(tmp(), 'x.jsonl');
     fs.writeFileSync(target, 'của người khác');
     for (const endedDaysAgo of [10, 100]) {
       const sid = s.add({ endedDaysAgo, turns: [{}] });
-      fs.symlinkSync(target, path.join(s.home, 'sessions', sid, 'transcript', `${sid.replace('01JFS', '01JFR')}-1.jsonl`));
+      symlinkOrSkip(ctx, target, path.join(s.home, 'sessions', sid, 'transcript', `${sid.replace('01JFS', '01JFR')}-1.jsonl`));
     }
     expect((await scanCleanup(s.e.services, { home: s.home })).items.transcripts).toEqual([]);
   });
@@ -185,7 +186,7 @@ describe('service-audit — data.cleanupPreview (T-13-10)', () => {
     const errors: unknown[] = [];
     const r = await scanCleanup(s.e.services, { home: s.home, providers: providers({ claude, codex: sessionFiles({ b: 3 }) }), onError: (err) => errors.push(err) });
     expect(errors).toHaveLength(2);
-    expect(r.kinds.map((k) => k.items)).toEqual([1, 0, 1]);
+    expect(r.kinds.map((k) => k.items)).toEqual([1, 0, 1, 0]);
   });
 
   it('F13 R9: engine chưa biết <AIDEV_HOME> → unsupported not_configured', async () => {
@@ -217,7 +218,7 @@ describe('service-audit — kho bản xem trước (T-13-10, dùng cho T-13-11)'
     const a = await plans.preview();
     const b = await plans.preview();
     s.e.setNow(a.expiresAt - 1);
-    expect(take(plans, a.planId)).toEqual({ transcripts: [], sdkSessions: [] });
+    expect(take(plans, a.planId)).toEqual({ transcripts: [], sdkSessions: [], attachments: [] });
     s.e.setNow(b.expiresAt);
     expect(() => take(plans, b.planId)).toThrow(expired);
     const ids: string[] = [];

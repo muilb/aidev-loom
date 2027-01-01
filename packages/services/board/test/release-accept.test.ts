@@ -89,6 +89,34 @@ it('AC-17-40: thành viên khác trả lại thẻ của máy mất liên lạc,
   await vi.waitFor(() => expect([claims(), t.create.mock.calls.length]).toEqual([1, 2]), { timeout: 5000 });
 }, 30_000);
 
+it('AC-17-40: thẻ đã bị trả lại mà trạm chưa trả lời máy vừa nối lại → máy không lấy, bấm "Bắt đầu" thì báo chưa nhận; nhận lại rồi trạm mới trả lời → lần nhận mới còn nguyên, máy chạy', async () => {
+  const t = await setup();
+  await t.accept();
+  await t.taken(1);
+  await t.push(6, { state: 'doing', rev: 4 }, CLAIM);
+  // Trạm không trả lời lần báo nào, nên máy vẫn nhớ lần giữ cũ.
+  const later = t.env.services.now() + 10_000;
+  t.env.setNow(later);
+  t.s.refuseCommand = 'internal';
+  t.s.history = RETURNED;
+  await t.push(7, { rev: 5 }, null);
+  await new Promise((r) => setTimeout(r, TURNS_MS));
+  expect([t.claims(), await t.local()]).toEqual([1, 'accepted']);
+  expect(await t.env.callError('board.card.start', { ...C, expectedRev: 5 })).toMatchObject({ code: 'conflict', reason: 'not_accepted' });
+  expect([t.claims(), await t.local()]).toEqual([1, 'none']);
+
+  await t.accept();
+  expect(await t.local()).toBe('accepted');
+  t.s.refuseCommand = 'claim_expired';
+  t.env.setNow(later + 60 * 60_000);
+  await t.push(8, { rev: 6 }, null);
+  await vi.waitFor(() => expect(t.env.events.at(-1)).toMatchObject({ type: 'board_card_released', payload: { cause: 'claim_expired' } }), { timeout: 8000 });
+  t.s.refuseCommand = null;
+  expect(await t.local()).toBe('accepted');
+  await t.push(9, { rev: 7 }, null);
+  await vi.waitFor(() => expect(t.create).toHaveBeenCalledTimes(2), { timeout: 8000 });
+}, 30_000);
+
 it('R15: app tự trả thẻ vì không tạo được session → lần nhận vẫn còn, máy thử lại được', async () => {
   const t = await setup();
   t.create.mockRejectedValueOnce(new ApiFailure(apiError('conflict', 'x', { reason: 'project_busy' })));
@@ -98,9 +126,9 @@ it('R15: app tự trả thẻ vì không tạo được session → lần nhận
 }, 20_000);
 
 it('trả lại thẻ do máy khác giữ → lần nhận cũ của thẻ đó trên máy này cũng mất', async () => {
-  const t = await setup();
+  const t = await setup(0);
   await t.push(6, {}, null);
-  t.env.db.prepare("INSERT INTO board_accept VALUES (?, ?, 'x', 'project', 'x', 'normal', 1, NULL, NULL)").run(C.cardId, LOCAL);
+  t.env.db.prepare("INSERT INTO board_accept VALUES (?, ?, 'x', 'project', 'x', 'normal', 1, NULL, NULL, NULL, NULL)").run(C.cardId, LOCAL);
   expect(await t.local()).toBe('stale');
   const before = t.changed();
   await t.env.call('board.card.release', { ...C, expectedRev: 4, reason: 'Máy kia mất liên lạc' });

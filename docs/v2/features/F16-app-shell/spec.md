@@ -82,6 +82,8 @@ Một khung cố định cho mọi màn của app: biết mình đang ở đâu,
   | `Alt+←` / `Alt+→` | Lùi / tiến (R9) |
   | `F6` / `Shift+F6` | Chuyển focus giữa thanh icon → sidebar → khung chính → thanh trạng thái |
 
+  Đang mở hộp thoại thì các phím này không chạy, để không mở hộp khác hay đổi màn phía sau hộp (T-05-63).
+
 - R14. Danh sách phím tắt nằm trong `contracts` (một bảng dùng chung); test kiểm tra không có tổ hợp nào bị khai báo hai lần, kể cả phím trong phạm vi vùng trùng với phím toàn cục.
 
 ### 4.7 Kích thước và truy cập

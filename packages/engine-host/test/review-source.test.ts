@@ -7,7 +7,7 @@ import { MEMORY_DB, openStore } from '@aidev/adapter-store';
 import type { WorkspaceInfo, WorkspacePin } from '@aidev/contracts';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { defaultEngineGit, sessionWorktreePort } from '../src/index.ts';
-import { reviewSource } from '../src/review-source.ts';
+import { reviewGateway, reviewSource } from '../src/review-source.ts';
 import { tempHome } from './helpers.ts';
 
 const git = (cwd: string, ...args: string[]) =>
@@ -42,7 +42,7 @@ async function setup() {
   db.prepare("INSERT INTO sessions (id, seq, workflow_snapshot, title, params_json, state, created_at, updated_at, workspace_json) VALUES ('S1', 1, 'h1', 'x', '{}', 'running', 0, 0, ?)").run(JSON.stringify(info));
   const run = (id: string, stepId: string, attempt: number, sha: string | null): void =>
     void db.prepare("INSERT INTO step_runs (id, session_id, step_id, attempt, iteration, state, checked_sha) VALUES (?, 'S1', ?, ?, 1, 'failed', ?)").run(id, stepId, attempt, sha);
-  return { base, db, run, wt: wt.path, source: (stepRunId = 'r1') => reviewSource(db, g.git, { sessionId: 'S1', stepRunId }) };
+  return { base, db, run, wt: wt.path, source: (stepRunId = 'r1') => reviewSource(db, g.git, { sessionId: 'S1', stepRunId }), gateway: (stepRunId: string) => reviewGateway(db, g.git, { sessionId: 'S1', stepRunId }) };
 }
 
 describe('engine-host/review-source (T-07-06)', () => {
@@ -104,11 +104,65 @@ describe('engine-host/review-source (T-07-06)', () => {
     expect(text).not.toContain('src/a.ts');
   });
 
+  it('T-06-63: `seen` = commit lần chạy trước của chính bước đã đưa vào prompt; lần không có output và bước khác không phải mốc', () => {
+    const out = (id: string, step: string, attempt: number, json: string | null): void => {
+      t.run(id, step, attempt, null);
+      t.db.prepare('UPDATE step_runs SET output_json = ? WHERE id = ?').run(json, id);
+    };
+    out('s1', 'soat', 1, '{"changes":{"from":"x","to":"c1"}}');
+    expect(t.source('s1').seen()).toBeNull();
+    out('s2', 'soat', 2, '{"changes":{"from":"c1","to":"c2"}}');
+    out('s3', 'soat', 3, null);
+    // Agent tự đặt khoá `changes` trong câu trả lời có khuôn thì không thành mốc.
+    out('s4', 'soat', 4, '{"structured":{"changes":{"to":"giả"}}}');
+    out('k1', 'khac', 1, '{"changes":{"from":"x","to":"c9"}}');
+    out('s5', 'soat', 5, null);
+    expect(t.source('s5').seen()).toBe('c2');
+  });
+
+  it('T-07-09: `ctx.review` nối finding còn mở của đúng bước và phép gộp của service-findings', () => {
+    const f = '01JF0000000000000000000F01';
+    t.db.prepare(`INSERT INTO findings (id, session_id, fingerprint, source, severity, message, state, first_seen_run, last_seen_run, created_at, updated_at) VALUES (?, 'S1', 'fp', 'review', 'major', 'cũ', 'open', 'r1', 'r1', 0, 0)`).run(f);
+    t.db.prepare("INSERT INTO finding_occurrences (finding_id, step_run_id, reporter, severity, raw_json) VALUES (?, 'r1', 'review#1', 'major', '{}')").run(f);
+    expect(t.gateway('r3').open().map((x) => x.id)).toEqual([f]);
+    expect(t.gateway('t1').open()).toEqual([]);
+    const merged = t.gateway('r3').merge([{ reporter: 'review#1', verdict: 'fail', findings: [{ ref: f, file: null, line: null, severity: 'major', message: 'cũ' }] }], { max_critical: 0, max_major: 0 });
+    expect(merged).toMatchObject({ verdict: 'fail', findings: [{ id: f, reporter: 'review#1' }] });
+  });
+
   it('diff dài hơn trần → cắt ở cuối dòng và báo đã cắt; huỷ thì dừng đọc', async () => {
     const full = await t.source().diff(t.base, head, 200_000);
     const cut = await t.source().diff(t.base, head, 300);
     expect([cut.truncated, cut.text.length <= 300, full.text.startsWith(cut.text), full.text[cut.text.length]]).toEqual([true, true, true, '\n']);
     await expect(t.source().files(head, ['docs/**'], 60, AbortSignal.abort())).rejects.toThrow();
+  });
+
+  it('T-10-61 (F10 R20): diff bị cắt → nêu đúng file chưa đưa trọn trên tổng số file đổi; file nhạy cảm và nhị phân không tính; đủ thì không có', async () => {
+    const s = t.source();
+    expect((await s.diff(t.base, head, 200_000)).unseen).toBeUndefined();
+    const cut = await s.diff(t.base, head, 300);
+    // 9 file đổi: `anh.png` là nhị phân, `key.pem` và `.env.example` chỉ có tên.
+    expect(cut.unseen).toEqual({ count: 6, total: 9, files: ['config/app.yaml', 'docs/latin.md', 'docs/plan.md', 'docs/z-dài.md', 'docs/zz.md', 'src/a.ts'] });
+    const full = (await s.diff(t.base, head, 200_000)).text;
+    // Cắt giữa khối của `z-dài.md`: các khối trước đó đã trọn.
+    const some = await s.diff(t.base, head, full.indexOf('ăăă') + 5);
+    expect(some.unseen?.files).toEqual(['docs/z-dài.md', 'docs/zz.md', 'src/a.ts']);
+  });
+
+  it('T-10-61: file đổi quá nhiều dòng chỉ có tên trong diff nên tính là chưa đưa trọn', async () => {
+    const from = git(t.wt, 'rev-parse', 'HEAD');
+    const to = commit(t.wt, { 'src/lon.ts': 'x\n'.repeat(2001), 'src/nho.ts': 'y\n' }, 'file lớn');
+    expect(await t.source().diff(from, to, 200_000)).toMatchObject({ truncated: true, unseen: { count: 1, total: 2, files: ['src/lon.ts'] } });
+  });
+
+  it('T-07-24: diff của file ở LFS chỉ có câu báo, không có chữ của file trỏ', async () => {
+    const from = git(t.wt, 'rev-parse', 'HEAD');
+    const to = commit(t.wt, { 'data/lon.bin': `version https://git-lfs.github.com/spec/v1\noid sha256:${'b'.repeat(64)}\nsize 52428800\n`, 'src/d.ts': 'export const d = 1;\n' }, 'lfs');
+    const { text, truncated } = await t.source().diff(from, to, 60_000);
+    expect(text).toMatch(/lon\.bin\n\[file stored in Git LFS, content not available; after: 52428800 bytes\]/);
+    expect(text).toContain('+export const d = 1;');
+    expect(text).not.toMatch(/oid sha256/);
+    expect(truncated).toBe(false);
   });
 
   it('symlink trong repo không được đi theo', async () => {

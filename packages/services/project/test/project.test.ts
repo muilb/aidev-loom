@@ -2,7 +2,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { kernelEnv, type KernelEnv } from '@aidev/kernel/testing';
 import { commandsHash, registerProjectHandlers } from '../src/index.ts';
-import { pathKey, redactRemote } from '../src/store.ts';
+import { pathKey } from '../src/store.ts';
 import { fakeRepo, type FakeRepo } from './helpers/fake-repo.ts';
 
 let env: KernelEnv;
@@ -76,6 +76,20 @@ describe('service-project — project.register (F12 R1)', () => {
     expect(out.project.lastFetchAt).toBeNull();
   });
 
+  it('T-12-64: origin không trả lời → vẫn thêm được, không fetch, báo rõ; branch base lấy từ dữ liệu trên máy', async () => {
+    setup();
+    repo.add(ROOT, { remoteDefaultBranch: null, remoteReachable: false, headBranch: 'dev' });
+    const guessed = await env.call('project.register', { path: ROOT });
+    expect(guessed.warnings).toEqual(['no_remote_default_branch', 'fetch_failed']);
+    expect(guessed.project).toMatchObject({ baseBranch: 'dev', lastFetchAt: null, health: { fetchStale: true } });
+    const other = path.resolve('D:/repos/khác');
+    repo.add(other, { remoteDefaultBranch: 'trunk', remoteReachable: false, headBranch: 'dev' });
+    const known = await env.call('project.register', { path: other });
+    expect(known.warnings).toEqual(['fetch_failed']);
+    expect(known.project).toMatchObject({ baseBranch: 'trunk', lastFetchAt: null });
+    expect(repo.fetches).toEqual([]);
+  });
+
   it('review #261: branch mặc định remote / branch hiện tại không phải tên branch hợp lệ → coi như không có, không fetch', async () => {
     setup();
     repo.add(ROOT, { remoteDefaultBranch: 'main~1', headBranch: 'dev' });
@@ -89,6 +103,21 @@ describe('service-project — project.register (F12 R1)', () => {
     expect(two.warnings).toEqual(['no_remote_default_branch']);
     expect(two.project).toMatchObject({ baseBranch: null, lastFetchAt: null });
     expect(repo.fetches).toEqual([]);
+  });
+
+  it('T-12-69: tên branch quá 255 ký tự → coi như không có, không fetch; danh sách project vẫn đọc được. Đúng 255 thì dùng được', async () => {
+    setup();
+    const [long, most] = ['x'.repeat(256), 'y'.repeat(255)];
+    repo.add(ROOT, { remoteDefaultBranch: long, headBranch: 'dev' });
+    const out = await env.call('project.register', { path: ROOT });
+    expect([out.warnings, out.project.baseBranch, repo.fetches]).toEqual([['no_remote_default_branch'], 'dev', []]);
+    const other = path.resolve('D:/repos/khác');
+    repo.add(other, { remoteDefaultBranch: long, headBranch: long });
+    expect((await env.call('project.register', { path: other })).project.baseBranch).toBeNull();
+    const third = path.resolve('D:/repos/ba');
+    repo.add(third, { remoteDefaultBranch: most });
+    expect((await env.call('project.register', { path: third })).project.baseBranch).toBe(most);
+    expect((await env.call('projects.list', {})).items).toHaveLength(3);
   });
 
   it('trùng đường dẫn (khác hoa thường, có \\ cuối) → conflict duplicate', async () => {
@@ -115,16 +144,14 @@ describe('service-project — project.fetch', () => {
     const out = await env.call('project.fetch', { projectId: project.id });
     expect(out.project).toMatchObject({ lastFetchAt: 1_700_000_100_000, identity: null, health: { identityMissing: true } });
     repo.fetchOk = false;
-    expect(await env.callError('project.fetch', { projectId: project.id })).toMatchObject({ code: 'conflict', reason: 'fetch_failed' });
+    expect(await env.callError('project.fetch', { projectId: project.id })).toMatchObject({ code: 'conflict', reason: 'fetch_failed', details: { why: 'login', text: 'fatal: could not read Username' } });
     expect(await env.callError('project.fetch', { projectId: '01JF0000000000000000000000' })).toMatchObject({ code: 'not_found' });
   });
 });
 
 describe('service-project — tiện ích', () => {
-  it('pathKey: Windows bỏ phân biệt hoa thường và \\ cuối; redactRemote bỏ user:pass', () => {
+  it('pathKey: Windows bỏ phân biệt hoa thường và \\ cuối', () => {
     expect(pathKey('D:\\A\\b\\', 'win32')).toBe(pathKey('d:/a/B', 'win32'));
     expect(pathKey('/a/B/', 'linux')).not.toBe(pathKey('/a/b', 'linux'));
-    expect(redactRemote('https://x:y@h/r.git')).toBe('https://h/r.git');
-    expect(redactRemote(null)).toBeNull();
   });
 });

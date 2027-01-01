@@ -25,6 +25,7 @@ function boot() {
   fs.writeFileSync(path.join(wfDir, 'pair.yaml'), workflow('pair', step('review', 'reviewer'), step('code', 'implementer')));
   fs.writeFileSync(path.join(wfDir, 'two.yaml'), workflow('two', step('review', 'reviewer'), step('code', 'implementer'), step('test', 'tester')));
   fs.writeFileSync(path.join(wfDir, 'solo.yaml'), workflow('solo', step('review', 'reviewer')));
+  fs.writeFileSync(path.join(wfDir, 'soat.yaml'), workflow('soat', step('code', 'implementer'), '  - { id: soat, uses: review }\n').replace('workspace: none', 'workspace: worktree'));
   const providers = createProviderRegistry();
   providers.register(createFakeProvider({ id: 'claude', models: [model('opus'), model('sonnet'), model('haiku')], script: echoScript }));
   providers.register(createCodexProvider({
@@ -34,7 +35,7 @@ function boot() {
   const errors: unknown[] = [];
   const engine = startEngine({
     aidevHome: tempHome(), keyring: { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: randomBytes(32).toString('hex') }] }, dbFile: ':memory:', providers,
-    workflowsDir: wfDir, hiddenWorkflows: [], onError: (e) => errors.push(e),
+    workflowsDir: wfDir, onError: (e) => errors.push(e),
   });
   engines.push(engine);
   let seq = 0;
@@ -97,6 +98,16 @@ describe('engine-host — Codex trong chuỗi reviewer (T-12-21)', () => {
     expect(await t.preview('pair')).toEqual(after);
     expect(await t.created('pair')).toEqual(await t.inSnapshot('pair'));
     expect(await t.created('solo')).toMatchObject({ ref: chosen, skipped: [] });
+  });
+
+  it('AC-07-10: bước `review`, chuỗi codex → opus → sonnet, chưa đăng nhập Codex → Xem trước chọn sonnet, ghi lý do của từng mục bị bỏ', async () => {
+    const t = boot();
+    await t.call('command', 'settings.update', { ...chains({ chain: [{ provider: 'codex', model: 'default' }, claude('opus'), claude('sonnet')], diversity: 'model' }), security: { readScope: 'unrestricted' } });
+    const { agents } = await t.call<{ agents: AgentResolution[] }>('query', 'workflow.preview', { id: 'soat' });
+    expect(agents.find((a) => a.reviewer === 'soat#1')).toMatchObject({
+      selected: claude('claude-sonnet-x'),
+      skipped: [{ ref: { provider: 'codex', model: 'default' }, reason: 'not_logged_in' }, { ref: claude('opus'), reason: 'diversity' }],
+    });
   });
 
   const claude = (alias: string) => ({ provider: 'claude', model: alias });

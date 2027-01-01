@@ -43,6 +43,19 @@ describe('service-config — snapshot đọc ở commit cấu hình đã chốt 
     expect(reads.sort()).toEqual([`${PINNED} .aidev/policy.yaml`, 'origin/main .aidev/policy.yaml'].sort());
   });
 
+  it('F10 R6b, INV-04: khe `pr` lấy nguyên khối ở configAt, không hợp với bản nhóm; không khai hoặc không project → khe trống; sai schema → không tạo session', async () => {
+    const doc = (pr?: unknown) => ({ '.aidev/project.yaml': { schema: 'aidev/project@1', ...(pr === undefined ? {} : { pr }) } });
+    const slot = (own: Record<string, unknown>) =>
+      sessionConfigSources({ git: fakeGit({ 'origin/main': { sha: TEAM, docs: doc({ host: 'gitlab' }) }, [PINNED]: { sha: PINNED, docs: own } }, []), project: () => project, trustedCommands: () => [] }).prSlot;
+    const at = (own: Record<string, unknown>, projectId: string | null = 'p1') => slot(own).build({ projectId, entry: {} as never, configAt: PINNED });
+    const pr = { host: 'other', new_url: '{web}/new?from={branch}' };
+    expect(await at(doc(pr))).toEqual(pr);
+    expect(await at(doc())).toBeNull();
+    expect(await at({})).toBeNull();
+    expect(await at(doc(pr), null)).toBeNull();
+    await expect(at(doc({ host: 'other', new_url: 'http://x' }))).rejects.toMatchObject({ error: { code: 'validation_failed' } });
+  });
+
   it('không có configAt (session không có base đã chốt) → commit cấu hình như ngoài session (origin/<base> đã fetch)', async () => {
     reads.length = 0;
     const policy = (await src.policySlot.build({ projectId: 'p1', entry: {} as never })) as { protected_paths: string[] };

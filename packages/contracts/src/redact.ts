@@ -1,4 +1,6 @@
-// Che secret trong văn bản tự do (02 §5). Không phụ thuộc module nào khác của contracts.
+// Che secret trong văn bản tự do (02 §5): các mẫu khoá và thứ tự che. Cách thay chữ và ký tự định dạng ở `redact-spans.ts`, `redact-format.ts`.
+import { hasFormat, stripFormat, withoutFormat } from './redact-format.ts';
+import { applySpans, type Pass, redactIgnoringFormat, type Span } from './redact-spans.ts';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Che secret (02 §5: "Message lỗi và mọi text ghi ra transcript PHẢI qua bộ che secret") — mang từ PoC errors.ts.
@@ -7,16 +9,18 @@
 // che. Ưu tiên che thừa hơn để lọt. Riêng `sk-` có tiền tố quá phổ biến (`task-`, `disk-`, `risk-`…) nên chỉ che khi đứng
 // riêng, hoặc khi dính chữ nhưng có dạng khoá thật (`sk-ant-` / `sk-proj-`… hay chuỗi ngẫu nhiên dài có số).
 
+const JWT_PATTERN = /eyJ[A-Za-z0-9_-]{10,1000}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}/g;
 const SECRET_TOKEN_PATTERNS: readonly RegExp[] = [
   /(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{12,}/g,
   /sk-(?:ant|proj|svcacct|admin)-[A-Za-z0-9_-]{12,}/g,
   /sk-(?=[A-Za-z0-9]*[0-9])[A-Za-z0-9]{32,}/g,
   /(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}/g,
   /github_pat_[A-Za-z0-9_]{20,}/g,
+  /glpat-[A-Za-z0-9_.-]{20,}/g,
   /xox[abprs]-[A-Za-z0-9-]{10,}/g,
   /AKIA[0-9A-Z]{16}/g,
   /aidst_[0-9a-f]{20,}/gi,
-  /eyJ[A-Za-z0-9_-]{10,1000}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}/g,
+  JWT_PATTERN,
 ];
 /**
  * Khoá riêng dạng PEM / PGP, xuống dòng thật hay viết `\n` trong JSON. Có dòng END → che cả khối (giới hạn độ dài để văn bản
@@ -32,8 +36,16 @@ const PEM_PATTERNS: readonly RegExp[] = [
 // `Bearer` / `Basic` dính chữ cái phía trước (`nonbasic …`) là văn xuôi, không phải header → chỉ chặn chữ cái.
 const BEARER_PATTERN = /(?<![A-Za-z])(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi;
 // Không neo đầu: tên biến có tiền tố (`GITHUB_ACCESS_TOKEN`, `DB_PASSWORD`, `userPassword`) vẫn bị che giá trị.
-const ASSIGNMENT_PATTERN =
+export const ASSIGNMENT_PATTERN =
   /((?:api[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|token|secret(?:[_-]?key)?|password|passwd)["']?\s*[:=]\s*["']?)[^\s"',;]{4,}/gi;
+
+/**
+ * Khai báo kiểu trong code (`token: string)`, `password: string|null;`) không phải giá trị bí mật. Danh sách đóng, viết thường đúng kiểu. Giá
+ * trị phải mở đầu bằng tên kiểu, và ngoài dấu câu của code chỉ gồm tên kiểu: có thêm chữ, số hay dấu nháy nào thì vẫn che.
+ */
+const TYPE_NAME = /^(?:string|number|boolean|undefined|null|unknown|never|void|object|true|false)$/;
+const isTypeOnly = (assignment: string): boolean =>
+  assignment.replace(/^[^:=]*[:=]\s*/, '').split(/[()[\]{}<>|&:?=]+/).every((word, i) => (i > 0 && word === '') || TYPE_NAME.test(word));
 
 /**
  * Thông tin đăng nhập trong địa chỉ `scheme://tên:mật-khẩu@máy` hay `scheme://token@máy`: che phần giữa `://` và `@`, giữ
@@ -55,13 +67,72 @@ const KEEP_USER = 'git';
 
 export const REDACTED = '[REDACTED]';
 
-/** Thay mọi thứ trông như khoá / token bằng `[REDACTED]`. Hàm thuần, idempotent. */
+type Replacer = (match: string, ...groups: string[]) => string;
+
+/** Lượt che theo một mẫu: mỗi chỗ khớp thay bằng `f(...)`. */
+export function patternPass(re: RegExp, f: Replacer): Pass {
+  return (s) => {
+    const spans: Span[] = [];
+    re.lastIndex = 0;
+    for (let m = re.exec(s); m; m = re.exec(s)) {
+      const rep = f(m[0], ...(m.slice(1) as string[]));
+      // Chỉ khác nhau ở ký tự định dạng (`[REDACTED]` của lần che trước kèm ký tự định dạng) là đã che rồi: giữ, để che lần hai không đổi.
+      if (rep !== m[0] && withoutFormat(rep) !== withoutFormat(m[0])) spans.push([m.index, m.index + m[0].length, rep]);
+      if (m[0] === '') re.lastIndex++;
+    }
+    return spans;
+  };
+}
+
+/**
+ * Khoá dính liền (`ghp_…ghp_…`, hai JWT liền nhau): mỗi mẫu dò cả chuỗi riêng, nhưng chỗ khớp của khoá trước có thể ăn mất
+ * phần đầu của khoá sau cùng loại, tới ký tự đầu tiên mà mẫu không nhận (`_`, `.`). Vì vậy mỗi mẫu dò lại từ một khoảng trước
+ * cuối chỗ khớp, rồi các chỗ chồng nhau được gộp thành một. Phần bị ăn dài nhất là vài ký tự (`ghp`), riêng JWT là cả đoạn
+ * đầu (`eyJ` và tối đa 1 000 ký tự).
+ */
+const TOKEN_REACH = 16;
+const JWT_REACH = 1_024;
+
+function tokenPass(s: string): readonly Span[] {
+  const found: [number, number][] = [];
+  for (const re of SECRET_TOKEN_PATTERNS) {
+    re.lastIndex = 0;
+    for (let m = re.exec(s); m; m = re.exec(s)) {
+      const end = m.index + m[0].length;
+      found.push([m.index, end]);
+      re.lastIndex = Math.max(m.index + 1, end - (re === JWT_PATTERN ? JWT_REACH : TOKEN_REACH));
+    }
+  }
+  found.sort((x, y) => x[0] - y[0]);
+  const spans: Span[] = [];
+  for (const [start, end] of found) {
+    const last = spans.at(-1);
+    if (last && start < last[1]) spans[spans.length - 1] = [last[0], Math.max(last[1], end), REDACTED];
+    else spans.push([start, end, REDACTED]);
+  }
+  return spans;
+}
+
+/** Các lượt che, theo thứ tự: lượt sau chạy trên kết quả của lượt trước. */
+const PASSES: readonly Pass[] = [
+  patternPass(URL_USERINFO_PATTERN, (m, scheme = '', user = '') => (user === KEEP_USER ? m : `${scheme}${REDACTED}@`)),
+  ...PEM_PATTERNS.map((re) => patternPass(re, () => REDACTED)),
+  tokenPass,
+  patternPass(BEARER_PATTERN, (_m, kind = '') => `${kind} ${REDACTED}`),
+  patternPass(ASSIGNMENT_PATTERN, (m, key = '') => (m.endsWith(REDACTED) || isTypeOnly(m) ? m : `${key}${REDACTED}`)),
+];
+
+const applyPasses = (text: string): string => PASSES.reduce((out, pass) => applySpans(out, pass(out)), text);
+
+/**
+ * Thay mọi thứ trông như khoá / token bằng `[REDACTED]`. Hàm thuần, idempotent.
+ *
+ * Chữ có ký tự định dạng thì che ba lần. Lần đầu dò trên bản đã bỏ chúng, để thấy trọn cả khoá. Lần hai dò trên chữ như đang có, vì ký
+ * tự định dạng còn là ranh giới của khoá (`x\u200Bsk-…`). Lần cuối dò lại trên bản đã bỏ, cho chỗ mà lần hai vừa tạo ra.
+ */
 export function redactSecrets(text: string): string {
-  let out = text.replace(URL_USERINFO_PATTERN, (m, scheme: string, user: string) => (user === KEEP_USER ? m : `${scheme}${REDACTED}@`));
-  for (const re of PEM_PATTERNS) out = out.replace(re, REDACTED);
-  for (const re of SECRET_TOKEN_PATTERNS) out = out.replace(re, REDACTED);
-  out = out.replace(BEARER_PATTERN, (_m, kind: string) => `${kind} ${REDACTED}`);
-  return out.replace(ASSIGNMENT_PATTERN, (m, key: string) => (m.endsWith(REDACTED) ? m : `${key}${REDACTED}`));
+  if (!hasFormat(text)) return applyPasses(text);
+  return redactIgnoringFormat(applyPasses(redactIgnoringFormat(text, PASSES)), PASSES);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -102,16 +173,24 @@ function wordCut(raw: string, cut: number): number {
   return i;
 }
 
-/**
- * Vị trí cắt ổn định của chữ thô `raw` (chưa che): phần `raw.slice(0, cut)` che xong sẽ là phần đầu của bản che của
- * mọi chuỗi bắt đầu bằng `raw`. Cắt ở đầu khoảng trắng cuối cùng (mẫu khoá không chứa khoảng trắng; mẫu `Bearer` và
- * `key: value` chỉ che phần sau khoảng trắng), không cắt trong khối khoá riêng. Phần giữ lại chờ thêm chữ.
- */
-export function stableRedactCut(raw: string): number {
-  // Lùi tới khi vừa ở ranh giới chữ vừa ngoài khối khoá riêng (mỗi vòng `cut` giảm nên luôn dừng).
+/** Lùi tới khi vừa ở ranh giới chữ vừa ngoài khối khoá riêng (mỗi vòng `cut` giảm nên luôn dừng). */
+function stableCut(raw: string): number {
   let cut = wordCut(raw, raw.length);
   for (let safe = pemSafeCut(raw, cut); safe !== cut; safe = pemSafeCut(raw, cut)) cut = wordCut(raw, safe);
   return cut;
+}
+
+/**
+ * Vị trí cắt ổn định của chữ thô `raw` (chưa che): phần `raw.slice(0, cut)` che xong sẽ là phần đầu của bản che của
+ * mọi chuỗi bắt đầu bằng `raw`. Cắt ở đầu khoảng trắng cuối cùng (mẫu khoá không chứa khoảng trắng; mẫu `Bearer` và
+ * `key: value` chỉ che phần sau khoảng trắng), không cắt trong khối khoá riêng. Phần giữ lại chờ thêm chữ. Tìm trên bản đã
+ * bỏ ký tự định dạng, như lúc che.
+ */
+export function stableRedactCut(raw: string): number {
+  if (!hasFormat(raw)) return stableCut(raw);
+  const { bare, pos } = stripFormat(raw);
+  const cut = stableCut(bare);
+  return cut === 0 ? 0 : (pos[cut] ?? raw.length); // giữ cả ký tự định dạng ngay sau chữ cuối
 }
 
 /** Phần chữ dở được phép hiện: `redactSecrets` của phần đã ổn định (`stableRedactCut`). */

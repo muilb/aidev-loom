@@ -1,5 +1,6 @@
 // `validateSessionInput` (F02 §6): hàm thuần dùng chung UI (form), engine (`session.create`) và `aidev-cli run`
 // (AC-02-08) — cùng đầu vào cho cùng kết quả. Nhận giá trị thô (chuỗi từ form / `--param key=value`) hoặc đã có kiểu.
+import { redactSecrets } from './redact.ts';
 import { MAX_REQUEST_CHARS, requestMode, type ParamDecl, type ParamValue, type Params, type Workflow } from './workflow.ts';
 
 /** Mã lỗi theo trường (khoá i18n). */
@@ -166,12 +167,13 @@ export function mainParamText(decls: Workflow['params'], params: Params): string
   return null;
 }
 
+/** Che khoá trước khi cắt (INV-12): khoá bị cắt ngắn thì bộ lọc không nhận ra nữa. */
 function cut(s: string): string {
-  return Array.from(s).slice(0, DEFAULT_TITLE_CHARS).join('').trim();
+  return Array.from(redactSecrets(s)).slice(0, DEFAULT_TITLE_CHARS).join('').trim();
 }
 
 /**
- * Tiêu đề mặc định (F02 R9, F04 R8), cắt 60 ký tự (theo code point):
+ * Tiêu đề mặc định (F02 R9, F04 R8), che khoá rồi cắt 60 ký tự (theo code point):
  * - có yêu cầu → dòng đầu không trống của yêu cầu;
  * - không có → `<tiêu đề workflow> — <tham số chính>`; không tham số nào có giá trị → chỉ tiêu đề workflow.
  */
