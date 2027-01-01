@@ -1,4 +1,4 @@
-// @aidev/service-session-views (iterations) — `session.iterations` (F03 R12, AC-03-10; T-03-41): mỗi vòng vì sao mở, agent nhận vấn đề gì,
+// @aidev/service-session-rounds (iterations) — `session.iterations` (F03 R12, AC-03-10; T-03-41): mỗi vòng vì sao mở, agent nhận vấn đề gì,
 // commit nào, kết quả ra sao. Chỉ đọc dữ liệu đã ghi. Lời người và lời finding đi qua bộ che khoá trước khi ra màn hình.
 import {
   COMMENT_MAX_CHARS, FINDING_SEVERITIES, ITERATION_FEEDBACK_MAX, ITERATION_MESSAGE_MAX, redactSecrets, SESSION_STEPS_MAX,

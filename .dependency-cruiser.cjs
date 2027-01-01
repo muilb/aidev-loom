@@ -22,6 +22,8 @@ const SERVICE_DEPS = {
   views: ['project'],
   // ADR-035: phần của màn session tách từ `views`; hai phần không gọi nhau.
   'session-views': [],
+  // ADR-044: phần từng vòng tách từ `session-views`; hai phần không gọi nhau.
+  'session-rounds': [],
   decisions: [],
   audit: ['views', 'diagnostics'],
   // ADR-042: phần giữ và dọn dữ liệu tách từ `audit`; dùng bộ chạy job của gói đó.

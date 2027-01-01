@@ -36,6 +36,8 @@ export const PACKAGE_LOC_BUDGETS: Readonly<Record<string, number>> = {
   'packages/services/views': 1000,
   // ADR-035: phần của màn session tách từ `views`, kèm hạ trần `views` từ 1 400.
   'packages/services/session-views': 800,
+  // ADR-044: từng vòng của session, tách từ `session-views`.
+  'packages/services/session-rounds': 400,
   'packages/services/agents': 1000,
   'packages/services/workflow-catalog': 1000,
   'packages/services/diagnostics': 600,
