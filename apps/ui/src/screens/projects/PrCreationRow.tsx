@@ -19,6 +19,7 @@ function PrMethod({ pr }: { pr: NonNullable<ProjectConfigOutput['pr']> }) {
           <code>{visibleCommand(name)}</code> {t(`projects.overview.pr.env.${present ? 'present' : 'missing'}`)}
         </p>
       ))}
+      {pr.method !== 'link' && <p className="pj-hint">{t(`projects.overview.pr.fallback.${pr.method}`)}</p>}
     </>
   );
 }

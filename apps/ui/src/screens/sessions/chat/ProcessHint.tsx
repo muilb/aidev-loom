@@ -7,6 +7,7 @@ export function ProcessHint({ process }: { process: ProcessSources }) {
   return (
     <>
       {process.named.length > 0 && <p className="ch-process sh-hint">{t('process.will', { files: fileNames(process.named) })}</p>}
+      {process.miscased.length > 0 && <p className="ch-process sh-hint is-unusable">{t('process.miscased', { files: fileNames(process.miscased) })}</p>}
       {process.unusable.length > 0 && <p className="ch-process sh-hint is-unusable">{t('process.unusable', { files: fileNames(process.unusable) })}</p>}
     </>
   );

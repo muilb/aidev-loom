@@ -86,6 +86,7 @@
     "label": "Kết nối engine",
     "restarting": "Engine đã dừng — đang chạy lại…",
     "gaveUp": "Không chạy lại được engine.",
+    "dataTooNew": "Dữ liệu trên máy này do bản aidev mới hơn ghi nên bản đang chạy không mở được. Hãy cập nhật aidev rồi mở lại. Dữ liệu không bị thay đổi.",
     "retry": "Thử lại"
   },
   "auditKey": {
