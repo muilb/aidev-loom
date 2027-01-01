@@ -42,6 +42,17 @@
         "blocked": "bị chặn"
       }
     },
+    "notes": {
+      "off": "Bước {{step}} bị bỏ qua, không lưu ghi nhớ tạm: {{why}}.",
+      "extra": "Bước {{step}}: đã lưu {{saved}} ghi nhớ tạm, bỏ {{extra}} vì mỗi session chỉ giữ tối đa 3.",
+      "why": {
+        "no_project": "session không có project",
+        "team": "nhóm đã tắt ghi nhớ tạm, hoặc app không đọc được cài đặt của nhóm",
+        "project": "project đã tắt ghi nhớ tạm",
+        "from_pr": "session bắt đầu từ một PR",
+        "budget": "session sắp hết budget"
+      }
+    },
     "memory": {
       "count": "Memory: {{count}} mục",
       "tokens": "≈ {{tokens}} token",

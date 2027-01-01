@@ -1,5 +1,5 @@
 // T-15-36: lưu ghi nhớ trên engine thật + git thật (F15 R34–R36), workflow do người dùng tự viết.
-import type { AgentErrorCode, MemoryNote } from '@aidev/contracts';
+import type { AgentErrorCode, MemoryNote, StepView } from '@aidev/contracts';
 import { describe, expect, it } from 'vitest';
 import { agentStep, checksYaml, checkStep, commitStep, PR_STEP, PR_URL, scenario, type ScenarioOptions, type Turn } from './check-scenario.ts';
 
@@ -31,6 +31,10 @@ async function run(steps: readonly object[], notes: Say, o: Partial<ScenarioOpti
   return { ...s, x, list, turnsOf: (step: string) => s.turns.filter((t) => t.step === step) };
 }
 
+/** `notes` của dải bước: chỉ bước có gì cần nói với người dùng. */
+const notesOf = async (s: Pick<Awaited<ReturnType<typeof run>>, 'call'>, sessionId: string) =>
+  Object.fromEntries((await s.call<{ items: StepView[] }>('query', 'session.steps', { sessionId })).items.flatMap((i) => (i.notes ? [[i.stepId, i.notes]] : [])));
+
 describe('lưu ghi nhớ của bước (R34, R36)', () => {
   it('AC-15-21: che khoá, bỏ khối code; nguồn do app điền; chỉ giữ đường dẫn có ở commit của session', OPTS, async () => {
     const khoa = `ghp_${'a1B2'.repeat(9)}`;
@@ -52,6 +56,7 @@ describe('lưu ghi nhớ của bước (R34, R36)', () => {
     expect((await s.list()).map((n) => n.content.title)).toEqual(['tu-viet 1', 'tu-viet 2', 'ghi-nho 1']);
     expect(s.x.events('memory_noted').map(({ count, extra }) => [count, extra])).toEqual([[2, undefined], [1, 1]]);
     expect(s.turnsOf('ghi-nho')).toHaveLength(1);
+    expect(await notesOf(s, s.x.id)).toEqual({ 'ghi-nho': { saved: 1, extra: 1 } });
     const { session } = await s.call<{ session: { usage: { memory?: { consolidateTokens: number } } } }>('query', 'session.get', { sessionId: s.x.id }).then((r) => ('session' in r ? r : { session: r as never }));
     expect(session.usage.memory?.consolidateTokens).toBe(15);
   });
@@ -106,6 +111,7 @@ describe('lưu ghi nhớ của bước (R34, R36)', () => {
     expect(s.x.states('ghi-nho')).toEqual(['1:skipped']);
     expect([s.turnsOf('tu-viet').length, s.turnsOf('ghi-nho').length]).toEqual([1, 0]);
     expect(s.x.events('memory_consolidate_skipped')).toEqual([expect.objectContaining({ reason })]);
+    expect(await notesOf(s, s.x.id)).toEqual({ 'ghi-nho': { off: reason } });
     expect(await s.list()).toEqual([]);
   });
 
