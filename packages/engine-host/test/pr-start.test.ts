@@ -32,9 +32,9 @@ async function setup() {
   const rt = runtimeOf(t.engine().services);
   if (!rt) throw new Error('engine chưa gắn runtime');
   rt.prSource = {
-    async open({ fromPr: { prUrl, headSha } }) {
+    async open({ fromPr: { prUrl, headSha, cardId } }) {
       const { attachment } = await t.ok<{ attachment: { id: string } }>('command', 'attachment.add', { name: 'pr.txt', data: new TextEncoder().encode('chữ của PR') });
-      return { target: { prUrl, number: 7, headSha, targetBranch: 'release', fork: false }, check: () => undefined, keep: () => attachment.id };
+      return { target: { prUrl, number: 7, headSha, targetBranch: 'release', fork: false, ...(cardId && { cardId }) }, check: () => undefined, keep: () => attachment.id };
     },
   };
   const from = (headSha = first) => ({ fromPr: { prUrl: 'https://github.com/a/b/pull/7', headSha, contentHash: '0'.repeat(64), excluded: [] } });
@@ -71,6 +71,10 @@ it('AC-10-45, AC-10-46: code ở commit cuối của PR, so với điểm rẽ; 
   const session = await t.ok<SessionDetail>('query', 'session.get', { sessionId: id });
   expect(session.attachments).toMatchObject([{ kind: 'text', name: 'pr.txt' }]);
   expect(session.fromPr).toEqual({ prUrl: t.from().fromPr.prUrl, number: 7, headSha: t.first });
+  // Mở từ thẻ (F17 R21b, T-10-73): session trả lại mã thẻ để "Chạy lại".
+  const cardId = '01J0000000000000000000000C';
+  const onCard = await t.create('fix', { fromPr: { ...t.from().fromPr, cardId } });
+  expect((await t.ok<SessionDetail>('query', 'session.get', { sessionId: onCard })).fromPr).toEqual({ ...session.fromPr, cardId });
   const snap = t.snapshot(id);
   expect([snap.source, snap.title, JSON.stringify(snap.prompts)]).toEqual(['project', 'Bản 1', expect.stringContaining('nội dung 1')]);
   expect(await t.done(id)).toBe('succeeded');

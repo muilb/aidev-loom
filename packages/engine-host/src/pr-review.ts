@@ -4,7 +4,7 @@ import { type GhClient, type GitClient, findPrReview, prDiffLines, readOpenPrs, 
 import { ATTACHMENT_FROM_PR, type Db } from '@aidev/contracts';
 import { type HandlerRegistrar, runtimeOf } from '@aidev/kernel';
 import type { Drafts } from '@aidev/service-attachments';
-import { type PrFilePort, type PrPostPort, type PrReadPort, registerPrReviewHandlers } from '@aidev/service-pr-review';
+import { type PrCardPort, type PrFilePort, type PrPostPort, type PrReadPort, registerPrReviewHandlers } from '@aidev/service-pr-review';
 import { createProjectStore } from '@aidev/service-project';
 import { createSettingsStore } from '@aidev/service-settings';
 
@@ -68,13 +68,14 @@ export interface PrReviewWiring {
   git: GitClient;
   gh: GhClient | undefined;
   drafts: Pick<Drafts, 'add' | 'read' | 'remove'>;
+  card: PrCardPort;
 }
 
 /** Đăng ký `pr.open`, `pr.source`, `pr.review.*` và nối cổng `prSource` của lõi: từ đây `session.create` nhận `fromPr`. */
-export function prReviewRegistrar({ git, gh, drafts }: PrReviewWiring): HandlerRegistrar {
+export function prReviewRegistrar({ git, gh, drafts, card }: PrReviewWiring): HandlerRegistrar {
   return (r) => {
     const at = { git, gh, db: r.services.db };
-    const port = registerPrReviewHandlers(r, { pr: prReader(at), post: prPoster(at), file: prFilePort(drafts), baseBranch: (id) => createProjectStore(at.db).getActive(id)?.meta.baseBranch ?? null, locale: () => createSettingsStore(r.services).get().general.language });
+    const port = registerPrReviewHandlers(r, { pr: prReader(at), card, post: prPoster(at), file: prFilePort(drafts), baseBranch: (id) => createProjectStore(at.db).getActive(id)?.meta.baseBranch ?? null, locale: () => createSettingsStore(r.services).get().general.language });
     const rt = runtimeOf(r.services);
     if (rt) rt.prSource = port;
   };

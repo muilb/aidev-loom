@@ -13,8 +13,8 @@ export interface PrReadPort {
 }
 
 export type PrCard = NonNullable<PrSource['card']>;
-/** Nội dung thẻ và bình luận trên thẻ (F17 R21b); `null` = không có thẻ đó ở project này. */
-export type PrCardPort = (at: { projectId: Id; cardId: Id }) => PrCard | null | Promise<PrCard | null>;
+/** Nội dung thẻ và bình luận trên thẻ (F17 R21b); `null` = project này không có thẻ đó, hoặc thẻ không đang "Chờ review" với đúng PR này. */
+export type PrCardPort = (at: { projectId: Id; cardId: Id; prUrl: string }) => PrCard | null | Promise<PrCard | null>;
 
 export interface PrSourceRef {
   projectId: Id;
@@ -44,7 +44,7 @@ export function createPrSources({ pr, card }: { pr: PrReadPort; card?: PrCardPor
     async view({ projectId, prUrl, cardId }) {
       const read = await pr.read({ projectId, prUrl });
       if (!read.ok) return read;
-      const found = cardId === undefined ? null : ((await card?.({ projectId, cardId })) ?? null);
+      const found = cardId === undefined ? null : ((await card?.({ projectId, cardId, prUrl })) ?? null);
       if (cardId !== undefined && !found) throw new ApiFailure(apiError('not_found', 'Không có thẻ này ở project', { reason: 'no_card' }));
       // Che khoá có thể làm chữ dài quá trần của khuôn: khi đó coi như không đọc được, không gửi bản chưa kiểm.
       const source = PrSourceSchema.safeParse(maskPrSource({ ...read.source, card: found })).data;

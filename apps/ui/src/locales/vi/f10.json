@@ -111,7 +111,9 @@
     "offline": "Không kết nối được tới GitHub.",
     "rate_limited": "Đã hết lượt gọi GitHub, app sẽ đọc lại sau.",
     "failed": "Lần đọc PR gần nhất bị lỗi.",
-    "other_repo": "Link không phải PR của repo này."
+    "other_repo": "Link không phải PR của repo này.",
+    "card": "Chưa đọc được thẻ từ trạm. Hãy đọc lại, hoặc chỉ dùng PR.",
+    "cardGone": "Thẻ không còn \"Chờ review\" với PR này, hoặc đã bị xoá. Chỉ còn dùng được PR."
   },
   "result": {
     "head": "PR #{{number}}, xem ở commit {{sha}}",
@@ -135,6 +137,7 @@
     "pr": "Một PR đang mở",
     "request": "Review PR #{{number}}",
     "requestOther": "PR #{{number}} をレビュー",
+    "dropCard": "Chỉ dùng PR, bỏ nội dung thẻ",
     "claudeOnly": "Review PR đang mở hiện chỉ dùng Claude. Codex tạm chưa dùng được ở đây; các session khác không đổi.",
     "find": "Tìm theo số, tiêu đề, người viết, hoặc dán link PR",
     "listing": "Đang đọc danh sách PR…",

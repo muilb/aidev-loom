@@ -83,6 +83,7 @@ export { createPr, type CreatePrRequest, type CreatePrResult } from './pr.ts';
 export { AIDEV_LABEL } from './pr-gh.ts';
 export { type GhRate, type PrReadRequest, type PrReadResult, readPr } from './pr-read.ts';
 export { type PrHeadRequest, type PrHeadResult, dropPrHeads, fetchPrHead } from './pr-head.ts';
+export { samePr } from './gh-query.ts';
 export { type PrOpenRequest, type PrSourceRequest, type PrSourceResult, readOpenPrs, readPrSource } from './pr-source.ts';
 export { type PrReviewSent, type PrReviewState, type PrReviewTarget, findPrReview, readPrReviewState, sendPrReview } from './pr-review-post.ts';
 export { prDiffLines } from './pr-diff-lines.ts';

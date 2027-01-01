@@ -137,7 +137,7 @@ export function visibleQueueReason(state: SessionState, r: QueueReason | null): 
 /** PR mà session bắt đầu từ đó (F10 R17), đọc từ pin. */
 function startPr(row: Pick<SessionRow, 'workspacePinJson'>): Pick<SessionDetail, 'fromPr'> {
   const pr = row.workspacePinJson === null ? undefined : (JSON.parse(row.workspacePinJson) as WorkspacePin).fromPr;
-  return pr ? { fromPr: { prUrl: pr.prUrl, number: pr.number, headSha: pr.headSha } } : {};
+  return pr ? { fromPr: { prUrl: pr.prUrl, number: pr.number, headSha: pr.headSha, ...(pr.cardId !== undefined && { cardId: pr.cardId }) } } : {};
 }
 
 export function toDetail(row: SessionRow, snap: SnapshotBrief, extras: DetailExtras = {}): SessionDetail {

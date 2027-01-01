@@ -33,7 +33,7 @@ export function createPrStart({ sources, file, baseBranch }: { sources: Pick<PrS
       const { source } = view;
       const { prUrl, number, headSha, targetBranch, fork } = source;
       return {
-        target: { prUrl, number, headSha, targetBranch, fork },
+        target: { prUrl, number, headSha, targetBranch, fork, ...(fromPr.cardId !== undefined && { cardId: fromPr.cardId }) },
         check(workflow) {
           // Luật của lõi, cùng hàm mà danh sách workflow hỏi: màn hình không khoá khác với engine.
           const { block, checks } = prWorkflowRule(workflow);
