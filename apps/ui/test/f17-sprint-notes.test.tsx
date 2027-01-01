@@ -276,7 +276,7 @@ it.each<[string, Record<string, string> | undefined, RegExp, RegExp]>([
   ['limit_reached', undefined, /đã đủ 500 ghi nhớ/, /上限の 500 件/],
   ['too_old', undefined, /đóng quá 30 ngày/, /30 日を過ぎた/],
   ['station_not_found', undefined, /không còn trên trạm/, /ステーションにありません/],
-  ['station_reply', undefined, /không hiểu nhau/, /バージョンが違う/],
+  ['station_reply', undefined, /^App và trạm có thể khác bản\. Cập nhật cả hai/, /バージョンが違う/],
   ['station_old', undefined, /^Trạm cần cập nhật/, /更新が必要/],
   ['station_offline', undefined, /^Không liên lạc được với trạm/, /接続できません/],
 ])('R50, R52: trạm từ chối lưu vì %s (%o) → nói đúng chuyện bằng VI và JA, chữ đang gõ còn', async (reason, details, vi, ja) => {

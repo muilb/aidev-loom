@@ -486,7 +486,7 @@
       "limit_reached": "Sprint này đã đủ {{max}} ghi nhớ nên không thêm được.",
       "too_old": "Sprint đã đóng quá {{days}} ngày nên không thêm ghi nhớ được.",
       "station_not_found": "Ghi nhớ hoặc sprint này không còn trên trạm.",
-      "station_reply": "App và trạm không hiểu nhau, có thể vì khác bản. Cập nhật cả hai rồi thử lại.",
+      "station_reply": "App và trạm có thể khác bản. Cập nhật cả hai rồi thử lại.",
       "pr_taken": "{{who}} đang tạo PR từ bài học này. Chờ xong rồi sửa; nếu đã có PR thì sửa trong PR đó.",
       "pr_exists": "Bài học này đã có PR. Muốn sửa thì sửa trong PR đó.",
       "device": "Máy {{device}} của {{member}}",
