@@ -91,18 +91,23 @@ it.skipIf(NO_AGENT)('R52: máy khác đang tạo PR → chờ; quá 15 phút th�
 });
 
 it.skipIf(NO_AGENT)('R52: có PR mà trạm chưa nhận được link → vẫn báo có PR; mở lại app thì link lên trạm, không có PR thứ hai', OPTS, async () => {
-  const { station, b, choice, lesson, B, C } = await setup();
-  await C.decide(choice);
-  const p = await B.see(lesson);
+  const { station, c, choice, lesson, B, C } = await setup();
+  // Xem trước lúc chưa chốt; lưu phần sửa rồi chốt thì bản đã xem vẫn tạo được.
+  const edit = { id: 'bai-mot', summary: 'tóm tắt tay' };
+  const p = await C.see({ ...lesson, edit });
+  const { note } = await c.app.command<ApiOutput<'board.note.save'>>('board.note.save', { projectId: c.projectId, noteId: lesson.noteId, expectedRev: 1, content: content('một'), lesson: edit });
+  await C.decide({ ...choice, chosen: choice.chosen.map((x) => ({ ...x, rev: note.rev })) });
+  // Máy khác mở lên cũng thấy đúng phần đã sửa.
+  expect((await B.see(lesson)).contentHash).toBe(p.contentHash);
   // Tên thành viên là email thì chỉ phần trước `@` vào kho.
-  expect([p.files.at(-1)?.text.includes('Chốt: chi, '), JSON.stringify(p).includes('example.invalid')]).toEqual([true, false]);
+  expect([p.files.find((f) => f.path.endsWith('/bai-mot.md'))?.text.includes('Chốt: chi, '), JSON.stringify(p).includes('example.invalid')]).toEqual([true, false]);
   cut(station, 1);
-  const made = await B.make(p);
+  const made = await C.make(p);
   expect([made.prUrl, links(station)[0]]).toEqual([PR_URL, [null, 1]]);
   station.gate.pass = (_r, next) => next();
-  b.app.restart();
+  c.app.restart();
   await expect.poll(() => links(station)[0], NEWS).toEqual([PR_URL, 0]);
-  expect((await B.make(p)).prUrl).toBe(PR_URL);
+  expect((await C.make(p)).prUrl).toBe(PR_URL);
 });
 
 it.skipIf(NO_AGENT)('F15 R38: ghi nhớ của máy đã lên trạm thì chỉ chọn ở sprint; có PR từ trạm thì bản ở máy thành đã chọn', OPTS, async () => {

@@ -38,7 +38,7 @@ export function registerSprintNotes(router: KernelRouter, { use, linked, changed
     const noteId = newId(router.services.now());
     return send(projectId, noteId, outgoingNote('note.add', { noteId, sprintId, cardId: null, origin: 'user', content, stop: null, commit: null, prUrl: null }));
   });
-  router.handle('board.note.save', async ({ projectId, noteId, expectedRev, content }) => (linked(projectId), send(projectId, noteId, outgoingNote('note.save', { noteId, expectedRev, content }))));
+  router.handle('board.note.save', async ({ projectId, noteId, expectedRev, content, lesson }) => (linked(projectId), send(projectId, noteId, outgoingNote('note.save', { noteId, expectedRev, content, ...(lesson === undefined ? {} : { lesson }) }))));
   router.handle('board.note.want', async ({ projectId, noteId, want }) => (linked(projectId), send(projectId, noteId, outgoingNote('note.want', { noteId, want }))));
   router.handle('board.notes.decide', async ({ projectId, ...choice }) => {
     linked(projectId);
