@@ -1,7 +1,7 @@
 // Chốt bài học của sprint (F17 R52; T-17-102), hàm thuần.
 import { expect, it } from 'vitest';
 import { pickState, startPick } from '../src/components/notes/lesson-pick.ts';
-import { decidedPick, decision, waitingForPr } from '../src/screens/board/close/lessons-model.ts';
+import { daysLeft, decidedPick, decision, waitingForPr } from '../src/screens/board/close/lessons-model.ts';
 import { defaultFakeBoard, fakeId } from '../src/screens/board/fake-data.ts';
 import { fakeStationNote } from '../src/screens/board/fake-notes.ts';
 import { toRows } from '../src/screens/board/notes/notes-model.ts';
@@ -23,4 +23,10 @@ it('AC-17-66: phần đã chốt dựng lại được ở máy khác; cái đã
   expect(waitingForPr(notes).map((n) => n.id)).toEqual([id(1)]);
   const { pick, held } = decidedPick(notes);
   expect([[...pick.chosen], [...pick.into], [...held]]).toEqual([[id(1)], [[id(2), id(1)]], [id(1), id(2)]]);
+});
+
+it('R52: số ngày còn giữ ghi nhớ tính từ lúc đóng sprint; sprint còn mở thì đủ 30; đồng hồ máy lệch cũng không quá 30 hay dưới 1', () => {
+  const DAY = 86_400_000;
+  const at = 100 * DAY;
+  expect([null, at, at - 1, at - 20 * DAY, at - 29 * DAY - 1, at - 40 * DAY, at + 2 * DAY].map((c) => daysLeft(c, at))).toEqual([30, 30, 30, 10, 1, 1, 30]);
 });

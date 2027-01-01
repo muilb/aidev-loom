@@ -284,3 +284,29 @@ it('tiếng Nhật', async () => {
   await user.click(button('スプリントを終了…'));
   expect(button('スプリントを終了し、後で選ぶ')).toBeTruthy();
 });
+
+it('R52: chọn bài học sau khi sprint đã đóng 20 ngày → nói đúng còn 10 ngày, không nói lại 30 ngày', async () => {
+  const r = await openBoard({ board: closedBoard(), notes: { notes: four(), closedAt: Date.now() - 20 * 86_400_000 } });
+  await r.user.click(button('Sprint 3'));
+  await r.user.click(await screen.findByRole('button', { name: /^Ghi nhớ/ }));
+  await r.user.click(await screen.findByRole('button', { name: 'Chọn bài học' }));
+  expect(screen.getByText(/ghi nhớ còn lại bị xoá sau 10 ngày/)).toBeTruthy();
+});
+
+it.each([['lệnh đóng xong', false], ['máy khác đóng trước một nhịp nên trạm từ chối', true]])('R8, R52: %s mà tin báo đổi không tới → màn tự đọc lại bảng, báo đã đóng, không còn dòng lỗi', async (_why, late) => {
+  const r = await openClose();
+  await r.user.click(button('Chọn bài học'));
+  const now = await r.engine.call('board.get', { projectId: WEB });
+  let closed = false;
+  r.engine.handle('board.get', () => (closed && now.board ? { ...now, board: { ...now.board, sprints: closedBoard().sprints } } : now));
+  r.engine.handle('board.sprint.close', () => {
+    closed = true;
+    if (late) throw new ApiFailure(apiError('not_found', 'x', { reason: 'station_not_found' }));
+    return { ok: true };
+  });
+  await r.user.click(button('Xem trước'));
+  await waitFor(() => expect(button('Đóng sprint và tạo PR').disabled).toBe(false));
+  await r.user.click(button('Đóng sprint và tạo PR'));
+  expect(await screen.findByText('Sprint 3 đã đóng.')).toBeTruthy();
+  expect(screen.queryByRole('alert')).toBeNull();
+});

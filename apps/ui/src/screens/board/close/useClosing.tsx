@@ -29,7 +29,8 @@ export function useClosing(projectId: string, board: BoardSnapshot, sprint: Spri
     todo,
     bad: todo && next !== null && invalidSprint(next).size > 0,
     opensNext: next !== null,
-    error,
+    /** Sprint đã đóng, dù do máy nào, thì lỗi của lần bấm đóng không còn nghĩa. */
+    error: todo ? error : null,
     /** true = sprint đã đóng. Đóng rồi thì không gửi lần hai: bước sau đó hỏng thì chỉ làm lại bước ấy. */
     run: async (): Promise<boolean> => {
       if (!todo) return true;

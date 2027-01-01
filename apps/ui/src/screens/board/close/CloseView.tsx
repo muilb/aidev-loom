@@ -1,6 +1,5 @@
 // Màn "Đóng sprint" ba phần (F17 R52, §5; T-17-102): thẻ chưa xong, bài học, xem trước. Cũng dùng để chọn bài học hay tạo PR sau, cho sprint đã đóng.
 // Đóng sprint không chờ bài học: nút đóng có ở cả ba phần.
-import { STATION_NOTE_LIMITS } from '@aidev/contracts';
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChoosePanes } from '../../../components/notes/ChoosePanes.tsx';
@@ -71,7 +70,7 @@ function LessonsPart({ v }: { v: View }) {
       <footer className="nt-foot">
         <Problems v={v} />
         <div className="nt-foot-row">
-          <p className="nt-summary sh-hint" role="status">{t('close.sum', { count: v.state.chosen, left: v.state.left, days: STATION_NOTE_LIMITS.keepDays })}</p>
+          <p className="nt-summary sh-hint" role="status">{t('close.sum', { count: v.state.chosen, left: v.state.left, days: v.daysLeft })}</p>
           {v.closing.todo && <button type="button" className="sh-btn" disabled={v.blocked} onClick={() => void v.closeOnly()}>{t('close.later')}</button>}
           <button type="button" className="sh-btn sh-btn-primary" disabled={v.busy || !v.state.canPreview} onClick={() => v.go('preview')}>{t('close.preview')}</button>
         </div>
