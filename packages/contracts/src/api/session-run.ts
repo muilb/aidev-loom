@@ -27,9 +27,12 @@ export const STEP_VIEW_STATES = ['not_started', ...STEP_RUN_STATES] as const;
 export const StepViewStateSchema = z.enum(STEP_VIEW_STATES);
 export type StepViewState = z.infer<typeof StepViewStateSchema>;
 
-/** Vì sao bước `notes: true` bị bỏ qua (F15 R34, R36). `team`: nhóm tắt, hoặc app không đọc được ràng buộc của nhóm. */
-export const NOTES_OFF_REASONS = ['no_project', 'team', 'project', 'from_pr', 'budget'] as const;
-/** Chỉ có khi cần nói với người dùng: bước bị bỏ qua, hoặc lưu không hết vì session đã đủ ghi nhớ. */
+/**
+ * Vì sao ghi nhớ của bước không được lưu (F15 R34, R36): bước `skipped`, hoặc bước vẫn chạy mà app không lưu.
+ * `team`: nhóm tắt, hoặc app không đọc được ràng buộc của nhóm. `save_failed`: app gặp lỗi lúc lưu, bước vẫn đạt.
+ */
+export const NOTES_OFF_REASONS = ['no_project', 'team', 'project', 'from_pr', 'budget', 'save_failed'] as const;
+/** Chỉ có khi cần nói với người dùng: ghi nhớ không được lưu, hoặc lưu không hết vì session đã đủ ghi nhớ. */
 const StepNotesSchema = z.union([z.strictObject({ off: z.enum(NOTES_OFF_REASONS) }), z.strictObject({ saved: count, extra: count.positive() })]);
 
 /**
