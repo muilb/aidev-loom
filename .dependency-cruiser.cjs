@@ -37,8 +37,6 @@ const SERVICE_DEPS = {
   'workflow-kit': ['workflow-library'],
   // ADR-040: mục lục của repo; đọc git qua cổng do engine-host nối.
   'repo-outline': [],
-  // ADR-043: ghi nhớ tạm và bài học; git đi qua cổng do engine-host nối.
-  'memory-notes': [],
   // ADR-027: phần finding tách từ `review`; hai phần không gọi nhau.
   findings: [],
   config: ['settings', 'config-trust'],
@@ -47,6 +45,8 @@ const SERVICE_DEPS = {
   // Q1-F15-1 (plan F15 §7), ADR-018 §2: service-memory chỉ import phần truy xuất (project / cấu hình đọc qua cổng của lõi).
   memory: ['memory-retrieval'],
   'memory-retrieval': [],
+  // ADR-043 §7: ghi nhớ tạm và bài học; đọc kho bằng bộ đọc của `memory`, gói đó không import ngược lại.
+  'memory-notes': ['memory', 'memory-retrieval'],
   // ADR-019 §2: cổng tạo session, tin cậy, provider đi qua port do engine-host nối.
   board: ['station-link', 'board-claims', 'board-take', 'board-plan', 'board-drafts'],
   // ADR-024: phần máy tự lấy thẻ tách từ `board`; chỉ đọc trạng thái nối và cách phân loại lỗi.

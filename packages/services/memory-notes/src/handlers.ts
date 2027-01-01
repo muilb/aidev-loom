@@ -1,7 +1,8 @@
 // Lệnh và query của ghi nhớ trên máy này (F15 §6): xem, thêm, sửa, bỏ, lấy lại.
 import { ApiFailure, apiError, type MemoryNote, type MemoryNoteContent } from '@aidev/contracts';
 import { type KernelRouter, readSessionRow } from '@aidev/kernel';
-import { cleanContent, repoPath } from './clean.ts';
+import { cleanContent } from './clean.ts';
+import { repoPath } from './files/paths.ts';
 import { createNoteStore } from './store.ts';
 
 const notFound = (what: string): never => {

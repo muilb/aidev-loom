@@ -1,5 +1,6 @@
 // Làm sạch chữ của ghi nhớ trước khi lưu (F15 R36): bỏ khối code, che khoá, rồi mới cắt. Che trước khi cắt, vì nửa cái khoá thì bộ che không nhận ra.
 import { MEMORY_NOTE_LIMITS as MAX, MemoryAgentNoteSchema, redactSecrets, type MemoryNoteContent } from '@aidev/contracts';
+import { repoPath } from './files/paths.ts';
 
 /** Mở ở đâu cũng tính, kể cả giữa dòng; không có dấu đóng thì bỏ tới hết chữ. */
 const CODE_BLOCK = /(`{3,}|~{3,})[\s\S]*?(?:\1|$)/g;
@@ -12,14 +13,6 @@ function clip(s: string, max: number): string {
 
 const clean = (s: string): string => redactSecrets(s.replace(CODE_BLOCK, '\n')).replace(/\n{3,}/g, '\n\n').trim();
 const line = (s: string): string => clean(s).replace(/\s+/g, ' ');
-
-/** Đường dẫn trong repo, hoặc null: tuyệt đối, có `..`, thuộc `.aidev/`, hay có khoá thì bỏ. Không kiểm có file hay không. */
-export function repoPath(raw: string): string | null {
-  const p = raw.trim().replaceAll('\\', '/').replace(/^(?:\.\/)+/, '');
-  if (p === '' || p.length > MAX.path || /^(?:\/|~|[a-z][a-z0-9+.-]*:)|\p{Cc}/iu.test(p)) return null;
-  const parts = p.split('/');
-  return parts.includes('..') || parts[0]?.toLowerCase() === '.aidev' || redactSecrets(p) !== p ? null : p;
-}
 
 /** Tag bắt đầu bằng `outcome` là của app (R39). */
 const tagsOf = (tags: readonly string[]): string[] =>

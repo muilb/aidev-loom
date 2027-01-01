@@ -2,10 +2,11 @@
 import { evalWhen, isAgentStep, MEMORY_NOTE_LIMITS, parseWhen, StepRunReasonSchema, stepTakesNotes, type WorkflowStep } from '@aidev/contracts';
 import { type KernelServices, type NotesPort, pinOf, readSnapshot, requireSessionRow, rowBudget, rowUsage, type SessionRow, type Snapshot } from '@aidev/kernel';
 import { agentNotes } from './clean.ts';
+import { usableNotePaths } from './files/paths.ts';
 import type { NoteStore } from './store.ts';
 
-/** Commit hiện tại của session và những đường dẫn khớp ít nhất một file ở đó. null = session không có worktree. */
-export type SessionFiles = (sessionId: string, paths: readonly string[]) => Promise<{ commit: string; paths: readonly string[] } | null>;
+/** Commit hiện tại của session và mọi file ở đó. null = session không có worktree. */
+export type SessionFiles = (sessionId: string) => Promise<{ commit: string; files: readonly string[] } | null>;
 
 export interface NotesPortDeps {
   services: Pick<KernelServices, 'db' | 'events'>;
@@ -70,16 +71,16 @@ export function createNotesPort({ services: { db }, store, files, onError }: Not
       const { projectId } = row;
       const notes = projectId !== null && offReason(row, snap) === null ? agentNotes(output) : null;
       if (notes === null || projectId === null) return null;
-      const at = notes.length === 0 ? null : await files(row.id, notes.flatMap((n) => n.paths)).catch((err: unknown) => {
-        onError(err);
+      const at = notes.length === 0 ? null : await files(row.id).catch((err: unknown) => {
+        onError(err); // ghi nhớ vẫn đáng lưu khi thiếu commit và đường dẫn
         return null;
       });
-      const known = new Set(at?.paths);
+      const ready = await Promise.all(notes.map(async (n) => ({ ...n, paths: n.paths.length > 0 ? await usableNotePaths(n.paths, at?.files ?? []) : [] })));
       return (emit) => {
         store.clearStep(row.id, step.id);
-        const save = notes.slice(0, Math.max(0, MEMORY_NOTE_LIMITS.perSession - store.kept(row.id)));
+        const save = ready.slice(0, Math.max(0, MEMORY_NOTE_LIMITS.perSession - store.kept(row.id)));
         const from = { projectId, sessionId: row.id, stepRunId, origin: 'agent' as const, stepId: step.id, cardId: store.cardOf(row.id), commit: at?.commit ?? null };
-        for (const n of save) store.add({ ...from, content: { ...n, paths: n.paths.filter((p) => known.has(p)) } });
+        for (const n of save) store.add({ ...from, content: n });
         const extra = notes.length - save.length;
         if (notes.length > 0) emit({ type: 'memory_noted', actor: 'system', sessionId: row.id, payload: { count: save.length, by: 'agent', stepRunId, ...(extra > 0 ? { extra } : {}) } });
       };

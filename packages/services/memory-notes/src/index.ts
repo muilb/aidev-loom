@@ -1,4 +1,9 @@
-/** @aidev/service-memory-notes — ghi nhớ tạm của session, chưa ai duyệt, không vào prompt của agent nào (F15 R34–R41, ADR-043). */
+// @aidev/service-memory-notes — ghi nhớ tạm và bài học (F15 §4.5, ADR-043 §7).
+export { lessonBody } from './files/body.ts';
+export { usableNotePaths } from './files/paths.ts';
+export { buildLessonFiles } from './files/plan.ts';
+export { suggestId, suggestSummary, suggestType } from './files/suggest.ts';
+export type { LessonAction, LessonChoice, LessonFile, LessonIssue, LessonLang, LessonNote, LessonPlan, LessonStore, LessonStamp } from './files/types.ts';
 export { cleanContent } from './clean.ts';
 export { registerMemoryNoteHandlers } from './handlers.ts';
 export { createNotesPort, type NotesPortDeps, type SessionFiles } from './port.ts';
