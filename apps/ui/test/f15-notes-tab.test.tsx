@@ -418,6 +418,23 @@ it('AC-10-71: trang project đã mở từ trước; bị chặn vì origin ở 
   expect(t.sent('project.fetch')).toEqual([]);
 });
 
+it('AC-10-71: bấm "Tạo PR lại" mà vẫn bị chặn vì origin → đọc lại sức khoẻ project lần nữa', async () => {
+  const blocked = () => { throw new ApiFailure(apiError('conflict', 'x', { reason: 'push_failed', details: { branch: 'aidev/an/memory-7', cause: 'remote_changed' } })); };
+  const t = await open({ notes: [note(1)], pr: blocked }, createFakeProjects().handlers);
+  await t.user.click(screen.getByRole('button', { name: 'Projects' }));
+  await screen.findByRole('heading', { level: 1, name: 'Projects' }, { timeout: 5000 });
+  await waitFor(() => expect(t.sent('projects.health').length).toBeGreaterThan(0));
+  await t.user.click(screen.getByRole('button', { name: 'Memory' }));
+  await t.preview('Bài 1');
+  const before = t.sent('projects.health').length;
+  await t.user.click(button('Tạo PR'));
+  await waitFor(() => expect(t.sent('projects.health').length).toBeGreaterThan(before));
+  const first = t.sent('projects.health').length;
+  await t.user.click(button('Tạo PR lại'));
+  await screen.findByRole('alert');
+  await waitFor(() => expect(t.sent('projects.health').length).toBeGreaterThan(first));
+});
+
 it('AC-10-71, R39: origin khác địa chỉ project đã ghi nhận → nói lý do và cách đi tiếp, cả khi bấm lại vẫn bị chặn; lỗi đẩy khác thì không có câu đó', async () => {
   const blocked = () => { throw new ApiFailure(apiError('conflict', 'x', { reason: 'push_failed', details: { branch: 'aidev/an/memory-7', cause: 'remote_changed' } })); };
   const t = await open({ notes: [note(1)], pr: blocked });

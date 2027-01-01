@@ -58,6 +58,18 @@ describe('địa chỉ của `origin`', () => {
     expect(shownAddress(url)).toBe(shown);
   });
 
+  it('CodeCommit: đọc từ git giữ tên profile khi ghi; profile khác là địa chỉ khác, mật khẩu thì vẫn bỏ', async () => {
+    const cc = (profile: string) => `codecommit::ap-northeast-1://${profile}@app`;
+    const read = async () => originRecord((await readOrigin(git, repo)) ?? { fetch: [], push: [] });
+    await git.run(repo, ['remote', 'add', 'origin', cc('nhom-a')]);
+    const kept = await read();
+    expect(kept).toEqual({ fetch: [cc('nhom-a')], push: [cc('nhom-a')] });
+    await git.run(repo, ['config', 'remote.origin.pushurl', cc('nhom-b')]);
+    expect(originMatches(await read(), kept)).toBe(false);
+    await git.run(repo, ['config', 'remote.origin.pushurl', 'codecommit::ap-northeast-1://an:mat@app']);
+    expect((await read()).push).toEqual(['codecommit::ap-northeast-1://app']);
+  });
+
   it('bản băm không chứa địa chỉ, và khác nhau theo base của session', () => {
     const at = { fetch: ['https://dev:matkhau@git.example.test/a.git'], push: [ORIGIN] };
     expect(originHash(BASE, at)).toMatch(/^[0-9a-f]{64}$/);

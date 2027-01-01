@@ -663,7 +663,7 @@
         "too_recent": "session kết thúc chưa đủ số ngày",
         "base_branch": "đang là branch base của project"
       },
-      "remoteChanged": "Chưa xoá branch nào: địa chỉ origin của repo khác địa chỉ project đã ghi nhận. Nếu bạn tự đổi origin hay repo đã chuyển địa chỉ, hãy xác nhận địa chỉ mới ở tab Tổng quan rồi xoá lại. Nếu không phải bạn đổi, hãy trả origin về địa chỉ cũ."
+      "remoteChanged": "Chưa xoá branch nào: địa chỉ origin của repo khác địa chỉ project đã ghi nhận. Hãy xác nhận địa chỉ mới ở tab Tổng quan rồi xoá lại, hoặc trả origin về địa chỉ cũ."
     },
     "openWindow": "Mở project trong cửa sổ mới"
   },

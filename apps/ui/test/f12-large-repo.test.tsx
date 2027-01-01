@@ -214,8 +214,11 @@ describe('Tab Repo lớn (T-12-32, F12 R3d)', () => {
     await env.user.click(screen.getByRole('button', { name: 'Dọn branch trên remote…' }));
     await env.user.click(await screen.findByRole('checkbox', { name: /aidev\/dev\/1-s1/ }));
     await env.user.click(screen.getByRole('button', { name: 'Xoá 1 branch đã chọn…' }));
+    const health = () => env.engine.calls.filter((c) => c.name === 'projects.health').length;
+    const before = health();
     await env.user.click(within(screen.getByRole('group', { name: /Xoá 1 branch trên remote/ })).getByRole('button', { name: 'Xoá trên remote' }));
     expect((await screen.findByRole('alert')).textContent).toMatch(/^Chưa xoá branch nào: địa chỉ origin của repo khác.*xác nhận địa chỉ mới ở tab Tổng quan/);
+    await waitFor(() => expect(health()).toBeGreaterThan(before)); // đọc lại địa chỉ để tab Tổng quan hiện ô xác nhận ngay
   });
 
   it('F10 R9: chọn quá giới hạn (200 branch) → báo giới hạn, nút xoá khoá; bỏ bớt một → xoá được', async () => {

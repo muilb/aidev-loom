@@ -55,7 +55,7 @@ export function MadeStep({ projectId, made, explain, onMade, onDone }: { project
   const [error, setError] = useState<string | null>(null);
   const box = useRef<HTMLElement>(null);
   useEffect(() => void box.current?.focus(), []);
-  useEffect(() => void (made.cause === 'remote_changed' && originBlocked()), [made, originBlocked]);
+  useEffect(() => void (!made.out && made.cause === 'remote_changed' && originBlocked()), [made, originBlocked]);
   const again = async () => {
     setBusy(true);
     setError(null);
