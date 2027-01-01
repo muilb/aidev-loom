@@ -3,8 +3,8 @@
 | Task | Mô tả | AC / INV | Phụ thuộc | Luồng | Trạng thái |
 |---|---|---|---|---|---|
 | T-06-01 | `steps/agent`: dựng message đầu (R1, chưa feedback / memory), gọi provider, map event, `output` của lượt (R7); giữ phần đầu prompt ổn định (R13) | AC-06-23 | M0 | A | done |
-| T-06-02 | Transcript JSONL qua bộ che secret; `agent_turns` (4 loại token + `costUsd`, chống cộng đôi message trùng id); cache % cho thẻ lượt | AC-06-07, AC-06-08, AC-06-24, INV-12 | T-06-01 | A | done |
-| T-06-03 | Lỗi: `transient` thử lại 2 lần, `auth` → `provider_auth` + gợi ý đăng nhập, `max_turns`, `rate_limited` (chờ, event `agent_rate_limited`) / `quota` | AC-06-05, AC-06-21, AC-06-22, AC-06-33 | T-06-01 | A | done |
+| T-06-02 | Transcript JSONL qua bộ che secret; `agent_turns` (4 loại token + `costUsd`, chống cộng đôi message trùng id); cache % cho thẻ lượt | AC-06-07, AC-06-08, AC-06-24, INV-12 | T-06-01 | A | done (#1202: bù test) |
+| T-06-03 | Lỗi: `transient` thử lại 2 lần, `auth` → `provider_auth` + gợi ý đăng nhập, `max_turns`, `rate_limited` (chờ, event `agent_rate_limited`) / `quota` | AC-06-05, AC-06-21, AC-06-22, AC-06-33 | T-06-01 | A | done (#1202: bù test) |
 | T-06-04 | `kernel/guard` Phase 1: profile → nhạy cảm → `readScope` (worktree = thư mục project với chat, R9b); event `tool_blocked` | AC-06-01, AC-06-13, AC-06-14, AC-06-19, INV-13 | T-06-01 | A | done |
 | T-06-05 | Nén tự động trong bước: `compacted` → event `agent_compacted` (R16); file phiên SDK: `persistSession: false` cho bước read-only không `continue_session` (R17) | AC-06-26, AC-06-27 | T-06-02 | A | done |
 | T-06-06 | Env sạch ở tầng step (allowlist 02 §5, kiểm `GH_TOKEN` không lọt) + registry nhận provider thứ ba chỉ bằng một dòng `register` | AC-06-06, AC-06-10 | T-06-01, T-04-16 | A | done |
@@ -78,8 +78,12 @@ Bốn task theo thứ tự. T-06-63 độc lập với T-06-61, T-06-62. Làm sa
 
 | ID | Việc | AC / INV | Phụ thuộc | Mức | Trạng thái |
 |---|---|---|---|---|---|
-| T-06-61 | Contracts và validate của `fail_when`: trường ở phong bì bước, nguồn finding `agent:<id bước>`, quy tắc 10 và lưu ý `findings_not_used` ở nạp file, Xem trước, tạo session; chữ lỗi VI/JA | AC-06-43, AC-06-48, AC-06-53 | T-07-09 | 2 | done (#1068, #1097) |
-| T-06-62 | Chạy `fail_when`: xét điều kiện sau khi output đúng khuôn, tách finding, finding dự phòng, bỏ qua, kẹt; kịch bản engine thật bằng yml viết riêng cho test | AC-06-41, 42, 44…47, 52, INV-10, INV-18 | T-06-61 | 2 | done (#1097) |
+| T-06-61 | Contracts và validate của `fail_when`: trường ở phong bì bước, nguồn finding `agent:<id bước>`, quy tắc 10 và lưu ý `findings_not_used` ở nạp file, Xem trước, tạo session; chữ lỗi VI/JA | AC-06-43, AC-06-48, AC-06-53 | T-07-09 | 2 | done (#1068, #1097, #1202) |
+| T-06-62 | Chạy `fail_when`: xét điều kiện sau khi output đúng khuôn, tách finding, finding dự phòng, bỏ qua, kẹt; kịch bản engine thật bằng yml viết riêng cho test | AC-06-41, 42, 44…47, 52, INV-10, INV-18 | T-06-61 | 2 | done (#1097, #1202) |
 | T-06-63 | `changes`: quy tắc 11, lưu ý `changes_not_committed`, đưa hàm đọc diff của bước `review` ra dùng chung, khối trong message đầu, mốc `round` | AC-06-49…51, 54, INV-06, INV-08 | T-07-09 | 2 | done (#1097) |
 | T-06-64 | Màn hình: finding của bước `agent` ở tab Kiểm tra, chữ thẻ lỗi; mục hướng dẫn "tự viết bước soát bằng yml" kèm file mẫu có test nạp được | — | T-06-62, T-06-63 | 1 | done (#1097) |
 | T-06-65 | Lỗi còn mở của chính bước vào prompt (R20), `ref` trong khuôn `findings`: dùng lại câu truy vấn và cách nối `ref` của bước `review`, không viết bản thứ hai; sửa file mẫu và câu về `round` ở `huong-dan-buoc-soat.md`. Không migration. Chờ Owner duyệt đặc tả | AC-06-55…59, INV-18 | T-06-62, T-06-63 | 2 | done (#1079, #1117) |
+| T-06-66 | **Claude tự nén giữa bước thì không mất đề bài**: giữ lại yêu cầu, ý chấp nhận và vấn đề đang sửa; phần giữ lại đi qua bộ lọc chữ và có trần độ dài | R5 | — | 2 | doing (#1207) |
+| T-06-67 | Màn session với Claude: nút đăng nhập khi mất đăng nhập, phần trăm cache, số token trên vạch nén | AC-06-21, AC-06-24, AC-06-26 | — | 1 | doing (chờ trần dung lượng #1138) |
+| T-06-68 | Xoá session thì dọn cả file phiên của lượt lỗi hay bị dừng; chỉ xoá file do app tự tạo, không đụng file phiên người dùng tạo ngoài app | — | T-06-05 | 2 | doing |
+| T-06-69 | Nút thử model: thử xong thì xoá đúng file phiên của lượt thử, vì Codex luôn ghi file phiên (Duet giao 2026-12-31). Lượt thử bị lỗi giữa chừng cần `provider_session` của T-06-68 | R17, AC-06-27 | T-06-43 | 2 | doing (#1216) |

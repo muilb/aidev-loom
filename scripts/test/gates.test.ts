@@ -55,6 +55,7 @@ describe('size-check', () => {
       'packages/event-log': 800,
       'packages/services/project': 1600,
       'packages/services/project-cleanup': 300,
+      'packages/services/workspace-precheck': 300,
       'packages/services/project-checks': 800,
       'packages/services/checks-detect': 400,
       'packages/services/views': 1000,

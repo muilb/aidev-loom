@@ -3,7 +3,7 @@ import path from 'node:path';
 import { ApiFailure, apiError, DEFAULT_PROJECT_SETTINGS, type ApiOutput, type ApiErrorCode, type REGISTER_WARNINGS } from '@aidev/contracts';
 import { eventText, type KernelServices } from '@aidev/kernel';
 import type { RepoInspection, RepoInspector } from './repo-port.ts';
-import { type ProjectMeta, type ProjectRow, type ProjectStore, newUlid, redactRemote, reviewMeta, teamRefOf, toProject } from './store.ts';
+import { type ProjectMeta, type ProjectRow, type ProjectStore, isUsable, newUlid, redactRemote, reviewMeta, teamRefOf, toProject } from './store.ts';
 import type { ConfigGitPort } from './trust-config.ts';
 import { readTrustReview } from './trust-read.ts';
 import { usableBranch } from './branch.ts';
@@ -43,6 +43,14 @@ function warningsOf(info: OkInspection): RegisterWarning[] {
   return w;
 }
 
+/** Dòng của đúng thư mục này. Đang có trong app → báo trùng; dữ liệu đã lưu hỏng nên bị ẩn → lỗi riêng, vì người dùng không thấy project nào để mở. */
+function savedRow(store: ProjectStore, root: string): ProjectRow | undefined {
+  const row = store.findByPath(root);
+  if (row && !isUsable(row)) throw projectFail('conflict', 'Dữ liệu đã lưu của project này bị hỏng', { reason: 'saved_project_invalid' });
+  if (row && row.meta.removedAt === null) throw projectFail('conflict', 'Project đã có trong app', { reason: 'duplicate', details: { projectId: row.id, path: row.path } });
+  return row;
+}
+
 export async function registerProject(
   services: Pick<KernelServices, 'events' | 'now'>,
   store: ProjectStore,
@@ -52,10 +60,7 @@ export async function registerProject(
 ): Promise<ApiOutput<'project.register'>> {
   const dir = path.resolve(input.path);
   const info = validBranches(assertRegistrable(await repo.inspect(dir), dir));
-  const existing = store.findByPath(info.root);
-  if (existing && existing.meta.removedAt === null) {
-    throw projectFail('conflict', 'Project đã có trong app', { reason: 'duplicate', details: { projectId: existing.id, path: existing.path } });
-  }
+  savedRow(store, info.root);
   const warnings = warningsOf(info);
 
   // Fetch branch mặc định một lần để đọc cấu hình nhóm (F12 R1, 02 §3.9). `origin` vừa không trả lời thì không fetch: chỉ chờ thêm tới hết hạn
@@ -99,10 +104,7 @@ export async function registerProject(
 
   const row = services.events.transact((emit): ProjectRow => {
     // Kiểm trùng lại trên bảng hiện tại: hai lần đăng ký cùng thư mục chạy song song (cùng chờ git) chỉ một lần thắng.
-    const current = store.findByPath(info.root);
-    if (current && current.meta.removedAt === null) {
-      throw projectFail('conflict', 'Project đã có trong app', { reason: 'duplicate', details: { projectId: current.id, path: current.path } });
-    }
+    const current = savedRow(store, info.root);
     // Đăng ký lại project đã gỡ (F12 R4): giữ id cũ để session cũ gắn lại đúng thư mục.
     const r: ProjectRow = current
       ? { ...current, name, path: info.root, meta }

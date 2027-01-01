@@ -241,6 +241,38 @@ describe('service-agents — agent.testModel (AC-12-33 phía engine)', () => {
     expect(claude.runs[0]).toMatchObject({ model: 'claude-opus-x', profile: 'none', persistSession: false, limits: { maxTurns: 1 } });
   });
 
+  it('F06 R17: thử xong thì xoá đúng file phiên của lượt thử; xoá lỗi không làm hỏng kết quả; lượt không mở phiên thì không xoá gì', async () => {
+    const { claude } = setup();
+    const deleted: (readonly string[])[] = [];
+    const errors: unknown[] = [];
+    const run = () => testModel(env.services as never, { provider: 'claude', model: 'opus' }, 1000, (e) => errors.push(e));
+    let bytes = 9;
+    claude.sessionFilesSize = () => Promise.resolve({ bytes });
+    claude.deleteSessionFiles = (ids) => (deleted.push(ids), Promise.resolve({ deleted: 1 }));
+    claude.script = [{ type: 'done', sdkSessionId: 'phien-thu', finalText: 'OK' }];
+    expect(await run()).toMatchObject({ ok: true });
+    await expect.poll(() => deleted).toEqual([['phien-thu']]);
+    expect(errors).toEqual([]);
+
+    // Như Codex: xoá hỏng thì đếm 0 chứ không ném lỗi.
+    claude.deleteSessionFiles = () => Promise.resolve({ deleted: 0 });
+    expect(await run()).toMatchObject({ ok: true });
+    await expect.poll(() => errors.map(String)).toEqual([expect.stringContaining('không xoá được file phiên')]);
+
+    // Provider không lưu phiên nên không có file: không gọi xoá, không ghi nhật ký.
+    bytes = 0;
+    claude.deleteSessionFiles = (ids) => (deleted.push(ids), Promise.resolve({ deleted: 0 }));
+    expect(await run()).toMatchObject({ ok: true });
+    await new Promise((r) => setTimeout(r, 20));
+    expect([deleted.length, errors.length]).toEqual([1, 1]);
+
+    bytes = 9;
+    claude.script = [{ type: 'error', code: 'model_unavailable', message: 'x', retryable: false }];
+    expect(await run()).toMatchObject({ ok: false });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(deleted).toHaveLength(1);
+  });
+
   it('AC-06-18, 02 §7.3: thử model theo phạm vi đọc cấp app — worktree → không gọi provider không ép được phạm vi, nêu lý do; unrestricted → gọi', async () => {
     const { codex } = setup();
     codex.script = [{ type: 'done', sdkSessionId: 's', finalText: 'OK' }];
