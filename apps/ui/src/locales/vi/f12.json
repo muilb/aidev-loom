@@ -166,8 +166,8 @@
           "link": "chỉ có link"
         },
         "fallback": {
-          "gh": "Máy chưa cài hoặc chưa đăng nhập gh thì app chỉ đưa link.",
-          "command": "Lệnh chưa được tin cậy hoặc chạy lỗi thì app chỉ đưa link."
+          "gh": "Máy chưa cài gh, hoặc gh chạy không tạo được PR (ví dụ chưa đăng nhập), thì app chỉ đưa link.",
+          "command": "Lệnh chưa được tin cậy, chạy lỗi, quá giờ hoặc không in link PR dùng được thì app chỉ đưa link."
         },
         "guessed": "App đoán loại host theo địa chỉ remote.",
         "unreadable": "Không đọc được file project trong .aidev/."

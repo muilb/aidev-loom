@@ -43,8 +43,8 @@ describe('dòng "Tạo PR" ở tab Tổng quan (T-10-30)', () => {
   });
 
   it.each<[PrConfigView['method'], string | null]>([
-    ['gh', 'Máy chưa cài hoặc chưa đăng nhập gh thì app chỉ đưa link.'],
-    ['command', 'Lệnh chưa được tin cậy hoặc chạy lỗi thì app chỉ đưa link.'],
+    ['gh', 'Máy chưa cài gh, hoặc gh chạy không tạo được PR (ví dụ chưa đăng nhập), thì app chỉ đưa link.'],
+    ['command', 'Lệnh chưa được tin cậy, chạy lỗi, quá giờ hoặc không in link PR dùng được thì app chỉ đưa link.'],
     ['link', null],
   ])('F10 R6: cách tạo `%s` → nói khi nào chỉ còn link', async (method, text) => {
     const { git, row } = await rowOf({ host: 'github', resolvedHost: 'github', method, ...(method === 'command' ? { create: ['tao-pr'] } : {}) });
