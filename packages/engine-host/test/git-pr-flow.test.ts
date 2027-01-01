@@ -20,7 +20,7 @@ import { parse } from 'yaml';
 import { killAll, waitDead } from '../../adapters/process/test/helpers.ts';
 import type { Engine, EngineGit } from '../src/index.ts';
 import { fixture, pushCommits } from './git-fixture.ts';
-import { tempHome } from './helpers.ts';
+import { tempHome, worktreeStatus } from './helpers.ts';
 
 /** Hạn của lệnh tạo PR trong test quá giờ; vắng = hạn thật (120 giây). */
 const prLimit = vi.hoisted((): { ms?: number } => ({}));
@@ -295,7 +295,7 @@ describe('engine-host — git.pr sau commit → check → policy (T-10-11, F10 R
     expect(create?.stdin).toContain('## Xung đột với base');
     expect(create?.stdin).toContain('`a.ts`');
     expect(fs.readFileSync(path.join(s.ws().path, 'a.ts'), 'utf8')).toBe('export const a = 2;\n');
-    expect(git(s.ws().path, 'status', '--porcelain')).toBe('');
+    expect(worktreeStatus(s.ws().path)).toBe('');
     // T-01-09, AC-01-13 (engine): cây mang branch của worktree và URL PR `https://` từ output git.pr.
     expect(await s.treeNode()).toEqual({ branch: s.ws().branch, prUrl: PR_URL });
     // T-03-08, AC-03-14 (engine): `session.get` qua router thật mang cùng branch / PR, base đã tiến + file xung đột.
@@ -576,7 +576,7 @@ describe('engine-host — kịch bản git.pr trên remote bare + gh giả (T-10
     expect(c2?.stdin).toContain('`a.ts`');
     // Không merge / rebase vào worktree.
     expect(fs.readFileSync(path.join(s2.ws().path, 'a.ts'), 'utf8')).toBe('export const a = 4;\n');
-    expect(git(s2.ws().path, 'status', '--porcelain')).toBe('');
+    expect(worktreeStatus(s2.ws().path)).toBe('');
     expect(git(s2.ws().path, 'rev-list', '--count', `${pr1.pushedSha}..HEAD`)).toBe('1');
   }, 180_000);
 
