@@ -215,7 +215,7 @@ describe('NewSessionDialog (T-02-03)', () => {
     const env = setup({ unresolvedRoles: ['assistant'] });
     await openDialog(env);
     await env.user.type(requestBox(), 'hỏi');
-    expect(await screen.findByText('Không có agent dùng được cho vai trò: assistant.')).toBeTruthy();
+    expect(await screen.findByText('Không có agent dùng được cho vai trò: assistant. Vào Cài đặt › Agent để chọn agent khác cho vai trò đó, hoặc đăng nhập agent đang dùng.')).toBeTruthy();
     expect(startButton().getAttribute('aria-disabled')).toBe('true');
     expect(screen.getByText(/bỏ qua claude \/ sonnet: chưa đăng nhập/)).toBeTruthy();
     expect(screen.getByText('Mức A — agent có quyền như tài khoản của bạn')).toBeTruthy();
