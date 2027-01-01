@@ -120,10 +120,9 @@ const RETRY_MS = 30 * 60_000;
 export function createAccept({ db, events, now }: BoardServices, deps: BoardDeps, mirror: Mirror) {
   const read = (cardId: string): AcceptRow | undefined => db.prepare(ACCEPTED_SQL).get<AcceptRow>(cardId);
   const previous: Previous = (projectId, card) => previousSession(db, projectId, card);
-  /** Chỉ cỡ M đổi tham số của session (R7), nên các cỡ khác dùng chung lần tra. */
   const flowKey = (projectId: string, card: Card): string => `${card.workflow} ${card.size === 'M'} ${card.rework.length > 0} ${previous(projectId, card) ?? ''}`;
 
-  /** Mỗi workflow chỉ tra một lần (thẻ cỡ M tra riêng), dù nhiều thẻ cùng dùng; lần sửa thì tra ở commit của session trước. */
+  /** Mỗi workflow chỉ tra một lần (thẻ cỡ M tra riêng vì tham số khác, R7), dù nhiều thẻ cùng dùng; lần sửa thì tra ở commit của session trước. */
   async function plans(projectId: string, cards: readonly Card[]): Promise<Plans> {
     const asked = [...new Map(cards.map((c) => [flowKey(projectId, c), c]))];
     const found = new Map(await Promise.all(asked.map(async ([key, c]) => [key, await planOf(deps, projectId, c, previous(projectId, c))] as const)));
