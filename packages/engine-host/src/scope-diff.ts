@@ -1,7 +1,7 @@
 // Diff đã commit của session cho điểm `approval.scope_drift` (T-14-10, F14 R13, F09 R10): danh sách file + patch, đọc bằng
 // `adapters/git` với `gitDir` đã ghim. File nhạy cảm (02 §7.3) chỉ có tên, không có nội dung. Che secret theo mẫu, khung dữ liệu
 // và trần `maxStateChars` do `service-decisions` làm sau; ở đây chỉ chặn trước những gì bộ che đó không nhận ra (khoá PEM).
-import { type GitClient, rangePatch, type RawDiffEntry, readDiff } from '@aidev/adapter-git';
+import { type GitClient, type RangeDiff, type RawDiffEntry, withRangeDiff } from '@aidev/adapter-git';
 import { type AbortSignalLike, type Db, DECISION_STATE_CHARS, REDACTED, type ReviewUnseen } from '@aidev/contracts';
 import { sensitiveRepoPath } from '@aidev/kernel';
 import { hideLfsPointers, type ScopeDiffPort } from '@aidev/steps';
@@ -45,8 +45,10 @@ const cap = (s: string, max: number): string => (s.length <= max ? s : s.slice(0
  * giấu và file nhị phân thì không tính); `unseen`: các file đó. File ở LFS chỉ có câu báo (T-07-24). Chưa che khoá theo mẫu (`redactSecrets`).
  */
 export async function diffText(git: GitClient, dir: string, from: string, to: string, o: { maxChars: number; signal?: AbortSignalLike }): Promise<{ text: string; truncated: boolean; unseen?: ReviewUnseen }> {
-  const read = o.signal ? { signal: o.signal } : {};
-  const entries = await readDiff(git, dir, from, to, read);
+  return withRangeDiff(git, dir, { from, to }, o.signal ? { signal: o.signal } : {}, (diff) => textOf(diff, o.maxChars));
+}
+
+async function textOf({ entries, patch: read }: RangeDiff, maxChars: number): Promise<{ text: string; truncated: boolean; unseen?: ReviewUnseen }> {
   if (entries.length === 0) return { text: '', truncated: false };
   const more = entries.length > MAX_LISTED ? `\n… +${entries.length - MAX_LISTED} files` : '';
   const list = entries.slice(0, MAX_LISTED).map(line).join('\n') + more;
@@ -64,9 +66,9 @@ export async function diffText(git: GitClient, dir: string, from: string, to: st
     }
     show.push(...paths);
   }
-  const patch = show.length > 0 ? await rangePatch(git, dir, { from, to }, { show, hide }, read) : '';
+  const patch = show.length > 0 ? await read({ show, hide }) : '';
   const text = dropKeys(patch ? `${list}\n\n${hideLfsPointers(patch)}` : list);
-  const kept = cap(text, o.maxChars);
+  const kept = cap(text, maxChars);
   if (!truncated && patch !== null && kept.length === text.length) return { text, truncated: false };
   const wanted = entries.filter((e) => !hidden(e) && e.added !== null && e.deleted !== null);
   const unseen = unseenFiles({ total: entries.length, wanted, shown: new Set(patch === null ? [] : show), text, kept: kept.length });
@@ -78,15 +80,15 @@ export const scopeDiffText = async (git: GitClient, dir: string, from: string, t
 
 export interface ScopeDiffDeps {
   onError?: ((err: unknown) => void) | undefined;
-  /** Jev có được hỏi không; hỏi trước khi chạy git. */
-  isOn(): boolean | Promise<boolean>;
+  /** Câu trả lời của Jev có dùng được không; hỏi trước khi chạy git. */
+  willAnswer(): boolean | Promise<boolean>;
 }
 
-export function scopeDiffPort(db: Db, git: GitClient, sessionId: string, { onError, isOn }: ScopeDiffDeps): ScopeDiffPort {
+export function scopeDiffPort(db: Db, git: GitClient, sessionId: string, { onError, willAnswer }: ScopeDiffDeps): ScopeDiffPort {
   const pinned = pinnedSession(db, git, sessionId);
   return async (from, to, signal) => {
     // Lỗi khi đọc cài đặt: không đọc diff, `ctx.decide.ask` gặp lại đúng lỗi đó và ghi vào bản ghi.
-    if (!(await Promise.resolve().then(isOn).catch(() => false))) return null;
+    if (!(await Promise.resolve().then(willAnswer).catch(() => false))) return null;
     const p = pinned();
     const late = AbortSignal.timeout(SCOPE_DIFF_TIMEOUT_MS);
     const since = performance.now();
