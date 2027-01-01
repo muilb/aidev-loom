@@ -59,6 +59,7 @@ export function useNoteCommands(projectId: string) {
     again,
     save: (noteId: string, content: MemoryNote['content'], rev: number, lesson?: MemoryNote['lesson']) =>
       run(() => engine.call('memory.note.save', { projectId, noteId, rev, content, ...(lesson === undefined ? {} : { lesson }) })),
+    add: (content: MemoryNote['content'], source: string) => run(() => engine.call('memory.note.save', { projectId, content, ...(source === '' ? {} : { lesson: { source } }) })),
     drop: (noteId: string) => run(() => engine.call('memory.note.drop', { projectId, noteId })),
     toStation: (noteId: string, rev: number) => run(() => engine.call('memory.note.toStation', { projectId, noteId, rev })),
     restore: (noteId: string) => run(() => engine.call('memory.note.restore', { projectId, noteId })),

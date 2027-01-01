@@ -210,6 +210,12 @@ it('thêm, sửa, bỏ, lấy lại: bản cũ hơn thì báo, chữ người g�
   expect(edited.note).toMatchObject({ rev: 2, content: { title: 'sửa lại' }, lesson: { summary: 'Nhớ gọi X' } });
   expect((await save({ noteId, rev: 1, content })).error).toMatchObject({ code: 'conflict', reason: 'rev' });
   expect((await save({ content: { ...content, paths: ['../x'] } })).error).toMatchObject({ code: 'validation_failed', fieldErrors: { paths: 'not_in_repo' } });
+  // Nguồn theo cùng luật, cả khi thêm lẫn khi sửa; sai thì không lưu gì.
+  for (const source of ['../x', '/etc/passwd', '.aidev/memory/a.md', 'https://x.example/khong-phai-pr', `docs/ghp_${'a1B2'.repeat(9)}`]) {
+    for (const to of [{}, { noteId, rev: 2 }]) expect((await save({ ...to, content, lesson: { source } })).error, source).toMatchObject({ code: 'validation_failed', fieldErrors: { source: 'bad_source' } });
+  }
+  expect((await s.list()).map((n) => [n.rev, n.lesson])).toEqual(expect.arrayContaining([[2, { summary: 'Nhớ gọi X' }], [1, null]]));
+  expect((await s.list()).length).toBe(2);
   expect((await save({ content: { ...content, title: '```a```' } })).error).toMatchObject({ fieldErrors: { title: 'required' } });
   expect((await save({ sessionId: THE, content })).error?.code).toBe('not_found');
   // Lấy lại thì giữ nguyên phần bài học đã sửa.

@@ -10,6 +10,7 @@ import { useEngineConnection } from '../../../engine/connection.tsx';
 import { LiveStatus } from '../live/LiveStatus.tsx';
 import { liveOf } from '../live/model.ts';
 import { NotesLines } from './NotesLines.tsx';
+import { SkippedLines } from './SkippedLines.tsx';
 import { MemoryLine } from './MemoryLine.tsx';
 import { buildRows, type TranscriptRow, type TurnRow } from './model.ts';
 import { withInterrupted } from './partial.ts';
@@ -105,6 +106,7 @@ export function ConversationTab({ sessionId, stepRunId, session, steps, outgoing
           tail={partial.open && <PartialRow key={partial.open.key} text={partial.open.text} writing={writing} />}
         />
       )}
+      <SkippedLines steps={steps} stepRunId={stepRunId} />
       <NotesLines steps={steps} stepRunId={stepRunId} />
       <LiveStatus live={live} />
     </div>

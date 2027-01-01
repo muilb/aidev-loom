@@ -162,6 +162,21 @@ describe('chat có Codex (T-04-29)', () => {
     expect(select.value).toBe('claude/sonnet');
   });
 
+  it('T-12-81: project.yaml hỏng → Codex khoá; sửa xong thì tự mở lại, kể cả khi lần chọn agent trước đó cũng khoá nó', async () => {
+    const codexRef = { provider: 'codex', model: 'gpt-6-luna' };
+    const cfg = config({}, [{ source: 'local', file: '.aidev/project.yaml', reason: 'invalid', message: 'x' }]);
+    const { engine } = setupProject([fakeProvider('claude'), codex()], { readScope: 'unrestricted' }, cfg);
+    let skipped: AgentResolution['skipped'] = [{ ref: codexRef, reason: 'read_scope' }];
+    engine.handle('agents.resolve', () => ({ roles: [{ ...fakeChatResolution(), skipped }] }));
+    const select = await screen.findByRole('combobox', comboName);
+    const option = () => within(select).getByRole('option', { name: /gpt-6-luna/ }) as HTMLOptionElement;
+    await waitFor(() => expect(option().disabled).toBe(true));
+    cfg.problems = [];
+    skipped = [];
+    engine.handle('project.config', () => structuredClone(cfg));
+    await waitFor(() => expect(option().disabled).toBe(false), { timeout: 9_000 });
+  }, 20_000);
+
   it('chatLimits: cùng luật engine — project ghi đè app, nhóm chỉ siết, project.yaml không đọc được → chặt nhất, thiếu dữ liệu → không kết luận', () => {
     const base = fakeProject({ id: PID, name: 'p', path: 'D:\\p' }).settings;
     const s = (patch: Partial<ProjectSettingsV2>) => ({ ...base, ...patch });

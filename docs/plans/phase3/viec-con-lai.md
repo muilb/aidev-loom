@@ -2,7 +2,7 @@
 
 Rà ngày 2027-01-01, theo `int/p3-board` sau #1255. Nguồn là bảng việc của từng phần (`docs/v2/features/*/tasks.md`); việc nào xong thì sửa bảng đó trước, rồi bỏ dòng ở đây.
 
-**Đang làm, có PR mở:** T-15-39 (#1278), T-15-37 (#1266), T-17-100 (#1269), T-15-40 (#1272). Vừa vào `int`: T-15-38 (#1263), T-15-42 (#1273), T-02-18 (#1268), T-15-35 (#1260), T-15-36 (#1262, #1270, #1271), T-17-99 (#1261), phần engine của T-02-17 (#1265), T-15-32 (#1257), T-15-33 (#1259), T-03-41 (#1241, #1256), T-03-43 (#1253), T-10-52 (#1248), T-15-31 (#1251), T-15-34 (#1258), đặc tả T-02-17 (#1252).
+**Đang làm, có PR mở:** T-15-39 (#1278), T-15-37 (#1266), T-17-100 (#1269), T-15-40 (#1272), T-17-101 (#1276), T-17-103 (#1280). Vừa vào `int`: T-15-38 (#1263), T-15-42 (#1273), T-02-18 (#1268), T-15-35 (#1260), T-15-36 (#1262, #1270, #1271), T-17-99 (#1261), phần engine của T-02-17 (#1265), T-15-32 (#1257), T-15-33 (#1259), T-03-41 (#1241, #1256), T-03-43 (#1253), T-10-52 (#1248), T-15-31 (#1251), T-15-34 (#1258), đặc tả T-02-17 (#1252).
 
 **Owner đã chốt ngày 2027-01-01:**
 
@@ -31,7 +31,6 @@ Mỗi task một PR. T-15-31 (#1251) và T-15-34 (#1258) đã vào `int`. Thứ 
 
 | Đợt | Task | Một việc | Cần trước | Máy |
 |---|---|---|---|---|
-| 6 | T-17-103 | Bài học từ ghi nhớ trên trạm: xem trước, tạo PR, gom nhóm | T-15-37, T-17-100 | Cloud 2 |
 | 6 | T-15-43 | Thêm ghi nhớ bằng tay khi không có trạm | T-15-39 | Cloud 3 |
 | 6 | T-15-41 | Bật sẵn bước ghi nhớ trong workflow của app, E2E | T-15-39 | Cloud 1 |
 | 6 | T-15-44 | Nút "Nhờ AI gom nhóm" ở màn chọn bài học | T-15-40, T-15-43 | Cloud 3 |
@@ -39,14 +38,23 @@ Mỗi task một PR. T-15-31 (#1251) và T-15-34 (#1258) đã vào `int`. Thứ 
 
 **Gói `station-board` sắp đầy:** sau T-17-99 còn khoảng 14 dòng là tới trần 1 200. Việc nào của trạm sau đó phải tách gói trước. Gói `kernel` cũng gần đầy: 7 390 trên 8 000 dòng sau T-15-36.
 
+### 1c. Gợi ý phạm vi trên thẻ duyệt
+
+| Việc | Người dùng được gì | Mức | Độ lớn |
+|---|---|---|---|
+| T-14-19 (#1289, đang review): Jev tắt thì không đọc diff | Thẻ duyệt hiện sớm hơn, tới 5 giây trên máy chậm | 2 | nhỏ |
+| T-08-38: bớt lệnh git của một lần đọc diff. Làm sau đợt ba và đợt bốn | Máy chậm ít mất gợi ý phạm vi hơn | 2 | nhỏ |
+
 ## 2. Chờ Owner quyết
 
 | Việc | Câu cần hỏi | Mức | Độ lớn |
 |---|---|---|---|
 | Hai điểm hỏi Jev về memory ngoài phần ghi nhớ: `memory.relevant`, `memory.still_valid`, và ngân sách riêng của nhóm này (AC-14-17, AC-14-19, AC-15-13) | Chưa có dòng việc và chưa có test. Ba gợi ý ở màn chọn bài học (`memory.worth_keeping`, `memory.same`, `memory.conflicts`; AC-14-18, AC-15-14, AC-15-36) cũng chưa nối, chờ đo ngưỡng. Làm nốt ở Phase 3, hay dời? | 2 | vừa |
 | T-06-51: mỗi bước dùng `agent` của chính nó | Có cho hai bước cùng vai trò dùng hai agent khác nhau không? Phải sửa 02 §3.8 và §7.2 | 2 | lớn |
+| T-09-20: thẻ duyệt nói khi không kịp đọc diff | Jev bật mà máy chậm thì mất gợi ý phạm vi, chỉ log có ghi. Có thêm một dòng trên thẻ không? | 2 | nhỏ |
 | T-08-15: trần số dòng đổi với file nhị phân | Ảnh từ khoảng 500 KB có thể vượt trần và cần người duyệt. Giữ như đã chọn, hay cho file nhị phân một trần riêng? | 2 | nhỏ |
 | T-16-57: rút gọn bản build của app và trạm (#921) | PR giữ nháp tới hết sprint. Gộp được chưa? | 2 | nhỏ |
+| **T-06-70** (đang làm, Cloud 1): thiếu agent cho vai trò của một bước không bắt buộc (bước đang tắt, hoặc bước khai `on_fail: ignore` như bước ghi nhớ) thì vẫn tạo được session và bỏ qua bước đó | Hôm nay thiếu agent cho một vai trò bất kỳ là không tạo được session. Làm trước T-15-41, và trước khi đưa `int` vào `main` | 2 | vừa |
 | T-10-51: chỉ mục tìm phiên của một PR | Không cần hỏi lúc này. Chỉ làm lại khi có máy thấy chậm, hoặc gộp kèm một migration khác | 2 | xong ở nhánh |
 | Dọn branch **trên máy** | App chỉ dọn branch trên remote (F10 R9); branch trên máy của session và của PR bài học nằm lại mãi. Có làm phần dọn trên máy, chung một luật cho mọi loại branch không? Chưa có mã việc | 2 | vừa |
 | #1050: thêm `gh-login.json` vào danh sách file ở 01 §5.1 | Đồng ý thêm một dòng vào tài liệu đã duyệt không? | 1 | nhỏ |

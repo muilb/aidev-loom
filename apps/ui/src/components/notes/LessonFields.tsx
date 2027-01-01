@@ -45,12 +45,13 @@ function Target({ edit, set, entries }: { edit: MemoryLessonEdit; set(e: MemoryL
   );
 }
 
-function SourceField({ value, refused, onChange }: { value: string; refused: boolean; onChange(text: string): void }) {
+/** `adding`: ở ô thêm ghi nhớ, chưa bắt buộc. */
+export function SourceField({ value, refused = false, adding = false, disabled, onChange }: { value: string; refused?: boolean; adding?: boolean; disabled?: boolean; onChange(text: string): void }) {
   const { t } = useTranslation('f15');
   const bad = value.trim() !== '' && !looksLikeSource(value);
   return (
-    <DialogField label={t('notes.source.label')} hint={t('notes.source.hint')} error={bad ? t('notes.source.bad') : refused ? t('notes.problem.bad_source') : undefined}>
-      {(c) => <input {...c} required value={value} placeholder={t('notes.source.example')} onChange={(e) => onChange(e.target.value)} />}
+    <DialogField label={t('notes.source.label')} hint={t(adding ? 'notes.source.addHint' : 'notes.source.hint')} error={bad ? t('notes.source.bad') : refused ? t('notes.problem.bad_source') : undefined}>
+      {(c) => <input {...c} name="source" required={!adding} disabled={disabled} value={value} placeholder={t('notes.source.example')} onChange={(e) => onChange(e.target.value)} />}
     </DialogField>
   );
 }

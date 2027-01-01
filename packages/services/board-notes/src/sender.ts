@@ -101,6 +101,7 @@ export function createNoteSender(services: Pick<KernelRouter['services'], 'db' |
   return {
     sync: () => guarded(sync),
     wake: outbox.wake,
+    linked: ports.linked,
     forget: outbox.forget,
     send(note: MemoryNote): void {
       if (!ports.linked(note.projectId)) throw boardFail('conflict', 'project_not_linked');

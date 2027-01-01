@@ -76,9 +76,17 @@ export async function diffText(git: GitClient, dir: string, from: string, to: st
 export const scopeDiffText = async (git: GitClient, dir: string, from: string, to: string, signal: AbortSignal): Promise<string> =>
   (await diffText(git, dir, from, to, { maxChars: MAX_CHARS, signal })).text;
 
-export function scopeDiffPort(db: Db, git: GitClient, sessionId: string, onError: (err: unknown) => void = () => {}): ScopeDiffPort {
+export interface ScopeDiffDeps {
+  onError?: ((err: unknown) => void) | undefined;
+  /** Jev có được hỏi không; hỏi trước khi chạy git. */
+  isOn(): boolean | Promise<boolean>;
+}
+
+export function scopeDiffPort(db: Db, git: GitClient, sessionId: string, { onError, isOn }: ScopeDiffDeps): ScopeDiffPort {
   const pinned = pinnedSession(db, git, sessionId);
   return async (from, to, signal) => {
+    // Lỗi khi đọc cài đặt: không đọc diff, `ctx.decide.ask` gặp lại đúng lỗi đó và ghi vào bản ghi.
+    if (!(await Promise.resolve().then(isOn).catch(() => false))) return null;
     const p = pinned();
     const late = AbortSignal.timeout(SCOPE_DIFF_TIMEOUT_MS);
     const since = performance.now();
@@ -86,7 +94,7 @@ export function scopeDiffPort(db: Db, git: GitClient, sessionId: string, onError
       return await scopeDiffText(p.git, p.dir, from, to, AbortSignal.any([signal, late]));
     } catch (err) {
       // Không kèm lỗi gốc: câu của git có thể có tên file.
-      if (late.aborted && !signal.aborted) onError(new Error(`scope-diff: session ${sessionId} đọc diff quá hạn, đã chờ ${Math.round(performance.now() - since)} ms, bỏ gợi ý phạm vi`));
+      if (late.aborted && !signal.aborted) onError?.(new Error(`scope-diff: session ${sessionId} đọc diff quá hạn, đã chờ ${Math.round(performance.now() - since)} ms, bỏ gợi ý phạm vi`));
       throw err;
     }
   };

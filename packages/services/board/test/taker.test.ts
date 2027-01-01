@@ -12,7 +12,7 @@ import { ID, JOINED, LOCAL, board, card } from './setup.ts';
 
 const OTHER = '01J0000000000000000000000C';
 const READY: Partial<Card> = { mode: 'agent', state: 'ready', assigneeId: ID, request: 'Thêm nút', criteria: ['Có nút'], size: 'S' };
-const FLOW: WorkflowVersion = { version: { source: 'project', hash: '1'.repeat(64) }, blocked: null, agentReady: true };
+const FLOW: WorkflowVersion = { version: { source: 'project', hash: '1'.repeat(64) }, blocked: null, params: {}, agentReady: true };
 const NOON = new Date(2026, 0, 5, 12).getTime();
 const HOUR = 3_600_000;
 const cleanups: (() => void)[] = [];
@@ -33,11 +33,12 @@ async function setup(boards: Record<string, BoardCard[]>, saved: Partial<BoardSe
     INSERT INTO workflow_snapshots (hash, workflow_json, created_at) VALUES ('h', '{}', 0)`);
   let settings: BoardSettings = { ...DEFAULT_BOARD_SETTINGS, joined: JOINED, ...saved };
   const view = { connection: 'online' } as ReturnType<Connection['view']>;
-  const flow = { now: FLOW };
+  /** `lacks`: cỡ thẻ mà máy thiếu agent cho một bước. */
+  const flow: { now: WorkflowVersion; lacks?: Card['size'] } = { now: FLOW };
   const stationId: Record<string, string> = { [LOCAL]: '01J00000000000000000000S02', [OTHER]: '01J00000000000000000000S01' };
   const errors: unknown[] = [];
   const deps = {
-    settings: { get: () => settings }, workflow: () => Promise.resolve(flow.now), onError: (e: unknown) => errors.push(e),
+    settings: { get: () => settings }, workflow: (_p: string, _w: string, _f: string | null, size: Card['size']) => Promise.resolve({ ...flow.now, ...(flow.lacks === size && { agentReady: false }) }), onError: (e: unknown) => errors.push(e),
     projects: { linked: () => Object.keys(boards), get: (id: string) => ({ remote: null, linkedId: stationId[id] ?? null }) },
   } as unknown as BoardDeps;
   const sprints = [{ id: ID, projectId: ID, name: 'S', goal: '', startsOn: '2026-01-01', endsOn: '2026-01-14', state: 'open' as const }];
@@ -158,6 +159,23 @@ it.each([
   t.set({ level: 1 });
   expect(await t.again()).toEqual([{ reason }]);
   expect(t.started()).toEqual([]);
+});
+
+it('T-06-70: cùng workflow, máy thiếu agent chỉ với thẻ cỡ M → lấy thẻ S; thẻ M thì không, và nói lý do', async () => {
+  for (const [size, started, waiting] of [['S', [card(1).card.id], []], ['M', [], [{ reason: 'agent_not_ready' }]]] as const) {
+    const t = await setup({ [LOCAL]: [card(1, { ...READY, size })] }, { level: 0 });
+    t.flow.lacks = 'M';
+    t.set({ level: 1 });
+    expect([await t.again(), t.started()]).toEqual([waiting, started]);
+  }
+});
+
+it('T-06-70: thẻ S đứng trên thẻ M cùng workflow, máy chỉ thiếu agent với cỡ M → mỗi thẻ xét riêng, vẫn lấy thẻ S', async () => {
+  const t = await setup({ [LOCAL]: [card(1, { ...READY, position: 1 }), card(2, { ...READY, size: 'M', position: 2 })] }, { level: 0 });
+  t.flow.lacks = 'M';
+  t.set({ level: 1 });
+  await t.again();
+  expect(t.started()).toEqual([id(1)]);
 });
 
 it('AC-17-07: ba việc đang chờ duyệt → không lấy; một việc được duyệt thì lấy ngay', async () => {

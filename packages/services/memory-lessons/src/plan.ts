@@ -169,7 +169,7 @@ export function buildLessonFiles(choices: readonly LessonChoice[], store: Lesson
     const { key, note, action = NEW } = choice;
     const found = check(choice, d, targets, stamp.repo);
     const all = found.some((i) => i.code === 'id_taken') ? found : [...found, ...clashes.filter((i) => i.key === key)];
-    const body = action.kind === 'deprecate' ? '' : plainBlocks(unlink(lessonBody(choice, stamp), (id) => d.taken.has(id)));
+    const body = action.kind === 'deprecate' ? '' : plainBlocks(unlink(lessonBody(choice, { ...stamp, ...choice.decided }), (id) => d.taken.has(id)));
     if (action.kind !== 'deprecate') bytes[key] = bodyBytes(body);
     issues.push(...all);
     if (all.length === 0) ready.push({ choice, action, id: ids.get(key) ?? '', summary: oneLine(choice.summary ?? suggestSummary(note)), body, target: action.kind === 'new' ? undefined : d.byId.get(action.id) });

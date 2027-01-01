@@ -61,16 +61,18 @@ it('"Lấy từ" hiện số PR; link đọc không ra số thì hiện cả đ�
 it('sửa: lưu hỏng thì chữ đang gõ còn; có bản mới hơn thì phải xem rồi mới lưu được, và gửi đúng số bản đã xem', async () => {
   const user = userEvent.setup();
   const onSave = vi.fn<Save>().mockRejectedValueOnce(new ApiFailure(apiError('conflict', 'x'))).mockResolvedValue(undefined);
-  const at = (rev: number, next: string) => <I18nextProvider i18n={i18n}><Edits notes={[item('a', { note: { rev }, content: { next } })]} open="a" onSave={onSave} /></I18nextProvider>;
+  const at = (rev: number, next: string, paths: string[] = []) => <I18nextProvider i18n={i18n}><Edits notes={[item('a', { note: { rev }, content: { next, paths } })]} open="a" onSave={onSave} /></I18nextProvider>;
   const { rerender } = render(at(1, 'sau'));
   await user.click(button('Sửa'));
   expect(screen.getByRole('group', { name: 'Kết quả' })).toBeTruthy();
+  expect(screen.queryByLabelText('Nguồn')).toBeNull(); // chỉ có lúc thêm; ghi nhớ đã có thì sửa nguồn ở màn xem trước
   const next = screen.getByLabelText<HTMLTextAreaElement>('Lần sau làm gì');
   await user.type(next, ' của tôi');
   await user.click(button('Lưu'));
   expect(screen.getByRole('alert').textContent).toContain('conflict');
-  rerender(at(2, 'chữ người khác'));
+  rerender(at(2, 'chữ người khác', ['src/a.ts', 'docs/**']));
   expect(next.value).toBe('sau của tôi');
+  expect(screen.getByText('src/a.ts, docs/**')).toBeTruthy();
   expect(screen.getByText('chữ người khác')).toBeTruthy();
   expect(button('Lưu').disabled).toBe(true);
   await user.click(button('Đã xem, lưu bản của tôi'));
@@ -83,7 +85,7 @@ let places = 0;
 /** Mỗi lần dựng một khoá nháp riêng, để test này không thấy chữ của test kia. */
 function useDrafts(save: (id: string, c: MemoryNoteContent, rev: number) => Promise<MemoryNote>) {
   const [key] = useState(() => `test/${places++}`);
-  return useNoteDrafts(key, save);
+  return useNoteDrafts(key, (id, c, sent) => save(id, c, sent.rev));
 }
 /** Khung chi tiết của ghi nhớ `open`, không đặt `key`: nơi gọi không phải nhớ điều đó. */
 function Edits({ notes, open, onSave }: { notes: PickNote[]; open: string; onSave: Save }) {
@@ -131,6 +133,7 @@ it('đếm đúng file vào PR, nói rõ còn bao nhiêu ghi nhớ chưa vào v�
   const user = userEvent.setup();
   show(<Place />);
   expect(screen.getByRole('region', { name: 'File sẽ vào PR (2)' })).toBeTruthy();
+  expect(within(screen.getByRole('region', { name: 'File sẽ vào PR (2)' })).getByText(/không ký và không chạy hook của repo/)).toBeTruthy();
   expect(screen.getByRole('status').textContent).toBe('2 file sẽ vào PR · 2 ghi nhớ chưa vào đượcGhi nhớ chưa vào PR vẫn còn trong danh sách sau khi tạo PR.');
   await user.click(screen.getByRole('checkbox', { name: 'Đưa vào PR: bai-d' }));
   expect(screen.getByRole('region', { name: 'File sẽ vào PR (3)' })).toBeTruthy();

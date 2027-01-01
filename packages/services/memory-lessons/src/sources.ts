@@ -6,9 +6,9 @@ import type { LessonChoice, LessonStamp } from './types.ts';
 
 const PR_LINK = /^(https:\/\/.+?)\/(?:-\/)?(?:pull|pulls|pull-requests|pullrequest|merge_requests)\/(\d{1,9})(?:[/?#]|$)/i;
 
-/** Đường dẫn có trong repo ở commit base, `/` hay `/**` ở cuối thì lấy thư mục. */
+/** Đường dẫn có trong repo ở commit base. `/` ở cuối hay mẫu như `src/**\/*.ts` thì lấy thư mục đứng trước phần mẫu; mẫu ở ngay gốc repo thì không có. */
 function docSource(text: string, files: readonly string[] | undefined): SourceRef | null {
-  const doc = repoPath(text)?.replace(/\/[/*]*$/, '');
+  const doc = repoPath(text)?.replace(/(?:^|\/)[^/]*\*.*$/, '').replace(/\/+$/, '');
   return doc && (files === undefined || files.some((f) => f === doc || f.startsWith(`${doc}/`))) ? { doc } : null;
 }
 

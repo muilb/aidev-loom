@@ -40,7 +40,7 @@ export function useStartGate({ data: d, draft, valid, params, creating, changed,
   const budgetDraft = useBudgetDraft(wf?.id, draft);
   const budget = preview.data ? checkBudget(budgetDraft.draft, preview.data) : { value: undefined, errors: {} };
   const attachments = useRequestAttachments({ draft, preview: preview.data, prChars: pr.text?.text.length ?? 0, ...request });
-  const unresolved = preview.data?.agents.filter((a) => a.selected === null) ?? [];
+  const unresolved = preview.data?.agents.filter((a) => a.selected === null && !a.optional) ?? [];
   const blocked = blockReason({
     loading: d.loading,
     workflow: wf,

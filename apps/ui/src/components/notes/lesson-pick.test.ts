@@ -2,7 +2,7 @@
 import type { MemoryNote } from '@aidev/contracts';
 import { expect, it } from 'vitest';
 import {
-  afterSave, bytesLeft, charsLeft, choose, filesInPr, fixInNote, fileRows, justChanged, LESSON_FRAME_BYTES, looksLikeSource, mergedNotes, mergeInto, mergeTargets, missingParts, needsSource, notReady, openRow, pickState, preselected, prNumber, review,
+  afterSave, bytesLeft, charsLeft, choose, filesInPr, fixInNote, fileRows, justChanged, LESSON_FRAME_BYTES, looksLikeSource, mergedNotes, mergeInto, restorePick, mergeTargets, missingParts, needsSource, notReady, openRow, pickState, preselected, prNumber, review,
   sendableEdit, startPick, startTaken, unmerge, withLeftOut, withTarget, type LessonsPreview, type PickNote,
 } from './lesson-pick.ts';
 
@@ -215,4 +215,14 @@ it('bài học bị bỏ dấu: vẫn đọc và chọn lại được, còn tra
   expect(shown.files.map((f) => [f.path, f.text])).toEqual([['.aidev/memory/a.md', ''], ['.aidev/memory/b.md', ''], ['.aidev/memory/moc.md', 'b']]);
   expect([shown.batchId, shown.contentHash, shown.cuts]).toEqual(['B2', 'h2', all.cuts]);
   expect(withLeftOut(all, undefined, new Set())).toBe(all);
+});
+
+it('R38: tách một nhóm AI gợi ý trả đúng dấu chọn và những cái đã gộp trước đó; lựa chọn khác giữ như bây giờ', () => {
+  const all = ['a', 'b', 'c', 'd', 'e'].map((id) => item(id));
+  const before = mergeInto(choose(startPick(all), 'a', true), all, 'c', 'b');
+  const merged = mergeInto(before, all, 'b', 'a');
+  expect(within(merged, all, 'a')).toEqual(['b', 'c']);
+  const now = mergeInto(merged, all, 'e', 'd');
+  const back = restorePick(now, before, ['a', 'b']);
+  expect([within(back, all, 'a'), within(back, all, 'b'), within(back, all, 'd'), [...back.chosen].sort()]).toEqual([[], ['c'], ['e'], ['a', 'b', 'd']]);
 });

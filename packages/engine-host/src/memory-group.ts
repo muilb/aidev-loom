@@ -4,6 +4,7 @@ import path from 'node:path';
 import { type HandlerRegistrar, type KernelRouter, STRUCTURED_OUTPUT_TOOL } from '@aidev/kernel';
 import { type AgentServices, loadProjectLayer, oneTurn, type ProjectAgentConfig, requireProviders, resolveAgent } from '@aidev/service-agents';
 import { registerMemoryAssistHandlers } from '@aidev/service-memory-assist';
+import type { NoteStation } from '@aidev/service-memory-notes';
 import { createSettingsStore } from '@aidev/service-settings';
 
 export interface MemoryGroupDeps {
@@ -11,16 +12,18 @@ export interface MemoryGroupDeps {
   agents(r: Pick<KernelRouter, 'services'>): ProjectAgentConfig;
   onError?: ((err: unknown) => void) | undefined;
   onClose?: ((stop: () => void) => void) | undefined;
+  station?: (() => NoteStation | null) | undefined;
 }
 
 const TIMEOUT_MIN = 5;
 /** Một lượt hỏi đáp: trả lời đúng khuôn có thể tính thêm một lượt nhỏ của SDK. */
 const MAX_TURNS = 3;
 
-export function memoryGroupRegistrar({ home, agents, onError = () => {}, onClose }: MemoryGroupDeps): HandlerRegistrar {
+export function memoryGroupRegistrar({ home, agents, onError = () => {}, onClose, station }: MemoryGroupDeps): HandlerRegistrar {
   return (r) => {
     const services = r.services as AgentServices;
     const stop = registerMemoryAssistHandlers(r, {
+      station,
       async agent(projectId) {
         const registry = requireProviders(services);
         const settings = createSettingsStore(services).get();

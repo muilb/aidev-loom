@@ -51,7 +51,7 @@ function EnableConfirm({ project, profile, onClose, onConfirm }: { project: Proj
 }
 
 /** Lý do chưa bật được: chưa biết nhóm quy định gì, hoặc chưa biết host nhận. */
-function CannotEnable({ config, settingsError, onRetry }: { config: UseQueryResult<ProjectConfigOutput>; settingsError: unknown; onRetry(): void }) {
+function CannotEnable({ config, settingsError, onRetry, onOpenTeam }: { config: UseQueryResult<ProjectConfigOutput>; settingsError: unknown; onRetry(): void; onOpenTeam(): void }) {
   const { t } = useTranslation('f12');
   const invalid = config.data?.problems?.find((p) => configFileOf(p.file) === CONFIG_FILES.project);
   if (config.data && !invalid && settingsError === null) return null;
@@ -63,6 +63,11 @@ function CannotEnable({ config, settingsError, onRetry }: { config: UseQueryResu
           ? t('projects.agent.jev.teamInvalid', { file: invalid.file })
           : t('projects.agent.jev.hostUnknown', { code: toApiError(settingsError).code })}{' '}
       {t('projects.agent.jev.cannotEnable')}{' '}
+      {invalid && (
+        <button type="button" className="sh-btn" onClick={onOpenTeam}>
+          {t('projects.tab.team')}
+        </button>
+      )}{' '}
       <button
         type="button"
         className="sh-btn"
@@ -77,7 +82,7 @@ function CannotEnable({ config, settingsError, onRetry }: { config: UseQueryResu
   );
 }
 
-export function ProjectJev({ project, config }: { project: Project; config: UseQueryResult<ProjectConfigOutput> }) {
+export function ProjectJev({ project, config, onOpenTeam }: { project: Project; config: UseQueryResult<ProjectConfigOutput>; onOpenTeam(): void }) {
   const { t } = useTranslation('f12');
   const update = useProjectCommand('project.update');
   const settings = useSettings();
@@ -105,7 +110,7 @@ export function ProjectJev({ project, config }: { project: Project; config: UseQ
           {decisions.mode === 'on' && t('projects.security.lockedUnscopedIgnored')}
         </TeamLocked>
       )}
-      <CannotEnable config={config} settingsError={settings.error} onRetry={() => void Promise.all([config.refetch(), settings.refetch()])} />
+      <CannotEnable config={config} settingsError={settings.error} onRetry={() => void Promise.all([config.refetch(), settings.refetch()])} onOpenTeam={onOpenTeam} />
       <Toggle
         label={t('projects.agent.jev.enable')}
         hint={to ? t(on ? 'projects.agent.jev.sending' : 'projects.agent.jev.offHint', to) : t('projects.agent.jev.hostAt')}

@@ -58,7 +58,10 @@ export const AgentResolutionSchema = z
      * `unrestricted`). Chỉ có khi `selected` khác null.
      */
     unscoped: z.literal(true).optional(),
+    /** Chỉ ở Xem trước, khi `selected` null: mọi bước dùng vai trò này đều bỏ qua được nên không chặn tạo session (02 §7.2). */
+    optional: z.literal(true).optional(),
   })
+  .refine((r) => r.optional === undefined || r.selected === null, { message: 'optional_needs_none', path: ['optional'] })
   .refine((r) => r.unscoped === undefined || r.selected !== null, { message: 'unscoped_needs_selected', path: ['unscoped'] });
 export type AgentResolution = z.infer<typeof AgentResolutionSchema>;
 

@@ -90,6 +90,20 @@ export function mergeInto(pick: Pick, notes: readonly PickNote[], id: string, ta
 
 export const unmerge = (pick: Pick, id: string): Pick => ({ ...pick, into: without(pick.into, id) });
 
+/** Trả các ghi nhớ này, và những cái khi đó đang nằm trong chúng, về đúng chỗ ở `before`. Phần khác của lựa chọn giữ như bây giờ. */
+export function restorePick(pick: Pick, before: Pick, ids: readonly string[]): Pick {
+  const chosen = new Set(pick.chosen);
+  const into = new Map(pick.into);
+  for (const id of new Set([...ids, ...[...before.into].flatMap(([from, to]) => (ids.includes(to) ? [from] : []))])) {
+    if (before.chosen.has(id)) chosen.add(id);
+    else chosen.delete(id);
+    const to = before.into.get(id);
+    if (to === undefined) into.delete(id);
+    else into.set(id, to);
+  }
+  return { ...pick, chosen, into };
+}
+
 /** Dòng này, hay một ghi nhớ đã gộp vào nó, vừa bị người khác sửa. */
 export const rowChanged = (pick: Pick, notes: readonly PickNote[], item: PickNote): boolean => [item, ...mergedNotes(pick, notes, item.note.id)].some((n) => justChanged(pick, n.note));
 
@@ -99,7 +113,11 @@ export interface NoteDraft {
   content: MemoryNoteContent | null;
   /** Mở để điền chỗ thiếu: con trỏ vào ô trống đầu tiên. */
   toMissing?: true;
+  /** Chỉ khi thêm ghi nhớ: nguồn đang gõ. */
+  source?: string;
 }
+/** Khoá nháp của ghi nhớ đang thêm, chưa có mã. */
+export const NEW_NOTE = 'new';
 /** Sau khi lưu: đóng ô sửa. Đã gõ tiếp trong lúc lưu thì giữ phần mới, trên bản vừa lưu. */
 export const afterSave = (now: NoteDraft | undefined, sent: NoteDraft, saved: MemoryNote): NoteDraft | null => (now === undefined || now.content === sent.content ? null : { ...now, rev: saved.rev });
 /** "Sửa ghi nhớ này" ở màn xem trước: mở ô sửa, giữ chữ đang gõ dở nếu có. */
@@ -178,7 +196,7 @@ export function looksLikeSource(text: string): boolean {
   const s = text.trim();
   if (/^https:\/\//i.test(s)) return PrUrlInputSchema.safeParse(s).success && prNumber(s) !== null;
   const doc = s.replaceAll('\\', '/').replace(/\/$/, '');
-  return doc !== '' && doc.length <= 500 && !/^\/|^[a-z][a-z0-9+.-]*:|[\p{Cc}\p{Cf}]/iu.test(doc) && !doc.split('/').some((p) => p === '' || p === '.' || p === '..');
+  return doc !== '' && doc.length <= 500 && !/^[/~]|^\.aidev(?:\/|$)|^[a-z][a-z0-9+.-]*:|[\p{Cc}\p{Cf}]/iu.test(doc) && !doc.split('/').some((p) => p === '' || p === '.' || p === '..');
 }
 
 /** Đổi cách ghi. Cập nhật và đánh dấu bỏ thì file là file của mục cũ, nên bỏ tên file đang gõ: ô đó ẩn đi, tên sai còn lại sẽ chặn mọi sửa đổi sau. */

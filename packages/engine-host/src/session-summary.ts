@@ -4,7 +4,7 @@ import { type Db, type SummaryGateway, WorkspaceInfoSchema } from '@aidev/contra
 import { readSnapshot, requireSessionRow } from '@aidev/kernel';
 import { sessionFindings } from '@aidev/service-findings';
 import { createTeamSource } from '@aidev/service-memory';
-import { lessonTitles } from '@aidev/service-memory-notes';
+import { lessonTitles } from '@aidev/service-memory-lessons';
 import type { MemorySnapshotConfig } from '@aidev/service-memory-retrieval';
 import { sessionSummary, type SummaryDeps } from '@aidev/service-session-views';
 import { gitMemoryTree } from './memory-tree.ts';

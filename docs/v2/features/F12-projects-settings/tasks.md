@@ -121,3 +121,4 @@ Làm theo thứ tự. Không thêm loại bước, không thêm migration: nội
 | T-12-78 | **Tách gói `service-project`** khi có việc đụng tới: đang 1 521 / 1 600 dòng, ghép đủ các phần đang chờ là 1 592. Tách phần chốt branch base và namespace (`workspace-precheck.ts`, `pr-pin.ts`) thành gói riêng; chỉ dời chỗ, không nén chữ, không nâng trần | ADR-041 | — | — | cloud | 2 | done (#1218) |
 | T-12-79 | Chạy app sau proxy công ty (trước mang mã T-12-63) | — | — | — | cloud | 2 | hoãn, làm khi có người cần (#932) |
 | T-12-80 | File xung đột vượt 500 thì vẫn đếm đủ ở thẻ duyệt, mô tả PR và thông tin git của session (trước mang mã T-12-77) | F10 R5b | — | — | cloud | 1 | done (#1232) |
+| T-12-81 | Màn Projects nói file cấu hình nhóm nào đang hỏng: `project.config` trả `problems` và `policy`; câu lỗi hiện ở tab của đúng file đó, tự hết khi sửa xong; tab Agent có nút mở tab Ràng buộc nhóm | F12 R2c, 02 §3.9b | T-12-30 | — | cloud 2 | 2 | done (#1288) |

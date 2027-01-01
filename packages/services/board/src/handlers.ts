@@ -162,12 +162,12 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
   router.handle('board.linkProject', async (input) => {
     await projects.link(input);
     mirror.close(input.projectId);
-    publishChanged(input.projectId, null);
-    return OK;
+    notes?.sync();
+    return publishChanged(input.projectId, null), OK;
   });
   registerViewHandlers(router, view, accept, publishChanged);
   registerCardHandlers(router, createEdits(deps, send), self, control, mirror.settled);
-  registerSprintNotes(router, { use: connection.use, linked: (projectId) => void linkedStation(deps, projectId), changed: notesChanged });
+  registerSprintNotes(router, { use: connection.use, linked: (projectId) => void linkedStation(deps, projectId), changed: notesChanged, content: deps.notes?.content ?? ((c) => c), lesson: deps.notes?.lesson ?? ((l) => l) });
   registerRunHandlers(router, control, taker, () => (publishStatus(), taker.kick()));
 
   // Lần ngắt trước chưa xoá được tệp khoá ở main thì xoá nốt.

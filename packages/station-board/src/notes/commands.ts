@@ -59,7 +59,8 @@ function save(ctx: CommandContext, { noteId, expectedRev, content, lesson }: Inp
   const note = need(ctx, noteId);
   if (note.rev !== expectedRev) throw new NoteRefusal('note_changed', [noteId]);
   if (note.state === 'dropped' || note.mergedInto !== null) throw new NoteRefusal('already_decided', [noteId]);
-  if (note.lessonPrUrl !== null || busy(ctx, note)) throw new NoteRefusal('pr_taken', [noteId]);
+  // Cả máy đang giữ cũng không sửa được: PR đang tạo phải đúng chữ trên trạm.
+  if (note.lessonPrUrl !== null || held(ctx, note)) throw new NoteRefusal('pr_taken', [noteId]);
   const next = lesson === undefined ? note.lesson : lesson;
   const fields = [...changed(note.content, content), ...changed({ lesson: note.lesson }, { lesson: next })];
   if (fields.length === 0) return [noteId];
@@ -91,7 +92,8 @@ function decide(ctx: CommandContext, { sprintId, chosen, dropped }: Input<'notes
   return all.map((n) => n.noteId);
 }
 
-const busy = (ctx: CommandContext, n: StationNote): boolean => n.making !== null && n.making.until > ctx.now && n.making.deviceId !== ctx.author.deviceId;
+const held = (ctx: CommandContext, n: StationNote): boolean => n.making !== null && n.making.until > ctx.now;
+const busy = (ctx: CommandContext, n: StationNote): boolean => held(ctx, n) && n.making?.deviceId !== ctx.author.deviceId;
 function lessons(ctx: CommandContext, noteIds: readonly string[]): StationNote[] {
   const notes = noteIds.map((id) => need(ctx, id));
   if (notes.some((n) => n.state !== 'chosen' || n.mergedInto !== null)) throw new NoteRefusal('invalid_input', noteIds);

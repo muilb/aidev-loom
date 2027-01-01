@@ -37,7 +37,7 @@ beforeEach(() => localStorage.clear());
 function setup(opts: FakeNewSessionOptions & { projects?: ReturnType<typeof defaultFakeProjects>; lng?: 'vi' | 'ja' } = {}) {
   const settings = createFakeSettings();
   const projects = createFakeProjects(opts.projects);
-  const ns = createFakeNewSession({ workflows: opts.workflows ?? [FAKE_CHAT_WORKFLOW, EXPLAIN, NO_REQUEST], ...(opts.unresolvedRoles ? { unresolvedRoles: opts.unresolvedRoles } : {}), ...(opts.steps ? { steps: opts.steps } : {}) });
+  const ns = createFakeNewSession({ ...opts, workflows: opts.workflows ?? [FAKE_CHAT_WORKFLOW, EXPLAIN, NO_REQUEST] });
   const engine = createFakeEngine({ handlers: { ...settings.handlers, ...projects.handlers, ...ns.handlers } });
   const i18n = createI18n(opts.lng ?? 'vi');
   const queryClient = createQueryClient();
@@ -219,6 +219,17 @@ describe('NewSessionDialog (T-02-03)', () => {
     expect(startButton().getAttribute('aria-disabled')).toBe('true');
     expect(screen.getByText(/bỏ qua claude \/ sonnet: chưa đăng nhập/)).toBeTruthy();
     expect(screen.getByText('Mức A — agent có quyền như tài khoản của bạn')).toBeTruthy();
+  });
+
+  it.each([
+    ['vi', 'Bước tom-tat sẽ bị bỏ qua vì chưa có agent cho vai trò assistant. Các bước khác vẫn chạy. Muốn chạy bước này thì chọn agent ở Settings › Agent.'],
+    ['ja', '役割 assistant のエージェントがないため、ステップ tom-tat はスキップされます。ほかのステップは実行されます。このステップも実行するには「設定 › エージェント」でエージェントを選んでください。'],
+  ] as const)('T-06-70 (%s): vai trò chỉ dùng ở bước bỏ qua được mà thiếu agent → vẫn bắt đầu được, lưu ý nêu đúng bước', async (lng, line) => {
+    const env = setup({ unresolvedRoles: ['assistant'], optionalRoles: true, notices: [{ code: 'step_without_agent', stepId: 'tom-tat', role: 'assistant' }] });
+    await openDialog(env, { workflowId: 'explain', request: 'x' });
+    await act(() => env.i18n.changeLanguage(lng));
+    expect(await screen.findByText(line)).toBeTruthy();
+    await waitFor(() => expect(screen.getByRole('button', { name: /^(Bắt đầu|開始)/ }).getAttribute('aria-disabled')).toBe('false'));
   });
 
   it('AC-07-10, AC-07-11 (UI): mỗi reviewer một dòng kèm lý do bỏ qua; reviewer không chọn được → nút Bắt đầu nêu đúng reviewer', async () => {

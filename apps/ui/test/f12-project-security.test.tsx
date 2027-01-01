@@ -249,6 +249,13 @@ describe('Tab Bảo mật: guard và policy chỉ xem (T-12-30, F12 R11, R17)', 
     for (const el of [region, policy]) expect(el.querySelectorAll('button, input, textarea, select')).toHaveLength(0);
   });
 
+  it('T-12-81: guards.yaml hay policy.yaml hỏng → báo ở đúng mục của file đó', async () => {
+    await open({ config: { problems: [{ source: 'team', file: '.aidev/policy.yaml', reason: 'invalid', message: 'x' }, { source: 'local', file: '.aidev/project.yaml', reason: 'invalid', message: 'x' }] } });
+    const policy = await screen.findByRole('region', { name: 'Policy của project' });
+    expect(within(policy).getByRole('alert').textContent).toContain('.aidev/policy.yaml (bản nhóm) sai định dạng');
+    expect(within(screen.getByRole('region', { name: 'Guard của project' })).queryByRole('alert')).toBeNull();
+  });
+
   it('F12 R11: không có policy.yaml → nói rõ; NFR-10 đổi JA ngay', async () => {
     const env = await open();
     expect((await screen.findByRole('region', { name: 'Policy của project' })).textContent).toContain('không có .aidev/policy.yaml');
