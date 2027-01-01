@@ -124,6 +124,14 @@ describe('engine-host policyPort (T-08-08, git thật)', () => {
     const [on, aside] = [memory(checked), memory(before)];
     expect(await policyStep.run(ctx(s.port(), s.wt, s.base, on, []))).toMatchObject({ status: 'passed', output: { checkedSha: on } });
     expect(await policyStep.run(ctx(s.port(), s.wt, s.base, aside, []))).toMatchObject({ status: 'failed', reason: 'unchecked_commit' });
+    // Commit của một lần chốt bài học không thuộc session nào (ADR-043): không thành commit memory đã duyệt của session này.
+    git(s.wt.path, 'checkout', '-q', '--detach', checked);
+    const lesson = commit(s.wt.path, { 'bai-hoc.md': 'x\n' }, 'bài học');
+    s.db.exec(`INSERT INTO projects (id, name, path, created_at) VALUES ('P1', 'p', '/p1', 0)`);
+    s.db.prepare(`INSERT INTO memory_batches (id, project_id, base_sha, content_hash, note_ids_json, state, created_at) VALUES ('B1', 'P1', ?, 'h', '[]', 'committed', 0)`).run(s.base);
+    s.db.prepare(`INSERT INTO memory_commits (sha, batch_id, content_hash, entry_ids_json, created_at) VALUES (?, 'B1', 'h', '[]', 0)`).run(lesson);
+    expect([...s.port().approvedMemory().keys()].sort()).toEqual([on, aside].sort());
+    expect(await policyStep.run(ctx(s.port(), s.wt, s.base, lesson, []))).toMatchObject({ status: 'failed', reason: 'unchecked_commit' });
   });
 });
 
