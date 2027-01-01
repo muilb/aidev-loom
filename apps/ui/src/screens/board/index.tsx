@@ -18,6 +18,9 @@ import { BoardSidebar } from './BoardSidebar.tsx';
 import { ConnectGuide } from './ConnectGuide.tsx';
 import { ConnectionBand } from './ConnectionBand.tsx';
 import { TableDrafts } from './drafts/TableDrafts.tsx';
+import { notesSprint, type Drafts } from './notes/notes-model.ts';
+import { NotesView } from './notes/NotesView.tsx';
+import { useSprintNotes } from './notes/useSprintNotes.ts';
 import { PlanView } from './plan/PlanView.tsx';
 import { RunButtons, WaitLine } from './RunBar.tsx';
 import { SprintButton } from './SprintButton.tsx';
@@ -64,6 +67,10 @@ function BoardView({ projectId, data: { board, local }, connected }: { projectId
   const me = useSettings().data?.board?.joined?.memberId ?? null;
   const [filter, setFilter] = useBoardFilter(board);
   const { page, open: openPage, close: closePage, buttons } = useBoardPage();
+  const sprint = notesSprint(board, filter.sprintId);
+  const notes = useSprintNotes(projectId, sprint?.id, connected);
+  const noteCount = notes.data?.sprint?.notes.filter((n) => n.state === 'open').length;
+  const [drafts, setDrafts] = useState<Drafts>(new Map());
   useScreenTarget('plan', projectId, () => openPage('plan'));
   const { target } = useShell();
   const wanted = target?.kind === 'card' ? target.id : '';
@@ -76,6 +83,11 @@ function BoardView({ projectId, data: { board, local }, connected }: { projectId
           <button ref={buttons.plan} type="button" className="sh-btn" onClick={() => openPage('plan')}>
             {t('plan.open')}
           </button>
+          {sprint && (
+            <button ref={buttons.notes} type="button" className="sh-btn" onClick={() => openPage('notes')}>
+              {noteCount === undefined ? t('notes.open') : t('notes.openCount', { count: noteCount })}
+            </button>
+          )}
           <button ref={buttons.accept} type="button" className="sh-btn" disabled={!connected} onClick={() => openPage('accept')}>
             {t('accept.open', { count: waitingForMe(board.cards, local, me) })}
           </button>
@@ -89,6 +101,7 @@ function BoardView({ projectId, data: { board, local }, connected }: { projectId
       <RenderGuard area="main" resetKey={`${page ?? ''}:${openId ?? ''}`}>
         {page === 'accept' && <AcceptView projectId={projectId} board={board} readOnly={!connected} onClose={closePage} />}
         {page === 'plan' && <PlanView projectId={projectId} board={board} local={local} me={me} offline={!connected} onClose={closePage} />}
+        {page === 'notes' && sprint && <NotesView key={sprint.id} projectId={projectId} board={board} sprint={sprint} me={me} readOnly={!connected} q={notes} drafts={drafts} setDrafts={setDrafts} onClose={closePage} />}
         {page === 'table' && <TableDrafts projectId={projectId} members={board.members} onClose={closePage} />}
         {page === null && (
         <div className={isOpen ? 'bd-body bd-body-open' : 'bd-body'} onKeyDown={onKeyDown}>
