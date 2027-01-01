@@ -128,6 +128,10 @@ export function notesShape(schema: Record<string, unknown>): 'none' | 'usable' |
   return ok ? 'usable' : 'other';
 }
 
+/** Bước có trả ghi nhớ mà app lưu được không, dù viết tắt `notes: true` hay tự viết khuôn (R34). */
+export const stepTakesNotes = (w: { output_schema?: JSONSchema | undefined; notes?: boolean | undefined }): boolean =>
+  w.notes === true || (w.output_schema !== undefined && notesShape(w.output_schema) === 'usable');
+
 /** Khuôn thật sự gửi cho agent: `notes: true` thêm khoá `notes` khi khuôn tự viết chưa có (R34). undefined = bước trả lời tự do. */
 export function stepOutputSchema(w: { output_schema?: JSONSchema | undefined; notes?: boolean | undefined }): JSONSchema | undefined {
   if (w.notes !== true || (w.output_schema && notesShape(w.output_schema) !== 'none')) return w.output_schema;

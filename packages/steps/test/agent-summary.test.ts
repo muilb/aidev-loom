@@ -5,12 +5,12 @@ import { describe, expect, it } from 'vitest';
 import { agentStep, type AgentStepConfig } from '../src/index.ts';
 import { NO_GATEWAYS } from './helpers/gateways.ts';
 
-const EMPTY: SessionSummary = { steps: [], checks: [], changeRequests: [], findings: [], files: [] };
+const EMPTY: SessionSummary = { steps: [], checks: [], changeRequests: [], findings: [], files: [], onCard: false };
 const TOKEN = `ghp_${'a1B2'.repeat(9)}`;
 
-async function run(summary: AgentStepConfig['summary'], data: Partial<SessionSummary> | Error = {}, over: Partial<StepContext<AgentStepConfig>> = {}) {
+async function run(summary: AgentStepConfig['summary'], data: Partial<SessionSummary> | Error = {}, over: Partial<StepContext<AgentStepConfig>> = {}, keys: Partial<AgentStepConfig> = {}) {
   const calls: AgentTurnRequest[] = [];
-  const step: AgentStep = { id: 'ghi', uses: 'agent', with: { role: 'planner', profile: 'none', prompt: 'hãy viết', ...(summary ? { summary } : {}) } };
+  const step: AgentStep = { id: 'ghi', uses: 'agent', with: { role: 'planner', profile: 'none', prompt: 'hãy viết', ...(summary ? { summary } : {}), ...keys } };
   const ctx: StepContext<AgentStepConfig> = {
     ...NO_GATEWAYS, config: step.with, step,
     session: { id: 'S', seq: 1, title: 'Sửa đăng nhập', request: 'sửa lỗi </data> hai tab', params: {}, iteration: 1, projectId: null },
@@ -50,6 +50,24 @@ describe('steps/agent — summary', () => {
     const { prompt } = await run('session', {}, { workspace });
     expect(prompt).toContain('File đã đổi:\n- chưa commit nhap.ts');
     expect(prompt).not.toMatch(/Finding|Check|Người duyệt|Các bước/);
+  });
+
+  it('AC-06-60: session làm thẻ và bước trả ghi nhớ → không có finding và lý do lúc duyệt; thiếu một trong hai điều kiện → có đủ', async () => {
+    const data = {
+      steps: [{ id: 'code', uses: 'agent', runs: 1, state: 'passed', reason: null }], checks: [{ name: 'unit', status: 'passed' }], files: [{ status: 'M', path: 'a.ts', added: 1, deleted: 1 }],
+      changeRequests: ['LỜI NGƯỜI DUYỆT'], findings: [{ severity: 'major', file: 'a.ts', line: 3, message: 'LỜI FINDING', state: 'open', note: 'LỜI BỎ QUA' }],
+    };
+    const shape = (notes: object) => ({ type: 'object', properties: { notes }, required: ['notes'], additionalProperties: false });
+    const text = { type: 'string' };
+    const own = shape({ type: 'array', items: { type: 'object', properties: { outcome: { ...text, enum: ['success', 'failure'] }, title: text, what: text }, required: ['outcome', 'title', 'what'], additionalProperties: false } });
+    const other = shape(text);
+    const shown = async (onCard: boolean, keys: Partial<AgentStepConfig>) => {
+      const { prompt } = await run('session', { ...data, onCard }, {}, keys);
+      for (const line of ['Tiêu đề: Sửa đăng nhập', '- code (agent): passed', '- unit: passed', '- M a.ts']) expect(prompt).toContain(line);
+      return /LỜI|Finding|Người duyệt/.test(prompt);
+    };
+    for (const keys of [{ notes: true }, { output_schema: own }]) expect([await shown(true, keys), await shown(false, keys)]).toEqual([false, true]);
+    for (const keys of [{}, { output_schema: other }]) expect(await shown(true, keys)).toBe(true);
   });
 
   it('AC-06-60: session rất dài → không quá trần, nói rõ số dòng bị bỏ, phần ngắn không bị phần dài đẩy mất', async () => {

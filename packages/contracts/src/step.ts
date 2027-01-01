@@ -99,6 +99,8 @@ export interface SessionSummary {
   findings: readonly { severity: string; file: string | null; line: number | null; message: string; state: string; note: string | null }[];
   /** Đã commit trong session; `added` / `deleted` null = nhị phân. */
   files: readonly { status: string; path: string; added: number | null; deleted: number | null }[];
+  /** Session đang hoặc đã làm một thẻ trên trạm: ghi nhớ của nó có thể rời máy (F15 R37). */
+  onCard: boolean;
 }
 export interface SummaryGateway {
   session(): Promise<SessionSummary>;

@@ -49,5 +49,6 @@ export async function sessionSummary(d: SummaryDeps, at: { sessionId: string; st
     changeRequests: db.prepare(REQUESTS_SQL).all<{ comment: string }>(at.sessionId).map((r) => r.comment),
     findings: findingsOf(d, at.sessionId),
     files: await d.files(at.sessionId),
+    onCard: db.prepare('SELECT 1 FROM board_link WHERE session_id = ? LIMIT 1').get(at.sessionId) !== undefined,
   };
 }

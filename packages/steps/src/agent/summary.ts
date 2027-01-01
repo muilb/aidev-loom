@@ -1,5 +1,5 @@
 // `summary: session` của bước `agent` (F06 R21): dữ liệu có sẵn của session thành một khối trong prompt, không gọi AI, không có code.
-import { type AgentStep, escapeFrameText, redactSecrets, type SessionSummary } from '@aidev/contracts';
+import { type AgentStep, escapeFrameText, redactSecrets, type SessionSummary, stepTakesNotes } from '@aidev/contracts';
 import type { StepContext } from '@aidev/kernel';
 import { bytes, clipBytes, framedRaw } from './prompt.ts';
 
@@ -36,7 +36,9 @@ function findingLine(f: SessionSummary['findings'][number]): string {
 /** Bước không khai `summary` → null. Lỗi đọc git ném ra cho bước báo `workspace_error`. */
 export async function summaryBlock(ctx: StepContext<AgentStep['with']>): Promise<string | null> {
   if ((ctx.config.summary ?? 'off') === 'off') return null;
-  const s = await ctx.summary.session();
+  const read = await ctx.summary.session();
+  // Ghi nhớ của session làm thẻ có thể lên trạm: AI không được thấy finding và lời người duyệt thì không chép chúng vào đó (F15 R37).
+  const s = read.onCard && stepTakesNotes(ctx.config) ? { ...read, findings: [], changeRequests: [] } : read;
   const pending = (await ctx.workspace?.changedSince?.(await ctx.workspace.head())) ?? [];
   const max = SUMMARY_MAX_BYTES;
   const parts = [
