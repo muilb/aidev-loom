@@ -35,9 +35,9 @@ const Run = ({ children }: { children: ReactNode }) => <code className="pj-cmd">
 /** Biến môi trường lệnh được nhận (F10 R6e): nêu từng tên, và nói agent hay bước khác không nhận. */
 function EnvNames({ command, changed }: { command: TrustCommand; changed?: TrustCommand }) {
   const { t } = useTranslation('f12');
-  if (!command.env) return changed?.env ? <span className="pj-hint">{t('projects.review.noEnv')}</span> : null;
+  if (!command.env) return changed?.env ? <div className="pj-hint">{t('projects.review.noEnv')}</div> : null;
   return (
-    <span className="pj-hint">
+    <div className="pj-hint pj-env">
       {t('projects.review.env')}{' '}
       {command.env.map((name, i) => (
         <span key={name}>
@@ -45,9 +45,9 @@ function EnvNames({ command, changed }: { command: TrustCommand; changed?: Trust
           <code>{changed && !changed.env?.includes(name) ? <mark>{visibleCommand(name)}</mark> : visibleCommand(name)}</code>
         </span>
       ))}
-      {'. '}
+      <br />
       {t('projects.review.envOnly')}
-    </span>
+    </div>
   );
 }
 
