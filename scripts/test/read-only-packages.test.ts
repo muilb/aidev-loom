@@ -1,7 +1,11 @@
-// ADR-035: gói ở mức rủi ro 1 vì chỉ đọc. Test này giữ điều kiện đó: có chỗ ghi, đọc file hay gọi ra ngoài thì đỏ, và phần đó phải sang gói mức 2.
+// Các gói chỉ dựng dữ liệu để xem (ADR-035 §5, ADR-044): có chỗ ghi, đọc file hay gọi ra ngoài thì đỏ, phần đó phải sang gói khác. Gói mới
+// cùng loại thì thêm tên vào `READ_ONLY`.
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, it } from 'vitest';
+
+/** Tên gói và số file ít nhất, để đổi chỗ code mà quên sửa ở đây thì test đỏ chứ không quét rỗng. */
+const READ_ONLY: readonly (readonly [string, number])[] = [['session-views', 6], ['session-rounds', 3]];
 
 const FORBIDDEN: readonly (readonly [string, RegExp])[] = [
   ['ghi bảng', /\b(?:insert\s+(?:or\s+\w+\s+)?into|replace\s+into|update\s+\w+\s+set|delete\s+from|(?:create|drop|alter)\s+(?:table|index|trigger|view)|pragma)\b/i],
@@ -17,10 +21,10 @@ const problems = (source: string): string[] => {
   return FORBIDDEN.flatMap(([name, re]) => (re.test(code) ? [name] : []));
 };
 
-it('ADR-035: không file nào của gói ghi dữ liệu, đọc file hay gọi ra ngoài', () => {
-  const src = path.join(import.meta.dirname, '../src');
+it.each(READ_ONLY)('ADR-035, ADR-044: không file nào của gói %s ghi dữ liệu, đọc file hay gọi ra ngoài', (name, least) => {
+  const src = path.join(import.meta.dirname, '../../packages/services', name, 'src');
   const files = fs.readdirSync(src, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.ts'));
-  expect(files.length).toBeGreaterThan(5);
+  expect(files.length).toBeGreaterThanOrEqual(least);
   expect(files.flatMap((f) => problems(fs.readFileSync(path.join(src, f), 'utf8')).map((p) => `${f}: ${p}`))).toEqual([]);
 });
 
