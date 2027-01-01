@@ -42,7 +42,7 @@ export function NoteForm({ note, edit, editing }: { note: MemoryNote; edit: Note
   const stuck = locked !== undefined;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [refused, setRefused] = useState(false);
+  const [refused, setRefused] = useState<'paths' | 'source' | null>(null); // ô mà engine không nhận
   const over = (k: 'title' | (typeof LESSON_PARTS)[number], max: number) => (draft[k].length > max ? t('notes.tooLong', { count: draft[k].length, max }) : undefined);
   const left = charsLeft(draft, i18n.language);
   const form = useRef<HTMLFormElement>(null);
@@ -57,13 +57,14 @@ export function NoteForm({ note, edit, editing }: { note: MemoryNote; edit: Note
   const save = async () => {
     setBusy(true);
     setError(null);
-    setRefused(false);
+    setRefused(null);
     try {
       await editing.onSave(note.id, edit, { ...draft, title: draft.title.trim(), paths: filled(draft.paths) });
     } catch (err) {
       const { code, fieldErrors } = toApiError(err);
-      if (fieldErrors?.['paths'] === undefined) setError(t('notes.saveFailed', { code }));
-      else setRefused(true);
+      const field = (['paths', 'source'] as const).find((f) => fieldErrors?.[f] !== undefined);
+      if (field === undefined || (field === 'source' && note.id !== NEW_NOTE)) setError(t('notes.saveFailed', { code }));
+      else setRefused(field);
     } finally {
       setBusy(false);
     }
@@ -78,8 +79,8 @@ export function NoteForm({ note, edit, editing }: { note: MemoryNote; edit: Note
       {LESSON_PARTS.map((p) => (
         <DialogField key={p} label={t(`notes.part.${p}`)} error={over(p, MAX.text)}>{(c) => <textarea {...c} name={p} rows={3} value={draft[p]} onChange={(e) => setDraft({ ...draft, [p]: e.target.value })} />}</DialogField>
       ))}
-      <PathsField paths={draft.paths} refused={refused} onChange={(paths) => (setRefused(false), setDraft({ ...draft, paths }))} />
-      {note.id === NEW_NOTE && <SourceField adding value={source} disabled={busy} onChange={(s) => editing.onDraft(note.id, { ...edit, source: s })} />}
+      <PathsField paths={draft.paths} refused={refused === 'paths'} onChange={(paths) => (setRefused(null), setDraft({ ...draft, paths }))} />
+      {note.id === NEW_NOTE && <SourceField adding value={source} refused={refused === 'source'} disabled={busy} onChange={(s) => (setRefused(null), editing.onDraft(note.id, { ...edit, source: s }))} />}
       <p className={left < 0 ? 'sh-warn-line' : 'sh-hint'}>{left < 0 ? t('notes.charsOver', { count: -left }) : t('notes.charsLeft', { count: left })}</p>
       {newer && (
         <div className="sh-card" role="status">

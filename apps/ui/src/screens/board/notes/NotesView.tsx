@@ -2,6 +2,7 @@
 import { STATION_NOTE_LIMITS, type BoardSnapshot, type Sprint } from '@aidev/contracts';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { blankNote } from '../../../components/notes/blank-note.ts';
 import type { PickNote } from '../../../components/notes/lesson-pick.ts';
 import { NoteDetail } from '../../../components/notes/NoteDetail.tsx';
 import { NoteForm, type NoteEditing } from '../../../components/notes/NoteForm.tsx';
@@ -10,7 +11,7 @@ import { useFocusPane, typingIn } from '../../../components/notes/useFocus.ts';
 import { useNoteDrafts } from '../../../components/notes/useNoteDrafts.ts';
 import { toApiError } from '../../../engine/transport.ts';
 import { visibleName } from '../../sessions/common/visibleText.ts';
-import { blankNote, newKey, toNote, toRows } from './notes-model.ts';
+import { newKey, toNote, toRows } from './notes-model.ts';
 import { NoteHistory } from './NoteHistory.tsx';
 import { useNoteCommands, type useSprintNotes } from './useSprintNotes.ts';
 import './notes-view.css';
@@ -106,7 +107,7 @@ export function NotesView({ projectId, board, sprint, me, readOnly, q, onClose }
         {openId === adding && draft ? (
           <article className="nt-detail" aria-label={t('notes.add')} tabIndex={-1}>
             <h2>{t('notes.add')}</h2>
-            <NoteForm note={blankNote(projectId, adding)} edit={draft} editing={{ ...addingForm, locked: offline }} />
+            <NoteForm note={blankNote(projectId, adding, true)} edit={draft} editing={{ ...addingForm, locked: offline }} />
           </article>
         ) : item ? (
           <div className="bd-note-detail">

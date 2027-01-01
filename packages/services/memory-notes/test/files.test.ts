@@ -155,7 +155,7 @@ describe('AC-15-42: nguồn của ghi nhớ gõ tay', () => {
   it('đường dẫn của ghi nhớ không có ở commit base thì không làm nguồn; mẫu `/**` lấy thư mục', () => {
     expect(sources(plan({ paths: ['src/da-xoa.ts', 'docs/auth.md'] }))).toEqual([{ doc: 'docs/auth.md' }]);
     expect(sources(plan({ paths: ['src/da-xoa.ts', 'src/khac/**'] }))).toEqual(['no_source']);
-    for (const p of ['src/auth/**', 'src/auth/', 'src/auth//', 'src/auth/*', 'src/auth/**/*']) expect(sources(plan({ paths: [p] })), p).toEqual([{ doc: 'src/auth' }]);
+    for (const p of ['src/auth/**/*.ts', 'src/auth/*.ts', 'src/auth/to*/x.ts', 'src/auth/**', 'src/auth/', 'src/auth//', 'src/auth/*', 'src/auth/**/*']) expect(sources(plan({ paths: [p] })), p).toEqual([{ doc: 'src/auth' }]);
     const long = `${'a'.repeat(200)}/${'/*'.repeat(140)}`;
     expect([sources(plan({ paths: [long] })), sources(plan({ paths: [`${long}x`] }))]).toEqual([['no_source'], ['no_source']]);
   });

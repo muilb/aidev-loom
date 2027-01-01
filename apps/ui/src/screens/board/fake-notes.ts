@@ -1,5 +1,5 @@
 // Ghi nhớ của sprint ở engine giả của bảng việc (F17 R51, R52; T-17-101): kiểm số bản như trạm thật.
-import type { ApiOutput, MemoryNoteContent, StationNote, StationNoteLog } from '@aidev/contracts';
+import { ApiFailure, apiError, type ApiOutput, type MemoryNoteContent, type StationNote, type StationNoteLog } from '@aidev/contracts';
 import { FAKE_DEVICES, FAKE_MEMBERS, FAKE_NOW, fakeId } from './fake-data.ts';
 import { fail, ME, notFound, type FakeNotes, type Handlers, type Store } from './fake-store.ts';
 
@@ -12,6 +12,11 @@ export function fakeStationNote(n: number, over: Partial<Omit<StationNote, 'cont
     content: { outcome: 'success', title: `Ghi nhớ ${n}`, what: 'Chuyện', why: 'Vì', next: 'Lần sau', paths: [], tags: [], ...content },
   };
 }
+
+/** Như engine: đường dẫn ra ngoài repo thì không gửi lên trạm. */
+const inRepo = ({ paths }: MemoryNoteContent): void => {
+  if (paths.some((p) => p.split('/').includes('..'))) throw new ApiFailure(apiError('validation_failed', 'đường dẫn', { fieldErrors: { paths: 'not_in_repo' } }));
+};
 
 export function noteHandlers(s: Store, emit: (projectId: string) => void, opts: FakeNotes = {}) {
   const notes = [...(opts.notes ?? [])];
@@ -44,10 +49,12 @@ export function noteHandlers(s: Store, emit: (projectId: string) => void, opts: 
       'board.note.log': ({ noteId }) => ({ log: logs.get(noteId) ?? [] }),
       'board.note.add': ({ projectId, sprintId, content }) => {
         s.writable();
+        inRepo(content);
         return put(projectId, { ...fakeStationNote(0, { sprintId, origin: 'user', content }), id: s.newId('T') }, 'note.add');
       },
       'board.note.save': ({ projectId, noteId, expectedRev, content }) => {
         s.writable();
+        inRepo(content);
         if (find(noteId).rev !== expectedRev) fail('note_changed');
         return edit(projectId, noteId, content);
       },

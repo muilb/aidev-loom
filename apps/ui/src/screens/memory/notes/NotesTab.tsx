@@ -1,7 +1,7 @@
 // Tab "Ghi nhớ tạm" của màn Memory (F15 R37, R38, R56; T-15-39): ghi nhớ của máy này theo trạng thái, "Đưa lên trạm", và "Chọn bài học" không cần
 // trạm hay sprint.
 import { MEMORY_NOTE_LIMITS, MEMORY_NOTE_STATES, type MemoryNote } from '@aidev/contracts';
-import { useEffect, useId, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { useEffect, useId, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import { useTranslation } from 'react-i18next';
 import { choose, draftToFill, NEW_NOTE, mergedNotes, mergeInto, mergeTargets, pickState, review, startPick, unmerge, type LessonEdits, type Pick, type PickNote } from '../../../components/notes/lesson-pick.ts';
 import { NoteDetail } from '../../../components/notes/NoteDetail.tsx';
@@ -69,11 +69,11 @@ function ListState({ q, state }: { q: ReturnType<typeof useNotes>; state: Memory
   return null;
 }
 
-function OpenButtons({ some, onAdd, onStart }: { some: boolean; onAdd(): void; onStart(): void }) {
+function OpenButtons({ some, addRef, onAdd, onStart }: { some: boolean; addRef: RefObject<HTMLButtonElement | null>; onAdd(): void; onStart(): void }) {
   const { t } = useTranslation('f15');
   return (
     <div className="nt-actions">
-      <button type="button" className="sh-btn" onClick={onAdd}>{t('notes.add')}</button>
+      <button ref={addRef} type="button" className="sh-btn" onClick={onAdd}>{t('notes.add')}</button>
       {some && <button type="button" className="sh-btn" onClick={onStart}>{t('notes.start')}</button>}
     </div>
   );
@@ -106,6 +106,13 @@ function useTabDrafts(projectId: string, commands: ReturnType<typeof useNoteComm
   });
 }
 
+/** Mở ghi nhớ vừa thêm. Đang gõ tiếp thì con trỏ ở nguyên ô; đã sang chỗ khác thì không kéo về. */
+const showAdded = (box: RefObject<HTMLDivElement | null>, setOpenId: Dispatch<SetStateAction<string | null>>, focusDetail: ReturnType<typeof useFocusPane>) => (id: string) => {
+  const part = typingIn(box.current);
+  setOpenId((old) => (old === NEW_NOTE ? id : old));
+  if (part !== null) focusDetail(id, part);
+};
+
 /** Ghi nhớ tải thêm hay vừa có sau lúc mở màn: lấy bản đầu tiên thấy được làm mốc. */
 function useSeen(notes: readonly MemoryNote[] | undefined, setPick: Dispatch<SetStateAction<Pick | null>>) {
   useEffect(() => {
@@ -127,23 +134,20 @@ export function NotesTab({ projectId }: { projectId: string }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [told, setTold] = useState<'kept' | 'gone' | null>(null);
   const box = useRef<HTMLDivElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
   const q = useNotes(projectId, filter);
   const notes: readonly PickNote[] = (q.data ?? []).map((note) => ({ note }));
   const commands = useNoteCommands(projectId);
   const choosing = step.at === 'choose' && pick !== null;
   const item = notes.find((n) => n.note.id === openId);
   const state = pick && pickState(pick, notes, edits);
-  const focusDetail = useFocusPane(box, item ? item.note.id : null);
+  const focusDetail = useFocusPane(box, item ? item.note.id : openId === NEW_NOTE ? NEW_NOTE : null);
   useFocusStep(step.at, box);
-  const added = (id: string) => {
-    const part = typingIn(box.current); // đang gõ tiếp thì con trỏ ở nguyên ô; đã sang chỗ khác thì không kéo về
-    setOpenId((old) => (old === NEW_NOTE ? id : old));
-    if (part !== null) focusDetail(id, part);
-  };
+  const added = showAdded(box, setOpenId, focusDetail);
   const editing = useTabDrafts(projectId, commands, setPick, added);
   const adding = openId === NEW_NOTE && filter === 'open' && !choosing ? editing.drafts[NEW_NOTE] : undefined;
   /** Đang gõ dở thì mở lại đúng chỗ đó. */
-  const add = () => (editing.drafts[NEW_NOTE] ?? editing.onDraft(NEW_NOTE, { rev: 1, content: null }), setOpenId(NEW_NOTE), setTold(null));
+  const add = () => (editing.drafts[NEW_NOTE] ?? editing.onDraft(NEW_NOTE, { rev: 1, content: null }), setOpenId(NEW_NOTE), setTold(null), focusDetail(NEW_NOTE, 'title'));
   const close = () => (setStep({ at: 'view' }), setPick(null), setEdits(NO_EDITS));
   useSeen(q.data, setPick);
 
@@ -169,7 +173,7 @@ export function NotesTab({ projectId }: { projectId: string }) {
     <div ref={box} className="mm-step" tabIndex={-1} role="group" aria-label={t(choosing ? 'notes.start' : 'notes.tab.notes')}>
       <div className="mm-foot-row">
         {choosing ? <h2 className="mm-step-title">{t('notes.start')}</h2> : <States value={filter} onChange={(s) => (setFilter(s), setOpenId(null), setTold(null))} />}
-        {!choosing && filter === 'open' && <OpenButtons some={notes.length > 0} onAdd={add} onStart={() => (setPick(startPick(notes)), setStep({ at: 'choose' }), setTold(null))} />}
+        {!choosing && filter === 'open' && <OpenButtons addRef={addButton} some={notes.length > 0} onAdd={add} onStart={() => (setPick(startPick(notes)), setStep({ at: 'choose' }), setTold(null))} />}
       </div>
       {!choosing && filter === 'dropped' && <p className="mm-hint">{t('notes.dropHint', { days: MEMORY_NOTE_LIMITS.droppedDays })}</p>}
       {told && <p role={told === 'gone' ? 'alert' : 'status'}>{t(told === 'gone' ? 'notes.station.notOpen' : 'notes.make.kept')}</p>}
@@ -180,7 +184,7 @@ export function NotesTab({ projectId }: { projectId: string }) {
             <NoteList notes={notes} openId={openId} onOpen={(id) => (setOpenId(id), setTold(null))} {...(choosing ? { pick, onChoose: (id, on) => setPick(choose(pick, id, on)) } : {})} />
             {q.hasNextPage && <button type="button" className="sh-btn" aria-disabled={q.isFetchingNextPage} onClick={() => !q.isFetchingNextPage && void q.fetchNextPage()}>{t('list.loadMore')}</button>}
           </div>
-          {adding ? <NewNote projectId={projectId} draft={adding} editing={editing} /> : item ? (
+          {adding ? <NewNote projectId={projectId} draft={adding} editing={editing} onCancel={() => addButton.current?.focus()} /> : item ? (
             <NoteDetail
               item={item}
               editing={item.note.state === 'open' ? editing : undefined}

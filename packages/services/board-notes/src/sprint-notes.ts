@@ -1,5 +1,5 @@
 // Ghi nhớ của sprint trên trạm, cho màn Bảng việc (F17 R51, R52): đọc và ghi thẳng lên trạm, không có bản sao trên máy.
-import { ApiFailure, apiError, type STATION_NOTE_ERRORS, type StationNote } from '@aidev/contracts';
+import { ApiFailure, apiError, type MemoryNoteContent, type STATION_NOTE_ERRORS, type StationNote } from '@aidev/contracts';
 import { type KernelRouter, newId } from '@aidev/kernel';
 import { boardFail, type OutgoingNote, outgoingNote, type StationClient } from '@aidev/service-station-link';
 
@@ -9,6 +9,8 @@ export interface SprintNotePorts {
   /** Ném `project_not_linked` khi project chưa ghép với trạm. */
   linked(projectId: string): void;
   changed(projectId: string): void;
+  /** Chữ người gõ, đã kiểm và làm sạch như ghi nhớ của máy này (F15 R36); chữ không dùng được thì ném. */
+  content(typed: MemoryNoteContent): MemoryNoteContent;
 }
 
 function refused(code: (typeof STATION_NOTE_ERRORS)[number]): ApiFailure {
@@ -17,7 +19,7 @@ function refused(code: (typeof STATION_NOTE_ERRORS)[number]): ApiFailure {
   return new ApiFailure(apiError('internal', 'Trạm trả lời không đúng', { reason: 'station_reply' }));
 }
 
-export function registerSprintNotes(router: KernelRouter, { use, linked, changed }: SprintNotePorts): void {
+export function registerSprintNotes(router: KernelRouter, { use, linked, changed, content: typed }: SprintNotePorts): void {
   async function send(projectId: string, noteId: string, command: OutgoingNote): Promise<{ note: StationNote }> {
     const reply = await use((c) => c.note(newId(router.services.now()), command));
     if (reply === null) throw boardFail('unsupported', 'station_old');
@@ -33,8 +35,8 @@ export function registerSprintNotes(router: KernelRouter, { use, linked, changed
   router.handle('board.note.add', async ({ projectId, sprintId, content }) => {
     linked(projectId);
     const noteId = newId(router.services.now());
-    return send(projectId, noteId, outgoingNote('note.add', { noteId, sprintId, cardId: null, origin: 'user', content, stop: null, commit: null, prUrl: null }));
+    return send(projectId, noteId, outgoingNote('note.add', { noteId, sprintId, cardId: null, origin: 'user', content: typed(content), stop: null, commit: null, prUrl: null }));
   });
-  router.handle('board.note.save', async ({ projectId, noteId, expectedRev, content }) => (linked(projectId), send(projectId, noteId, outgoingNote('note.save', { noteId, expectedRev, content }))));
+  router.handle('board.note.save', async ({ projectId, noteId, expectedRev, content }) => (linked(projectId), send(projectId, noteId, outgoingNote('note.save', { noteId, expectedRev, content: typed(content) }))));
   router.handle('board.note.want', async ({ projectId, noteId, want }) => (linked(projectId), send(projectId, noteId, outgoingNote('note.want', { noteId, want }))));
 }

@@ -52,6 +52,19 @@ it('R50: máy kia đang xem bảng thì được báo ngay khi có ghi nhớ m�
   await expect.poll(notes, { timeout: 30_000 }).toBeGreaterThan(2);
 }, 60_000);
 
+it('R51, F15 R36: chữ gửi thẳng lên trạm cũng qua luật của ghi nhớ ở máy: đường dẫn ngoài repo bị từ chối, khối code bị bỏ', async () => {
+  const { a, sprintId, read, send } = await setup();
+  const made = await send(a, 'add', { sprintId, content: { ...content('một', 'vì\n```\ncode\n```'), paths: ['./src/a.ts'] } });
+  expect([made.content.paths, made.content.why]).toEqual([['src/a.ts'], 'vì']);
+  for (const bad of ['../a', '/etc/passwd', 'https://a.example/c', '.aidev/memory/a.md']) {
+    const typed = { ...content('hai'), paths: ['src/b.ts', bad] };
+    for (const [name, input] of [['add', { sprintId }], ['save', { noteId: made.id, expectedRev: 1 }]] as const) {
+      await expect(a.app.command(`board.note.${name}`, { projectId: a.projectId, ...input, content: typed }), `${name} ${bad}`).rejects.toThrow('not_in_repo');
+    }
+  }
+  expect((await read(a))?.notes).toEqual([made]);
+});
+
 it('INV-23: khoá bị che trước khi rời máy; project chưa ghép, mất nối, ghi nhớ không có → báo đúng lý do', async () => {
   const { station, a, sprintId, read, send } = await setup();
   const made = await send(a, 'add', { sprintId, content: content('một', `khoá ghp_${'a1B2'.repeat(9)}`) });
