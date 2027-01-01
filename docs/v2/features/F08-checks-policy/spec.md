@@ -45,7 +45,7 @@ on_fail: { goto: gen, max_attempts: 3, feedback: findings }
 ### 4.3 Đề xuất `checks.yaml` từ repo
 Repo chưa có `.aidev/checks.yaml` thì workflow có bước `check` không tạo được session (R6). Phần này giúp người dùng có file đầu tiên; sau đó file vẫn là file của repo, sửa và duyệt như mọi file khác.
 
-- R12. **Lối vào**: commit cấu hình của project không có `.aidev/checks.yaml` → tab Checks (F12 R23) ghi "Repo chưa có checks.yaml" và có nút "Đề xuất từ repo". Lỗi của R6 ở hộp thoại Session mới có liên kết mở đúng tab này (F02 R7). Repo dùng `checks.yml` thì coi là đã có (02 §3.9).
+- R12. **Lối vào**: commit cấu hình của project không có `.aidev/checks.yaml` → tab Checks (F12 R23) ghi "Repo chưa có checks.yaml" và có nút "Đề xuất từ repo". Lỗi của R6 ở hộp thoại Session mới có liên kết mở đúng tab này (F02 R7). Repo dùng `checks.yml` thì coi là đã có (02 §3.9); file đó có trong thư mục repo mà chưa commit thì tab nêu đúng tên `checks.yml`.
   - Commit cấu hình đã có file → không có nút, kể cả khi file sai schema (app không đề xuất ghi đè).
   - File đã nằm trong thư mục repo mà chưa có ở commit cấu hình → thay nút bằng các việc còn lại ở R16.
 - R13. **Dò tất định**: chỉ đọc file ở **commit cấu hình** qua git (không đọc cây làm việc), không chạy lệnh nào của repo, không gọi agent, không mạng. Chỉ xét file ở gốc repo. Mỗi lệnh đề xuất là một trong các lệnh viết sẵn dưới đây, không ghép chữ của repo vào lệnh, và ghi **nguồn** (file và khoá đã đọc).
