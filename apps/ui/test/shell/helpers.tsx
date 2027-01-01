@@ -5,6 +5,11 @@ import { createFakeEngine, type FakeEngine } from '../../src/dev/fake-engine.ts'
 import { createQueryClient } from '../../src/engine/query-client.ts';
 import { createI18n } from '../../src/i18n/i18n.ts';
 
+/** Tải sẵn ô soạn: lần tải đầu trên máy chậm có thể lâu hơn thời gian chờ của ca test đầu tiên. Dùng `beforeAll(preloadEditor, 20_000)`. */
+export const preloadEditor = async (): Promise<void> => {
+  await import('../../src/components/editor/CodeEditor.tsx');
+};
+
 /** jsdom thiếu vài API mà Radix (tooltip / popper) dùng. */
 export function installDomStubs(): void {
   const g = globalThis as Record<string, unknown>;

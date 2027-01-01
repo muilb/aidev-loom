@@ -100,7 +100,8 @@ Thêm một bước `agent` ở cuối, AI xem lại cả session và viết t�
 
 Nên để ghi nhớ ở một bước riêng có `on_fail: ignore` như trên: bước đó hỏng thì session vẫn xong. Gắn `notes: true` vào bước viết code thì AI trả sai khuôn là cả bước bị tính hỏng.
 
-- `summary: session` đưa cho AI bản tóm tắt do app dựng: các bước đã chạy, check, lỗi đã thấy, file đã đổi. Không có code.
+- `summary: session` đưa cho AI bản tóm tắt do app dựng: các bước đã chạy, check, lỗi đã thấy, file đã đổi, và tiêu đề các bài học đã có trong kho về những file đó. Không có code.
+- `memory: off` chỉ bỏ memory mà app chèn vào prompt, không bỏ phần tiêu đề bài học trong `summary: session`. Muốn bỏ cả hai thì tắt memory ở project.
 - App che khoá, bỏ khối code và tự ghi nguồn trước khi lưu. Ghi nhớ nằm ở máy này và không vào prompt của agent nào.
 - Session làm lại bước thì ghi nhớ mới thay ghi nhớ cũ, trừ cái bạn đã sửa.
 - Session thất bại trước khi tạo PR thì app tự ghi một dòng "dừng ở bước nào, vì sao", không gọi AI.

@@ -1,7 +1,7 @@
 // Hộp thoại Session mới — Phase 1 (F02 R1–R3, R5, R6, R8, R9, R11; T-02-03).
 // Phase 1: ô yêu cầu, chọn workflow (lọc), project, Xem trước, phím (Ctrl+Enter / Enter với chat), tiêu đề mặc định,
 // lịch sử `↑`, workflow mặc định theo project (AC-02-09). Phase 2: form tham số (R4, T-02-08, `params.tsx`);
-// budget (R6b) và bước theo tham số trong Xem trước: T-02-10 (`budget.ts`); base và lý do chặn (R7): T-02-09 (`base.tsx`); Jev (R10): Phase 3.
+// budget (R6b) và bước theo tham số trong Xem trước: T-02-10 (`budget.ts`); base và lý do chặn (R7): T-02-09 (`base.tsx`); Jev (R10): T-02-18 (`suggest.ts`).
 // Workflow của project (plan F05 §11.5, T-05-13): gửi `expectedWorkflow` của bản đã xem; chưa tin cậy → màn tin cậy workflow ngay
 // trong hộp thoại (nội dung đã nhập giữ trong `draft`); `workflow_changed` → đọc lại Xem trước, chưa cho bắt đầu tới khi có bản mới.
 // Bố cục (§5, T-02-15): trái là phần nhập, phải là base, budget, Xem trước; hộp hẹp thì một cột; hàng nút cố định ở chân hộp.
@@ -25,6 +25,8 @@ import { CHAT_WORKFLOW_ID } from './model.ts';
 import type { BackgroundCreate } from './pending.ts';
 import { ParamsForm, rawParams, useParamValues, validParams, visibleParamErrors } from './params.tsx';
 import { PreviewPanel } from './PreviewPanel.tsx';
+import { newSuggestMemory, useWorkflowSuggest, type SuggestMemory } from './suggest.ts';
+import { SuggestNotice } from './SuggestNotice.tsx';
 import { RequestAttachmentArea } from './RequestAttachmentArea.tsx';
 import { WorkflowTrustPanel, type WorkflowTrustTarget } from '../../screens/workflows/trust/WorkflowTrustPanel.tsx';
 import './new-session.css';
@@ -73,13 +75,14 @@ export function NewSessionDialog({ open, onOpenChange, ...rest }: NewSessionDial
   // Màn tin cậy workflow thay chỗ form; quay lại thì form dựng lại từ `draft` (cùng kho của NewSessionProvider).
   const [trust, setTrust] = useState<WorkflowTrustTarget | null>(null);
   const [draft] = useState<Draft>(() => rest.draft ?? new Map());
+  const [suggested] = useState(newSuggestMemory);
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <DialogShell title={t(trust ? 'f12:workflowTrust.title' : 'dialog.title')} className="ns-dialog" onEscapeKeyDown={keepOpenForMention}>
         {trust ? (
           <WorkflowTrustPanel target={trust} onDone={() => setTrust(null)} onBack={() => setTrust(null)} />
         ) : (
-          <NewSessionForm {...rest} draft={draft} onClose={() => onOpenChange(false)} onOpenWorkflowTrust={setTrust} />
+          <NewSessionForm {...rest} draft={draft} suggested={suggested} onClose={() => onOpenChange(false)} onOpenWorkflowTrust={setTrust} />
         )}
       </DialogShell>
     </Dialog.Root>
@@ -109,9 +112,9 @@ const startShortcut = (submit: () => void) => (e: KeyboardEvent<HTMLFormElement>
   submit();
 };
 
-type FormProps = Omit<NewSessionDialogProps, 'open' | 'onOpenChange' | 'draft'> & { draft: Draft; onClose(): void; onOpenWorkflowTrust(t: WorkflowTrustTarget): void };
+type FormProps = Omit<NewSessionDialogProps, 'open' | 'onOpenChange' | 'draft'> & { draft: Draft; suggested: SuggestMemory; onClose(): void; onOpenWorkflowTrust(t: WorkflowTrustTarget): void };
 
-function NewSessionForm({ projectId: projectProp, projectLocked, workflowId: workflowProp, request: requestProp, params: paramsProp, attachments: copied = [], chatFiles = [], prUrl, cardId, draft, background, initialError, onCreated, onOpenSecurity, onOpenTrust, onOpenChecks, onOpenWorkflowTrust, onClose }: FormProps) {
+function NewSessionForm({ projectId: projectProp, projectLocked, workflowId: workflowProp, request: requestProp, params: paramsProp, attachments: copied = [], chatFiles = [], prUrl, cardId, draft, suggested, background, initialError, onCreated, onOpenSecurity, onOpenTrust, onOpenChecks, onOpenWorkflowTrust, onClose }: FormProps) {
   const ids = useId();
   const history = useRequestHistory();
   const [request, setRequest] = useDraftState(draft, 'request', requestProp ?? '');
@@ -127,8 +130,7 @@ function NewSessionForm({ projectId: projectProp, projectLocked, workflowId: wor
       onCreated?.(session);
       if (!background) onClose();
     },
-    background,
-    initialError,
+    background, initialError,
   });
 
   const wf = d.workflow;
@@ -139,6 +141,7 @@ function NewSessionForm({ projectId: projectProp, projectLocked, workflowId: wor
     data: d, draft, valid: v?.ok === true, params: validParams(wf, params.values), creating: pending, changed: error?.reason === WORKFLOW_CHANGED, pr,
     request: { accepts: wf !== undefined && mode !== 'none', isChat, copied },
   });
+  const suggest = useWorkflowSuggest({ memory: suggested, data: d, pr, mode, request, prefilled: requestProp ?? '', preview: preview.data, creating: pending });
   useUnsentMark(draft, { request: requestProp ?? '', files: copied });
   const dropCard = pr.dropCard(error?.reason);
   const { requestError, paramErrors } = shownErrors(v, error, { attempted, request, touched: params.touched });
@@ -158,8 +161,9 @@ function NewSessionForm({ projectId: projectProp, projectLocked, workflowId: wor
               <RequestField id={`${ids}-request`} mode={mode} label={wf?.input.label} value={request} onChange={setRequest} isChat={isChat} error={requestError} history={history} projectId={d.projectId} onSubmit={submit} />
             </RequestAttachmentArea>
           )}
+          <SuggestNotice line={suggest.line} onTurnOff={suggest.turnOff} />
           <PrContent pr={pr} />
-          <WorkflowPicker name={`${ids}-workflow`} workflows={d.workflows} selected={wf} missing={d.missingWorkflow} onSelect={d.setWorkflowId} pending={d.workflowsQ.isPending} errorCode={d.workflowsQ.isError ? toApiError(d.workflowsQ.error).code : undefined} projectErrorCode={d.projectWorkflowsError} lockOf={pr.lockOf} />
+          <WorkflowPicker name={`${ids}-workflow`} workflows={d.workflows} selected={wf} missing={d.missingWorkflow} onSelect={d.setWorkflowId} pending={d.workflowsQ.isPending} errorCode={d.workflowsQ.isError ? toApiError(d.workflowsQ.error).code : undefined} projectErrorCode={d.projectWorkflowsError} lockOf={pr.lockOf} suggested={suggest.chip} />
           {wf && <ParamsForm id={`${ids}-params`} decls={wf.params} values={params.values} onChange={params.set} errors={paramErrors} />}
           <TitleField id={`${ids}-title`} value={title} onChange={setTitle} placeholder={wf ? defaultSessionTitle(wf, mode === 'none' ? null : request, v?.ok ? v.value.params : {}) : ''} />
         </div>

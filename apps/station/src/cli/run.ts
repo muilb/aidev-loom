@@ -7,6 +7,7 @@ import { parseArgs } from 'node:util';
 import { EngineLockedError, acquireEngineLock } from '@aidev/adapter-store';
 import { redactSecrets, STATION_PATHS } from '@aidev/contracts';
 import { createInvite, listDevices, revokeDevice } from '@aidev/station-board';
+import { startLogTrim } from '../backup/log-trim.ts';
 import { NotABackupError, restoreBackup } from '../backup/restore.ts';
 import { listBackups, startDailyBackup, type UpgradeReport, writeBackup } from '../backup/snapshot.ts';
 import { ChangeStreams } from '../http/change-streams.ts';
@@ -66,8 +67,10 @@ async function start(dir: string, home: StationHome, io: CliIo): Promise<number>
   io.print(TEXT.started(config.name));
   identity({ ...home, config: { ...config, port: (server.address() as AddressInfo).port } }).forEach((line) => io.print(line));
   const stopBackup = startDailyBackup(db, backupDir, (e) => io.printError(TEXT.backupFailed(explain(e))));
+  const stopTrim = startLogTrim(db, onError);
   if (!io.stop.aborted) await new Promise((stopped) => io.stop.addEventListener('abort', stopped, { once: true }));
   stopBackup();
+  stopTrim();
   streams.close();
   await server.shutdown();
   return 0;
