@@ -17,8 +17,8 @@ const RUNS_SQL = `SELECT id, step_id AS stepId, iteration, state, reason, starte
     CASE WHEN json_valid(output_json) THEN json_extract(output_json, '$.results') END AS results FROM step_runs WHERE session_id = ? ORDER BY id`;
 const SAID_SQL = `SELECT DISTINCT o.step_run_id AS runId, f.id, f.source, f.state FROM findings f JOIN finding_occurrences o ON o.finding_id = f.id
   WHERE f.session_id = ? AND f.state <> 'merged_into'`;
-const BY_USER_SQL = `SELECT type, ts, json_extract(payload_json, '$.findingId') AS id FROM events
-  WHERE session_id = ? AND type IN ('finding_dismissed', 'finding_reopened') AND json_valid(payload_json) ORDER BY id`;
+const BY_USER_SQL = `SELECT type, ts, json_extract(payload_json, '$.findingId') AS findingId FROM events e
+  WHERE session_id = ? AND type IN ('finding_dismissed', 'finding_reopened') AND json_valid(payload_json) ORDER BY e.id`;
 
 /** Các check đã chạy xong của một lần chạy `check`; timeout hay quá output (`reason`) là chưa xong. */
 function checksDone(results: string | null): string[] {
@@ -100,11 +100,11 @@ export function findingRounds(db: Db, sessionId: string, steps: readonly Workflo
     else said.set(s.runId, [s]);
   }
   const runs = db.prepare(RUNS_SQL).all<Run>(sessionId);
-  const byUser = db.prepare(BY_USER_SQL).all<{ type: string; ts: number; id: string }>(sessionId);
+  const byUser = db.prepare(BY_USER_SQL).all<{ type: string; ts: number; findingId: string }>(sessionId);
   const ledger = new Ledger();
   let next = 0;
   const userUntil = (ts: number) => {
-    for (let e = byUser[next]; e && e.ts < ts; e = byUser[++next]) ledger.byUser(e.id, e.type === 'finding_dismissed');
+    for (let e = byUser[next]; e && e.ts < ts; e = byUser[++next]) ledger.byUser(e.findingId, e.type === 'finding_dismissed');
   };
   for (const run of runs) {
     // Người dùng làm gì trước khi vòng này mở thì thuộc vòng trước.
