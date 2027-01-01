@@ -1224,7 +1224,8 @@
         "overloaded": "Máy chủ Jev đang quá tải. Thử lại sau.",
         "timeout": "Jev không trả lời trong thời gian chờ.",
         "transient": "Lỗi mạng hoặc lỗi tạm thời của máy chủ Jev.",
-        "internal": "Lỗi trong aidev khi gọi Jev."
+        "internal": "Lỗi trong aidev khi gọi Jev.",
+        "cancelled": "Đã huỷ vì có lần hỏi mới hoặc app đóng."
       }
     },
     "usage": {

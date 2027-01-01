@@ -108,7 +108,7 @@ describe('gửi gì (R10d)', () => {
     const key = `ghp_${'a1B2'.repeat(9)}`;
     const s = setup();
     await s.ask({ request: `${'chữ '.repeat(996)}xx ${key} ${'đuôi '.repeat(200)}` });
-    const text = s.sent[0]?.state ?? '';
+    const text = String(s.sent[0]?.state);
     expect(text).not.toContain('ghp_a1B2');
     expect(text).not.toContain('đuôi đuôi đuôi đuôi');
     expect(text.length).toBeLessThan(LIMITS.request + 50);

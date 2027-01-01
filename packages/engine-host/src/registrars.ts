@@ -241,8 +241,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     registerWorkflowCatalogHandlers(r, { catalog: shared, baseSha: preview.baseSha?.bind(preview) });
     if (git && deps.suggest) workflowSuggestRegistrar({ jev: deps.suggest, catalog: shared, preview, onError, onClose: deps.onClose })(r);
     registerWorkflowPreviewHandler(r, {
-      catalog: shared, preview,
-      agents: agentConfig(r),
+      catalog: shared, preview, agents: agentConfig(r),
       ...(onError ? { onWarning: (file: string, message: string) => onError(new Error(`engine-host: workflow ${file}, cảnh báo: ${message}`)) } : {}),
     });
   };
