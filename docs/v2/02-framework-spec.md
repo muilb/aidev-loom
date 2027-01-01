@@ -713,7 +713,7 @@ memory_usage(id PK, step_run_id FK, scope, tier, unit_id, kind, strategy, mode, 
              tokens_est, bytes_read, decision_id FK?, created_at)
              -- scope: team|personal|wiki|local; kind: injected|read; mode: active|shadow; reason: engine|jev|default|budget
 memory_notes(id PK, project_id FK, session_id FK?, step_run_id FK?, origin, note_json, state, rev, station_note_id, created_at, decided_at)
-             -- ghi nhớ tạm (F15 R36); origin: agent|engine|user; state: open|chosen|dropped. Thay memory_proposals (ADR-043)
+             -- ghi nhớ tạm (F15 R36); origin: agent|engine|user; state: open|chosen|dropped. Thay memory_proposals (ADR-043). Migration 019, cùng memory_batches và batch_id của memory_commits
 memory_batches(id PK, project_id FK, station_sprint_id?, decided_by?, decided_at?, base_sha, content_hash, note_ids_json, branch?, pr_url?, state, created_at)
              -- một lần xem trước và tạo PR bài học (F15 R39); state: draft (lúc xem trước)|committed|pushed|failed
 memory_commits(sha PK, session_id FK?, approval_id FK?, batch_id FK?, content_hash, entry_ids_json, created_at)
@@ -821,6 +821,7 @@ Khai báo trong `contracts/api.ts`, mỗi mục có schema input/output (zod). `
 | query | `session.tree({filter})` | F01 — cây sidebar, phân trang |
 | query | `session.get(id)`, `session.steps(id)`, `session.iterations({sessionId, cursor})`, `session.findings({sessionId, states?, cursor})`, `session.transcript(id, stepRunId, cursor)` (trang mới nhất kèm `live`, xem dưới), `session.diff({id, from?, to?})`, `session.checks({sessionId, stepRunId?, cursor})`, `session.reviews({sessionId, stepRunId?, cursor})` (từng lần chạy bước `review`, F07 §6), `session.events({sessionId, cursor, order})`, `session.memoryUsage({sessionId, stepRunId?, cursor})`, `session.gitConfigFailure({sessionId, stepRunId?})`, `session.prContent({sessionId})` (tiêu đề và nội dung PR để sao chép, F10 R6d; Phase 3) | F03, F07, F10, F15 |
 | query | `workflow.list / get / preview` (`list`, `preview` nhận `base?`) | F02, F05 |
+| command | `workflow.suggest({projectId, workflowId, request})` (Phase 3) | F02 R10 |
 | query | `workflow.trustInfo({projectId, id, base? \| forkFrom?})` (nội dung sẽ được tin cậy ở một commit; chỉ gọi khi mở màn tin cậy) | F12 |
 | command | `workflow.trust({projectId, id, base? \| forkFrom?, configSha, files})` (`files` = mọi file kèm SHA-256 đã hiện; lệch → `conflict` / `workflow_changed`; chỉ từ UI, INV-10) | F12 |
 | query | `audit.list(filter, cursor)`, `usage.report({groupBy, range})` | F13 |
@@ -889,11 +890,12 @@ pr:                               # Phase 3, F10 R6b–R6e: cách tạo PR, KHÔ
   host: gitlab                    # auto (mặc định) | github | gitlab | bitbucket | other
   # new_url: "{web}/pulls/new?from={branch}&to={base}"   # chỉ với host: other
   create: ["glab", "mr", "create", "--source-branch={branch}", "--target-branch={base}", "--title={title}", "--description-file={body_file}", "--push=false", "--yes"]   # argv, không qua shell
+  env: [GITLAB_TOKEN]             # tên biến môi trường truyền cho lệnh trên; không bao giờ ghi giá trị
 ```
 - `requires` và `restrict` là loại ràng buộc: áp hợp của bản nhóm và bản ở commit cấu hình (§3.9); dev không gỡ được trên máy mình.
 - Cài đặt app/project mâu thuẫn với ràng buộc → điều khiển tương ứng ở Settings bị khoá, nhãn "nhóm quy định" (F12 R2c). `resolveAgent` loại mục ngoài `providers` với lý do `team_restricted`.
 - Bản nhóm đọc theo §3.9, kể cả bản dự phòng khi `origin/<baseBranch>` vắng (`origin/<base đã fetch>`, `origin/HEAD`): đổi base sang branch chỉ có ở local, dù trong cùng lệnh hay tách lệnh, không gỡ được ràng buộc (AC-12-26).
-- Khối `pr` là loại chức năng (§3.9): lấy nguyên khối ở commit cấu hình của session, không hợp với bản nhóm. `pr.create` là lệnh chạy trên máy dev nên phải được tin cậy (INV-21). `new_url` mà `host` khác `other`, hoặc đối số của `create` sai định dạng chỗ thế (F10 R6e) → sai schema.
+- Khối `pr` là loại chức năng (§3.9): lấy nguyên khối ở commit cấu hình của session, không hợp với bản nhóm. `pr.create` là lệnh chạy trên máy dev nên phải được tin cậy (INV-21); tên biến ở `pr.env` được tin cậy cùng lệnh (F10 R6e). Bản app chưa biết `pr.env` cũng báo file sai, nên nhóm dùng khoá này thì nâng `requires`. `new_url` mà `host` khác `other`, hoặc đối số của `create` sai định dạng chỗ thế (F10 R6e) → sai schema.
 - Schema `aidev/project@1` là `.strict()`, nên bản app chưa biết khối `pr` báo file sai và không tạo được session (§3.9b). Nhóm thêm khối `pr` thì đặt `requires` từ phiên bản app đầu tiên có khối này.
 - Không có file → không có ràng buộc thêm.
 
@@ -964,7 +966,7 @@ Agent đổi cấu hình git dùng chung trong lúc chạy (F10 R2b): sau mỗi 
 | INV-13 | Với provider chặn được từng tool: không lần gọi Read/Glob/Grep/Write/Edit nào được thực thi trên đường dẫn thuộc danh sách nhạy cảm, hoặc ngoài worktree + `readAllow` khi `readScope: worktree` — **kể cả file được đọc gián tiếp khi Grep/Glob duyệt một thư mục**. Phần đọc gián tiếp chỉ kiểm được bằng test chạy provider thật (`AIDEV_REAL=1`); nâng phiên bản SDK phải chạy lại bộ test này |
 | INV-14 | Guard hook lỗi, timeout hoặc trả sai định dạng → deny (fail-closed) |
 | INV-15 | Quyết định của decision provider **không bao giờ** là quyền: không tạo/quyết approval, override policy, tăng budget, đổi cấu hình, phạm vi đọc hay guard; nhãn kết quả luôn thuộc tập phương án đã khai báo (hoặc nhãn dự phòng) |
-| INV-16 | Mọi quyết định (kể cả `human`, `default`, `memo`, lỗi) có một bản ghi `decisions` + event, ghi cùng transaction với kết quả bước nó dẫn tới |
+| INV-16 | Mọi quyết định (kể cả `human`, `default`, `memo`, lỗi) có một bản ghi `decisions` + event, ghi cùng transaction với kết quả bước nó dẫn tới. Lần hỏi không có session (chỉ `workflow.route`, F14 R12) ghi trong transaction riêng trước khi trả kết quả |
 | INV-17 | Project `decisions: off` → không có byte nào của project được gửi tới decision provider; state gửi đi luôn đã qua bộ che secret |
 | INV-18 | Bộ đếm vòng lặp (`loop_counters`), trạng thái finding và `step_run_feedback` được ghi cùng transaction với kết quả bước gây ra chúng; resume / crash không reset bộ đếm; finding đang `dismissed` không được đưa vào feedback; chỉ người mở lại (`finding.reopen`) mới đưa nó về `reopened` |
 | INV-19 | Không có hai lệnh git của engine cùng ghi vào phần dùng chung của một repo tại cùng một thời điểm; engine không bao giờ xoá file `.lock` của git |

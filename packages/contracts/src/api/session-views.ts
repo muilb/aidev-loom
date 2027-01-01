@@ -7,7 +7,8 @@ import { DecisionBudgetSchema, DecisionUsageTotalsSchema } from '../decide.ts';
 import { MemoryUsageTotalsSchema } from '../memory.ts';
 import { SessionFailReasonSchema, SessionStateSchema, WaitingForSchema } from '../session.ts';
 import { ParamsSchema, StepIdSchema, WorkflowIdSchema, WorkflowSourceSchema } from '../workflow.ts';
-import { AidevBranchSchema, BaseBranchSchema, PrStartSchema } from '../workspace.ts';
+import { PrStartSchema } from '../session-base-pin.ts';
+import { AidevBranchSchema, BaseBranchSchema } from '../workspace.ts';
 import { CommitShaSchema } from './trust.ts';
 import { AgentChoiceSchema, ProviderIdSchema } from './endpoint.ts';
 

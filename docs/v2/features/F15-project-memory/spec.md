@@ -238,8 +238,9 @@ refresh dùng chung, các request khác chờ promise đó… Xem [[auth-moc]].
     2. bước có `profile: none`;
     3. bước có `memory: off`;
     4. bước không có `changes`, không có `continue_session`, không có `skills` hay `project_instructions`;
-    5. prompt không có khối finding: không được nhảy tới từ `on_fail.feedback`, và `summary: session` đã bỏ finding cùng lý do lúc duyệt (F06 R21);
+    5. prompt không có finding và không có lời người duyệt: bước không được nhảy tới từ `on_fail.feedback`, không nhận lời "Yêu cầu sửa", và `summary: session` đã bỏ finding cùng lý do lúc duyệt (F06 R21);
     6. prompt không lấy `steps.<id>.output` của bước nào.
+  - Xét theo **đúng những gì đã vào prompt ở lần chạy đó**, không xét lại theo workflow hay trạng thái lúc gửi. App ghi kết quả ngay lúc bước chạy, nên session gắn vào thẻ sau khi bước đã chạy vẫn xét đúng.
   - Ghi nhớ R35 của session làm thẻ cũng tự gửi, vì chỉ có tên bước, mã lý do và số đếm. Khoá nào thêm vào bước `agent` sau này mà đưa dữ liệu vào prompt thì mặc định **không** tự gửi, cho tới khi được ghi vào danh sách này.
   - Mọi trường hợp khác ở lại máy. Người dùng đọc rồi bấm **"Đưa lên trạm"** cho từng ghi nhớ.
 - R38. **Chọn bài học**: có trạm thì chọn khi đóng sprint (F17 R52). Không có trạm hay không có sprint → tab "Ghi nhớ tạm" ở màn Memory có cùng danh sách và nút **"Chọn bài học"**, dùng lúc nào cũng được; một người quyết.
@@ -387,7 +388,7 @@ Thử truy xuất:
   - `memory_notes` (thay `memory_proposals`): ghi nhớ tạm của máy này (R36), trạng thái, số bản, id trên trạm nếu đã gửi.
   - `memory_batches(id PK, project_id FK, station_sprint_id?, decided_by?, decided_at?, base_sha, content_hash, note_ids_json, branch?, pr_url?, state, created_at)`: tạo ở trạng thái `draft` khi bấm "Xem trước", đổi trạng thái khi bấm "Tạo PR" (R39). `decided_by`, `decided_at`, `branch` trống khi còn `draft`.
   - `memory_commits`: `session_id` và `approval_id` thành không bắt buộc, thêm `batch_id`; đúng một trong hai kiểu (session kèm phiếu, hoặc batch).
-  - **Migration**: một migration, lấy số trống kế tiếp lúc code (sau 018). Bỏ `memory_proposals` và dựng lại `memory_commits`; hai bảng này từ migration 003 chưa có bản app nào ghi, nên không mất dữ liệu.
+  - **Migration 019**. Bỏ `memory_proposals` và dựng lại `memory_commits`; hai bảng này từ migration 003 chưa có bản app nào ghi, nên không mất dữ liệu.
   - `memory_eval_runs(id PK, project_id FK, strategies_json, dataset_hash, metrics_json, created_at)`.
   - `workflow_snapshots.memory_tree_hash` → `memory_versions_json`.
 - `kernel`: `MemoryUnit`, `MemorySource`, `MemoryIndex`, `RetrievalStrategy`, `Packer`, `Consolidator`, `MemoryEval`, registry chiến lược; `MemoryService.select(stepCtx)`, phần ghi nhớ và bài học ở package dịch vụ riêng (ADR-043); step type nhận kết quả qua `ctx.memory` (02 §4).

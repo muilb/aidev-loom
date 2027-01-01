@@ -161,7 +161,7 @@ Chi tiết:
 - **Khôi phục bản sao lưu:** trạm có một mã đợt dữ liệu, đổi mỗi lần khôi phục. App thấy mã khác → bỏ bản sao, tải lại cả bảng (R32).
 - **Trường được gửi:** mỗi lệnh có schema kín (`strictObject`). `outgoing.ts` là chỗ duy nhất tạo nội dung gửi đi, che secret rồi kiểm schema (INV-23).
 - **Ghi nhớ đi đường riêng** (R50): không có trong ảnh chụp bảng hay dòng thay đổi. Có ghi nhớ vừa đổi thì luồng `changes` có thêm dòng `event: notes`; app cũ chỉ đọc dòng `data:` nên bỏ qua, app mới thì tải lại danh sách.
-- **Tạo PR bài học một lần** (R52): máy sắp tạo PR gửi `lessons.begin`, trạm giữ việc đó cho máy này 15 phút; xong gửi `lessons.end` kèm link, hoặc không có link để nhường máy khác.
+- **Tạo PR bài học một lần** (R52): máy sắp tạo PR gửi `lessons.begin`, trạm giữ việc đó cho máy này 15 phút; xong gửi `lessons.end` kèm link, hoặc không có link để nhường máy khác. Câu trả lời của `lessons.begin` có bản hiện tại của các ghi nhớ: app dựng lại và so mã băm (F15 R39) với đúng bản đó. Từ lúc này máy khác không sửa được bài học tới khi hết giữ.
 - Không dùng thư viện WebSocket hay HTTP: `node:https` đủ cho cả hai phía.
 
 ### 5.2 Bảng dữ liệu

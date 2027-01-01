@@ -166,16 +166,18 @@ async function configFiles(git: ConfigGitPort, project: TeamProjectRef): Promise
 }
 
 /** Cách tạo PR sẽ thử trước (F10 R6), cho tab Tổng quan. */
-function prView({ host, create }: PrConfig, remote: string | null): NonNullable<ProjectConfigOutput['pr']> {
+function prView({ host, create, env }: PrConfig, remote: string | null, present: (name: string) => boolean): NonNullable<ProjectConfigOutput['pr']> {
   const resolvedHost = remote === null ? null : resolvePrHost(host, remote);
   const method = create ? 'command' : resolvedHost === 'github' ? 'gh' : 'link';
-  return { host: host ?? 'auto', resolvedHost, method, ...(create ? { create } : {}) };
+  return { host: host ?? 'auto', resolvedHost, method, ...(create ? { create } : {}), ...(env ? { env: env.map((name) => ({ name, present: present(name) })) } : {}) };
 }
 
 export interface ProjectConfigDeps {
   git: ConfigGitPort;
   project: (id: string) => TeamProjectRef | undefined;
   appVersion?: string | undefined;
+  /** Máy này có biến khai ở `pr.env` chưa; vắng = coi như chưa có. Không bao giờ trả giá trị. */
+  envPresent?: ((name: string) => boolean) | undefined;
 }
 
 /** `project.config({projectId})` (Q3 của plan F12). */
@@ -193,7 +195,7 @@ export async function projectConfig(deps: ProjectConfigDeps, projectId: string):
   const roles = parseRoles(rolesDoc, roleIssues);
   return {
     teamConstraints: team.constraints,
-    ...(team.pr ? { pr: prView(team.pr, p.remote) } : {}),
+    ...(team.pr ? { pr: prView(team.pr, p.remote, deps.envPresent ?? (() => false)) } : {}),
     guards: { items: guards.items, errors: guards.issues.errors.slice(0, MAX_ERRORS) },
     roles: { items: roles.items, errors: roleIssues.errors.slice(0, MAX_ERRORS) },
     ...files,

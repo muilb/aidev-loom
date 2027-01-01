@@ -12,6 +12,8 @@ export const TrustCommandSchema = z.strictObject({
   name: z.string().min(1).max(100),
   run: z.string().max(8000),
   file: z.string().max(260),
+  /** Chỉ `pr.create`: tên biến môi trường lệnh được nhận (F10 R6e, T-10-52), đã sắp thứ tự. */
+  env: z.array(z.string().min(1).max(100)).min(1).max(10).optional(),
 });
 export type TrustCommand = z.infer<typeof TrustCommandSchema>;
 
