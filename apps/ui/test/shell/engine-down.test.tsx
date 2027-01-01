@@ -110,3 +110,31 @@ describe('T-04-35 — đọc lại khi engine chạy lại (EngineRecovery)', ()
     expect(invalidate.mock.calls.length).toBe(base + 1);
   });
 });
+
+describe('T-16-73 — không giữ được dữ liệu cũ (F16 R32)', () => {
+  const at = (ms: number): EngineConnection => ({ state: 'ready', generation: 1, oldDataNotKeptAt: ms });
+  const text = /không quay lại được bản aidev trước/;
+  afterEach(() => localStorage.clear());
+
+  it('AC-16-31: cửa sổ chính có dòng báo; đóng rồi mở lại cửa sổ → không hiện; lần nâng khác → hiện lại', async () => {
+    const first = await renderShellApp('vi');
+    act(() => first.engine.setConnection(at(5)));
+    expect((await screen.findByText(text)).getAttribute('role')).toBe('status');
+    await userEvent.click(screen.getByRole('button', { name: 'Đóng thông báo' }));
+    expect(screen.queryByText(text)).toBeNull();
+    cleanup();
+
+    const again = await renderShellApp('vi');
+    act(() => again.engine.setConnection(at(5)));
+    await act(() => new Promise((r) => setTimeout(r, 10)));
+    expect(screen.queryByText(text)).toBeNull();
+    act(() => again.engine.setConnection(at(6)));
+    expect(await screen.findByText(text)).toBeTruthy();
+  });
+
+  it('AC-16-31: giao diện tiếng Nhật', async () => {
+    const { engine } = await renderShellApp('ja');
+    act(() => engine.setConnection(at(5)));
+    expect(await screen.findByText(/前のバージョンには戻せません/)).toBeTruthy();
+  });
+});

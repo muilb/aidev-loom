@@ -16,7 +16,7 @@ export { sessionEngine } from './engine.ts';
 export type { SessionEngine } from './engine.ts';
 export { createRunner, realSleep, sessionReason } from './runner.ts';
 export type { AbortWhy, Runner, RunnerDeps } from './runner.ts';
-export { gotoStep } from './flow.ts';
+export { failedInFull, gotoStep } from './flow.ts';
 export { ReviewConflict, runReviewWrite } from './findings.ts';
 export type { FindingScope, FindingsPort, ReviewWrite } from './findings.ts';
 export { PROMPT_FILE_MAX_BYTES, PROMPT_FILES_TOTAL_MAX_BYTES, SNAPSHOT_GUARDS_MAX, readSnapshot } from './snapshot.ts';

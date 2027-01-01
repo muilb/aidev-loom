@@ -96,9 +96,9 @@ Mọi chỗ workflow cần "rẽ nhánh theo phán đoán" (việc này thuộc 
 | `review.same_finding` | 3 | 0.85 · `shadow` | Hai finding này có cùng một vấn đề không? | `noul` | Gộp finding giữa các reviewer khi luật so chữ không chắc (F07 R5) | **Không** gộp |
 | `workflow.route` | 3 | 0.8 · `active` | Yêu cầu này hợp với workflow nào? | `choice` (các workflow của project, kèm mô tả, + `other`) | Chip gợi ý trong hộp thoại Session mới (F02 R10) | Không gợi ý |
 | `memory.relevant` | 3 | chưa đặt · `shadow` | Mục memory này có giúp ích cho task này không? | `noul`, một mục mỗi lần, ≤ 3 lần mỗi bước | Chọn mục ở vùng điểm không chắc (F15 R28) | Theo điểm engine |
-| `memory.worth_keeping` | 3 | chưa đặt · `shadow` | Đề xuất này là bài học chung của dự án hay chỉ là chi tiết của task? | `noul` | Ẩn đề xuất rác trên thẻ duyệt (F15 R37) | **Không** ẩn |
-| `memory.same` | 3 | chưa đặt · `shadow` | Đề xuất này là mục mới, cập nhật mục X, hay trùng mục Y? | `choice` (`new`, `update:<id>`, `duplicate:<id>` từ top 3 FTS, + `other`) | Chọn sẵn hành động trên thẻ duyệt, người đổi được (F15 R37) | `new` |
-| `memory.conflicts` | 3 | chưa đặt · `shadow` | Đề xuất này có mâu thuẫn với mục X không? | `noul` | Cảnh báo trên thẻ duyệt (F15 R37) | Không cảnh báo |
+| `memory.worth_keeping` | 3 | chưa đặt · `shadow` | Ghi nhớ này là bài học chung của dự án hay chỉ là chi tiết của task? | `noul` | Xếp xuống cuối, thu gọn ở màn chọn bài học (F15 R41) | **Không** ẩn |
+| `memory.same` | 3 | chưa đặt · `shadow` | Bài học này là mục mới, cập nhật mục X, hay trùng mục Y? | `choice` (`new`, `update:<id>`, `duplicate:<id>` từ top 3 FTS, + `other`) | Chọn sẵn hành động ở màn xem trước, người đổi được (F15 R39) | `new` |
+| `memory.conflicts` | 3 | chưa đặt · `shadow` | Bài học này có mâu thuẫn với mục X không? | `noul` | Cảnh báo ở màn chọn bài học (F15 R41) | Không cảnh báo |
 | `memory.still_valid` | 3 | chưa đặt · `shadow` | Diff này có làm mục X sai đi không? | `noul`, ≤ 3 mục mỗi session | Gắn nhãn "cần xác minh" (F15 R42) | Không gắn nhãn |
 
 - Ngưỡng và chế độ ở bảng trên là hằng số trong code; điểm `memory.*` chưa có ngưỡng vì chưa có dataset (đặt bằng ADR khi chuyển `active`). Chuyển `shadow → active` cho hai điểm review: ADR mới, eval có thêm dữ liệu thật, độ chính xác của nhãn rủi ro ≥ 98 % với coverage ≥ 70 % (ADR-010).
@@ -118,7 +118,7 @@ Mọi chỗ workflow cần "rẽ nhánh theo phán đoán" (việc này thuộc 
   - *(E9)* Không luồng tự động nào (policy, `when`, điểm quyết định khác) được đọc kết quả `scope_drift`: injection trong diff lái được 2/4 ca thử ở spike S10. Diff trong state nằm trong khung dữ liệu.
 - R14. `review.finding_resolved`: state = task + finding + hunk diff của **đúng file** chứa finding (không cắt mù cả diff). Verdict cuối vẫn do reviewer quyết.
 - R15. Mọi điểm built-in chọn hướng **an toàn** khi không chắc: không gộp, chưa xử lý, không gợi ý, không ẩn, không gắn nhãn.
-- R15b. Điểm memory (`memory.*`) chỉ nhận `title`/`summary`/`tags`/`paths` của mục và đề xuất, không nhận thân mục hay code; không bao giờ nhận memory cá nhân. Jev chỉ **chọn trong các mục đã được duyệt**, không thêm được chữ nào vào prompt (INV-15).
+- R15b. Điểm memory (`memory.*`) chỉ nhận `title`/`summary`/`tags`/`paths` của mục và ghi nhớ tạm, không nhận thân mục hay code; không bao giờ nhận memory cá nhân. Jev chỉ **chọn trong các mục đã được duyệt**, không thêm được chữ nào vào prompt (INV-15).
 
 ### 4.5 Step `decide` (cho tác giả workflow)
 ```yaml
@@ -152,7 +152,7 @@ Mọi chỗ workflow cần "rẽ nhánh theo phán đoán" (việc này thuộc 
 ### 4.6 Ngân sách, chi phí
 - R19. Token của Jev tính **riêng** (`usage.decision = {calls, inputTokens, outputTokens}`), không cộng vào token agent. Tài liệu ghi output token hiện chưa tính phí, nhưng vẫn ghi lại *(E6: 20 token / `noul`, ≈ 61 token / `choice` 6 phương án)*.
   - Mặc định mỗi session ≤ 50 lần gọi.
-  - **Ngân sách con** cho nhóm điểm `memory.*`: ≤ 10 lần gọi mỗi session (tính cả vào tổng 50), để memory không lấn các điểm duyệt / review. Chạm trần con → các điểm memory đi theo R7, các điểm khác không bị ảnh hưởng.
+  - **Ngân sách con** cho nhóm điểm `memory.*`: ≤ 10 lần gọi mỗi session (tính cả vào tổng 50), và ≤ 30 lần mỗi lần mở màn chọn bài học (không thuộc session nào), để memory không lấn các điểm duyệt / review. Chạm trần con → các điểm memory đi theo R7, các điểm khác không bị ảnh hưởng.
   - Chạm trần → mọi quyết định sau đi theo R7.
   - Lần hỏi không có session (R12) không thuộc ngân sách session nào: có trần riêng ở F02 R10c, và vẫn cộng vào tổng theo ngày/tháng.
   - Settings hiện tổng theo ngày/tháng.
@@ -218,7 +218,7 @@ Thẻ duyệt (F09) thêm một dòng: `Jev: Có thể vượt phạm vi task (0
 - AC-14-15: `aidev-cli decide eval` với dataset 100 dòng → báo cáo có coverage và độ chính xác cho các ngưỡng 0.6…0.95.
 - AC-14-16: Hết 50 lần gọi trong session → lần thứ 51 đi theo R7 với lý do `budget`, có event.
 - AC-14-17: Đã dùng 10 lần gọi cho `memory.*` → lần memory thứ 11 đi theo R7 (`budget`), nhưng `approval.scope_drift` vẫn gọi Jev bình thường.
-- AC-14-18: Điểm `memory.conflicts` ở `shadow`, Jev trả p = 0.95 → có bản ghi `decisions`, thẻ duyệt **không** hiện cảnh báo.
+- AC-14-18: Điểm `memory.conflicts` ở `shadow`, Jev trả p = 0.95 → có bản ghi `decisions`, màn chọn bài học **không** hiện cảnh báo.
 - AC-14-19: State gửi cho mọi điểm `memory.*` không chứa thân mục memory, không chứa nội dung `personal_memory`, không chứa diff (trừ `memory.still_valid` — chỉ hunk của file thuộc `paths` của mục).
 - AC-14-20: Fixture `typesafe-pinned-model-200` → request gửi `jev-1.14.0`; bản ghi quyết định lưu `response.model`; cấu hình model `jev-1.14` → lỗi cấu hình, không gửi request.
 - AC-14-21: Fixture lỗi → mã đúng: 403 → `auth`; 400 `max_tokens_exceeded` → `too_large`; 415 → `invalid`; 503 → `overloaded`; 502 → `transient`. Bản ghi không chứa body lỗi.
