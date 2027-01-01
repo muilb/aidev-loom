@@ -4,6 +4,7 @@ import path from 'node:path';
 import type { ApiOutput } from '@aidev/contracts';
 import { expect, it } from 'vitest';
 import { agentStep, checkStep, checksYaml, commit, commitStep, git, scenario, type SessionView } from './check-scenario.ts';
+import { worktreeStatus } from './helpers.ts';
 
 const T = { timeout: 180_000 };
 const approve = (id = 'approve') => ({ id, uses: 'approval', with: { title: 'Duyệt thay đổi', show: ['diff', 'checks'] } });
@@ -34,7 +35,7 @@ it('AC-09-12, AC-09-03: base tiến 2 commit, xung đột ở a.ts → thẻ có
   fs.writeFileSync(path.join(ws.path, 'dang-do.txt'), 'chưa commit\n');
   await s.call('command', 'approval.decide', { approvalId: x.pending()?.id, decision: 'reject', comment: 'sai hướng' });
   expect(await x.settled()).toBe('failed:approval_rejected');
-  expect([git(ws.path, 'rev-parse', 'HEAD'), git(ws.path, 'status', '--porcelain'), git(ws.path, 'branch', '--show-current')]).toEqual([head, '?? dang-do.txt', ws.branch]);
+  expect([git(ws.path, 'rev-parse', 'HEAD'), worktreeStatus(ws.path), git(ws.path, 'branch', '--show-current')]).toEqual([head, '?? dang-do.txt', ws.branch]);
   expect(fs.readFileSync(path.join(ws.path, 'a.ts'), 'utf8')).toBe('export const a = 2;\n');
   expect(s.remoteRef(ws.branch)).toBe('');
 });
