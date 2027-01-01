@@ -55,7 +55,7 @@ export function registerKitStateHandlers(router: KernelRouter, port: RepoPort): 
   router.handle('workflow.kitMark', ({ item, ...ref }) => {
     const { items } = must(ref);
     if (!items.some((i) => i.id === item.id)) throw new ApiFailure(apiError('not_found', 'Danh sách không có mục này'));
-    store.setItems(ref, items.map((i) => (i.id === item.id && i.state !== 'saved' ? item : i)));
+    store.setItems(ref, items.map((i) => (i.id === item.id && (i.state !== 'saved' || item.state === 'saved') ? item : i)));
     return read(ref);
   });
   router.handle('workflow.kitContinue', async (ref) => {

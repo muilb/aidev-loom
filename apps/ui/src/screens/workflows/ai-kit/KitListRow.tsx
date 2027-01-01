@@ -97,9 +97,9 @@ function Item({ item, at, acts, disabled, locked, sending, errors }: ItemProps) 
               {t(sending ? 'aiKit.sending' : again ? 'aiKit.draftAgain' : 'aiKit.draft')}
             </button>
           )}
-          <button key="skip" type="button" className="sh-btn" aria-label={t(skipped ? 'aiKit.restoreOne' : 'aiKit.skipOne', { title })} disabled={locked} onClick={() => void run(acts.skip(item, !skipped), 'aiKit.progressFailed')}>
+          {!(at?.state === 'draft' && at.gone) && <button key="skip" type="button" className="sh-btn" aria-label={t(skipped ? 'aiKit.restoreOne' : 'aiKit.skipOne', { title })} disabled={locked} onClick={() => void run(acts.skip(item, !skipped), 'aiKit.progressFailed')}>
             {t(skipped ? 'aiKit.restore' : 'aiKit.skip')}
-          </button>
+          </button>}
         </div>
       )}
       {failed !== null && (
@@ -144,6 +144,9 @@ function Ready({ list: written, latest, at, chat, ask }: { list: WorkflowKitList
   };
   const free: KitChat = { ...chat, canSend: chat.canSend && busy === null };
   const notice = useRef<HTMLElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  /** Nút "Làm tiếp" mất theo câu báo: đưa bàn phím về danh sách, trừ khi người dùng đã sang chỗ khác. */
+  const toList = () => void ((document.activeElement === document.body || notice.current?.contains(document.activeElement)) && box.current?.focus({ preventScroll: true }));
   const begin = () => progress.start([...inRepo], list.workflows.map((w) => w.id));
   /** Kit đã đổi mà người dùng chưa chọn đọc lại hay làm tiếp: chưa gửi gì, đưa tới câu báo ở đầu danh sách, vì chat thường đang cuộn ở cuối. */
   const stopped = () => {
@@ -169,9 +172,9 @@ function Ready({ list: written, latest, at, chat, ask }: { list: WorkflowKitList
   };
   return (
     <>
-      <div className="dr-block wf-aikit" role="group" aria-label={t('aiKit.list')}>
+      <div ref={box} tabIndex={-1} className="dr-block wf-aikit" role="group" aria-label={t('aiKit.list')}>
         <p>{t('aiKit.list')}</p>
-        {latest && <KitChanged at={notice} progress={progress} list={list} chat={free} />}
+        {latest && <KitChanged at={notice} progress={progress} list={list} chat={free} onDone={toList} />}
         <p className="sh-hint">{latest ? t('aiKit.pickOne') : t('aiKit.old')}</p>
         <ol>
           {list.workflows.map((item, i) => (
