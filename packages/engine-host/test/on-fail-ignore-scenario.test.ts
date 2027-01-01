@@ -99,6 +99,15 @@ describe('on_fail: ignore trong workflow tự viết', { timeout: 120_000 }, () 
     expect(await s.cutShort()).toEqual(['tom-tat']);
   });
 
+  it.each([['không khai', {}], ['continue', { on_fail: 'continue' }]])('T-15-45: bước AI chính nằm cuối bị ngắt → bị ngắt như thường, chạy tiếp được; on_fail: %s', async (_, onFail) => {
+    const { on_fail: _ignore, ...main } = tomTat;
+    const s = await hanging([agentStep(), commitStep(), { ...main, ...onFail }]);
+    const x = s.reopen(s.made.id);
+    expect(x.session()).toEqual({ state: 'failed', reason: 'interrupted', resumable: 1 });
+    expect(x.states('tom-tat')).toEqual(['1:failed:interrupted']);
+    expect(await s.cutShort()).toEqual([]);
+  });
+
   it('T-15-45: workflow chỉ có bước phụ → bị ngắt như thường, vì chưa có gì xong', async () => {
     const s = await hanging([tomTat]);
     expect(s.reopen(s.made.id).session()).toEqual({ state: 'failed', reason: 'interrupted', resumable: 1 });

@@ -21,8 +21,8 @@ const STEPS: StepView[] = [
 ];
 
 it.each([
-  ['vi', 'Bước tom-tat bị bỏ qua vì chưa có agent cho vai trò assistant.', 'Bước ghi-nho chưa chạy xong vì app đã đóng. Các bước chính đã xong nên session vẫn hoàn tất.', /^Bước docs/],
-  ['ja', '役割 assistant のエージェントがないため、ステップ tom-tat はスキップされました。', 'アプリが終了したため、ステップ ghi-nho は完了していません。主なステップは完了しているため、セッションは完了扱いです。', /ステップ docs/],
+  ['vi', 'Bước tom-tat bị bỏ qua vì chưa có agent cho vai trò assistant.', 'App đã đóng trước khi bước ghi-nho chạy xong. Các bước chính đã xong nên session vẫn hoàn tất.', /^Bước docs/],
+  ['ja', '役割 assistant のエージェントがないため、ステップ tom-tat はスキップされました。', 'ステップ ghi-nho が完了する前にアプリが終了しました。主なステップは完了しているため、セッションは完了扱いです。', /ステップ docs/],
 ] as const)('%s: nói bước nào, vai trò nào; bước bỏ qua vì điều kiện thì không có dòng; lọc bước khác thì ẩn', async (lng, line, cut, other) => {
   const show = (stepRunId?: string) => {
     const engine = createFakeEngine();
