@@ -28,9 +28,12 @@ type Tab = (typeof TABS)[number];
 function TabNav({ tab, onTab }: { tab: Tab; onTab(next: Tab): void }) {
   const { t } = useTranslation('f15');
   return (
-    <nav className="sh-nav" aria-label={t('notes.tab.label')}>
-      {TABS.map((id) => <button key={id} type="button" className="sh-nav-item" aria-current={tab === id ? 'page' : undefined} onClick={() => onTab(id)}>{t(`notes.tab.${id}`)}</button>)}
-    </nav>
+    // Không dùng <nav>: thanh icon của khung là vùng điều hướng duy nhất, như màn Audit.
+    <section aria-label={t('notes.tab.label')}>
+      <ul className="sh-nav">
+        {TABS.map((id) => <li key={id}><button type="button" className="sh-nav-item" aria-current={tab === id ? 'page' : undefined} onClick={() => onTab(id)}>{t(`notes.tab.${id}`)}</button></li>)}
+      </ul>
+    </section>
   );
 }
 

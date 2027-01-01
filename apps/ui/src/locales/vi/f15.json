@@ -231,7 +231,7 @@
     "actionFailed": "Chưa làm được ({{code}}).",
     "drop": "Bỏ",
     "restore": "Lấy lại",
-    "dropHint": "Ghi nhớ đã bỏ được giữ 30 ngày, sau đó xoá hẳn.",
+    "dropHint": "Ghi nhớ đã bỏ được giữ {{days}} ngày, sau đó xoá hẳn.",
     "openSession": "Mở session",
     "start": "Chọn bài học",
     "stop": "Thôi chọn",

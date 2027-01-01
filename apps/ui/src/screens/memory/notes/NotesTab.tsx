@@ -1,6 +1,6 @@
 // Tab "Ghi nhớ tạm" của màn Memory (F15 R37, R38, R56; T-15-39): ghi nhớ của máy này theo trạng thái, "Đưa lên trạm", và "Chọn bài học" không cần
 // trạm hay sprint.
-import { MEMORY_NOTE_STATES, type MemoryNote } from '@aidev/contracts';
+import { MEMORY_NOTE_LIMITS, MEMORY_NOTE_STATES, type MemoryNote } from '@aidev/contracts';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { choose, draftToFill, mergedNotes, mergeInto, mergeTargets, pickState, review, startPick, unmerge, type LessonEdits, type Pick, type PickNote } from '../../../components/notes/lesson-pick.ts';
@@ -120,7 +120,7 @@ export function NotesTab({ projectId }: { projectId: string }) {
         {choosing ? <h2 className="mm-step-title">{t('notes.start')}</h2> : <States value={filter} onChange={(s) => (setFilter(s), setOpenId(null), setKept(false))} />}
         {!choosing && filter === 'open' && notes.length > 0 && <button type="button" className="sh-btn" onClick={() => (setPick(startPick(notes)), setStep({ at: 'choose' }), setKept(false))}>{t('notes.start')}</button>}
       </div>
-      {!choosing && filter === 'dropped' && <p className="mm-hint">{t('notes.dropHint')}</p>}
+      {!choosing && filter === 'dropped' && <p className="mm-hint">{t('notes.dropHint', { days: MEMORY_NOTE_LIMITS.droppedDays })}</p>}
       {kept && <p role="status">{t('notes.make.kept')}</p>}
       <ListState q={q} state={filter} />
       {notes.length > 0 && (

@@ -1,6 +1,6 @@
 // Bảng `memory_notes` (F15 §6, 02 §10.1): nơi duy nhất đọc và ghi bảng này. Chữ tới đây đã được làm sạch (`clean.ts`).
 import {
-  GitPrOutputSchema, PrUrlSchema, type MemoryLessonEdit, type MemoryNote, type MemoryNoteContent, type MemoryNoteStop,
+  GitPrOutputSchema, MEMORY_NOTE_LIMITS, PrUrlSchema, type MemoryLessonEdit, type MemoryNote, type MemoryNoteContent, type MemoryNoteStop,
 } from '@aidev/contracts';
 import { type KernelServices, newId, readSessionRow } from '@aidev/kernel';
 
@@ -19,7 +19,7 @@ interface Row { id: string; projectId: string; sessionId: string | null; origin:
 const SELECT = `SELECT id, project_id AS projectId, session_id AS sessionId, origin, note_json AS json, state, rev, station_note_id AS station,
   created_at AS createdAt, decided_at AS decidedAt FROM memory_notes`;
 /** Ghi nhớ không chọn được giữ chừng này rồi xoá hẳn (R41). */
-export const DROPPED_KEEP_MS = 30 * 24 * 3_600_000;
+export const DROPPED_KEEP_MS = MEMORY_NOTE_LIMITS.droppedDays * 24 * 3_600_000;
 const EDITED = "json_extract(note_json, '$.edited')";
 
 /** `id`: bước chạy lại thì dùng lại mã cũ, để trạm thay chữ thay vì có thêm bản nữa (F17 R50). `autoSend`: xem migration 020. */
