@@ -33,8 +33,8 @@ export interface WorkflowTextPort {
   /** Ghi cả nhóm theo thứ tự, hoặc không ghi gì và trả lý do. */
   write(files: readonly WorkflowWrite[]): WriteClash | null;
   remove(path: string): void;
-  /** Tạo cả nhóm file trong thư mục người dùng chọn, hoặc không tạo gì. */
-  export(targetDir: string, files: readonly Pick<WorkflowWrite, 'path' | 'text'>[]): WriteClash | null;
+  /** Tạo cả nhóm file trong thư mục người dùng chọn, hoặc không tạo gì. Thư mục đã có một file trong `avoid` thì cũng là `exists`. */
+  export(targetDir: string, files: readonly Pick<WorkflowWrite, 'path' | 'text'>[], avoid: readonly string[]): WriteClash | null;
 }
 
 export interface WorkflowStoreDeps {
@@ -135,7 +135,8 @@ export function workflowStore(deps: WorkflowStoreDeps) {
       const { missing } = workflowPromptGaps(workflow, prompts);
       if (missing.length > 0) throw new ApiFailure(apiError('validation_failed', 'Có file prompt không đọc được, chưa xuất', { reason: 'prompts_mismatch', details: { missing: missing.join('\n') } }));
       const files = [...prompts, { path: `${id}.yaml`, text: yaml }];
-      const clash = texts.export(targetDir, files);
+      // Có `<id>.yml` thì hai file cùng tên khác đuôi, và app chỉ dùng một (F05 R3).
+      const clash = texts.export(targetDir, files, [`${id}.yml`]);
       if (clash) {
         const file = 'exists' in clash ? clash.exists : clash.changed;
         throw new ApiFailure(apiError('conflict', `Thư mục đã có file ${file}`, { reason: 'export_file_exists', details: { file } }));

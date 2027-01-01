@@ -109,7 +109,7 @@ describe('engine-host: workflow của project ở commit cấu hình (T-05-02)',
     const e = await boot({
       [`${DIR}a.yaml`]: yaml('fix', 'Sửa'),
       [`${DIR}b.yaml`]: yaml('fix', 'Trùng'),
-      [`${DIR}duoi.yml`]: yaml('duoi', 'Đuôi yml'),
+      [`${DIR}hong.yml`]: yaml('hong', 'Đuôi yml'),
       [`${DIR}hong.yaml`]: 'schema: aidev/workflow@1\nid: x\ntitle: [bi-mat-trong-file\n',
       [`${DIR}lon.yaml`]: `${yaml('lon', 'Lớn')}# ${'x'.repeat(64 * 1024)}\n`,
       [`${DIR}moi.yaml`]: yaml('moi', 'Mới', { schema: 'aidev/workflow@2' }),
@@ -123,13 +123,24 @@ describe('engine-host: workflow của project ở commit cấu hình (T-05-02)',
     const raw = await source.read(e.projectId, sha);
     expect(raw?.skipped).toEqual([
       { file: `${DIR}lon.yaml`, reason: 'too_large', message: 'File lớn hơn 64 KB' },
-      { file: `${DIR}duoi.yml`, reason: 'yml_extension', message: 'Đuôi .yml không được nạp, đổi thành .yaml' },
+      { file: `${DIR}hong.yml`, reason: 'yml_extension', message: 'Có file .yaml cùng tên, app dùng file .yaml' },
       { file: `${DIR}hong.yaml`, reason: 'invalid', message: expect.stringMatching(/^YAML không đọc được \(dòng \d+\)$/) },
     ]);
     const logged = e.errors.filter((m) => m.includes('bị bỏ qua'));
-    expect(logged.map((m) => /workflows\/(\w+)\.ya?ml bị bỏ qua: \S/.exec(m)?.[1])).toEqual(['lon', 'hong', 'b', 'moi', 'vong', 'duoi']);
+    expect(logged.map((m) => /workflows\/(\w+)\.ya?ml bị bỏ qua: \S/.exec(m)?.[1])).toEqual(['lon', 'hong', 'b', 'moi', 'vong', 'hong']);
     expect(logged.join('\n')).not.toContain('bi-mat');
     expect(await source.configSha('01JF0000000000000000000000')).toBeNull();
+  });
+
+  it('AC-05-36: .yml nạp như .yaml; cùng tên khác đuôi → dùng .yaml, .yaml hỏng cũng không dùng .yml; trùng id → file .yaml thắng dù tên đứng sau', async () => {
+    const files = { [`${DIR}a.yml`]: yaml('mot', 'A'), [`${DIR}b.yaml`]: yaml('hai', 'B yaml'), [`${DIR}b.yml`]: yaml('hai-yml', 'B yml'), [`${DIR}c.yml`]: yaml('chung', 'C'), [`${DIR}d.yaml`]: yaml('chung', 'D') };
+    const e = await boot(files);
+    const skipped = async () => (await e.ok<{ skipped: { file: string; reason: string }[] }>('query', 'workflow.list', { projectId: e.projectId, includeShadowed: true })).skipped.map((s) => [s.file.slice(DIR.length), s.reason]);
+    const titles = async () => (await e.rows()).slice(1).map((r) => r[2]);
+    expect([await titles(), await skipped()]).toEqual([['B yaml', 'D', 'A'], [['c.yml', 'duplicate_id'], ['b.yml', 'yml_extension']]]);
+    commit(e.upstream, { [`${DIR}b.yaml`]: 'id: [hong' });
+    await e.ok('command', 'project.fetch', { projectId: e.projectId });
+    expect([await titles(), await skipped()]).toEqual([['D', 'A'], [['b.yaml', 'invalid'], ['c.yml', 'duplicate_id'], ['b.yml', 'yml_extension']]]);
   });
 
   it('F05 R1, 02 §3.9b: workflow.list trả file tốt và skipped (major 2, sai schema) qua API thật; sửa, đẩy lên rồi fetch → hết skipped; hộp thoại Session mới không nhận', async () => {
@@ -196,8 +207,8 @@ describe('engine-host: workflow của project ở commit cấu hình (T-05-02)',
     expect(await preview({ base: { kind: 'local', branch: 'main' } })).toEqual([['moi'], local]);
   });
 
-  it('F05 R1, F02 R3 (T-05-13): engine mặc định — hộp thoại và xem trước thấy bản project; chưa tin cậy → trust_required, không tạo gì, không rơi về built-in cùng id', async () => {
-    const e = await boot({ [`${DIR}demo.yaml`]: yaml('demo', 'Bản nhóm', { step: 'nhom' }), [`${DIR}fix.yaml`]: yaml('fix', 'Sửa') });
+  it('F05 R1, F02 R3, AC-05-36 (T-05-13): engine mặc định — hộp thoại và xem trước thấy bản project; chưa tin cậy → trust_required, không tạo gì, không rơi về built-in cùng id', async () => {
+    const e = await boot({ [`${DIR}demo.yaml`]: yaml('demo', 'Bản nhóm', { step: 'nhom' }), [`${DIR}fix.yml`]: yaml('fix', 'Sửa') });
     expect((await e.rows({})).map((r) => [r[0], r[1]])).toEqual([['project', 'demo'], ['project', 'fix']]);
     const { steps } = await e.ok<{ steps: { id: string }[] }>('query', 'workflow.preview', { id: 'demo', projectId: e.projectId });
     expect(steps.map((s) => s.id)).toEqual(['nhom']);

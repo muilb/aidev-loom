@@ -17,7 +17,7 @@ export function createFakeExport(read: (input: ApiParsedInput<'workflow.source'>
       if (!isLocal(targetDir)) throw new ApiFailure(apiError('unsupported', 'fake: không ghi được vào thư mục đã chọn'));
       const files = [...prompts.map((p) => p.path), `${one.id}.yaml`];
       const have = folders.get(targetDir) ?? new Set<string>();
-      const clash = files.find((f) => have.has(fileKey(f)));
+      const clash = [`${one.id}.yml`, ...files].find((f) => have.has(fileKey(f)));
       if (clash !== undefined) throw new ApiFailure(apiError('conflict', `Thư mục đã có file ${clash}`, { reason: 'export_file_exists', details: { file: clash } }));
       folders.set(targetDir, new Set([...have, ...files.map(fileKey)]));
       return { files };

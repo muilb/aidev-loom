@@ -26,7 +26,7 @@
     "duplicate_id": "Trùng id với một file khác của project; file kia được dùng.",
     "duplicate_id_user": "Trùng id với một file khác của bạn; file kia được dùng.",
     "too_large": "File lớn hơn {{kb}} KB.",
-    "yml_extension": "Đuôi .yml không được nạp. Đổi đuôi thành .yaml.",
+    "yml_extension": "Trùng tên với {{used}}. App đang dùng {{used}}.",
     "over_limit": "Nằm ngoài {{max}} workflow đầu nên không có trong danh sách."
   },
   "main": {
