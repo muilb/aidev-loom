@@ -74,7 +74,7 @@ const KHO = kho({
   'bai-bo': muc('howto', 'Cách làm đã bỏ', '', 'x', 'deprecated'),
 });
 
-it.each([['bật', true], ['tắt', false]] as const)('AC-06-60: memory của project %s: tiêu đề bài học đã có về file vừa đổi, không có nội dung bài, không có bài của phần khác hay bài đã bỏ', { timeout: 60_000 }, async (_ten, enabled) => {
+it.each([['bật', true], ['tắt', false]] as const)('AC-06-60, F15 R14: bước có `memory: off`, memory của project %s → chỉ project tắt được phần tiêu đề bài học; có tiêu đề về file vừa đổi, không có nội dung bài, không có bài của phần khác hay bài đã bỏ', { timeout: 60_000 }, async (_ten, enabled) => {
   const s = await scenario({
     files: () => KHO,
     workflows: { rieng: [agentStep(), commitStep(), { ...KE, with: { ...KE.with, memory: 'off' } }] },
@@ -87,6 +87,6 @@ it.each([['bật', true], ['tắt', false]] as const)('AC-06-60: memory của pr
   expect(prompt).toContain('- A src/lan-1.ts (+1 −0)');
   const phan = 'Bài học đã có trong kho về phần này:\n- Gọi qua TokenService\n- Chạy lại test hai lần';
   if (enabled) expect(prompt).toContain(phan);
-  else expect(prompt).not.toContain('Bài học đã có');
+  else expect(prompt).not.toMatch(/Bài học đã có|TokenService/);
   expect(prompt).not.toMatch(/phần docs|đã bỏ|bí mật|Trang src/);
 });

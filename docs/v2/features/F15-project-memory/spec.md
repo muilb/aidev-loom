@@ -95,7 +95,7 @@ Memory là **tri thức**, không phải danh sách việc hay trạng thái "ai
   ```
   `consolidate` chỉ còn nghĩa bật hay tắt ghi nhớ tạm. Hai tên cũ `session_end@1`, `per_step@1` đều được hiểu là bật, để file cũ và bản app cũ vẫn đọc được. Cách gom nhóm (R12) không chọn ở đây.
 
-  Theo bước (F06, F07): `memory: off` hoặc `memory: { level: lean|standard|deep }`. Mặc định: bật cho `agent` (mọi profile) và `review`; chat có project dùng `lean`. Ràng buộc nhóm (02 §12.1) thắng cấu hình project.
+  Theo bước (F06, F07): `memory: off` hoặc `memory: { level: lean|standard|deep }`. Mặc định: bật cho `agent` (mọi profile) và `review`; chat có project dùng `lean`. `memory: off` của bước **không** tắt phần tiêu đề bài học trong `summary: session` (F06 R21); project tắt memory thì tắt cả phần đó. Ràng buộc nhóm (02 §12.1) thắng cấu hình project.
 
 ### 4.3 Định dạng mục và kho
 ```markdown
@@ -236,7 +236,7 @@ refresh dùng chung, các request khác chờ promise đó… Xem [[auth-moc]].
   - **Tự gửi lên trạm** chỉ khi đủ mọi điều sau:
     1. session làm một thẻ trên trạm, không phải session sửa theo góp ý hay từ PR (F17 R50);
     2. bước có `profile: none`;
-    3. bước có `memory: off`;
+    3. bước có `memory: off`. Riêng **tiêu đề** bài học trong `summary: session` (F06 R21) thì được phép, vì lấy từ kho của chính repo ở commit cấu hình của session và đã che khoá. Memory cá nhân, nội dung bài học và nguồn từ session cũ thì không;
     4. bước không có `changes`, không có `continue_session`, không có `skills` hay `project_instructions`;
     5. prompt không có finding và không có lời người duyệt: bước không được nhảy tới từ `on_fail.feedback`, không nhận lời "Yêu cầu sửa", và `summary: session` đã bỏ finding cùng lý do lúc duyệt (F06 R21);
     6. prompt không lấy `steps.<id>.output` của bước nào.
