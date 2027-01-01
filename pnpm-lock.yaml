@@ -701,6 +701,18 @@ importers:
         specifier: workspace:*
         version: link:../station-link
 
+  packages/services/board-notes:
+    dependencies:
+      '@aidev/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
+      '@aidev/kernel':
+        specifier: workspace:*
+        version: link:../../kernel
+      '@aidev/service-station-link':
+        specifier: workspace:*
+        version: link:../station-link
+
   packages/services/board-plan:
     dependencies:
       '@aidev/contracts':

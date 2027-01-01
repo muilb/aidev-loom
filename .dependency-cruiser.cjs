@@ -53,6 +53,8 @@ const SERVICE_DEPS = {
   'board-take': ['station-link'],
   // ADR-026: phần giữ thẻ và báo trạm tách từ `board`; bảng việc và lần nhận đi qua cổng.
   'board-claims': ['station-link'],
+  // ADR-043 §7: gửi ghi nhớ lên trạm; nội dung ghi nhớ và lần giữ thẻ đi qua cổng.
+  'board-notes': ['station-link'],
   // ADR-031: bản nháp kế hoạch sprint và lần đưa đi; bảng và cửa gửi đi qua cổng.
   'board-plan': ['station-link'],
   // ADR-033: tạo nhiều thẻ từ danh sách nháp, dùng phần gửi theo loạt của `board-plan`; gói đó không import ngược lại.

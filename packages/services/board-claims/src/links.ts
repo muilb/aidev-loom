@@ -30,12 +30,12 @@ export function createLinks({ db, events, now }: Omit<ClaimServices, 'bus'>, ret
     hasSession: (sessionId: string): boolean => db.prepare('SELECT 1 FROM board_link WHERE session_id = ?').get(sessionId) !== undefined,
     /** Mọi lần giữ còn mở. */
     opened: (): ClaimLink[] => db.prepare(`SELECT ${FIELDS} FROM board_link WHERE closed_at IS NULL`).all<ClaimLink>(),
-    /** Gọi trong transaction của bên gọi. */
-    open({ token, projectId, cardId }: Omit<ClaimLink, 'sessionId'>): void {
+    /** Gọi trong transaction của bên gọi. `sprintId`: sprint của thẻ lúc này, để ghi nhớ của session vào đúng sprint đó dù nó đã đóng (R50). */
+    open({ token, projectId, cardId, sprintId = null }: Omit<ClaimLink, 'sessionId'> & { sprintId?: string | null }): void {
       // Lần giữ cũ của máy này đã hết hiệu lực khi trạm cấp mã mới.
       db.prepare('UPDATE board_link SET closed_at = ? WHERE card_id = ? AND closed_at IS NULL').run(now(), cardId);
-      db.prepare(`INSERT INTO board_link (claim_token, session_id, project_id, card_id, attempt, created_at)
-        SELECT ?, NULL, ?, ?, coalesce(max(attempt), 0) + 1, ? FROM board_link WHERE card_id = ? AND ${IS_CLAIM}`).run(token, projectId, cardId, now(), cardId);
+      db.prepare(`INSERT INTO board_link (claim_token, session_id, project_id, card_id, attempt, created_at, sprint_id)
+        SELECT ?, NULL, ?, ?, coalesce(max(attempt), 0) + 1, ?, ? FROM board_link WHERE card_id = ? AND ${IS_CLAIM}`).run(token, projectId, cardId, now(), sprintId, cardId);
     },
     started: (token: string, sessionId: string): void => void db.prepare('UPDATE board_link SET session_id = ? WHERE claim_token = ?').run(sessionId, token),
     released({ token, projectId, cardId, sessionId }: ClaimLink, cause: ReleaseCause): void {

@@ -71,6 +71,8 @@ export const PACKAGE_LOC_BUDGETS: Readonly<Record<string, number>> = {
   'packages/services/board-take': 500,
   // ADR-026: phần giữ thẻ và báo trạm tách từ `board`, kèm hạ trần `board` từ 1 800.
   'packages/services/board-claims': 600,
+  // ADR-043 §7: gửi ghi nhớ lên trạm.
+  'packages/services/board-notes': 400,
   // ADR-031: bản nháp kế hoạch sprint và lần đưa đi.
   'packages/services/board-plan': 500,
   // ADR-033: tạo nhiều thẻ từ danh sách nháp.
