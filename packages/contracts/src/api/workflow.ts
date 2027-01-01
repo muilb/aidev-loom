@@ -73,7 +73,7 @@ const WorkflowRefInputSchema = z.strictObject({ id: WorkflowIdSchema, projectId:
  * vẽ từ dạng object.
  */
 export const PreviewOnFailSchema = z.union([
-  z.enum(['stop', 'continue']),
+  z.enum(['stop', 'continue', 'ignore']),
   z.strictObject({ goto: StepIdSchema, maxAttempts: z.number().int().positive().max(20), feedback: z.enum(['findings', 'none']) }),
 ]);
 export type PreviewOnFail = z.infer<typeof PreviewOnFailSchema>;

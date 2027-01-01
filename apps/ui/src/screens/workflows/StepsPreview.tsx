@@ -18,7 +18,7 @@ import { visibleName } from '../sessions/common/visibleText.ts';
 export function OnFail({ onFail }: { onFail: PreviewOnFail }) {
   const { t } = useTranslation('f05');
   if (onFail === 'stop') return null;
-  return <span className="wf-step-fail">{onFail === 'continue' ? t('step.continue') : t('step.goto', { step: visibleName(onFail.goto), max: onFail.maxAttempts })}</span>;
+  return <span className="wf-step-fail">{typeof onFail === 'string' ? t(`step.${onFail}`) : t('step.goto', { step: visibleName(onFail.goto), max: onFail.maxAttempts })}</span>;
 }
 
 /** Reviewer của bước `review` (F07 R5): mỗi reviewer một dòng, agent được chọn và lý do bỏ qua như Xem trước của Session mới. */
