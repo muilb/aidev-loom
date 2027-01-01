@@ -55,11 +55,12 @@ describe('review khi không có thay đổi nào (T-07-33)', () => {
     const edits = [undefined, a(2), a(1)];
     const s = await scenario({
       files: () => ({}), workflows: { soat: [CONTINUE, commitStep(), REVIEW] }, agent: (t) => (t.step === 'code' ? edits[t.attempt - 1] : undefined),
-      say: (t) => (t.step === 'soat' ? { text: '', fail: 'timeout' } : undefined),
+      // Vượt số vòng vẫn quay về `code`; hết giờ, mất mạng, AI chết thì chạy lại chính bước review (R3b), không tới được lần kế tiếp.
+      say: (t) => (t.step === 'soat' ? { text: '', fail: 'max_turns' } : undefined),
     });
     const x = await s.create('soat');
     expect(await x.settled(), s.errors.join('; ')).toBe('failed:step_failed');
-    expect(x.states('soat')).toEqual(['1:failed:no_changes', '2:failed:step_failed', '3:failed:no_changes']);
+    expect(x.states('soat')).toEqual(['1:failed:no_changes', '2:failed:max_turns', '3:failed:no_changes']);
   });
 
   it('AC-07-22, NFR-06: app tắt giữa lúc `code` chạy lại → mở lại vẫn có câu báo, và vẫn chỉ được quay lại một lần', T, async () => {

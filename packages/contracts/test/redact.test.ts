@@ -82,6 +82,34 @@ describe('redactSecrets — khoá dính chữ (INV-12)', () => {
     expect(redactSecrets(text)).toBe(text);
   });
 
+  it.each([
+    'function open(token: string) {', 'function open(token: string): void {', 'const f = (password: string|null) => 1;', '{ token: string; apiKey: string[] }', 'type A = { secret: unknown }',
+    'claimToken: number,', 'Promise<{ token: string }>', '(token:string)=>{', 'password: undefined', 'token: null }', 'secret: true', 'wait.token : null;',
+  ])('khai báo kiểu không phải bí mật, giữ nguyên cả dấu ngoặc: %s', (text) => {
+    expect(redactSecrets(text)).toBe(text);
+  });
+
+  it.each([
+    ['password=string1', 'password=[REDACTED]'], ['password=stringent', 'password=[REDACTED]'], ['password=String', 'password=[REDACTED]'], ['PASSWORD=NULL', 'PASSWORD=[REDACTED]'],
+    ['password=string)hunter22', 'password=[REDACTED]'], ['token=null-abcd', 'token=[REDACTED]'], ['token=true1234', 'token=[REDACTED]'], ['password: "string"', 'password: "[REDACTED]"'],
+    ["secret: 'object'", "secret: '[REDACTED]'"], ['token=string|hunter22', 'token=[REDACTED]'], ['token: string.repeat(2)', 'token: [REDACTED]'],
+    ['open(token: string) password=hunter22', 'open(token: string) password=[REDACTED]'], ['{token:string,password:hunter22}', '{token:string,password:[REDACTED]'],
+  ])('INV-12: chỉ giống tên kiểu, hay nằm trong dấu nháy → vẫn che: %s', (input, expected) => {
+    expect(redactSecrets(input)).toBe(expected);
+    expect(redactSecrets(expected)).toBe(expected);
+  });
+
+  it.each(['p', 'o', 'u', 's', 'r'])('INV-12: khoá GitHub dạng gh%s_ → bị che, đứng riêng hay dính chữ trước', (kind) => {
+    const key = j('gh', kind, '_', 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8');
+    expect(redactSecrets(`lỗi: ${key} hết hạn, MY_${key}`)).toBe(`lỗi: ${REDACTED} hết hạn, MY_${REDACTED}`);
+  });
+
+  it('INV-12: mọi loại khoá đứng ngay sau tên kiểu, dính hay cách, vẫn bị che', () => {
+    for (const key of Object.values(KEYS)) {
+      for (const text of [`token: string)${key}`, `token: string ${key}`, `password=null|${key}`, `secret: number=${key}`, `token: string = "${key}"`]) expect(redactSecrets(text), text).not.toContain(tail(key));
+    }
+  });
+
   describe('khoá riêng PEM', () => {
     const body = ['MIIEvQIBADANBgkqhkiG9w0BAQEFAASC', 'BKcwggSjAgEAAoIBAQC7VJTUt9Us8cKj', 'Zk3+x/Tail=='];
     const pem = (kind: string, end = true, sep = '\n'): string =>
