@@ -120,6 +120,27 @@ it('R37: ghi nhớ đã chọn hay đã bỏ không có nút "Đưa lên trạm"
   }
 });
 
+it('NFR-09: đổi bước thì con trỏ vào khung của bước vừa mở, không rơi về đầu trang', async () => {
+  const t = await open({ notes: [note(1)] });
+  expect(document.activeElement).toBe(button('Ghi nhớ tạm')); // vừa mở màn thì để nguyên
+  const at = (name: string) => waitFor(() => expect(document.activeElement).toBe(screen.getByRole('group', { name })));
+  await t.pickAll();
+  await at('Chọn bài học');
+  await t.user.click(button('Thôi chọn'));
+  await at('Ghi nhớ tạm');
+  await t.preview('Bài 1');
+  await at('Xem trước bài học');
+  await t.user.click(button('Quay lại'));
+  await at('Chọn bài học');
+  await t.user.click(button('Xem trước'));
+  await t.user.click(await screen.findByRole('button', { name: 'Tạo PR sau' }));
+  await at('Ghi nhớ tạm');
+  await t.preview('Bài 1');
+  await t.user.click(button('Tạo PR'));
+  await t.user.click(await screen.findByRole('button', { name: 'Xong' }));
+  await at('Ghi nhớ tạm');
+});
+
 it('R38: chữ đang sửa và lựa chọn còn nguyên khi qua tab kia rồi quay lại', async () => {
   const t = await open({ notes: [note(1), note(2)] });
   await t.pickAll('Bài 2');
