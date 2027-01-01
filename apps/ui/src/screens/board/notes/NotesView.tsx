@@ -6,7 +6,7 @@ import type { PickNote } from '../../../components/notes/lesson-pick.ts';
 import { NoteDetail } from '../../../components/notes/NoteDetail.tsx';
 import { NoteForm, type NoteEditing } from '../../../components/notes/NoteForm.tsx';
 import { NoteList } from '../../../components/notes/NoteList.tsx';
-import { useFocusPane } from '../../../components/notes/useFocus.ts';
+import { useFocusPane, typingIn } from '../../../components/notes/useFocus.ts';
 import { useNoteDrafts } from '../../../components/notes/useNoteDrafts.ts';
 import { toApiError } from '../../../engine/transport.ts';
 import { visibleName } from '../../sessions/common/visibleText.ts';
@@ -45,13 +45,6 @@ function Want({ item, me, disabled, onWant }: { item: PickNote & { wantedIds: re
   const { t } = useTranslation('f17');
   const mine = me !== null && item.wantedIds.includes(me);
   return <button type="button" className="sh-btn" disabled={disabled} onClick={() => onWant(!mine)}>{t(mine ? 'notes.unwant' : 'notes.want')}</button>;
-}
-
-/** Ô chữ đang gõ trong khung; '' = con trỏ không ở ô nào nhưng cũng chưa đi đâu khác; null = người dùng đã sang chỗ khác. */
-function typingIn(box: HTMLElement | null): string | null {
-  const at = document.activeElement;
-  if (at !== document.body && !box?.querySelector('.nt-detail')?.contains(at)) return null;
-  return at instanceof HTMLTextAreaElement || (at instanceof HTMLInputElement && at.type === 'text') ? at.name : '';
 }
 
 export function NotesView({ projectId, board, sprint, me, readOnly, q, onClose }: NotesViewProps) {

@@ -35,3 +35,10 @@ export function useFocusPane(box: Box, shown: string | null): (id?: string, part
     again((n) => n + 1);
   };
 }
+
+/** Ô chữ đang gõ trong khung; '' = con trỏ không ở ô nào nhưng cũng chưa đi đâu khác; null = người dùng đã sang chỗ khác. */
+export function typingIn(box: HTMLElement | null): string | null {
+  const at = document.activeElement;
+  if (at !== document.body && !box?.querySelector('.nt-detail')?.contains(at)) return null;
+  return at instanceof HTMLTextAreaElement || (at instanceof HTMLInputElement && at.type === 'text') ? at.name : '';
+}
