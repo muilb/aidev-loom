@@ -458,9 +458,11 @@
     "team": {
       "locked": "Nhóm quy định.",
       "lockedFrom": {
-        "team": "Khai trong file project của .aidev/ ở bản nhóm trên origin; muốn đổi thì sửa file đó.",
-        "local": "Khai trong file project của .aidev/ ở commit cấu hình trên máy này; muốn đổi thì sửa file đó.",
-        "both": "Khai trong file project của .aidev/ (bản nhóm và bản trên máy); muốn đổi thì sửa file đó."
+        "team": "Khai trong {{file}} của bản nhóm trên origin; muốn đổi thì sửa file đó.",
+        "local": "Khai trong {{file}} ở commit cấu hình trên máy này; muốn đổi thì sửa file đó.",
+        "both": "Khai trong {{file}} (bản nhóm và bản trên máy); muốn đổi thì sửa file đó.",
+        "bothFiles": "Khai trong {{team}} (bản nhóm) và {{local}} (bản trên máy); muốn đổi thì sửa cả hai file.",
+        "someFile": "file project trong .aidev/"
       },
       "intro": "Ràng buộc đang áp cho project, khai trong {{file}}. Chỉ xem: muốn đổi thì sửa file đó trong repo. Bản trên máy chỉ siết thêm được, không bỏ được ràng buộc của nhóm.",
       "commit": "Commit bản nhóm đã đọc:",

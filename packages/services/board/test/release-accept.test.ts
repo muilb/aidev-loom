@@ -3,6 +3,7 @@ import { ApiFailure, type Card, type CardLog, type ClaimView, STATION_LIMITS, ap
 import { kernelEnv } from '@aidev/kernel/testing';
 import { expect, it, vi } from 'vitest';
 import type { BoardDeps } from '../src/index.ts';
+import { LOG_PAGES_MAX } from '../src/returned.ts';
 import { EPOCH, ID, JOINED, KEY, LOCAL, board, card, engine, station } from './setup.ts';
 
 const FLOW = { source: 'project' as const, hash: '1'.repeat(64) };
@@ -221,6 +222,17 @@ it.each([
   t.s.history = history;
   expect(await t.env.call('board.card.start', { ...C, expectedRev: 3 }).then(() => 1, () => 0)).toBe(claims);
   expect([t.claims(), asked(t)]).toEqual([claims, pages]);
+}, 20_000);
+
+it.each([
+  ['trạm trả trang đầy tới hết số trang được đọc → dừng, phải nhận lại', 0, 0],
+  ['trang cuối được đọc chưa đầy → biết là hết, vẫn chạy', 1, 1],
+])('T-17-73: %s', async (_, missing, claims) => {
+  const t = await setup(0);
+  await t.accept();
+  t.s.history = progress(LOG_PAGES_MAX * STATION_LIMITS.cardLog - missing);
+  expect(await t.env.call('board.card.start', { ...C, expectedRev: 3 }).then(() => 1, () => 0)).toBe(claims);
+  expect([t.claims(), await t.local(), asked(t).length]).toEqual([claims, claims === 1 ? 'accepted' : 'none', LOG_PAGES_MAX]);
 }, 20_000);
 
 it('T-17-66: không tải được lịch sử → không chạy, lần nhận còn nguyên; tải được thì chạy', async () => {
