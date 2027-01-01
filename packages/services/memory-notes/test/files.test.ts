@@ -125,6 +125,13 @@ describe('id, tag, chữ', () => {
     expect(text(plan, 'refresh-token-phai-di-qua-tokenservice')).toContain('\u202e');
   });
 
+  it('dấu mở chú thích, khối code, khối HTML trong ghi nhớ chỉ còn là chữ, không nuốt phần sau của file', () => {
+    const plan = buildLessonFiles([choice({ what: 'Lỗi:\n<!-- bỏ\n  ```ts\nconst a = `x`;\n~~~\n<details>\na < b <!-- c -->', why: '[[khong-co|<!--]] x', next: '<!-- y --> gọi lại' }, { id: 'tho' })], [], STAMP);
+    expect(text(plan, 'tho')).toContain(['**Chuyện gì:** Lỗi:', '\\<!-- bỏ', '  \\`\\`\\`ts', 'const a = `x`;', '\\~\\~\\~', '\\<details>', 'a < b \\<!-- c -->', '', '**Vì sao:** \\<!-- x', '', '**Lần sau làm gì:** \\<!-- y --> gọi lại', ''].join('\n'));
+    expect(text(plan, 'lesson-moc')).toContain('- [[tho]] — \\<!-- y --> gọi lại');
+    expect(plan.bodyBytes.n1).toBe(Buffer.byteLength(text(plan, 'tho').split('---\n')[2]?.trim() ?? ''));
+  });
+
   it('thiếu ô, thiếu nguồn, có chuỗi trông như khoá → báo, không có file', () => {
     const codes = (over: Partial<LessonNote>) => { const p = buildLessonFiles([choice(over)], [], STAMP); return [p.files.length, p.issues.map((i) => i.field ?? i.code)]; };
     expect(codes({ why: ' ', next: '' })).toEqual([0, ['why', 'next', 'no_summary']]);
@@ -143,6 +150,14 @@ describe('AC-15-42: nguồn của ghi nhớ gõ tay', () => {
     const p = plan({});
     expect(sources(p)).toEqual([{ doc: 'src/auth/token.ts' }]);
     expect((await applied([], p)).lint).toEqual([]);
+  });
+
+  it('đường dẫn của ghi nhớ không có ở commit base thì không làm nguồn; mẫu `/**` lấy thư mục', () => {
+    expect(sources(plan({ paths: ['src/da-xoa.ts', 'docs/auth.md'] }))).toEqual([{ doc: 'docs/auth.md' }]);
+    expect(sources(plan({ paths: ['src/da-xoa.ts', 'src/khac/**'] }))).toEqual(['no_source']);
+    for (const p of ['src/auth/**', 'src/auth/', 'src/auth//', 'src/auth/*', 'src/auth/**/*']) expect(sources(plan({ paths: [p] })), p).toEqual([{ doc: 'src/auth' }]);
+    const long = `${'a'.repeat(200)}/${'/*'.repeat(140)}`;
+    expect([sources(plan({ paths: [long] })), sources(plan({ paths: [`${long}x`] }))]).toEqual([['no_source'], ['no_source']]);
   });
 
   it('không có gì → báo đúng bài học còn thiếu, bài học khác vẫn dựng; đường dẫn không dùng được thì coi như không có', () => {
@@ -180,7 +195,8 @@ describe('mục đã có', () => {
     const plan = buildLessonFiles([choice({}, { id: 'luat-moi', action: { kind: 'supersede', id: 'luat-cu' }, conflicts: ['luat-cu'] })], STORE, STAMP);
     expect(text(plan, 'luat-cu')).toBe(OLD.text.replace('status: active   # còn dùng', 'status: superseded'));
     expect(text(plan, 'luat-moi')).toContain('supersedes:\n  - luat-cu\n');
-    expect(text(plan, 'luat-moi')).toContain('> ⚠️ Mâu thuẫn: có thể trái với [[luat-cu]].');
+    expect(text(plan, 'luat-moi')).toContain('> ⚠ Mâu thuẫn: có thể trái với [[luat-cu]].');
+    expect(plan.files.map((f) => f.hidden)).toEqual(plan.files.map(() => false));
     expect((await applied(STORE, plan)).lint).toEqual([]);
   });
 
@@ -199,6 +215,21 @@ describe('mục đã có', () => {
     expect(text(plan, 'luat-cu')).toMatch(/id: luat-cu\n[\s\S]*pr: 7\ncreated: 2026-01-01\nupdated: 2027-01-02/);
   });
 
+  it('cập nhật: không chọn loại thì giữ loại cũ; mục đã đầy thì nói bỏ bao nhiêu giá trị', () => {
+    const list = (n: number, f: (i: number) => string) => `[${Array.from({ length: n }, (_, i) => f(i)).join(', ')}]`;
+    const old = file('day', ['title: Đầy', 'summary: x', 'type: decision', 'sources: [{ pr: 7 }]', 'created: 2026-01-01', `tags: ${list(10, (i) => `t${i}`)}`, `paths: ${list(20, (i) => `src/f${i}.ts`)}`], 'x');
+    const act = (type?: 'howto') => buildLessonFiles([choice({}, { type, action: { kind: 'update', id: 'day' } })], [AUTH, old], STAMP);
+    expect([/type: (\w+)/.exec(text(act(), 'day'))?.[1], /type: (\w+)/.exec(text(act('howto'), 'day'))?.[1]]).toEqual(['decision', 'howto']);
+    expect([act().issues, act().cuts]).toEqual([[], [{ key: 'n1', field: 'tags', count: 2 }, { key: 'n1', field: 'paths', count: 1 }]]);
+    expect(buildLessonFiles([choice()], STORE, STAMP).cuts).toEqual([]);
+    // Mục đã đủ 50 nguồn: thêm một nguồn mới thì bỏ nguồn cũ nhất và nói đã bỏ một.
+    const many = file('nguon', ['title: Nguồn', 'summary: x', 'type: howto', 'created: 2026-01-01', `sources: ${list(50, (i) => `{ pr: ${i + 1} }`)}`], 'x');
+    const plan = buildLessonFiles([choice({}, { action: { kind: 'update', id: 'nguon' } })], [AUTH, many], STAMP);
+    const kept = parseEntry(many.path, text(plan, 'nguon'));
+    expect(plan.cuts).toEqual([{ key: 'n1', field: 'sources', count: 1 }]);
+    expect('entry' in kept && [kept.entry.frontmatter.sources?.length, kept.entry.frontmatter.sources?.[0], kept.entry.frontmatter.sources?.at(-1)]).toEqual([50, { pr: 2 }, NOTE.sources[0]]);
+  });
+
   it('mục đích không có, là trang mục lục, hoặc hai bài học cùng nhắm → báo', () => {
     const act = (id: string, key = 'n1') => choice({}, { key, action: { kind: 'update', id } });
     expect(buildLessonFiles([act('khong-co')], STORE, STAMP).issues).toEqual([{ key: 'n1', code: 'target_missing' }]);
@@ -214,6 +245,14 @@ describe('trang mục lục', () => {
     const plan = buildLessonFiles([choice()], [full('auth-moc', 'src/auth/**'), full('lesson-moc')], STAMP);
     expect(plan.files.map((f) => f.path.slice(14))).toEqual(['lesson-moc-2.md', 'refresh-token-phai-di-qua-tokenservice.md']);
     expect(text(plan, 'lesson-moc-2')).toContain('title: Bài học của nhóm 2');
+  });
+
+  it('trang đã bỏ thì không nhận thêm dòng; hai trang trỏ vòng nhau thì vẫn có đúng một trang nhận', () => {
+    const retired = { ...AUTH, text: AUTH.text.replace('type: moc', 'type: moc\nstatus: deprecated') };
+    const gone = file('lesson-moc', ['title: Bỏ', 'summary: x', 'type: moc', 'status: deprecated'], 'x');
+    expect(buildLessonFiles([choice()], [retired, gone, OLD], STAMP).files.map((f) => f.path.slice(14))).toEqual(['lesson-moc-2.md', 'refresh-token-phai-di-qua-tokenservice.md']);
+    const moc = (id: string, to: string) => file(id, [`title: ${id}`, 'summary: x', 'type: moc', 'paths: [src/**]'], `- [[${to}]] — x`);
+    expect(buildLessonFiles([choice()], [moc('trang-b', 'trang-a'), moc('trang-a', 'trang-b')], STAMP).files.map((f) => f.path.slice(14))).toEqual(['refresh-token-phai-di-qua-tokenservice.md', 'trang-a.md']);
   });
 
   it('trang mẹ dẫn tới trang con cùng khớp → chỉ thêm vào trang con; hai trang không liên quan → thêm cả hai', async () => {

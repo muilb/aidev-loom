@@ -4,4 +4,4 @@ export { usableNotePaths } from './files/paths.ts';
 export { buildLessonFiles } from './files/plan.ts';
 export { fromEdit } from './files/sources.ts';
 export { suggestId, suggestSummary, suggestType } from './files/suggest.ts';
-export type { LessonAction, LessonChoice, LessonFile, LessonIssue, LessonLang, LessonNote, LessonPlan, LessonStore, LessonStamp } from './files/types.ts';
+export type { LessonAction, LessonChoice, LessonCut, LessonFile, LessonIssue, LessonLang, LessonNote, LessonPlan, LessonStore, LessonStamp } from './files/types.ts';

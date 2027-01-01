@@ -1,6 +1,7 @@
 // Gợi ý `id`, `type`, `summary` và tag của một bài học (F15 R39). Người dùng sửa được ở màn xem trước, trừ tag `outcome/…`.
 import { isWindowsReservedName, MEMORY_ENTRY_LIMITS, MemoryEntryIdSchema, slugify } from '@aidev/contracts';
 import { clip } from '@aidev/service-memory-retrieval';
+import { mergeTexts } from './entry-text.ts';
 import type { LessonNote } from './types.ts';
 
 /** Chừa chỗ cho số chống trùng trong 61 ký tự của `id`. */
@@ -28,7 +29,8 @@ export const suggestType = (note: Pick<LessonNote, 'outcome'>): 'pitfall' | 'how
 export const suggestSummary = (note: Pick<LessonNote, 'next'>): string => clip(oneLine(note.next), MEMORY_ENTRY_LIMITS.summaryChars);
 
 /** Tag bắt đầu bằng `outcome` là của app: AI hay người gõ vào thì bỏ. */
-export function lessonTags(tags: readonly string[], outcome: LessonNote['outcome']): string[] {
+export function lessonTags(tags: readonly string[], outcome: LessonNote['outcome']): { kept: string[]; cut: number } {
   const own = tags.map(oneLine).filter((t) => t !== '' && !/^outcome/i.test(t.normalize('NFKC')));
-  return [...[...new Set(own)].slice(0, MEMORY_ENTRY_LIMITS.tags - 1), `outcome/${outcome}`];
+  const { kept, cut } = mergeTexts(MEMORY_ENTRY_LIMITS.tags - 1, own);
+  return { kept: [...kept, `outcome/${outcome}`], cut };
 }

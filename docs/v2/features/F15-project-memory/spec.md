@@ -260,9 +260,9 @@ refresh dùng chung, các request khác chờ promise đó… Xem [[auth-moc]].
   | Phần | Ai đặt, đặt thế nào |
   |---|---|
   | `id` | App gợi ý từ tiêu đề bỏ dấu; tiêu đề không có chữ Latin (tiếng Nhật) → `lesson-<ngày>-<số>`. Trùng thì thêm số |
-  | `type` | App gợi ý: thất bại → `pitfall`, thành công → `howto`. Người dùng đổi được |
+  | `type` | App gợi ý: thất bại → `pitfall`, thành công → `howto`; cập nhật một mục đã có thì giữ loại cũ. Người dùng đổi được |
   | `summary` | App gợi ý từ "Lần sau làm gì", một dòng ≤ 200 ký tự. Người dùng sửa được, bắt buộc có |
-  | `tags` | Tag của ghi nhớ, thêm `outcome/success` hoặc `outcome/failure`. Tag bắt đầu bằng `outcome` là của app: AI hay người gõ vào thì bỏ |
+  | `tags` | Tag của ghi nhớ, thêm `outcome/success` hoặc `outcome/failure`. Tag bắt đầu bằng `outcome` là của app: AI hay người gõ vào thì bỏ. Cập nhật một mục đã đủ 10 tag → màn xem trước nói bỏ bao nhiêu tag cũ |
   | `sources` | Session, PR, commit do engine điền. Ghi nhớ gõ tay không có các thứ đó: lấy đường dẫn trong repo của ghi nhớ làm `doc`. Không có cả đường dẫn → người chốt thêm **link PR của repo này** (chỉ ghi số PR) hoặc **đường dẫn trong repo** ở màn xem trước; chưa thêm thì bài học đó chưa vào PR và màn nói rõ bài nào còn thiếu. Link gõ vào chỉ là chữ, app không mở và không tải |
   | Thân | Ba đoạn "Chuyện gì", "Vì sao", "Lần sau làm gì", dòng mâu thuẫn nếu có, rồi dòng cuối: `Chốt: <tên hiển thị>, <ngày>. Lấy từ: <thẻ>, <sprint>` |
 

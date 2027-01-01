@@ -2,16 +2,17 @@
 import { oneLine } from './suggest.ts';
 import type { LessonChoice, LessonLang, LessonStamp } from './types.ts';
 
+// Dấu ⚠ ở đây không kèm ký tự ẩn U+FE0F: có nó thì mọi bài học có dòng này bị đánh dấu là có ký tự không nhìn thấy.
 const TEXT = {
   vi: {
     what: 'Chuyện gì', why: 'Vì sao', next: 'Lần sau làm gì',
-    conflict: (ids: string) => `> ⚠️ Mâu thuẫn: có thể trái với ${ids}. Người chốt đã xem và vẫn giữ.`,
+    conflict: (ids: string) => `> ⚠ Mâu thuẫn: có thể trái với ${ids}. Người chốt đã xem và vẫn giữ.`,
     stamp: (who: string, date: string, from: string) => `Chốt: ${who}, ${date}.${from && ` Lấy từ: ${from}`}`,
     moc: 'Bài học của nhóm', mocSummary: 'Các bài học chưa thuộc trang mục lục nào khác',
   },
   ja: {
     what: '何が起きたか', why: 'なぜ', next: '次にすること',
-    conflict: (ids: string) => `> ⚠️ 矛盾: ${ids} と食い違う可能性があります。確認のうえ残しました。`,
+    conflict: (ids: string) => `> ⚠ 矛盾: ${ids} と食い違う可能性があります。確認のうえ残しました。`,
     stamp: (who: string, date: string, from: string) => `確定: ${who}、${date}。${from && `出典: ${from}`}`,
     moc: 'チームの教訓', mocSummary: 'ほかの目次ページに入っていない教訓',
   },
