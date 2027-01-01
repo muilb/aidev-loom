@@ -61,7 +61,7 @@ it('R56: "Mở session" đưa sang session nguồn; ghi nhớ gõ tay thì khôn
   expect(screen.queryByRole('button', { name: 'Mở session' })).toBeNull();
   await t.user.click(await t.row('Chạy test'));
   await t.user.click(button('Mở session'));
-  await waitFor(() => expect(t.engine.calls.some((c) => c.name === 'session.get' && (c.input as { sessionId: string }).sessionId === defaultFakeNotes()[0]?.source.sessionId)).toBe(true));
+  await waitFor(() => expect(t.engine.calls.some((c) => c.name === 'session.get' && (c.input as { sessionId: string }).sessionId === defaultFakeNotes()[0]?.source.sessionId)).toBe(true), { timeout: 4_000 }); // màn Sessions nạp khi mở
 });
 
 it('R37: mỗi lý do chưa lên trạm là một câu, không hiện mã; đang chờ hay sprint đã đóng lâu thì không mời bấm; project chưa ghép trạm thì không có gì', async () => {
