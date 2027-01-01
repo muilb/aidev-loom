@@ -14,6 +14,7 @@
 | 6 | T-15-40 AI gom nhóm và Jev · T-15-41 bật sẵn và E2E · T-17-102 đóng sprint ba phần | Đủ tính năng |
 
 - **Khoá chung đi trước và riêng.** `memory: off` đã có từ Phase 2, nên chỉ thêm test ở T-15-33.
+- **T-15-31 và T-15-33 đổi khai báo đang có** (thêm giá trị `on_fail`, bỏ hai event): code trước được, Owner duyệt từng PR lúc gộp.
 - **Migration chờ #1247.** Sau migration này bản app cũ không mở được dữ liệu, nên phần chép dữ liệu trước khi nâng (T-16-73) phải có trước.
 - **Bật sẵn để cuối (T-15-41).** Bật khi chưa có chỗ xem thì người dùng tốn token mà không thấy gì.
 - **Component dùng chung trước ba màn dùng nó** (T-15-38 trước T-15-39, T-17-101, T-17-102).
@@ -61,11 +62,11 @@ Số dưới đây là ước lượng. Mỗi PR đo lại bằng `pnpm size` v�
 | T-17-102 | 15 KB |
 | **Cộng** | **63 KB** |
 
-Bản lớn nhất đang chờ gộp lúc viết plan (#1245) là 2 481 629 B, nên tổng khoảng 2 546 000 B, trần 2 621 440 B. Chưa tính các PR khác đang mở. Các màn này đều tải sau khi mở app, không tính vào trần lúc mở app (ADR-039).
+Bản lớn nhất đang chờ gộp lúc viết plan (#1245) là 2 481 629 B, nên tổng khoảng 2 546 000 B, trần 2 621 440 B. Chưa tính các PR khác đang mở. Các màn này đều tải sau khi mở app, không tính vào trần lúc mở app (ADR-039). Mỗi PR ghi cỡ đo được. PR nào làm tổng vượt 2 570 000 B thì báo Duet trước khi mở.
 
 ## 5. Chỗ khó
 
-**T-15-34, migration.** Dựng lại `memory_commits` để `session_id` và `approval_id` không bắt buộc, thêm `batch_id` và điều kiện đúng một trong hai kiểu. Chỗ đọc `memory_commits` theo session ở `engine-host/src/policy.ts` và `kernel/src/runner/git-provenance.ts` phải cho kết quả như cũ với dòng kiểu session. Trước khi bỏ `memory_proposals`, migration đếm dòng; có dòng nào thì dừng và báo, không xoá.
+**T-15-34, migration 019** (T-10-51 lấy số khác khi làm). Dựng lại `memory_commits` để `session_id` và `approval_id` không bắt buộc, thêm `batch_id` và điều kiện đúng một trong hai kiểu. Chỗ đọc `memory_commits` theo session ở `engine-host/src/policy.ts` và `kernel/src/runner/git-provenance.ts` phải cho kết quả như cũ với dòng kiểu session. Trước khi bỏ `memory_proposals`, migration đếm dòng; có dòng nào thì dừng và báo, không xoá.
 
 **T-15-37, PR không có session.** Phần đẩy branch, tạo PR và `policy` hiện đều nhận session.
 - Luật của `policy` là hàm thuần và đã nhận danh sách commit memory được duyệt, nên dùng lại nguyên. Chỉ viết cổng đọc mới, chạy trên `base..commit` của lần chốt với luật lấy từ base.
