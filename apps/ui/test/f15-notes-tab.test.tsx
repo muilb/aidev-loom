@@ -202,3 +202,69 @@ it('R39: đẩy hỏng thì nói commit ở branch nào; làm lại bằng đún
   const [first, second] = t.sent('memory.lessons.createPr');
   expect(second).toEqual(first);
 });
+
+const field = (name: string) => screen.getByLabelText<HTMLInputElement>(name);
+
+it('T-15-43: thêm ghi nhớ bằng tay khi chưa có ghi nhớ nào; kèm nguồn thì xem trước được ngay', async () => {
+  const t = await open({ notes: [] });
+  await t.user.click(button('Thêm ghi nhớ'));
+  expect(document.activeElement).toBe(field('Tiêu đề'));
+  expect(button('Lưu').disabled).toBe(true);
+  await t.user.type(field('Tiêu đề'), ' Đóng kết nối ');
+  for (const p of ['Chuyện gì', 'Vì sao', 'Lần sau làm gì']) await t.user.type(field(p), `${p}.`);
+  await t.user.type(field('Nguồn'), '../a.md');
+  expect([button('Lưu').disabled, screen.queryByText(/^Cần link PR/) !== null]).toEqual([true, true]);
+  await t.user.clear(field('Nguồn'));
+  await t.user.type(field('Nguồn'), ' docs/db.md ');
+  await t.user.click(button('Lưu'));
+  expect(await screen.findByRole('article', { name: 'Đóng kết nối' })).toBe(document.activeElement);
+  expect(t.sent('memory.note.save')).toEqual([{ projectId: FAKE_PROJECT_IDS.webShop, content: expect.objectContaining({ title: 'Đóng kết nối', outcome: 'success', paths: [] }), lesson: { source: 'docs/db.md' } }]);
+  expect(screen.queryByLabelText('Nguồn')).toBeNull();
+  await t.preview('Đóng kết nối');
+  expect(field('Nguồn').value).toBe('docs/db.md');
+});
+
+it('T-15-43: không có nguồn vẫn lưu được; Huỷ thì bỏ; mở ghi nhớ khác rồi quay lại vẫn còn chữ', async () => {
+  const t = await open({ notes: [note(1)] });
+  await t.user.click(button('Thêm ghi nhớ'));
+  await t.user.type(field('Tiêu đề'), 'Gõ dở');
+  await t.user.click(await t.row('Bài 1'));
+  expect(screen.queryByLabelText('Nguồn')).toBeNull();
+  await t.user.click(button('Thêm ghi nhớ'));
+  expect(field('Tiêu đề').value).toBe('Gõ dở');
+  await t.user.click(button('Huỷ'));
+  await t.user.click(button('Thêm ghi nhớ'));
+  expect(field('Tiêu đề').value).toBe('');
+  await t.user.type(field('Tiêu đề'), 'Không nguồn');
+  await t.user.click(button('Lưu'));
+  await screen.findByRole('article', { name: 'Không nguồn' });
+  expect(t.sent('memory.note.save')[0]).not.toHaveProperty('lesson');
+  await t.user.click(screen.getByRole('radio', { name: 'Đã bỏ' }));
+  expect(screen.queryByRole('button', { name: 'Thêm ghi nhớ' })).toBeNull();
+});
+
+it('T-15-43: lưu hỏng thì chữ và nguồn vẫn còn; gõ tiếp trong lúc thêm thì chữ theo sang ghi nhớ vừa thêm, lưu lại là sửa chứ không thêm cái nữa', async () => {
+  const fake = createFakeNotes({ notes: [] });
+  const save = fake.handlers['memory.note.save'];
+  let go: (ok: boolean) => void = () => undefined;
+  const t = await open({}, { ...fake.handlers, 'memory.note.save': (async (i: Parameters<typeof save>[0]) => {
+    if (!(await new Promise<boolean>((r) => (go = r)))) throw new ApiFailure(apiError('internal', 'x'));
+    return save(i);
+  }) as never });
+  await t.user.click(button('Thêm ghi nhớ'));
+  await t.user.type(field('Tiêu đề'), 'Một');
+  await t.user.type(field('Nguồn'), 'docs/a.md');
+  await t.user.click(button('Lưu'));
+  go(false);
+  expect((await screen.findByRole('alert')).textContent).toMatch(/internal/);
+  expect([field('Tiêu đề').value, field('Nguồn').value]).toEqual(['Một', 'docs/a.md']);
+  await t.user.click(button('Lưu'));
+  await t.user.type(field('Tiêu đề'), ' hai');
+  go(true);
+  await screen.findByRole('article', { name: 'Một' });
+  expect(field('Tiêu đề').value).toBe('Một hai');
+  await t.user.click(button('Lưu'));
+  go(true);
+  await screen.findByRole('article', { name: 'Một hai' });
+  expect([fake.notes().length, t.sent('memory.note.save').map((i) => 'noteId' in i)]).toEqual([1, [false, false, true]]);
+});

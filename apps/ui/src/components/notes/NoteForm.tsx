@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../engine/transport.ts';
 import { DialogField } from '../DialogField.tsx';
-import { charsLeft, LESSON_PARTS, type NoteDraft } from './lesson-pick.ts';
+import { SourceField } from './LessonFields.tsx';
+import { charsLeft, LESSON_PARTS, looksLikeSource, NEW_NOTE, type NoteDraft } from './lesson-pick.ts';
 import { shown, useNoteText } from './note-text.ts';
 
 /** Do `useNoteDrafts` tạo. */
@@ -33,7 +34,8 @@ export function NoteForm({ note, edit, editing }: { note: MemoryNote; edit: Note
   useEffect(() => {
     if (toMissing) form.current?.querySelector<HTMLElement>(first === undefined ? 'textarea' : `textarea[name="${first}"]`)?.focus();
   }, [toMissing, first]);
-  const bad = draft.title.trim() === '' || draft.title.length > MAX.title || LESSON_PARTS.some((p) => draft[p].length > MAX.text);
+  const { source = '' } = edit;
+  const bad = (source.trim() !== '' && !looksLikeSource(source)) || draft.title.trim() === '' || draft.title.length > MAX.title || LESSON_PARTS.some((p) => draft[p].length > MAX.text);
   // Đang lưu thì bản mới hơn có thể chính là bản mình vừa gửi.
   const newer = !busy && note.rev > rev;
   const save = async () => {
@@ -57,6 +59,7 @@ export function NoteForm({ note, edit, editing }: { note: MemoryNote; edit: Note
       {LESSON_PARTS.map((p) => (
         <DialogField key={p} label={t(`notes.part.${p}`)} error={over(p, MAX.text)}>{(c) => <textarea {...c} name={p} rows={3} value={draft[p]} onChange={(e) => setDraft({ ...draft, [p]: e.target.value })} />}</DialogField>
       ))}
+      {note.id === NEW_NOTE && <SourceField adding value={source} disabled={busy} onChange={(s) => editing.onDraft(note.id, { ...edit, source: s })} />}
       <p className={left < 0 ? 'sh-warn-line' : 'sh-hint'}>{left < 0 ? t('notes.charsOver', { count: -left }) : t('notes.charsLeft', { count: left })}</p>
       {newer && (
         <div className="sh-card" role="status">

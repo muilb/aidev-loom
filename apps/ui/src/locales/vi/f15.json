@@ -80,6 +80,7 @@
     }
   },
   "notes": {
+    "add": "Thêm ghi nhớ",
     "group": {
       "success": "Thành công ({{count}})",
       "failure": "Thất bại ({{count}})"
@@ -170,6 +171,7 @@
     "source": {
       "label": "Nguồn",
       "hint": "Ghi nhớ này chưa có nguồn. Thêm link PR hoặc đường dẫn trong repo. App chỉ lưu chữ, không mở link.",
+      "addHint": "Không bắt buộc, nhưng cần có mới tạo PR bài học được. Link PR hoặc đường dẫn trong repo. App chỉ lưu chữ, không mở link.",
       "example": "https://…/pull/812 hoặc docs/auth.md",
       "bad": "Cần link PR bắt đầu bằng https, hoặc đường dẫn trong repo."
     },

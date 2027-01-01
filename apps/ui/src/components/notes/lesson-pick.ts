@@ -99,7 +99,11 @@ export interface NoteDraft {
   content: MemoryNoteContent | null;
   /** Mở để điền chỗ thiếu: con trỏ vào ô trống đầu tiên. */
   toMissing?: true;
+  /** Chỉ khi thêm ghi nhớ: nguồn đang gõ. */
+  source?: string;
 }
+/** Khoá nháp của ghi nhớ đang thêm, chưa có mã. */
+export const NEW_NOTE = 'new';
 /** Sau khi lưu: đóng ô sửa. Đã gõ tiếp trong lúc lưu thì giữ phần mới, trên bản vừa lưu. */
 export const afterSave = (now: NoteDraft | undefined, sent: NoteDraft, saved: MemoryNote): NoteDraft | null => (now === undefined || now.content === sent.content ? null : { ...now, rev: saved.rev });
 /** "Sửa ghi nhớ này" ở màn xem trước: mở ô sửa, giữ chữ đang gõ dở nếu có. */

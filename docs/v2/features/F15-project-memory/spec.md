@@ -338,7 +338,7 @@ Dùng model của vai trò `assistant` (F12 R6), tính vào budget của session
 
 ### 4.10 Màn Memory
 - R55. Danh sách mục nhóm + cá nhân + wiki nằm ở sidebar, khung chính hiện mục đang chọn (F16 R2). Lọc theo loại, tag, đường dẫn, trạng thái, "cần xác minh", "mâu thuẫn", "có thể bỏ", "mồ côi", ngôn ngữ. Ô tag và nút "Lọc" trên một dòng; các bộ lọc còn lại nằm trong nút "Lọc", nút hiện số bộ lọc đang đặt. Mỗi mục: số lần được chèn / được đọc 30 ngày, session gần nhất dùng nó, liên kết và backlink.
-- R56. Tab **Ghi nhớ tạm**: của máy này; lọc theo chưa chọn / đã thành bài học / đã bỏ; mở được session nguồn; "Đưa lên trạm" (R37); "Chọn bài học" (R38). Ghi nhớ của nhóm xem ở màn Bảng việc (F17 R51).
+- R56. Tab **Ghi nhớ tạm**: của máy này; lọc theo chưa chọn / đã thành bài học / đã bỏ; mở được session nguồn; "Đưa lên trạm" (R37); "Chọn bài học" (R38); "Thêm ghi nhớ" bằng tay (R35), kèm nguồn là link PR hoặc đường dẫn trong repo, không bắt buộc. Ghi nhớ của nhóm xem ở màn Bảng việc (F17 R51).
 - R57. **"Thử truy xuất"**: nhập yêu cầu + chọn file + mức → xem kết quả của **từng chiến lược** cạnh nhau (điểm từng tín hiệu, vùng, cấp, token ước lượng) và khối sẽ chèn. Không gọi Jev trừ khi bấm "Hỏi Jev" (có xác nhận, tốn token).
 - R58. Tab **Chất lượng & chi phí**: chỉ số R51, chi phí R49, kết quả lint (R21), chạy eval trên dataset (R50).
 - R59. Phase 3: xem đồ thị liên kết của một module (MOC ở giữa, mục và backlink quanh). Memory cá nhân: thêm / sửa / xoá trực tiếp (không qua duyệt — chỉ ảnh hưởng máy này).

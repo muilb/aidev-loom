@@ -83,7 +83,7 @@ let places = 0;
 /** Mỗi lần dựng một khoá nháp riêng, để test này không thấy chữ của test kia. */
 function useDrafts(save: (id: string, c: MemoryNoteContent, rev: number) => Promise<MemoryNote>) {
   const [key] = useState(() => `test/${places++}`);
-  return useNoteDrafts(key, save);
+  return useNoteDrafts(key, (id, c, sent) => save(id, c, sent.rev));
 }
 /** Khung chi tiết của ghi nhớ `open`, không đặt `key`: nơi gọi không phải nhớ điều đó. */
 function Edits({ notes, open, onSave }: { notes: PickNote[]; open: string; onSave: Save }) {

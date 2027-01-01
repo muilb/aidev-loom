@@ -89,6 +89,7 @@ describe('lệnh, query và event (§6)', () => {
   it('lưu: thêm mới, hoặc sửa kèm số bản đang thấy; nguồn không gửi lên được', () => {
     const p = { projectId: ID, content };
     expect([ok('memory.note.save', p), ok('memory.note.save', { ...p, sessionId: ID }), ok('memory.note.save', { ...p, noteId: ID, rev: 2, lesson: { summary: 'Luôn gọi qua TokenService' } })]).toEqual([true, true, true]);
+    expect([ok('memory.note.save', { ...p, lesson: { source: 'docs/auth.md' } }), ok('memory.note.save', { ...p, lesson: null })]).toEqual([true, false]);
     expect([ok('memory.note.save', { ...p, noteId: ID }), ok('memory.note.save', { ...p, noteId: ID, rev: 1, sessionId: ID }), ok('memory.note.save', { ...p, source: {} })]).toEqual([false, false, false]);
   });
 

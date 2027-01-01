@@ -7,8 +7,8 @@ import type { NoteEditing } from './NoteForm.tsx';
 
 const NONE: Readonly<Record<string, NoteDraft>> = {};
 
-/** `key`: khoá trong kho nháp, riêng cho mỗi màn và project. `save` trả ghi nhớ sau khi lưu. */
-export function useNoteDrafts(key: string, save: (noteId: string, content: MemoryNoteContent, rev: number) => Promise<MemoryNote>): NoteEditing {
+/** `key`: khoá trong kho nháp, riêng cho mỗi màn và project. `save` trả ghi nhớ sau khi lưu; `noteId` là `NEW_NOTE` thì là ghi nhớ vừa thêm. */
+export function useNoteDrafts(key: string, save: (noteId: string, content: MemoryNoteContent, sent: NoteDraft) => Promise<MemoryNote>): NoteEditing {
   const all = useDraft(key, NONE);
   const put = (id: string, next: (old: NoteDraft | undefined) => NoteDraft | null) =>
     all.set(({ [id]: old, ...rest }) => {
@@ -19,8 +19,12 @@ export function useNoteDrafts(key: string, save: (noteId: string, content: Memor
     drafts: all.value,
     onDraft: (id, draft) => put(id, () => draft),
     onSave: async (id, sent, content) => {
-      const note = await save(id, content, sent.rev);
-      put(id, (now) => afterSave(now, sent, note));
+      const note = await save(id, content, sent);
+      // Chữ gõ tiếp trong lúc thêm đi theo ghi nhớ vừa có mã.
+      all.set(({ [id]: now, ...rest }) => {
+        const left = afterSave(now, sent, note);
+        return left ? { ...rest, [note.id]: left } : rest;
+      });
     },
   };
 }

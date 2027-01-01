@@ -68,7 +68,7 @@ export function createFakeNotes({ notes: start = defaultFakeNotes(), pr = () => 
         return { items: rows.slice(from, from + limit), nextCursor: from + limit < rows.length ? String(from + limit) : null };
       },
       'memory.note.save': (i) => {
-        if (!('noteId' in i)) throw new ApiFailure(apiError('unsupported', 'engine giả chưa thêm ghi nhớ bằng tay'));
+        if (!('noteId' in i)) return put(fakeNote(fakeNoteId(900 + notes.size), { origin: 'user', edited: true, source: NO_SOURCE, content: i.content, lesson: i.lesson ?? null, createdAt: 1000 + notes.size }));
         const n = need(i.noteId);
         fresh(n, i.rev);
         return put({ ...n, content: i.content, rev: n.rev + 1, edited: true, lesson: i.lesson === undefined ? n.lesson : i.lesson });

@@ -76,7 +76,7 @@ export function registerMemoryNoteHandlers(router: KernelRouter, { every, onErro
     if (!store.hasProject(projectId)) notFound(`project ${projectId}`);
     if (sessionId !== null && readSessionRow(services.db, sessionId)?.projectId !== projectId) notFound(`session ${sessionId}`);
     const cardId = input.cardId ?? (sessionId === null ? null : store.cardOf(sessionId));
-    const id = store.add({ projectId, sessionId, origin: 'user', content: userContent(input.content), edited: true, cardId });
+    const id = store.add({ projectId, sessionId, origin: 'user', content: userContent(input.content), edited: true, cardId, lesson: input.lesson ?? null });
     emit({ type: 'memory_noted', actor: 'user', ...(sessionId === null ? {} : { sessionId }), payload: { count: 1, by: 'user' } });
     return { note: shown(need(projectId, id)) };
   }));
