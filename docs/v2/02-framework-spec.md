@@ -722,7 +722,7 @@ workflow_kits(session_id FK, step_run_id, turn, files_json, items_json, created_
 settings(key PK, value_json)
 schema_meta(version)
 ```
-Index: `sessions(project_id, updated_at)`, `sessions(parent_id)`, `sessions(state)`, `step_runs(session_id, iteration)`, `findings(session_id, fingerprint)` UNIQUE, `findings(session_id, state)`, `finding_occurrences(step_run_id)`, `events(session_id, id)`, `approvals(state)`, `decisions(session_id, created_at)`, `decisions(point, created_at)`, `decisions(session_id, step_run_id, question_hash, state_hash, model)` (memo), `memory_usage(scope, unit_id, created_at)`, `memory_usage(step_run_id)`, `memory_proposals(session_id, state)`, `events(type, id)`, `events(ts)`, `agent_turns(started_at)` (ba index cuối cho F13 `audit.list`, `usage.report`; migration 003).
+Index: `sessions(project_id, updated_at)`, `sessions(parent_id)`, `sessions(state)`, `step_runs(session_id, iteration)`, `findings(session_id, fingerprint)` UNIQUE, `findings(session_id, state)`, `finding_occurrences(step_run_id)`, `events(session_id, id)`, `approvals(state)`, `decisions(session_id, created_at)`, `decisions(point, created_at)`, `decisions(session_id, step_run_id, question_hash, state_hash, model)` (memo), `memory_usage(scope, unit_id, created_at)`, `memory_usage(step_run_id)`, `memory_proposals(session_id, state)`, `events(type, id)`, `events(ts)`, `agent_turns(started_at)` (ba index cuối cho F13 `audit.list`, `usage.report`; migration 003), `events(payload_json.url, session_id)` chỉ cho event `pr_created`, `pr_updated` (F10 R8b; migration 019).
 State gửi tới Jev lưu ở `sessions/<id>/decisions/<decisionId>.json` (đã che secret), bảng chỉ giữ hash + đường dẫn.
 
 ### 10.2 Quy tắc

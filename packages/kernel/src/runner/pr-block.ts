@@ -33,16 +33,16 @@ export function withBlock(body: string, next: PrBlock, lastHash: string | null):
   return body === '' ? next.text : `${body}\n\n${next.text}`;
 }
 
+/** Điều kiện trên `events` phải giữ đúng chữ của chỉ mục `events_pr_url` (migration 019), khác đi thì SQLite đọc lại mọi event PR. */
+export const LAST_BLOCK_SQL = `SELECT output_json AS o FROM step_runs
+  WHERE session_id IN (SELECT session_id FROM events
+    WHERE type IN ('pr_created', 'pr_updated') AND json_valid(payload_json) AND json_extract(payload_json, '$.url') = ?)
+    AND json_extract(output_json, '$.url') = ? AND json_extract(output_json, '$.bodyBlockHash') IS NOT NULL
+  ORDER BY rowid DESC LIMIT 1`;
+
 /** Mã băm của khối app viết gần nhất vào PR `url`, ở bất kỳ phiên nào; chưa viết bao giờ → `null`. */
 export function lastBlockHash(db: Db, url: string): string | null {
-  const rows = db
-    .prepare(
-      `SELECT output_json AS o FROM step_runs
-       WHERE session_id IN (SELECT session_id FROM events WHERE type IN ('pr_created', 'pr_updated') AND json_extract(payload_json, '$.url') = ?)
-         AND json_extract(output_json, '$.url') = ? AND json_extract(output_json, '$.bodyBlockHash') IS NOT NULL
-       ORDER BY rowid DESC LIMIT 1`,
-    )
-    .all<{ o: string }>(url, url);
+  const rows = db.prepare(LAST_BLOCK_SQL).all<{ o: string }>(url, url);
   const out = GitPrOutputSchema.safeParse(JSON.parse(rows[0]?.o ?? 'null'));
   return out.success ? (out.data.bodyBlockHash ?? null) : null;
 }

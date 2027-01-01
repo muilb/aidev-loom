@@ -1,6 +1,7 @@
 // Khối của app trong mô tả PR (F10 R8b, AC-10-32; T-10-43).
 import { describe, expect, it } from 'vitest';
-import { prBlock, withBlock } from '../src/runner/pr-block.ts';
+import { LAST_BLOCK_SQL, lastBlockHash, prBlock, withBlock } from '../src/runner/pr-block.ts';
+import { openPhase1Db } from './helpers/phase1-db.ts';
 
 const old = prBlock('## Nguồn gốc (aidev)\n\n- Commit: `1`\n');
 const next = prBlock('## Nguồn gốc (aidev)\n\n- Commit: `2`\n');
@@ -31,4 +32,29 @@ describe('withBlock', () => {
     expect(withBlock(`${old.text}\n\n${old.text}`, next, old.hash)).toBe(`${old.text}\n\n${next.text}`);
     expect(withBlock('', next, null)).toBe(next.text);
   });
+});
+
+it('T-10-51, AC-10-32: khối gần nhất của đúng PR, ở phiên nào cũng thấy; tìm phiên qua chỉ mục theo link, event PR hỏng thì bỏ qua', () => {
+  const db = openPhase1Db();
+  const url = (n: number) => `https://example.invalid/pr/${n}`;
+  const hash = (c: string) => c.repeat(64);
+  db.exec("INSERT INTO workflow_snapshots (hash, workflow_json, created_at) VALUES ('w', '{}', 1)");
+  let n = 0;
+  const event = (session: string, type: string, payload: string) =>
+    db.prepare("INSERT INTO events (ts, session_id, type, actor, payload_json, key_id, hash_prev, hash, mac) VALUES (1, ?, ?, 'system', ?, 'k', 'p', 'h', 'm')").run(session, type, payload);
+  const add = (type: string, pr: number, block: string, payload = JSON.stringify({ url: url(pr) })) => {
+    const id = `s${++n}`;
+    db.prepare("INSERT INTO sessions (id, seq, workflow_snapshot, title, params_json, state, created_at, updated_at) VALUES (?, ?, 'w', 't', '{}', 'succeeded', 1, 1)").run(id, n);
+    db.prepare("INSERT INTO step_runs (id, session_id, step_id, attempt, iteration, state, output_json) VALUES (?, ?, 'pr', 1, 1, 'passed', ?)").run(`r${n}`, id, JSON.stringify({ kind: 'pr', url: url(pr), bodyBlockHash: hash(block), pushedSha: 'a'.repeat(40) }));
+    event(id, type, payload);
+  };
+  add('pr_created', 1, '1');
+  add('pr_updated', 1, '2');
+  add('pr_created', 2, '3');
+  add('step_result', 1, '4');
+  add('pr_updated', 1, '5', '{hỏng');
+  expect([1, 2, 3].map((pr) => lastBlockHash(db, url(pr)))).toEqual([hash('2'), hash('3'), null]);
+  const plan = db.prepare(`EXPLAIN QUERY PLAN ${LAST_BLOCK_SQL}`).all<{ detail: string }>('u', 'u').map((r) => r.detail);
+  expect(plan.filter((d) => d.includes(' events '))).toEqual(['SEARCH events USING INDEX events_pr_url (<expr>=?)']);
+  db.close();
 });
