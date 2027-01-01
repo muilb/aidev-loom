@@ -27,8 +27,6 @@ function userContent(c: MemoryNoteContent): MemoryNoteContent {
   return content.title === '' ? invalid('title', 'required') : content;
 }
 
-const PURGE_EVERY_MS = 24 * 3_600_000;
-
 export interface NoteHandlerDeps {
   /** Hẹn lặp, trả hàm dừng; vắng → chỉ dọn lúc mở app. */
   every?: ((fn: () => void, ms: number) => () => void) | undefined;
@@ -40,6 +38,8 @@ export interface NoteHandlerDeps {
   /** Nhận hàm báo nốt link PR bài học lên trạm; gọi khi nối được trạm. */
   onReport?: ((report: () => void) => void) | undefined;
 }
+
+const PURGE_EVERY_MS = 24 * 3_600_000;
 
 /** Trả hàm dừng. */
 export function registerMemoryNoteHandlers(router: KernelRouter, { every, onError, git, station = () => null, onReport }: NoteHandlerDeps = {}): () => void {
