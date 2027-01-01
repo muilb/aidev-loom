@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "F13 R4 xác minh chuỗi, R6 xuất JSONL đã che secret, R9 giữ và dọn dữ liệu (ADR-014 §2). Khung do T-06-44 tạo.",
+  "description": "F13 R4 xác minh chuỗi, R6 xuất JSONL đã che secret, bộ chạy job nền (ADR-014 §2). Khung do T-06-44 tạo.",
   "exports": {
     ".": "./src/index.ts"
   },
@@ -14,7 +14,6 @@
     "@aidev/contracts": "workspace:*",
     "@aidev/kernel": "workspace:*",
     "@aidev/service-diagnostics": "workspace:*",
-    "@aidev/service-settings": "workspace:*",
     "@aidev/service-views": "workspace:*"
   }
 }

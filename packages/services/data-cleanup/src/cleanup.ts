@@ -8,12 +8,11 @@ import fs from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import zlib from 'node:zlib';
 import { CLEANUP_KINDS, type CleanupKind, type CleanupKindResult } from '@aidev/contracts';
-import { type AuditJobResult, ENGINE_CLOSED, type JobContext } from './jobs.ts';
+import { abortError, type AuditJobResult, ENGINE_CLOSED, type JobContext, yieldLoop } from '@aidev/service-audit';
 import {
   type AttachmentsItem, attachmentsDue, type CleanupItems, type CleanupPorts, type CleanupServices, DONE_SQL, ownTranscriptDir, regularFile, scanTranscripts, type SdkSessionItem,
   type TranscriptItem, transcriptRule, turnStat,
 } from './cleanup-plan.ts';
-import { abortError, yieldLoop } from './verify.ts';
 
 /** Provider xoá hỏng liên tiếp chừng này phiên (CLI treo, không chạy được) → bỏ các phiên còn lại của provider đó. */
 export const PROVIDER_FAILS_MAX = 3;

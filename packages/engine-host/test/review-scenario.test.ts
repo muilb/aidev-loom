@@ -253,6 +253,11 @@ it('AC-07-27, INV-18: hết lượt dùng chung với sửa code → dừng, ch�
   const x = await s.create('soat');
   expect(await x.settled(), s.errors.join('; ')).toBe('failed:step_failed');
   expect([x.states('code'), x.states('soat').length, x.session()?.resumable]).toEqual([['1:passed'], 3, 1]);
+  // AC-07-31: dải bước và tab Kiểm tra nhận cùng một lý do.
+  const steps = await s.call<{ items: { stepId: string; cutOff?: string; rerun?: true }[] }>('query', 'session.steps', { sessionId: x.id });
+  expect(steps.items.map((i) => [i.stepId, i.cutOff, i.rerun])).toContainEqual(['soat', 'timeout', true]);
+  const seen = await s.call<{ items: { cutOff?: string; rerun?: true }[] }>('query', 'session.reviews', { sessionId: x.id });
+  expect(seen.items.map((i) => [i.cutOff, i.rerun])).toEqual([['timeout', true], ['timeout', true], ['timeout', undefined]]);
   await s.call('command', 'session.resume', { sessionId: x.id });
   await expect.poll(() => x.session()?.state, { timeout: 90_000 }).toBe('succeeded');
   expect([x.states('code'), x.states('soat').at(-1)]).toEqual([['1:passed'], '4:passed']);
