@@ -878,11 +878,12 @@ pr:                               # Phase 3, F10 R6b–R6e: cách tạo PR, KHÔ
   host: gitlab                    # auto (mặc định) | github | gitlab | bitbucket | other
   # new_url: "{web}/pulls/new?from={branch}&to={base}"   # chỉ với host: other
   create: ["glab", "mr", "create", "--source-branch={branch}", "--target-branch={base}", "--title={title}", "--description-file={body_file}", "--push=false", "--yes"]   # argv, không qua shell
+  env: [GITLAB_TOKEN]             # tên biến môi trường truyền cho lệnh trên; không bao giờ ghi giá trị
 ```
 - `requires` và `restrict` là loại ràng buộc: áp hợp của bản nhóm và bản ở commit cấu hình (§3.9); dev không gỡ được trên máy mình.
 - Cài đặt app/project mâu thuẫn với ràng buộc → điều khiển tương ứng ở Settings bị khoá, nhãn "nhóm quy định" (F12 R2c). `resolveAgent` loại mục ngoài `providers` với lý do `team_restricted`.
 - Bản nhóm đọc theo §3.9, kể cả bản dự phòng khi `origin/<baseBranch>` vắng (`origin/<base đã fetch>`, `origin/HEAD`): đổi base sang branch chỉ có ở local, dù trong cùng lệnh hay tách lệnh, không gỡ được ràng buộc (AC-12-26).
-- Khối `pr` là loại chức năng (§3.9): lấy nguyên khối ở commit cấu hình của session, không hợp với bản nhóm. `pr.create` là lệnh chạy trên máy dev nên phải được tin cậy (INV-21). `new_url` mà `host` khác `other`, hoặc đối số của `create` sai định dạng chỗ thế (F10 R6e) → sai schema.
+- Khối `pr` là loại chức năng (§3.9): lấy nguyên khối ở commit cấu hình của session, không hợp với bản nhóm. `pr.create` là lệnh chạy trên máy dev nên phải được tin cậy (INV-21); tên biến ở `pr.env` được tin cậy cùng lệnh (F10 R6e). Bản app chưa biết `pr.env` cũng báo file sai, nên nhóm dùng khoá này thì nâng `requires`. `new_url` mà `host` khác `other`, hoặc đối số của `create` sai định dạng chỗ thế (F10 R6e) → sai schema.
 - Schema `aidev/project@1` là `.strict()`, nên bản app chưa biết khối `pr` báo file sai và không tạo được session (§3.9b). Nhóm thêm khối `pr` thì đặt `requires` từ phiên bản app đầu tiên có khối này.
 - Không có file → không có ràng buộc thêm.
 
