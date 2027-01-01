@@ -42,7 +42,7 @@ export function registerRolesHandlers(router: KernelRouter, ports: RolesPorts = 
  * của project qua `project` (engine-host nối; vắng = `agents.resolve` theo cài đặt app). `treeKill` đọc mỗi lần hỏi
  * `isolation.status`, vì engine có thể phải chuyển sang cách dự phòng lúc đang chạy.
  */
-export function registerAgentsHandlers(router: KernelRouter, project?: ProjectAgentConfig, treeKill?: () => TreeKillMethod | undefined): void {
+export function registerAgentsHandlers(router: KernelRouter, project?: ProjectAgentConfig, treeKill?: () => TreeKillMethod | undefined, onError?: (err: unknown) => void): void {
   const services = router.services as AgentServices;
   const settings = createSettingsStore(services);
   router.handle('providers.status', () => providersStatus(services));
@@ -57,5 +57,5 @@ export function registerAgentsHandlers(router: KernelRouter, project?: ProjectAg
     const layer = projectId !== undefined && project ? await loadProjectLayer(project, { settings: s, registry }, projectId) : undefined;
     return { roles: await resolveAllRoles({ registry, settings: s, ...(layer ? { project: layer } : {}) }) };
   });
-  router.handle('agent.testModel', (input) => testModel(services, input));
+  router.handle('agent.testModel', (input) => testModel(services, input, undefined, onError));
 }

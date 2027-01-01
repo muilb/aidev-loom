@@ -26,7 +26,7 @@ export interface Watch {
   /** Số thay đổi mà bảng phải có, theo câu trả lời của trạm cho lệnh gửi từ máy này; 0 = không chờ gì. */
   due: number;
   catching: Promise<void> | null;
-  /** Bảng trên máy vừa đổi. */
+  /** Bảng trên máy vừa đổi, hoặc luồng tin vừa đứt. */
   moved(): void;
 }
 
