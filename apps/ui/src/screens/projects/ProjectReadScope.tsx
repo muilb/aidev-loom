@@ -1,5 +1,5 @@
 // Ghi đè phạm vi đọc của project (F12 R15, 02 §7.3; T-12-30). Nới ra phải qua hộp xác nhận; siết thì lưu ngay.
-import type { Project, TeamConstraints } from '@aidev/contracts';
+import type { Project, ProjectConfigOutput } from '@aidev/contracts';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSettings } from '../settings/hooks.ts';
@@ -13,14 +13,14 @@ const SCOPES: readonly ProjectReadScope[] = [null, 'worktree', 'unrestricted'];
 /** Số hậu quả trong hộp xác nhận: dùng chung câu với Settings › Bảo mật. */
 const SCOPE_RISKS = [1, 2, 3, 4] as const;
 
-export function ProjectReadScopeSection({ project, team }: { project: Project; team: TeamConstraints }) {
+export function ProjectReadScopeSection({ project, config }: { project: Project; config: ProjectConfigOutput }) {
   const { t } = useTranslation('f12');
   const id = useId();
   const update = useProjectCommand('project.update');
   const app = useSettings().data?.security.readScope;
   const [asking, setAsking] = useState<{ to: ProjectReadScope } | null>(null);
   const saved = project.settings.readScope;
-  const locked = isTeamLocked(team, 'minReadScope');
+  const locked = isTeamLocked(config.teamConstraints, 'minReadScope');
   const shown: ProjectReadScope = locked ? 'worktree' : saved;
   const save = (readScope: ProjectReadScope) => update.mutate({ projectId: project.id, settings: { readScope } });
 
@@ -34,7 +34,7 @@ export function ProjectReadScopeSection({ project, team }: { project: Project; t
   return (
     <fieldset className="sh-card" aria-describedby={`${id}-hint`} disabled={locked || update.isPending}>
       <legend>{t('security.readScope.title')}</legend>
-      <TeamLocked team={team} item="minReadScope">
+      <TeamLocked config={config} item="minReadScope">
         {isUnrestricted(saved, app) && t('projects.security.lockedScopeIgnored')}
       </TeamLocked>
       {SCOPES.map((s) => (
