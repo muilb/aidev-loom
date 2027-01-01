@@ -1,9 +1,6 @@
 // Thân của một bài học (F15 R39): ba đoạn, dòng mâu thuẫn nếu có, rồi dòng ai chốt. Không tự cắt: quá 2 KB thì người dùng rút ngắn.
 import { oneLine } from './suggest.ts';
-import type { LessonChoice, LessonStamp } from './types.ts';
-
-/** Ngôn ngữ của các nhãn trong file, theo ngôn ngữ app của người tạo. Nội dung ghi nhớ giữ nguyên ngôn ngữ của nó (R19). */
-export type LessonLang = 'vi' | 'ja';
+import type { LessonChoice, LessonLang, LessonStamp } from './types.ts';
 
 const TEXT = {
   vi: {

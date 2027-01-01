@@ -1,6 +1,8 @@
 // Đầu vào và đầu ra của phần dựng file bài học (F15 R39). Hàm thuần: không DB, không git, không giờ hệ thống.
 import type { MemoryEntryType, SourceRef } from '@aidev/contracts';
-import type { LessonLang } from './body.ts';
+
+/** Ngôn ngữ của các nhãn trong file, theo ngôn ngữ app của người tạo. Nội dung ghi nhớ giữ nguyên ngôn ngữ của nó (R19). */
+export type LessonLang = 'vi' | 'ja';
 
 /** Nội dung một ghi nhớ (R36). Chữ đã che khoá và bỏ khối code lúc lưu. Ghi nhớ gộp thì có nhiều nguồn, nhiều thẻ. */
 export interface LessonNote {
