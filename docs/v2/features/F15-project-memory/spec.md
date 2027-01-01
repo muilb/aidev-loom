@@ -259,6 +259,7 @@ refresh dùng chung, các request khác chờ promise đó… Xem [[auth-moc]].
      - File ràng buộc nhóm ở base (`project.yaml`, `policy.yaml`) không đọc được, hay cần bản app mới hơn → không tạo, như khi tạo session.
      - Lệnh tạo PR của project (F10 R6e) chạy trong bản sạch ở đúng commit này, và chỉ khi đúng lệnh đã tin cậy lúc đó.
      - **Làm dở thì bấm lại.** Chưa đẩy được hay chưa có PR → nói tên branch, giữ commit; bấm lại thì làm tiếp từ commit đó, và **tìm PR đã có của commit trước khi tạo** (GitHub, GitLab; host khác không cho biết qua git). Hai lần bấm không ra hai PR. Bài học từ trạm đã được sửa sau commit đó, hoặc máy khác đã có PR → lần dở không làm tiếp được nữa và thôi hiện.
+     - Commit **không ký và không chạy hook của repo**. Màn xem trước nói một câu: repo bắt buộc chữ ký thì phải ký lại mới gộp được.
      - **Tên người chốt** là `user.name` của git. Tên đó chứa `@` → dùng `<user>` của branch, để không có email nào vào kho. Bài học từ trạm ghi **người đã chốt trên trạm và ngày chốt** của từng bài, không phải người bấm tạo PR; tên thành viên chứa `@` (kể cả `＠` toàn khổ) → chỉ lấy phần trước, để máy nào dựng cũng ra cùng một file.
 
   **Không có session và phiếu duyệt**: thay cho hai thứ đó là bảng `memory_batches` (§6). Bấm **"Xem trước"** tạo một dòng `draft` ở máy này, giữ danh sách ghi nhớ, commit base và mã băm của bản vừa dựng; **chưa có người chốt**. Bấm **"Tạo PR"** gửi mã của dòng đó kèm mã băm đang thấy: app dựng lại mọi file từ ghi nhớ và base, mã băm khớp thì điền ai chốt, lúc nào, rồi ghi commit và link PR vào chính dòng đó. Màn hình không gửi lại nội dung file. Dòng `draft` quá 24 giờ thì xoá; xem trước lại thì tạo dòng mới. `policy` chạy trên `base..commit` của batch, với kho và luật lấy từ base. Chỉ đến từ command của UI (INV-10).
@@ -340,7 +341,7 @@ Dùng model của vai trò `assistant` (F12 R6), tính vào budget của session
 
 ### 4.10 Màn Memory
 - R55. Danh sách mục nhóm + cá nhân + wiki nằm ở sidebar, khung chính hiện mục đang chọn (F16 R2). Lọc theo loại, tag, đường dẫn, trạng thái, "cần xác minh", "mâu thuẫn", "có thể bỏ", "mồ côi", ngôn ngữ. Ô tag và nút "Lọc" trên một dòng; các bộ lọc còn lại nằm trong nút "Lọc", nút hiện số bộ lọc đang đặt. Mỗi mục: số lần được chèn / được đọc 30 ngày, session gần nhất dùng nó, liên kết và backlink.
-- R56. Tab **Ghi nhớ tạm**: của máy này; lọc theo chưa chọn / đã thành bài học / đã bỏ; mở được session nguồn; "Đưa lên trạm" (R37); "Chọn bài học" (R38). Ghi nhớ của nhóm xem ở màn Bảng việc (F17 R51).
+- R56. Tab **Ghi nhớ tạm**: của máy này; lọc theo chưa chọn / đã thành bài học / đã bỏ; mở được session nguồn; "Đưa lên trạm" (R37); "Chọn bài học" (R38); "Thêm ghi nhớ" bằng tay (R35), kèm nguồn là link PR hoặc đường dẫn trong repo, không bắt buộc. Ghi nhớ của nhóm xem ở màn Bảng việc (F17 R51).
 - R57. **"Thử truy xuất"**: nhập yêu cầu + chọn file + mức → xem kết quả của **từng chiến lược** cạnh nhau (điểm từng tín hiệu, vùng, cấp, token ước lượng) và khối sẽ chèn. Không gọi Jev trừ khi bấm "Hỏi Jev" (có xác nhận, tốn token).
 - R58. Tab **Chất lượng & chi phí**: chỉ số R51, chi phí R49, kết quả lint (R21), chạy eval trên dataset (R50).
 - R59. Phase 3: xem đồ thị liên kết của một module (MOC ở giữa, mục và backlink quanh). Memory cá nhân: thêm / sửa / xoá trực tiếp (không qua duyệt — chỉ ảnh hưởng máy này).

@@ -3,7 +3,7 @@ import { withRefView } from '@aidev/adapter-git';
 import { API_VERSION, ApiFailure, type ApiName, apiError, type ApiOutput, type ApiParsedInput, DEFAULT_BOARD_SETTINGS, type ExpectedWorkflow, type PrContinues, samePr, type Workflow } from '@aidev/contracts';
 import { forkSession, type HandlerRegistrar, runtimeOf } from '@aidev/kernel';
 import { type BoardDeps, registerBoardHandlers, type ReworkPort, type SessionPort } from '@aidev/service-board';
-import { createNoteStore, type NoteStation } from '@aidev/service-memory-notes';
+import { createNoteStore, type NoteStation, userContent, userLesson } from '@aidev/service-memory-notes';
 import { createPrStore } from '@aidev/service-pr-feedback';
 import type { ConfigGitPort } from '@aidev/service-config';
 import { createProjectStore, readTeamLock } from '@aidev/service-project';
@@ -192,7 +192,7 @@ export function boardRegistrar({ key, dispatch, config, onEdited, onStopAll, rew
     const rt = runtimeOf(r.services);
     const continuePr: ContinuePort | undefined = rt && (async (input, continues) => (await forkSession(r.services, rt, r.publish.bind(r), input, { sha: continues.sha, continues })).id);
     const stop = registerBoardHandlers(r, {
-      notes: { store: createNoteStore(r.services), enabled: notesEnabled(dispatch, config, projects), attach: onNotes, onOnline },
+      notes: { store: createNoteStore(r.services), enabled: notesEnabled(dispatch, config, projects), attach: onNotes, onOnline, content: userContent, lesson: userLesson },
       pr: { look: async (id) => (await rework()?.look(id)) ?? null, refresh: async (id, maxAgeMs) => rework()?.refresh(id, maxAgeMs) },
       key, settings: { get: () => settings.get().board ?? DEFAULT_BOARD_SETTINGS, write: (patch) => settings.writeBoard(patch), onEdited },
       workflow: workflowPort(dispatch), sessions: sessionPort(dispatch, () => settings.get().budget.session.tokens, { ids: () => feedback.fixSessions(), stopStarting: onStopAll }, continuePr), onError,

@@ -80,6 +80,7 @@
     }
   },
   "notes": {
+    "add": "Thêm ghi nhớ",
     "group": {
       "success": "Thành công ({{count}})",
       "failure": "Thất bại ({{count}})"
@@ -167,9 +168,15 @@
       "updateHint": "Nội dung cũ của mục đó sẽ được thay toàn bộ bằng bài học này.",
       "deprecateHint": "Chỉ đánh dấu bỏ mục đó. Bài học này không được ghi vào kho."
     },
+    "paths": {
+      "hint": "Không bắt buộc. Mỗi dòng một file, thư mục hay mẫu trong repo, ví dụ src/auth/**.",
+      "over": "Tối đa {{max}} đường dẫn, mỗi đường dẫn {{chars}} ký tự.",
+      "bad": "Có đường dẫn không dùng được. Chỉ nhận đường dẫn trong repo, không có .. và không nằm trong .aidev/."
+    },
     "source": {
       "label": "Nguồn",
-      "hint": "Ghi nhớ này chưa có nguồn. Thêm link PR hoặc đường dẫn trong repo. App chỉ lưu chữ, không mở link.",
+      "hint": "Bài học cần có nguồn: link PR hoặc đường dẫn trong repo. App chỉ lưu chữ, không mở link.",
+      "addHint": "Không cần nếu \"Áp dụng cho\" đã có một file hoặc thư mục trong repo. Không có cả hai thì chưa tạo được PR bài học. Nhận link PR hoặc đường dẫn trong repo. App chỉ lưu chữ, không mở link.",
       "example": "https://…/pull/812 hoặc docs/auth.md",
       "bad": "Cần link PR bắt đầu bằng https, hoặc đường dẫn trong repo."
     },
@@ -180,7 +187,9 @@
     "inPr": "{{count}} file sẽ vào PR",
     "waiting": "{{count}} ghi nhớ chưa vào được",
     "stays": "Ghi nhớ chưa vào PR vẫn còn trong danh sách sau khi tạo PR.",
+    "unsigned": "Commit bài học không ký và không chạy hook của repo. Repo bắt buộc chữ ký thì phải ký lại mới gộp được.",
     "problem": {
+      "on_station": "Đã lên trạm, chọn ở màn Đóng sprint",
       "missing_what": "Thiếu: Chuyện gì",
       "missing_why": "Thiếu: Vì sao",
       "missing_next": "Thiếu: Lần sau làm gì",

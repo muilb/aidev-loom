@@ -71,6 +71,16 @@ describe('PR bài học (R39)', () => {
     expect([s.prCreates.length, s.branches().filter((b) => b.includes('memory'))]).toEqual([1, ['aidev/dev-a/memory-1']]);
   });
 
+  it('AC-15-42, T-15-43: thêm ghi nhớ bằng tay kèm nguồn → xem trước được ngay, file ghi đúng nguồn đó; không kèm nguồn thì báo thiếu', OPTS, async () => {
+    const s = await setup();
+    const save = async (title: string, more: object = {}) =>
+      (await s.call<{ note: { id: string } }>('command', 'memory.note.save', { projectId: s.projectId, content: NOTE(title, { paths: [], tags: [] }), ...more })).note.id;
+    const [co, khong] = [await save('có nguồn', { lesson: { source: 'src/auth/x.ts' } }), await save('không nguồn')];
+    const p = await s.see({ noteId: co }, { noteId: khong });
+    expect(p.problems).toEqual([{ noteId: khong, code: 'missing_source' }]);
+    expect(p.files.find((f) => f.noteIds.includes(co))?.text).toContain('doc: src/auth/x.ts');
+  });
+
   it('bấm hai lần liền nhau → một commit, một PR', OPTS, async () => {
     const s = await setup();
     const p = await s.see({ noteId: await s.add('một') });

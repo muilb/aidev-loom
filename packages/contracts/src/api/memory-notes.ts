@@ -25,10 +25,11 @@ export const MemoryNotesInputSchema = z.strictObject({
 
 /**
  * Thêm hoặc sửa một ghi nhớ. Thêm: `sessionId` hoặc `cardId` cho biết nó nói về việc nào (R35), vắng cả hai cũng được. Sửa: `noteId` kèm `rev`
- * đang thấy; đã có bản mới hơn → `conflict`. `lesson` vắng = giữ nguyên, null = bỏ.
+ * đang thấy; đã có bản mới hơn → `conflict`. `lesson` vắng = giữ nguyên, null = bỏ; lúc thêm
+ * thì để ghi luôn nguồn người dùng gõ (T-15-43).
  */
 export const MemoryNoteSaveInputSchema = z.union([
-  z.strictObject({ projectId: IdSchema, sessionId: IdSchema.optional(), cardId: IdSchema.optional(), content: MemoryNoteContentSchema }),
+  z.strictObject({ projectId: IdSchema, sessionId: IdSchema.optional(), cardId: IdSchema.optional(), content: MemoryNoteContentSchema, lesson: MemoryLessonEditSchema.optional() }),
   z.strictObject({ ...ref, rev, content: MemoryNoteContentSchema, lesson: MemoryLessonEditSchema.nullable().optional() }),
 ]);
 

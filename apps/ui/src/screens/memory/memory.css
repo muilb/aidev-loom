@@ -338,6 +338,6 @@
   text-align: end;
 }
 
-.mm-foot-row > .sh-seg + .sh-btn {
+.mm-foot-row > .sh-seg + .nt-actions {
   margin-inline-start: auto;
 }

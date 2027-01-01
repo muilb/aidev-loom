@@ -2,6 +2,7 @@
 // màn đi hết các bước: thiếu nguồn thì báo, bản xem trước đổi theo danh sách gửi lên, đổi chữ sau khi xem thì từ chối chốt.
 import { ApiFailure, apiError, type ApiOutput, type ApiParsedInput, type MemoryNote } from '@aidev/contracts';
 import { hiddenCount } from '../../../components/hidden-chars.ts';
+import { looksLikeSource } from '../../../components/notes/lesson-pick.ts';
 import { FAKE_PROJECT_IDS } from '../../projects/fake.ts';
 
 type Names = 'memory.notes' | 'memory.note.save' | 'memory.note.drop' | 'memory.note.restore' | 'memory.note.toStation' | 'memory.lessons.preview' | 'memory.lessons.createPr';
@@ -69,7 +70,9 @@ export function createFakeNotes({ notes: start = defaultFakeNotes(), pr = () => 
         return { items: rows.slice(from, from + limit), nextCursor: from + limit < rows.length ? String(from + limit) : null };
       },
       'memory.note.save': (i) => {
-        if (!('noteId' in i)) throw new ApiFailure(apiError('unsupported', 'engine giả chưa thêm ghi nhớ bằng tay'));
+        if (i.content.paths.some((p) => p.split('/').includes('..'))) throw new ApiFailure(apiError('validation_failed', 'đường dẫn', { fieldErrors: { paths: 'not_in_repo' } }));
+        if (i.lesson?.source !== undefined && !looksLikeSource(i.lesson.source)) throw new ApiFailure(apiError('validation_failed', 'nguồn', { fieldErrors: { source: 'bad_source' } }));
+        if (!('noteId' in i)) return put(fakeNote(fakeNoteId(900 + notes.size), { origin: 'user', edited: true, source: NO_SOURCE, content: i.content, lesson: i.lesson ?? null, createdAt: 1000 + notes.size }));
         const n = need(i.noteId);
         fresh(n, i.rev);
         return put({ ...n, content: i.content, rev: n.rev + 1, edited: true, lesson: i.lesson === undefined ? n.lesson : i.lesson });
