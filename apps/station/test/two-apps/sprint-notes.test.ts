@@ -1,0 +1,61 @@
+// T-17-101: ghi nhớ của sprint giữa hai app và trạm thật (F17 R51, R52, AC-17-67; INV-23).
+import type { ApiOutput, MemoryNoteContent } from '@aidev/contracts';
+import { expect, it, vi } from 'vitest';
+import { type App, stationProject, twoApps } from './office.ts';
+
+const NEWS = { timeout: 10_000 };
+const content = (title: string, why = ''): MemoryNoteContent => ({ outcome: 'success', title, what: 'chuyện', why, next: '', paths: [], tags: [] });
+
+async function setup() {
+  const { station, an, binh } = await twoApps();
+  const shared = stationProject(station, 'WEB', null);
+  const [a, b] = [an, binh].map((app) => ({ app, projectId: app.addProject('web', null, shared) })) as [Seat, Seat];
+  const { id: sprintId } = await a.app.command<{ id: string }>('board.sprint.open', { projectId: a.projectId, sprint: { name: 'Sprint 1', goal: '', startsOn: '2026-01-05', endsOn: '2026-01-16' } });
+  const read = async (s: Seat) => (await s.app.query<ApiOutput<'board.notes'>>('board.notes', { projectId: s.projectId, sprintId })).sprint;
+  const send = async (s: Seat, name: 'add' | 'save' | 'want', input: object) => (await s.app.command<ApiOutput<'board.note.save'>>(`board.note.${name}`, { projectId: s.projectId, ...input })).note;
+  return { station, a, b, sprintId, read, send };
+}
+type Seat = { app: App; projectId: string };
+
+it('AC-17-67, R52: hai người cùng sửa → người lưu sau bị từ chối, trạm giữ bản đã lưu; "Muốn giữ" không phải là sửa; lịch sử đủ cả hai', async () => {
+  const { a, b, sprintId, read, send } = await setup();
+  const made = await send(a, 'add', { sprintId, content: content('một') });
+  expect(await read(b)).toEqual({ notes: [made], refused: 0, closedAt: null });
+  const wanted = await send(b, 'want', { noteId: made.id, want: true });
+  expect([wanted.rev, wanted.edited, wanted.wantedBy]).toEqual([1, false, [(await b.app.query<ApiOutput<'settings.get'>>('settings.get')).board?.joined?.memberId]]);
+
+  await send(b, 'save', { noteId: made.id, expectedRev: 1, content: content('một', 'Bình') });
+  const late = { projectId: a.projectId, noteId: made.id, expectedRev: 1, content: content('một', 'An') };
+  expect(await a.app.refused('command', 'board.note.save', late)).toBe('note_changed');
+  expect((await read(a))?.notes.map((n) => [n.rev, n.content.why])).toEqual([[2, 'Bình']]);
+  await send(a, 'save', { noteId: made.id, expectedRev: 2, content: content('một', 'An') });
+  expect((await read(b))?.notes.map((n) => [n.rev, n.content.why, n.wantedBy.length])).toEqual([[3, 'An', 1]]);
+  const { log } = await b.app.query<ApiOutput<'board.note.log'>>('board.note.log', { projectId: b.projectId, noteId: made.id });
+  expect(log.map((e) => e.action)).toEqual(['note.save', 'note.save', 'note.want', 'note.add']);
+  expect(log[0]?.memberId).not.toBe(log[1]?.memberId);
+});
+
+it('R50: máy kia đang xem bảng thì được báo ngay khi có ghi nhớ mới, và báo lại khi nối lại', async () => {
+  const { station, a, b, sprintId, send } = await setup();
+  const told = vi.spyOn(b.app.engine().router, 'publish');
+  await b.app.query('board.get', { projectId: b.projectId, opened: true });
+  const notes = () => told.mock.calls.flatMap(([, events]) => events as readonly unknown[]).filter((e) => (e as { type?: string }).type === 'notes').length;
+  await expect.poll(notes, NEWS).toBe(1);
+  await send(a, 'add', { sprintId, content: content('một') });
+  await expect.poll(notes, NEWS).toBe(2);
+  await station.stop();
+  await b.app.untilConnection('offline');
+  await station.start();
+  await expect.poll(notes, { timeout: 30_000 }).toBeGreaterThan(2);
+}, 60_000);
+
+it('INV-23: khoá bị che trước khi rời máy; project chưa ghép, mất nối, ghi nhớ không có → báo đúng lý do', async () => {
+  const { station, a, sprintId, read, send } = await setup();
+  const made = await send(a, 'add', { sprintId, content: content('một', `khoá ghp_${'a1B2'.repeat(9)}`) });
+  expect([made.content.why.includes('a1B2'), (await read(a))?.notes[0]?.content.why]).toEqual([false, made.content.why]);
+  const alone = a.app.addProject('rieng', null);
+  expect(await a.app.refused('query', 'board.notes', { projectId: alone, sprintId })).toBe('project_not_linked');
+  expect(await a.app.refused('command', 'board.note.want', { projectId: a.projectId, noteId: sprintId, want: true })).toBe('station_not_found');
+  await station.stop();
+  expect(await a.app.refused('command', 'board.note.add', { projectId: a.projectId, sprintId, content: content('hai') })).toBe('station_offline');
+});

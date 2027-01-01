@@ -23,7 +23,7 @@ Rà ngày 2027-01-01, theo `int/p3-board` sau #1255. Nguồn là bảng việc c
 
 | Việc | Người dùng được gì | Mức | Độ lớn |
 |---|---|---|---|
-| T-02-17 (engine, có PR), rồi T-02-18: gợi ý workflow bằng Jev ở hộp Session mới | Gõ yêu cầu xong thì có gợi ý nên chọn workflow nào. Chỉ project đã bật Jev và bật gợi ý mới thấy | 2 | vừa, hai PR |
+| T-02-17 (engine), rồi T-02-18 (giao diện): gợi ý workflow bằng Jev ở hộp Session mới. Cả hai đang có PR | Gõ yêu cầu xong thì có gợi ý nên chọn workflow nào. Chỉ project đã bật Jev và bật gợi ý mới thấy | 2 | vừa, hai PR |
 
 ### 1b. Ghi nhớ tạm và bài học
 
@@ -32,7 +32,7 @@ Mỗi task một PR. T-15-31 (#1251) và T-15-34 (#1258) đã vào `int`. Thứ 
 | Đợt | Task | Một việc | Cần trước | Máy |
 |---|---|---|---|---|
 | 5 | T-15-39 | Tab "Ghi nhớ tạm" ở màn Memory | T-15-37, T-15-38 | Cloud 3 |
-| 5 | T-17-101 | "Ghi nhớ (n)" trong sprint | T-15-38, T-17-100 | Cloud 3 |
+| 5 | T-17-101 | "Ghi nhớ (n)" trong sprint, kèm lệnh của app để đọc và sửa ghi nhớ trên trạm | T-15-38, T-17-100 | Cloud 1 |
 | 6 | T-15-40 | "Nhờ AI gom nhóm" và ba gợi ý của Jev | T-15-39 | Cloud 2 |
 | 6 | T-15-43 | Thêm ghi nhớ bằng tay khi không có trạm | T-15-39 | Cloud 3 |
 | 6 | T-15-44 | Nút "Nhờ AI gom nhóm" ở màn chọn bài học | T-15-40, T-15-43 | Cloud 3 |

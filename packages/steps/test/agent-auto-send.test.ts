@@ -6,7 +6,7 @@ import { agentStep, type AgentStepConfig } from '../src/index.ts';
 import { NO_GATEWAYS } from './helpers/gateways.ts';
 
 const OK: AgentStepConfig = { role: 'planner', profile: 'none', memory: 'off', notes: true, prompt: 'ghi lại: {{session.request}}' };
-const CLEAN: SessionSummary = { steps: [], checks: [], changeRequests: [], findings: [], files: [], onCard: false };
+const CLEAN: SessionSummary = { steps: [], checks: [], changeRequests: [], findings: [], files: [], lessons: [], onCard: false };
 const finding = { severity: 'major', file: 'a.ts', line: 1, message: 'lỗi', state: 'open', note: null } as const;
 
 type Over = Partial<StepContext<AgentStepConfig>>;

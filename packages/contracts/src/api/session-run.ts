@@ -28,6 +28,14 @@ export const StepViewStateSchema = z.enum(STEP_VIEW_STATES);
 export type StepViewState = z.infer<typeof StepViewStateSchema>;
 
 /**
+ * Vì sao ghi nhớ của bước không được lưu (F15 R34, R36): bước `skipped`, hoặc bước vẫn chạy mà app không lưu.
+ * `team`: nhóm tắt, hoặc app không đọc được ràng buộc của nhóm. `save_failed`: app gặp lỗi lúc lưu, bước vẫn đạt.
+ */
+export const NOTES_OFF_REASONS = ['no_project', 'team', 'project', 'from_pr', 'budget', 'save_failed'] as const;
+/** Chỉ có khi cần nói với người dùng: ghi nhớ không được lưu, hoặc lưu không hết vì session đã đủ ghi nhớ. */
+const StepNotesSchema = z.union([z.strictObject({ off: z.enum(NOTES_OFF_REASONS) }), z.strictObject({ saved: count, extra: count.positive() })]);
+
+/**
  * Một dòng của dải bước, theo thứ tự snapshot (gồm bước `policy` kernel chèn, `auto: true`, 02 §3.8 quy tắc 6).
  * `loop`: bộ đếm `loop_counters` của cạnh `on_fail.goto` về bước này (`↺ n/max`). `decision`: nhãn và xác suất của bản
  * ghi `decisions` mới nhất của bước `decide` (AC-03-09, hiển thị nguyên giá trị; `probability` null khi người / mặc định
@@ -44,6 +52,7 @@ export const StepViewSchema = z
     lastStepRunId: IdSchema.nullable(),
     loop: z.strictObject({ count, max: z.number().int().positive() }).nullable(),
     decision: z.strictObject({ label: DecisionLabelSchema, probability: z.number().min(0).max(1).nullable() }).nullable(),
+    notes: StepNotesSchema.optional(),
     ...JUDGE_NOTE,
   })
   .refine((s) => s.state !== 'not_started' || (s.lastStepRunId === null && s.attempts === 0), { message: 'not_started_has_run', path: ['lastStepRunId'] })
