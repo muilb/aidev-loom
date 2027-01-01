@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 // T-01-06: "+ Thêm project" ở cuối cây → luồng thêm project (F12 R1, R2) → project mới thành project đang chọn.
+import type { ApiOutput } from '@aidev/contracts';
 import type { FakeHandlers } from '../../dev/fake-engine.ts';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
@@ -19,7 +20,7 @@ beforeAll(() => {
 afterEach(cleanup);
 
 /** Cây + màn Projects dùng chung một kho project: project đăng ký xong có thư mục (rỗng) trong cây. */
-function engineWith() {
+function engineWith(warnings?: ApiOutput<'project.register'>['warnings']) {
   const zeta = fakeProject(1, 'zeta');
   const tree: FakeTreeStore = { chats: 0, loose: [fakeNode(1, { title: 'Sửa lỗi đăng nhập' })], projects: [{ project: zeta, roots: [] }] };
   const projects = createFakeProjects([]);
@@ -27,7 +28,7 @@ function engineWith() {
     const out = projects.handlers['project.register']?.(input);
     if (!out || out instanceof Promise) throw new Error('fake');
     tree.projects.push({ project: { id: out.project.id, name: out.project.name, path: out.project.path }, roots: [] });
-    return out;
+    return warnings ? { ...out, warnings } : out;
   };
   const engine = createFakeEngine({ handlers: { ...projects.handlers, 'project.register': register } });
   registerFakeSessions(engine, tree);
@@ -55,6 +56,18 @@ describe('"+ Thêm project" ở cuối cây (F01 R1)', () => {
     // Project đang chọn (F16 R5) hiện ở thanh trạng thái.
     await waitFor(() => expect(within(screen.getByRole('contentinfo')).getByText(/alpha/)).toBeTruthy());
     expect(engine.calls.filter((c) => c.name === 'project.register')).toHaveLength(1);
+  });
+
+  it('T-12-64: không hỏi được remote → vẫn thêm được, nói rõ đang dùng branch nào trên máy và cấu hình nhóm có thể cũ', async () => {
+    const user = userEvent.setup();
+    const engine = engineWith(['no_remote_default_branch', 'fetch_failed']);
+    await renderShellApp('vi', { engine });
+    await user.click(await screen.findByRole('treeitem', { name: /\+ Thêm project/ }, { timeout: 5000 }));
+    const dialog = await screen.findByRole('dialog', { name: 'Thêm project' });
+    await user.type(within(dialog).getByRole('textbox', { name: 'Đường dẫn thư mục repo' }), 'C:/src/alpha');
+    await user.click(within(dialog).getByRole('button', { name: 'Thêm' }));
+    expect(await within(dialog).findByText(/Đang dùng branch main trên máy; đổi được ở tab Tổng quan/)).toBeTruthy();
+    expect(within(dialog).getByText(/cấu hình nhóm có thể cũ/)).toBeTruthy();
   });
 
   it('F12 R1: huỷ ở bước chọn thư mục → đóng hộp thoại, không đăng ký project', async () => {

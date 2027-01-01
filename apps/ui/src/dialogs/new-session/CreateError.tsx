@@ -7,6 +7,7 @@ import { isAttachmentError } from '../../components/attachments/index.ts';
 import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
 import { tKey } from '../../i18n/keys.ts';
 import { visibleName } from '../../screens/sessions/common/visibleText.ts';
+import { prCreateError } from './from-pr/error.ts';
 import { isChecksMissing, reviewerOf, serverBlock } from './model.ts';
 import { SkippedAgents } from './PreviewPanel.tsx';
 
@@ -17,6 +18,7 @@ const REASON_TEXT: Partial<Record<SessionCreateBlockReason, string>> = {
   namespace_taken: tKey('f02:error.reason.namespace_taken'),
   lfs_missing: tKey('f02:error.reason.lfs_missing'),
   constraints_invalid: tKey('f02:error.reason.constraints_invalid'),
+  team_rules_unreadable: tKey('f02:error.reason.team_rules_unreadable'),
 };
 
 const BUDGET_LABEL = { tokens: tKey('f02:budget.tokens'), turns: tKey('f02:budget.turnsLabel'), minutes: tKey('f02:budget.minutes') } as const;
@@ -57,7 +59,7 @@ function reasonText(error: ApiError) {
   if (isChecksMissing(error)) return tKey('f02:error.checksMissing');
   const { reason, details } = error;
   if (details?.['remote'] === true) return tKey('f02:error.reason.namespace_taken_remote');
-  if (details?.['brokenWorktree'] === undefined) return REASON_TEXT[reason as SessionCreateBlockReason];
+  if (details?.['brokenWorktree'] === undefined) return REASON_TEXT[reason as SessionCreateBlockReason] ?? prCreateError(reason);
   return details['brokenRecent'] === true ? tKey('f02:error.reason.worktree_recent') : tKey('f02:error.reason.worktree_broken');
 }
 

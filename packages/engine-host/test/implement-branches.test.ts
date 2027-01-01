@@ -111,7 +111,7 @@ function start(w: World, plan: Script) {
       return Promise.resolve(ok(args[0] === 'api' ? 'dev-a\n' : args[0] === 'pr' && args[1] === 'create' ? `${PR_URL}\n` : ''));
     },
   };
-  const engine = startEngine({ aidevHome: w.home, keyring: RING, providers, git: { ...real, gh }, workflowsDir: w.wf, hiddenWorkflows: [], onError: (e) => errors.push(e) });
+  const engine = startEngine({ aidevHome: w.home, keyring: RING, providers, git: { ...real, gh }, workflowsDir: w.wf, onError: (e) => errors.push(e) });
   ref.engine = engine;
   engines.push(engine);
   let seq = 0;

@@ -144,7 +144,7 @@ describe('service-project — project.fetch', () => {
     const out = await env.call('project.fetch', { projectId: project.id });
     expect(out.project).toMatchObject({ lastFetchAt: 1_700_000_100_000, identity: null, health: { identityMissing: true } });
     repo.fetchOk = false;
-    expect(await env.callError('project.fetch', { projectId: project.id })).toMatchObject({ code: 'conflict', reason: 'fetch_failed' });
+    expect(await env.callError('project.fetch', { projectId: project.id })).toMatchObject({ code: 'conflict', reason: 'fetch_failed', details: { why: 'login', text: 'fatal: could not read Username' } });
     expect(await env.callError('project.fetch', { projectId: '01JF0000000000000000000000' })).toMatchObject({ code: 'not_found' });
   });
 });

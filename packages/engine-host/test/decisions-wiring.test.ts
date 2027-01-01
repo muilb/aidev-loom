@@ -116,7 +116,7 @@ async function boot(run: Run = once, o: Opts = {}) {
     ],
   }));
   const engine = startEngine({
-    aidevHome: home, keyring: RING, providers: createProviderRegistry(), git: { ...real, gh: null }, workflowsDir, hiddenWorkflows: [],
+    aidevHome: home, keyring: RING, providers: createProviderRegistry(), git: { ...real, gh: null }, workflowsDir,
     onError: (e) => errors.push(e), ...(o.provider ? { decisionProvider: o.provider } : {}),
   });
   engines.push(engine);

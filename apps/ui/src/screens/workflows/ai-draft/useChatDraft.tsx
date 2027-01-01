@@ -25,7 +25,7 @@ export interface WorkflowDraftHost {
   view: ReactNode;
 }
 
-export function useWorkflowDraft({ id: sessionId, projectId }: { id: string; projectId: string | null }, message: DraftComposer | undefined, chat: Pick<WorkflowDraftActions, 'canSend' | 'answering'> & { send(text: () => Promise<string>): Promise<void> }): WorkflowDraftHost | null {
+export function useChatDraft({ id: sessionId, projectId }: { id: string; projectId: string | null }, message: DraftComposer | undefined, chat: Pick<WorkflowDraftActions, 'canSend' | 'answering'> & { send(text: () => Promise<string>): Promise<void> }): WorkflowDraftHost | null {
   const { t } = useTranslation('f05');
   const [opened, setOpened] = useState<{ block: WorkflowDraftBlock; from: DraftRef } | null>(null);
   const returnFocus = useRef(false);

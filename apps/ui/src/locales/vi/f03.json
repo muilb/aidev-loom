@@ -17,6 +17,9 @@
     "compacted": "Ngữ cảnh của agent đã được nén.",
     "stopped": "Đã dừng lượt.",
     "error": "Lượt agent gặp lỗi ({{code}}).",
+    "quota": "Agent đã hết hạn mức. Hãng không báo giờ dùng lại được.",
+    "quotaUntil": "Agent đã hết hạn mức. Dùng lại được từ {{at}}.",
+    "rateLimited": "Hãng đang giới hạn tốc độ, lượt này chưa chạy xong.",
     "partial": {
       "interrupted": "Bị ngắt — phần này không được lưu"
     },

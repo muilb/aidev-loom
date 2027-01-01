@@ -11,7 +11,7 @@ let ch: ChatHarness;
 afterEach(() => ch?.dispose());
 
 /** Event miền chỉ được sinh từ command của người dùng (F13 R1). */
-const UI_ONLY_EVENTS = ['settings_changed', 'trust_granted', 'approval_decided', 'policy_override', 'finding_dismissed', 'finding_reopened', 'project_updated', 'budget_changed'];
+const UI_ONLY_EVENTS = ['settings_changed', 'trust_granted', 'approval_decided', 'policy_override', 'finding_dismissed', 'finding_reopened', 'project_updated', 'budget_changed', 'pr_review_posted'];
 
 const ENVELOPES = [
   { apiVersion: 1, id: 'agent-1', kind: 'command', name: 'settings.update', input: { security: { readScope: 'unrestricted' } } },
@@ -22,6 +22,8 @@ const ENVELOPES = [
   { apiVersion: 1, id: 'agent-5', kind: 'command', name: 'input.submit', input: { approvalId: 'x', values: { scope: 'smoke' } } },
   { apiVersion: 1, id: 'agent-6', kind: 'command', name: 'finding.dismiss', input: { findingId: 'x', reason: 'agent tự bỏ qua finding' } },
   { apiVersion: 1, id: 'agent-7', kind: 'command', name: 'finding.reopen', input: { findingId: 'x' } },
+  // T-10-64 (F10 R21): đăng nhận xét lên PR.
+  { apiVersion: 1, id: 'agent-9', kind: 'command', name: 'pr.review.post', input: { sessionId: 'x', items: [{ id: 'y', text: 'z' }], summary: '', postId: 'x', previewHash: 'a'.repeat(64) } },
   // T-05-11 (F12 R2d): tin cậy workflow của project (nội dung đúng thật ở engine-host/test/workflow-trust.test.ts).
   {
     apiVersion: 1, id: 'agent-8', kind: 'command', name: 'workflow.trust',

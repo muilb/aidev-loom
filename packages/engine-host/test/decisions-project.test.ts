@@ -49,7 +49,7 @@ async function boot(uncertain: Uncertain[], projectYaml = PLAIN) {
   const asked = vi.fn<DecisionProvider['ask']>((req, signal) => fake.ask(req, signal));
   const engine = startEngine({
     aidevHome: home, keyring: { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: randomBytes(32).toString('hex') }] }, providers: createProviderRegistry(),
-    git: { ...git, gh: null }, workflowsDir, hiddenWorkflows: [], onError: (e) => errors.push(e),
+    git: { ...git, gh: null }, workflowsDir, onError: (e) => errors.push(e),
     decisionProvider: { manifest: fake.manifest, status: () => fake.status(), ask: asked },
   });
   engines.push(engine);

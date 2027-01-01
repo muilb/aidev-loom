@@ -9,6 +9,7 @@ import { toApiError } from '../../engine/transport.ts';
 import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
 import { editField, useDraft } from '../../shell/drafts.ts';
 import { Card, Field } from './Card.tsx';
+import { FetchFailed } from './FetchFailed.tsx';
 import { useProjectCommand, useRefreshBadges } from './hooks.ts';
 import { NamespaceField, namespaceValid } from './NamespaceField.tsx';
 import { RemoveProject } from './RemoveProject.tsx';
@@ -155,9 +156,10 @@ function FetchRow({ project }: { project: Project }) {
   const df = new Intl.DateTimeFormat(intlLocale(isLanguage(i18n.language) ? i18n.language : 'vi'), { dateStyle: 'medium', timeStyle: 'short' });
   const error = refetch.isError ? toApiError(refetch.error) : null;
   const canFetch = project.remote !== null && project.baseBranch !== null;
+  const fetchFailed = error?.reason === 'fetch_failed';
   const status = () => {
     if (refetch.isPending) return t('projects.overview.fetching');
-    if (error) return error.reason === 'fetch_failed' ? t('projects.overview.fetchFailed') : t('projects.saveError', { code: error.code });
+    if (error) return fetchFailed ? '' : t('projects.saveError', { code: error.code });
     return refetch.isSuccess ? t('projects.overview.fetched') : '';
   };
   return (
@@ -169,6 +171,7 @@ function FetchRow({ project }: { project: Project }) {
       <span role="status" className={error ? 'pj-error' : 'pj-hint'}>
         {status()}
       </span>
+      {error && fetchFailed && <FetchFailed error={error} branch={project.baseBranch ?? ''} />}
       {project.health.fetchStale && <p className="pj-warn">{t('projects.note.fetchStale')}</p>}
     </>
   );

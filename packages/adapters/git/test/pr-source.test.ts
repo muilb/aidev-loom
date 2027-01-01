@@ -1,5 +1,5 @@
 // T-10-56 (F10 R17, R19; ADR-036): đọc PR để bắt đầu session bằng `gh` giả. Dữ liệu theo đúng dạng GitHub trả cho hai truy vấn.
-import { prFilesComplete, type ProcessResult } from '@aidev/contracts';
+import { PR_SOURCE_LIMITS, prFilesComplete, type ProcessResult } from '@aidev/contracts';
 import { describe, expect, it } from 'vitest';
 import { type GhClient, readOpenPrs, readPrSource } from '../src/index.ts';
 
@@ -56,7 +56,7 @@ describe('adapters/git — đọc PR để bắt đầu session (T-10-56)', () =
       ok: true,
       source: {
         prUrl: URL_PR, number: 7, title: 'Kiểm email', author: 'an', bot: false, draft: false, fork: false, description: 'Mô tả', headSha: 'a'.repeat(40), targetBranch: 'phat-hanh',
-        commits: 2, changedFiles: 3, files: ['src/a.ts'], submodules: false, lfs: false, hasOlder: true, skipped: 0, card: null, feedback: [{ id: 'c1', author: 'binh', body: 'Nhớ thêm test', kind: 'comment' }],
+        commits: 2, changedFiles: 3, files: [{ path: 'src/a.ts', flagged: false }], submodules: false, lfs: false, hasOlder: true, skipped: 0, card: null, feedback: [{ id: 'c1', author: 'binh', body: 'Nhớ thêm test', kind: 'comment' }],
       },
     });
   });
@@ -70,8 +70,16 @@ describe('adapters/git — đọc PR để bắt đầu session (T-10-56)', () =
       return r.ok ? [r.source.submodules, r.source.lfs, r.source.files] : r;
     };
     expect(await read({ submodules: { __typename: 'Blob' }, attributes: { text: '*.bin filter=lfs diff=lfs\n' } })).toEqual([true, true, []]);
-    expect(await read({ submodules: null, attributes: { text: '*.txt text\n' } }, filesPage([`a/${KEY}`]))).toEqual([false, false, ['a/[REDACTED]']]);
-    expect(await read({ submodules: null, attributes: null }, filesPage(['src/a.ts']))).toEqual([false, false, ['src/a.ts']]);
+    expect(await read({ submodules: null, attributes: { text: '*.txt text\n' } }, filesPage([`a/${KEY}`]))).toEqual([false, false, [{ path: 'a/[REDACTED]', flagged: false }]]);
+    expect(await read({ submodules: null, attributes: null }, filesPage(['src/a.ts']))).toEqual([false, false, [{ path: 'src/a.ts', flagged: false }]]);
+  });
+
+  it('R8b: nhãn cần xem kỹ tính trên tên gốc, nên còn nguyên khi tên bị che hoặc bị cắt', async () => {
+    const names = [`token=${'k'.repeat(16)}.sh`, `${'a/'.repeat(PR_SOURCE_LIMITS.path / 2)}chay.sh`];
+    const r = await fakeGh({ pullRequest: { ...PR, files: filesPage(names) } }).source();
+    const files = r.ok ? r.source.files : [];
+    expect(files.map((f) => f.flagged)).toEqual([true, true]);
+    expect(files.some((f) => f.path.endsWith('.sh'))).toBe(false);
   });
 
   it('T-10-70: đọc hết file theo lượt 100, tới trần 1 000; PR có commit mới giữa chừng hoặc một lượt lỗi thì không trả danh sách thiếu', async () => {
@@ -89,7 +97,7 @@ describe('adapters/git — đọc PR để bắt đầu session (T-10-56)', () =
         return { ...base, stdout: JSON.stringify({ data: { repository: { pullRequest: { ...PR, changedFiles: total, headRefOid: (from >= movedAt ? 'b' : 'a').repeat(40), files } } } }) };
       } };
       const r = await readPrSource(gh, { repo: '/r', prUrl: URL_PR, remoteUrl: REMOTE });
-      return [r.ok ? [r.source.files.length, r.source.files.at(-1), prFilesComplete(r.source)] : r.error, afters.length];
+      return [r.ok ? [r.source.files.length, r.source.files.at(-1)?.path, prFilesComplete(r.source)] : r.error, afters.length];
     };
     expect(await read(100)).toEqual([[100, 'f99', true], 0]);
     expect(await read(250)).toEqual([[250, 'f249', true], 2]);
