@@ -61,7 +61,7 @@ it('AC-03-10: đóng ở vòng 2, mở lại ở vòng 3, rồi bị bỏ qua �
     say: (t) => (t.step !== 'soat' ? undefined : { text: '', structured: { verdict: 'fail', findings: said[t.attempt - 1] ?? [] } }),
   });
   const x = await s.create('vong');
-  expect(await x.settled(), s.errors.join('; ')).toBe('failed');
+  expect(await x.settled(), s.errors.join('; ')).toBe('failed:step_failed');
   const read = async () => (await s.call<ApiOutput<'session.iterations'>>('query', 'session.iterations', { sessionId: x.id })).items.map((r) => r.findings);
   const before = [counts(1, 1, 0, 1, 0), counts(1, 0, 0, 1, 0)];
   expect(await read()).toEqual([counts(0, 1, 1, 1, 0), ...before]);
