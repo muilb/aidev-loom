@@ -7,6 +7,14 @@ import { repoPath } from '../src/files/paths.ts';
 const note = (over: object = {}) => ({ outcome: 'success' as const, title: 't', what: '', why: '', next: '', paths: [], tags: [], ...over });
 
 describe('cleanContent', () => {
+  it('AC-15-21: bỏ cả khối code viết bằng thụt lề; dòng lùi giữa đoạn là chữ thường', () => {
+    const what = (text: string) => cleanContent({ outcome: 'success', title: 't', what: text, why: '', next: '', paths: [], tags: [] }).what;
+    expect(what('Trước\n\n    const k = 1;\n\n\tconst b = 2;\n\nSau')).toBe('Trước\n\nSau');
+    expect(what('Trước\r\n\r\n    a();\r\nSau')).toBe('Trước\n\nSau');
+    expect(what('a\n    vẫn là đoạn này')).toBe('a\n    vẫn là đoạn này');
+    expect(what('    chỉ có code')).toBe('');
+  });
+
   it('AC-15-21: bỏ khối code dù viết liền dòng, lồng nháy hay không đóng; chữ quanh nó và tên hàm trong nháy đơn còn lại', () => {
     const what = (s: string) => cleanContent(note({ what: s })).what;
     expect(what('a ```x``` b')).toBe('a \n b');

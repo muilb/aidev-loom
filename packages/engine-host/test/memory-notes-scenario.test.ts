@@ -56,6 +56,35 @@ describe('lưu ghi nhớ của bước (R34, R36)', () => {
     expect(session.usage.memory?.consolidateTokens).toBe(15);
   });
 
+  it('ghi bảng ghi nhớ bị lỗi thì bước vẫn đạt, session đi tiếp, ghi nhớ cũ còn nguyên, lỗi vào log', OPTS, async () => {
+    const DUYET = { id: 'duyet', uses: 'approval', with: { title: 'Xem', on_changes: 'code' } };
+    const s = await run([agentStep(), ghi(), DUYET, agentStep('sau')], (t) => (t.step === 'ghi-nho' ? [NOTE(`lần ${t.attempt} a`), NOTE(`lần ${t.attempt} b`)] : undefined));
+    expect(await s.x.settled(), s.errors.join('; ')).toBe('waiting');
+    // Hỏng ở dòng thứ hai, sau khi đã xoá bản cũ và ghi dòng đầu.
+    s.db.exec("CREATE TRIGGER hong BEFORE INSERT ON memory_notes WHEN json_extract(NEW.note_json, '$.content.title') LIKE '% b' BEGIN SELECT RAISE(ABORT, 'bảng hỏng'); END");
+    await s.call('command', 'approval.decide', { approvalId: s.x.pending()?.id, decision: 'request_changes', comment: 'sửa' });
+    await expect.poll(() => s.turnsOf('ghi-nho').length, { timeout: 30_000 }).toBe(2);
+    expect(await s.x.settled(), s.errors.join('; ')).toBe('waiting');
+    expect(s.x.states('ghi-nho')).toEqual(['1:passed', '2:passed']);
+    expect((await s.list()).map((n) => n.content.title)).toEqual(['lần 1 a', 'lần 1 b']);
+    expect(s.errors.join()).toContain('bảng hỏng');
+    await s.call('command', 'approval.decide', { approvalId: s.x.pending()?.id, decision: 'approve' });
+    expect(await s.x.settled(), s.errors.join('; ')).toBe('succeeded');
+    expect(s.turnsOf('sau')).toHaveLength(1);
+    expect(s.x.events('memory_noted')).toHaveLength(1);
+  });
+
+  it('ghi ghi nhớ của lần thất bại bị lỗi thì session vẫn kết thúc như thường', OPTS, async () => {
+    const s = await run([ghi(), agentStep('hong')], (t) => (t.step === 'hong' ? 'auth' : []));
+    const first = await s.x.settled();
+    expect(await s.list()).toHaveLength(1);
+    s.db.exec("DELETE FROM memory_notes; CREATE TRIGGER hong BEFORE INSERT ON memory_notes BEGIN SELECT RAISE(ABORT, 'bảng hỏng'); END");
+    const again = await s.create('rieng');
+    expect(await again.settled()).toBe(first);
+    expect(await s.list()).toEqual([]);
+    expect(s.errors.join()).toContain('bảng hỏng');
+  });
+
   it('AC-15-23: chạy lại bước thì bản mới thay bản cũ, trừ ghi nhớ đã có người sửa', OPTS, async () => {
     const DUYET = { id: 'duyet', uses: 'approval', with: { title: 'Xem', on_changes: 'code' } };
     const s = await run([agentStep(), ghi(), DUYET], (t) => (t.step === 'ghi-nho' ? [NOTE(`lần ${t.attempt} a`), NOTE(`lần ${t.attempt} b`)] : undefined));

@@ -5,13 +5,16 @@ import { repoPath } from './files/paths.ts';
 /** Mở ở đâu cũng tính, kể cả giữa dòng; không có dấu đóng thì bỏ tới hết chữ. */
 const CODE_BLOCK = /(`{3,}|~{3,})[\s\S]*?(?:\1|$)/g;
 
+/** Khối code viết bằng thụt lề: các dòng lùi từ 4 dấu cách hay một tab, đứng đầu hoặc sau một dòng trống. */
+const INDENTED = /(^|\n[ \t]*\n)(?:(?: {4}|\t)[^\n]*(?:\n|$)| {0,3}\n(?= {4}|\t))+/g;
+
 /** Cắt kèm "…", không cắt đôi một ký tự. */
 function clip(s: string, max: number): string {
   if (s.length <= max) return s;
   return `${s.slice(0, max - 1).replace(/[\uD800-\uDBFF]$/, '').trimEnd()}…`;
 }
 
-const clean = (s: string): string => redactSecrets(s.replace(CODE_BLOCK, '\n')).replace(/\n{3,}/g, '\n\n').trim();
+const clean = (s: string): string => redactSecrets(s.replace(/\r\n?/g, '\n').replace(CODE_BLOCK, '\n').replace(INDENTED, '$1')).replace(/\n{3,}/g, '\n\n').trim();
 const line = (s: string): string => clean(s).replace(/\s+/g, ' ');
 
 /** Tag bắt đầu bằng `outcome` là của app (R39). */

@@ -58,47 +58,66 @@ export function createNotesPort({ services: { db }, store, files, onError }: Not
     const loops = db.prepare('SELECT TOTAL(count) AS n FROM loop_counters WHERE session_id = ?').get<{ n: number }>(row.id)?.n ?? 0;
     return { stepId: row.currentStepId, reason: reason.success ? reason.data : (row.stateReason ?? 'internal_error'), loops };
   };
-  return {
-    skip({ sessionId, step }) {
-      if (!isAgentStep(step) || step.with.notes !== true) return null;
-      const { row, snap } = open(sessionId);
-      return offReason(row, snap) ?? (lowBudget(row) ? 'budget' : null);
-    },
-
-    async read({ sessionId, step, stepRunId, output }) {
-      if (!takesNotes(step)) return null;
-      const { row, snap } = open(sessionId);
-      const { projectId } = row;
-      const notes = projectId !== null && offReason(row, snap) === null ? agentNotes(output) : null;
-      if (notes === null || projectId === null) return null;
-      const at = notes.length === 0 ? null : await files(row.id).catch((err: unknown) => {
-        onError(err); // ghi nhớ vẫn đáng lưu khi thiếu commit và đường dẫn
-        return null;
-      });
-      const ready = await Promise.all(notes.map(async (n) => ({ ...n, paths: n.paths.length > 0 ? await usableNotePaths(n.paths, at?.files ?? []) : [] })));
-      return (emit) => {
+  /** Ghi nhớ hỏng thì báo lỗi và thôi: bước vẫn đạt, session vẫn đi tiếp. */
+  const orElse = <T>(instead: T, fn: () => T): T => {
+    try {
+      return fn();
+    } catch (err) {
+      onError(err);
+      return instead;
+    }
+  };
+  const prepare = async ({ sessionId, step, stepRunId, output }: Parameters<NotesPort['read']>[0]): ReturnType<NotesPort['read']> => {
+    const { row, snap } = open(sessionId);
+    const { projectId } = row;
+    const notes = projectId !== null && offReason(row, snap) === null ? agentNotes(output) : null;
+    if (notes === null || projectId === null) return null;
+    const at = notes.length === 0 ? null : await files(row.id).catch((err: unknown) => {
+      onError(err); // ghi nhớ vẫn đáng lưu khi thiếu commit và đường dẫn
+      return null;
+    });
+    const ready = await Promise.all(notes.map(async (n) => ({ ...n, paths: n.paths.length > 0 ? await usableNotePaths(n.paths, at?.files ?? []) : [] })));
+    return (emit) => {
+      // Transaction lồng (SAVEPOINT): ghi dở thì chỉ bỏ phần ghi nhớ, không bỏ kết quả của bước.
+      const count = orElse(null, () => db.tx(() => {
         store.clearStep(row.id, step.id);
         const save = ready.slice(0, Math.max(0, MEMORY_NOTE_LIMITS.perSession - store.kept(row.id)));
         const from = { projectId, sessionId: row.id, stepRunId, origin: 'agent' as const, stepId: step.id, cardId: store.cardOf(row.id), commit: at?.commit ?? null };
         for (const n of save) store.add({ ...from, content: n });
-        const extra = notes.length - save.length;
-        if (notes.length > 0) emit({ type: 'memory_noted', actor: 'system', sessionId: row.id, payload: { count: save.length, by: 'agent', stepRunId, ...(extra > 0 ? { extra } : {}) } });
-      };
+        return save.length;
+      }));
+      if (count === null) return;
+      const extra = notes.length - count;
+      if (notes.length > 0) emit({ type: 'memory_noted', actor: 'system', sessionId: row.id, payload: { count, by: 'agent', stepRunId, ...(extra > 0 ? { extra } : {}) } });
+    };
+  };
+  return {
+    skip: ({ sessionId, step }) => orElse(null, () => {
+      if (!isAgentStep(step) || step.with.notes !== true) return null;
+      const { row, snap } = open(sessionId);
+      return offReason(row, snap) ?? (lowBudget(row) ? 'budget' : null);
+    }),
+
+    read: async (at) => {
+      if (!takesNotes(at.step)) return null;
+      return prepare(at).catch((err: unknown) => {
+        onError(err);
+        return null;
+      });
     },
 
     ended(emit, sessionId) {
-      try {
+      const saved = orElse(false, () => db.tx(() => {
         const { row, snap } = open(sessionId);
         // Chạy tiếp mà xong thì ghi nhớ thất bại tự bỏ; thất bại lần nữa thì bản mới thay bản cũ. Bản đã có người sửa hay bỏ thì giữ nguyên.
         const free = store.clearFailure(sessionId);
-        if (row.state !== 'failed' || !free || row.projectId === null || row.prOutputJson !== null || offReason(row, snap) !== null || !notesOn(row, snap)) return;
+        if (row.state !== 'failed' || !free || row.projectId === null || row.prOutputJson !== null || offReason(row, snap) !== null || !notesOn(row, snap)) return false;
         const stop = stopOf(row);
         const content = { outcome: 'failure' as const, title: '', what: '', why: '', next: '', paths: [], tags: [] };
         store.add({ projectId: row.projectId, sessionId, origin: 'engine', content, stop, stepId: stop.stepId, cardId: store.cardOf(sessionId) });
-        emit({ type: 'memory_noted', actor: 'system', sessionId, payload: { count: 1, by: 'engine' } });
-      } catch (err) {
-        onError(err); // ghi nhớ hỏng không được làm hỏng việc đổi trạng thái session
-      }
+        return true;
+      }));
+      if (saved) orElse(undefined, () => void emit({ type: 'memory_noted', actor: 'system', sessionId, payload: { count: 1, by: 'engine' } }));
     },
   };
 }
