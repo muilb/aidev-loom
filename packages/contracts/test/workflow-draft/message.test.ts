@@ -51,6 +51,14 @@ describe('phần kèm của "Soạn workflow"', () => {
     expect(fixed.length).toBeLessThan(WORKFLOW_DRAFT_LIMITS.attachment - 1_500);
   });
 
+  it('F05 R14: danh sách file của quy trình có sẵn không bị cắt; hết chỗ thì cả tin quá trần', () => {
+    const of = (n: number, text: string) => workflowMessage({ ...base, text, sources: Array.from({ length: n }, (_, i) => ({ path: `.claude/skills/quy-trinh-${i}/SKILL.md`, kind: 'doc' as const, bytes: 3_000, uses: [] })) });
+    const [some, many] = [of(40, 'Soạn workflow'), of(60, 'a'.repeat(3_000))];
+    expect(some.left).toBeGreaterThanOrEqual(0);
+    expect(data('process', splitDraftMessage(some.text)?.attachment ?? '')).toHaveLength(40);
+    expect([many.left < 0, many.text.match(/\/SKILL\.md: doc/g)?.length]).toEqual([true, 60]);
+  });
+
   it('ví dụ trong luật chạy qua được bộ kiểm của app', () => {
     const rules = extra().split('How a workflow runs:')[1]?.split('JSON Schema of the workflow file')[0] ?? '';
     const whens = [...(rules.split('\n').find((l) => l.startsWith('- when:')) ?? '').matchAll(/`([^`]+)`/g)].map((m) => m[1] ?? '');

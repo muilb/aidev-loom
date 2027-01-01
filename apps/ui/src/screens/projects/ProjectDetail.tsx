@@ -15,7 +15,7 @@ import { useDraftsIn } from '../../shell/drafts.ts';
 import { openProjectWindowFn } from '../../shell/window-bridge.ts';
 import { AgentTab } from './AgentTab.tsx';
 import { ChecksTab } from './ChecksTab.tsx';
-import { type HealthRead, useFreshProject } from './hooks.ts';
+import { type HealthRead, useFreshProject, useLateBaseNotice } from './hooks.ts';
 import { PHASE1_TABS, healthInfos, type ProjectTab } from './model.ts';
 import { LargeRepoTab } from './LargeRepoTab.tsx';
 import { MemoryTab } from './MemoryTab.tsx';
@@ -105,6 +105,7 @@ export interface ProjectDetailProps {
 export function ProjectDetail({ project: listed, tab, pickFolder, onTabChange, onRemoved }: ProjectDetailProps) {
   const { t } = useTranslation('f12');
   const { project, health } = useFreshProject(listed);
+  useLateBaseNotice(listed);
   const trust = project.trust.state;
   const shell = useShell();
   const openWindow = openProjectWindowFn(shell);

@@ -25,11 +25,11 @@ export function scopeVerdict(p: number): ScopeVerdict | null {
   return null;
 }
 
-/** R13: tối đa 5 file xung đột hiện tên, còn lại "và K file khác". */
+/** R13: tối đa 5 file xung đột hiện tên, còn lại "và K file khác" (tính cả `omitted` engine đã bỏ, T-12-77). */
 export const BASE_CONFLICTS_SHOWN = 5;
 
 export function baseConflicts(b: BaseStatus): { shown: string[]; more: number } {
-  return { shown: b.conflicts.slice(0, BASE_CONFLICTS_SHOWN), more: Math.max(0, b.conflicts.length - BASE_CONFLICTS_SHOWN) };
+  return { shown: b.conflicts.slice(0, BASE_CONFLICTS_SHOWN), more: Math.max(0, b.conflicts.length - BASE_CONFLICTS_SHOWN) + (b.omitted ?? 0) };
 }
 
 /** "4 file (+210 −12)": file nhị phân không có số dòng nên không cộng. */

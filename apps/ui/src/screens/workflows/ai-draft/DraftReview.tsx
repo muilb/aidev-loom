@@ -9,7 +9,9 @@ import { WorkflowFullText } from '../editor/WorkflowFullText.tsx';
 import { readField } from '../editor/yaml-text.ts';
 import { StepsTable } from '../StepsPreview.tsx';
 import { AllowedBox } from './AllowedBox.tsx';
+import { DraftBar } from './DraftBar.tsx';
 import { DraftRun } from './DraftRun.tsx';
+import { MappingBox } from './MappingBox.tsx';
 import type { OpenDraft } from './useOpenDraft.ts';
 import { useDraftReview, type AiDraft, type DraftReviewState } from './useDraftReview.ts';
 import '../workflows.css';
@@ -21,6 +23,7 @@ const SENT = 20;
 export interface DraftReviewProps {
   /** Project của chat: bản nháp được kiểm theo project này. */
   projectId: string;
+  sessionId: string;
   draft: AiDraft;
   /** Chat đang nhận tin. */
   canSend: boolean;
@@ -38,7 +41,7 @@ function Problems({ review, canSend, onFix }: { review: DraftReviewState } & Pic
       {checkError !== null && (
         <p className="sh-error-line" role="alert">
           {t('aiDraft.checkFailed', { code: toApiError(checkError).code })}{' '}
-          <button type="button" className="sh-btn" onClick={review.recheck}>
+          <button type="button" className="sh-btn" onClick={() => void review.recheck()}>
             {t('list.retry')}
           </button>
         </p>
@@ -70,7 +73,7 @@ function Missing({ items }: { items: readonly string[] }) {
   );
 }
 
-export function DraftReview({ projectId, draft, canSend, opened, onFix, onClose }: DraftReviewProps) {
+export function DraftReview({ projectId, sessionId, draft, canSend, opened, onFix, onClose }: DraftReviewProps) {
   const { t } = useTranslation('f05');
   const title = useRef<HTMLHeadingElement>(null);
   const full = useRef<HTMLHeadingElement>(null);
@@ -91,6 +94,7 @@ export function DraftReview({ projectId, draft, canSend, opened, onFix, onClose 
       <p className="sh-hint">{t('aiDraft.about')}</p>
       <Problems review={review} canSend={canSend} onFix={onFix} />
       <Missing items={draft.missing} />
+      <MappingBox mapping={draft.mapping} state={review.mapping} />
       <AllowedBox grants={grants} steps={steps} promptFiles={draft.prompts.length} onShowText={() => full.current?.focus()} />
       {steps !== null && (
         <section className="wf-preview" aria-label={t('f02:preview.steps')}>
@@ -105,24 +109,7 @@ export function DraftReview({ projectId, draft, canSend, opened, onFix, onClose 
         </h3>
         <WorkflowFullText text={draft} />
       </section>
-      {opened.error !== null && (
-        <p className="sh-error-line" role="alert">
-          {t('aiDraft.openFailed', { code: toApiError(opened.error).code })}
-        </p>
-      )}
-      <div className="wf-draft-bar">
-        <button type="button" className="sh-btn" onClick={onClose}>
-          {t('aiDraft.back')}
-        </button>
-        <button type="button" className="sh-btn sh-btn-primary" disabled={opened.opening || !review.canOpen} aria-describedby={closed ? 'wf-draft-closed' : undefined} onClick={() => opened.open(draft)}>
-          {t('aiDraft.open')}
-        </button>
-        {closed && (
-          <p id="wf-draft-closed" className="sh-hint">
-            {t('aiDraft.cannotOpen')}
-          </p>
-        )}
-      </div>
+      <DraftBar sessionId={sessionId} draft={draft} review={review} closed={closed} opened={opened} onClose={onClose} />
     </section>
   );
 }

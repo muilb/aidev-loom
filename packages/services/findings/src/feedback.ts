@@ -27,15 +27,16 @@ export interface FindingRow {
   fallback?: true;
 }
 
-/** Ghi `step_run_feedback` cho step run đích: finding còn mở mà step run fail `from` báo ra. */
-export function feedbackWrite(from: StepRunRow, stepRunId: string): ReviewWrite {
+/** Ghi `step_run_feedback` cho step run đích: finding còn mở mà step run fail `from` báo ra; `wholeStep`: mà mọi lần chạy của bước đó đã báo. */
+export function feedbackWrite(from: StepRunRow, stepRunId: string, wholeStep = false): ReviewWrite {
+  const runs = wholeStep ? '(SELECT id FROM step_runs WHERE session_id = ? AND step_id = ?)' : '(?)';
   return (db) => {
     db.prepare(
       `INSERT OR IGNORE INTO step_run_feedback (step_run_id, finding_id)
        SELECT ?, f.id FROM findings f
-        WHERE f.id IN (SELECT finding_id FROM finding_occurrences WHERE step_run_id = ?) AND f.state IN ('open', 'reopened')
+        WHERE f.id IN (SELECT finding_id FROM finding_occurrences WHERE step_run_id IN ${runs}) AND f.state IN ('open', 'reopened')
         ORDER BY ${SEVERITY_ORDER}, f.id LIMIT ${FEEDBACK_MAX}`,
-    ).run(stepRunId, from.id);
+    ).run(stepRunId, ...(wholeStep ? [from.sessionId, from.stepId] : [from.id]));
     return 'ok';
   };
 }

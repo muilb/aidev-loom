@@ -93,6 +93,8 @@ export async function registerProject(
     teamUnreadable: null,
     trustedWorkflowFiles: [],
     removedAt: null,
+    baseUnconfirmed: info.remote !== null && !info.remoteReachable,
+    suggestedBase: null,
     fetchFailedAt,
     configHealth: null,
     // Đăng ký lại sau khi gỡ cũng về mặc định: không lặng lẽ khôi phục ghi đè bảo mật cũ (`readScope`, `allowUnscopedProviders`).

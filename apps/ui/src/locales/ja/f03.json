@@ -6,6 +6,7 @@
     "draftExtra": "アプリが追加した内容",
     "draftImplied": "ここまでの会話から",
     "workflowTag": "ワークフローを下書き",
+    "kitTag": "キットを読む",
     "suggestTag": "AI に提案してもらう",
     "suggestImplied": "次のスプリントの提案",
     "draftWriting": "タスクの下書きを作成中…",
@@ -15,6 +16,12 @@
     "loadOlder": "以前のメッセージを読み込む",
     "loadFailed": "会話を読み込めませんでした（{{code}}）。",
     "compacted": "エージェントのコンテキストが圧縮されました。",
+    "compactedTo": "{{from}} トークンから {{to}} トークンに圧縮しました。",
+    "cached": "キャッシュ {{percent}}%",
+    "auth": {
+      "text": "{{provider}} にログインしていません。",
+      "open": "{{provider}} にログイン"
+    },
     "stopped": "ターンを停止しました。",
     "error": "エージェントのターンでエラーが発生しました（{{code}}）。",
     "quota": "エージェントの利用上限に達しました。再び使える時刻はプロバイダーから通知されていません。",
@@ -299,6 +306,8 @@
       "all": "すべて",
       "stopped": "結果が出る前に停止しました：{{reason}}。",
       "invalid": "レビュアーの結果が2回とも正しい形式ではありませんでした",
+      "no_changes": "レビューする変更がありません。",
+      "dirty_tree": "コミットされていない変更があるため、レビューできません。",
       "state": { "open": "未対応", "reopened": "再オープン", "marked_resolved": "Jev：対応済み", "resolved": "対応済み", "dismissed": "無視済み", "merged_into": "統合済み" },
       "context": {
         "line": "コンテキスト：{{parts}}",

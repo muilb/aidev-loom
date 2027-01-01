@@ -117,7 +117,7 @@ const wf = (...uses: [string, Record<string, unknown>?][]): Workflow =>
 const AGENT: [string, Record<string, unknown>] = ['agent', { role: 'builder' }];
 const CHECK: [string, Record<string, unknown>] = ['check', { checks: ['unit'] }];
 
-async function setup(repoOver: Record<string, unknown> = {}) {
+async function setup(repoOver: Record<string, unknown> = {}, closing?: AbortSignal) {
   env = kernelEnv();
   const repo = fakeRepo();
   repo.add(A, repoOver);
@@ -128,7 +128,7 @@ async function setup(repoOver: Record<string, unknown> = {}) {
   const a = await env.call('project.register', { path: A });
   await env.call('project.trust', { projectId: a.project.id, configSha: a.trust.configSha, commandsHash: a.trust.commandsHash });
   const ws = fakeWorkspace();
-  const real = createProjectGate(env.services, { config: cfg.port, appVersion: '2.1.0', workspace: ws.port, repo });
+  const real = createProjectGate(env.services, { config: cfg.port, appVersion: '2.1.0', workspace: ws.port, repo, closing });
   const entry = (workflow: Workflow) => ({ workflow, source: 'built-in' as const, hash: '' });
   const gate = {
     real,
@@ -152,7 +152,7 @@ async function setup(repoOver: Record<string, unknown> = {}) {
     const state = m.trustedCommandsHash === null ? 'untrusted' : m.trustedCommandsHash === m.currentCommandsHash ? 'trusted' : 'needs_retrust';
     return { remote: m.remote, lastFetchAt: m.lastFetchAt, fetchedBase: m.fetchedBase, trust: { state }, health: healthOf(row) };
   };
-  return { gate, cfg, ws, repo, id: a.project.id, project };
+  return { gate, cfg, ws, repo, store, id: a.project.id, project };
 }
 
 const blockedOf = (r: { blocked: ApiFailure | null }) => r.blocked?.error ?? null;
@@ -174,6 +174,58 @@ describe('service-project — tiền kiểm workspace khi tạo session (T-10-08
     expect(cfg.reads).toContain(`doc ${NEW} .aidev/checks.yaml`);
     expect(cfg.reads.filter((x) => x.startsWith('read ')).every((x) => x === `read ${NEW}`)).toBe(true);
     expect(cfg.reads.some((x) => x.startsWith('doc main ') || x === 'doc origin/main .aidev/checks.yaml')).toBe(false);
+  });
+
+  describe('T-12-69: project thêm lúc origin không trả lời → tạo session fetch được thì hỏi ngầm branch mặc định', () => {
+    const kit = async (closing?: AbortSignal) => {
+      const s = await setup({ remoteReachable: false }, closing);
+      const create = async () => (await s.gate.prepare({ projectId: s.id, workflow: wf(AGENT), writes: false })).blocked;
+      const suggested = () => s.store.get(s.id)?.meta.suggestedBase;
+      /** Mỗi lần hỏi chờ tới khi test trả lời; null = remote quá chậm. */
+      const asks: { answer(branch: string | null): void; signal: AbortSignal | undefined }[] = [];
+      s.repo.remoteDefault = (_root, signal) => new Promise((ok) => asks.push({ signal, answer: (branch) => ok({ reachable: branch !== null, branch }) }));
+      return { ...s, create, suggested, asks };
+    };
+    const settle = () => new Promise((r) => setTimeout(r));
+
+    it('lần đầu remote chậm, lần sau trả lời → vẫn nhắc, không tự đổi branch, rồi thôi hỏi; chưa fetch được thì không hỏi', async () => {
+      const { create, suggested, asks, ws, store, id } = await kit();
+      ws.state.fetchFails = true;
+      await create();
+      expect(asks).toHaveLength(0);
+      ws.state.fetchFails = false;
+      expect([await create(), asks.length], 'session không chờ câu trả lời').toEqual([null, 1]);
+      asks[0]?.answer(null);
+      await settle();
+      expect([await create(), asks.length, suggested()]).toEqual([null, 2, null]);
+      asks[1]?.answer('trunk');
+      await settle();
+      expect([await create(), asks.length, suggested(), store.get(id)?.meta.baseBranch]).toEqual([null, 2, 'trunk', 'main']);
+    });
+
+    it('tạo nhiều session liền nhau → chỉ hỏi một lần; hỏi lỗi không chặn session, lần sau hỏi lại', async () => {
+      const { create, suggested, asks, repo } = await kit();
+      const ask = repo.remoteDefault;
+      repo.remoteDefault = () => Promise.reject(new Error('git hỏng'));
+      expect(await create()).toBeNull();
+      await settle();
+      repo.remoteDefault = ask;
+      expect([await create(), await create(), await create(), asks.length]).toEqual([null, null, null, 1]);
+      asks[0]?.answer('trunk');
+      await settle();
+      expect(suggested()).toBe('trunk');
+    });
+
+    it('app tắt giữa lúc hỏi → huỷ lệnh git, không ghi gì', async () => {
+      const closing = new AbortController();
+      const { create, suggested, asks } = await kit(closing.signal);
+      await create();
+      closing.abort();
+      expect(asks[0]?.signal?.aborted).toBe(true);
+      asks[0]?.answer('trunk');
+      await settle();
+      expect(suggested()).toBeNull();
+    });
   });
 
   it('AC-10-46 (F10 R18): bắt đầu từ PR → base là điểm rẽ của PR, mọi file .aidev/ đọc ở branch base của project; submodule, LFS của PR không tính', async () => {

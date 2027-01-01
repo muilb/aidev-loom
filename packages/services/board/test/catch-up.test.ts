@@ -70,11 +70,13 @@ it('R24: biết luồng tin không nối được → tải lại đúng một l
   expect(t.loads()).toBe(2);
 });
 
-it('R24: luồng tin đứt lúc đang chờ → vẫn có bản mới', async () => {
+it('R24: luồng tin đứt lúc đang chờ → có bản mới ngay, không đợi hết hạn chờ', async () => {
   const t = await setup(null);
   const change = t.s.onCommand;
   t.s.onCommand = () => (change(), setTimeout(() => t.s.streams.forEach((r) => r.end()), 100));
-  expect(await t.after('board.card.save', { ...AT, expectedRev: 1, draft })).toMatchObject({ seq: 6, rev: 2 });
+  const saved = await t.after('board.card.save', { ...AT, expectedRev: 1, draft });
+  expect(saved).toMatchObject({ seq: 6, rev: 2 });
+  expect(saved.ms).toBeLessThan(CATCH_UP_MS);
 });
 
 it('không tải lại được → lệnh vẫn là đã xong, và không chờ mãi', async () => {

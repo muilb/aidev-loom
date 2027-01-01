@@ -1,7 +1,7 @@
 // Mô hình hiển thị transcript (F03 R4): gộp các mục `TranscriptEntry` của engine thành dòng hiển thị.
 // Thuần (không React) để test và dùng lại cho khung chat (F04, T-04-20). UI không tự tính lại dữ liệu engine:
-// chỉ ghép cặp tool_call ↔ tool_result / tool_blocked theo `id` và ẩn mục không hiển thị (`usage`, `done`).
-import type { AgentChoice, AgentErrorCode, AttachmentRef, TranscriptEntry } from '@aidev/contracts';
+// chỉ ghép cặp tool_call ↔ tool_result / tool_blocked theo `id`, cộng `usage` vào dòng mở lượt và ẩn `done`.
+import type { AgentChoice, AgentErrorCode, AttachmentRef, TranscriptEntry, Usage4 } from '@aidev/contracts';
 import type { ReactNode } from 'react';
 
 export type ToolStatus = 'pending' | 'ok' | 'failed' | 'blocked';
@@ -26,6 +26,8 @@ export interface TurnRow {
   agent: AgentChoice;
   turn: number;
   stepRunId: string;
+  /** Token đầu vào các lần gọi model của lượt và phần đọc từ cache (AC-06-24); vắng = provider không báo theo từng lần gọi (Codex). */
+  usage?: Pick<Usage4, 'input' | 'cacheRead'>;
   /** Lượt chạy không bị giới hạn đọc nhờ `allowUnscopedProviders` (AC-06-18) → nhãn cảnh báo. */
   unscoped?: true;
   /** Đính kèm của các tin trước mà phiên mới của hãng chưa thấy (F18 R16). */
@@ -41,9 +43,10 @@ export type TranscriptRow =
   /** Phần hiển thị của một khối trong câu trả lời (`reply-blocks.ts`). */
   | { kind: 'block'; key: string; view: ReactNode }
   | ToolRow
-  | { kind: 'compacted'; key: string }
+  | { kind: 'compacted'; key: string; from: number; to?: number }
   /** `availableAt`: lúc dùng lại được khi hết hạn mức (epoch ms). */
-  | { kind: 'error'; key: string; code: AgentErrorCode; availableAt?: number }
+  /** `provider`: hãng của lượt bị lỗi; vắng = dòng mở lượt nằm ở trang cũ chưa tải. */
+  | { kind: 'error'; key: string; code: AgentErrorCode; availableAt?: number; provider?: string }
   /** Lượt dừng theo ý người dùng hoặc engine (`aborted`): không phải lỗi. */
   | { kind: 'stopped'; key: string }
   /** Chữ dở của khối bị ngắt (F03 R4c, `partial.ts`): chỉ ở state của màn, không phải mục transcript. */
@@ -73,6 +76,8 @@ export function toolTarget(input: unknown): string {
   return firstString === undefined ? '' : oneLine(firstString);
 }
 
+const providerOf = (turn: TurnRow | undefined) => (turn ? { provider: turn.agent.provider } : {});
+
 /**
  * Dòng hiển thị từ danh sách mục (theo thứ tự thời gian). Kết quả / chặn của tool gắn vào dòng tool_call cùng `id`;
  * không có tool_call tương ứng (nằm ở trang cũ chưa tải) → dòng tool riêng để không mất thông tin.
@@ -80,6 +85,8 @@ export function toolTarget(input: unknown): string {
 export function buildRows(entries: readonly TranscriptEntry[]): TranscriptRow[] {
   const rows: TranscriptRow[] = [];
   const tools = new Map<string, ToolRow>();
+  /** Lượt theo step run: các reviewer chạy cùng lúc xen mục của nhau. */
+  const turns = new Map<string, TurnRow>();
   const toolRow = (key: string, callId: string, name: string, input: unknown): ToolRow => {
     const row: ToolRow = { kind: 'tool', key, callId, name, target: toolTarget(input), input, status: 'pending', resultSummary: null, blocked: null };
     tools.set(callId, row);
@@ -88,13 +95,17 @@ export function buildRows(entries: readonly TranscriptEntry[]): TranscriptRow[] 
   };
   for (const e of entries) {
     const it = e.item;
+    const turnOf = `${e.stepRunId}:${e.turn}`;
     switch (it.type) {
       case 'user':
         rows.push({ kind: 'user', key: e.id, text: it.text, ...(it.attachments && { attachments: it.attachments }) });
         break;
-      case 'turn':
-        rows.push({ kind: 'turn', key: e.id, agent: it.agent, turn: e.turn, stepRunId: e.stepRunId, ...(it.unscoped ? { unscoped: true } : {}), ...(it.unseen && { unseen: it.unseen }) });
+      case 'turn': {
+        const row: TurnRow = { kind: 'turn', key: e.id, agent: it.agent, turn: e.turn, stepRunId: e.stepRunId, ...(it.unscoped ? { unscoped: true } : {}), ...(it.unseen && { unseen: it.unseen }) };
+        turns.set(turnOf, row);
+        rows.push(row);
         break;
+      }
       case 'text':
         if (it.text.trim() !== '') rows.push({ kind: 'text', key: e.id, text: it.text });
         break;
@@ -115,12 +126,18 @@ export function buildRows(entries: readonly TranscriptEntry[]): TranscriptRow[] 
         break;
       }
       case 'compacted':
-        rows.push({ kind: 'compacted', key: e.id });
+        rows.push({ kind: 'compacted', key: e.id, from: it.preTokens, ...(it.postTokens !== undefined && { to: it.postTokens }) });
         break;
       case 'error':
-        rows.push(it.code === 'aborted' ? { kind: 'stopped', key: e.id } : { kind: 'error', key: e.id, code: it.code, ...(it.availableAt === undefined ? {} : { availableAt: it.availableAt }) });
+        rows.push(it.code === 'aborted' ? { kind: 'stopped', key: e.id } : { kind: 'error', key: e.id, code: it.code, ...(it.availableAt === undefined ? {} : { availableAt: it.availableAt }), ...providerOf(turns.get(turnOf)) });
         break;
-      // `usage` (số liệu budget, hiện ở header) và `done` (trùng text cuối) không có dòng riêng.
+      case 'usage': {
+        // `session_total` là số cộng dồn của cả phiên, không phải của lượt.
+        const row = turns.get(turnOf);
+        if (row && it.scope === 'call') row.usage = { input: (row.usage?.input ?? 0) + it.input, cacheRead: (row.usage?.cacheRead ?? 0) + it.cacheRead };
+        break;
+      }
+      // `done` trùng text cuối nên không có dòng riêng.
       default:
         break;
     }
