@@ -22,10 +22,10 @@ describe('dải kết nối', () => {
     expect(document.querySelector('.bd-band')).toBeNull();
     act(() => fake.setStatus(status));
     await waitFor(() => expect(document.querySelector('.bd-band')?.textContent).toMatch(text));
-    expect(button('+ Thêm việc').disabled).toBe(true);
+    expect(button('Thêm việc').disabled).toBe(true);
     expect(button('Đóng sprint…').disabled).toBe(true);
     act(() => fake.setStatus({ connection: 'online', outdated: null }));
-    await waitFor(() => expect(button('+ Thêm việc').disabled).toBe(false));
+    await waitFor(() => expect(button('Thêm việc').disabled).toBe(false));
     expect(document.querySelector('.bd-band')).toBeNull();
   });
 
