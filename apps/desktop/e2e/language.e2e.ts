@@ -80,11 +80,14 @@ test('F12 R13: tệp chữ không đọc được → báo và giữ ngôn ngữ
 
     await win.getByRole('radio', { name: 'Tiếng Việt' }).click();
     await expect(win.locator('html')).toHaveAttribute('lang', 'vi');
-    await win.route(/aidev-strings-ja-/, (r) => r.abort());
+    let refused = 0;
+    await win.route(/aidev-strings-ja-/, (r) => (refused++, r.abort()));
     await win.evaluate(() => localStorage.setItem('aidev.language', 'ja'));
     await win.reload();
     await expect(win.locator('.shell-iconbar')).toBeVisible();
     await expect(win.locator('html')).toHaveAttribute('lang', 'vi');
+    // App quên đọc ngôn ngữ đã nhớ thì màn cũng là tiếng Việt: phải thấy tệp tiếng Nhật bị từ chối.
+    expect(refused).toBe(1);
   } finally {
     await app.close();
   }
