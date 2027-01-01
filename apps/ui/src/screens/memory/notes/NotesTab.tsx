@@ -65,6 +65,19 @@ function ListState({ q, state }: { q: ReturnType<typeof useNotes>; state: Memory
   return null;
 }
 
+function ChooseFoot({ state, onStop, onPreview }: { state: ReturnType<typeof pickState>; onStop(): void; onPreview(): void }) {
+  const { t } = useTranslation('f15');
+  return (
+    <footer className="mm-foot">
+      <div className="mm-foot-row">
+        <button type="button" className="sh-btn" onClick={onStop}>{t('notes.stop')}</button>
+        <p className="nt-summary sh-hint" role="status">{t('notes.sum', { count: state.chosen, left: state.left })}</p>
+        <button type="button" className="sh-btn sh-btn-primary" disabled={!state.canPreview} onClick={onPreview}>{t('notes.preview')}</button>
+      </div>
+    </footer>
+  );
+}
+
 type Step = { at: 'view' } | { at: 'choose' } | { at: 'preview' } | { at: 'made'; made: Made };
 
 export function NotesTab({ projectId }: { projectId: string }) {
@@ -143,15 +156,7 @@ export function NotesTab({ projectId }: { projectId: string }) {
           ) : <p className="nt-detail mm-hint" tabIndex={-1}>{t('notes.pick')}</p>}
         </div>
       )}
-      {choosing && state && (
-        <footer className="mm-foot">
-          <div className="mm-foot-row">
-            <button type="button" className="sh-btn" onClick={close}>{t('notes.stop')}</button>
-            <p className="nt-summary sh-hint" role="status">{t('notes.sum', { count: state.chosen, left: state.left })}</p>
-            <button type="button" className="sh-btn sh-btn-primary" disabled={!state.canPreview} onClick={() => setStep({ at: 'preview' })}>{t('notes.preview')}</button>
-          </div>
-        </footer>
-      )}
+      {choosing && state && <ChooseFoot state={state} onStop={close} onPreview={() => setStep({ at: 'preview' })} />}
     </div>
   );
 }

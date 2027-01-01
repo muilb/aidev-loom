@@ -32,7 +32,7 @@ export function MadeStep({ projectId, made, onMade, onDone }: { projectId: strin
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const box = useRef<HTMLElement>(null);
-  useEffect(() => box.current?.focus(), []);
+  useEffect(() => void box.current?.focus(), []);
   const again = async () => {
     setBusy(true);
     setError(null);

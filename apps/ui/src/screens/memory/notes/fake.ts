@@ -28,7 +28,7 @@ export interface FakeNotesOptions {
   pr?: (batchId: string) => Partial<ApiOutput<'memory.lessons.createPr'>>;
 }
 
-const hex = (text: string, size: number) => [...text].reduce((h, c) => (Math.imul(h, 31) + c.codePointAt(0)!) >>> 0, 7).toString(16).padStart(8, '0').repeat(8).slice(0, size);
+const hex = (text: string, size: number) => [...text].reduce((h, c) => (Math.imul(h, 31) + (c.codePointAt(0) ?? 0)) >>> 0, 7).toString(16).padStart(8, '0').repeat(8).slice(0, size);
 
 export function createFakeNotes({ notes: start = defaultFakeNotes(), pr = () => ({}) }: FakeNotesOptions = {}): { handlers: Handlers; notes(): MemoryNote[] } {
   const notes = new Map(start.map((n) => [n.id, n]));

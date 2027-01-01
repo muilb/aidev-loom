@@ -49,7 +49,7 @@ export function PreviewStep({ projectId, notes, pick, edits, onEdits, commands, 
   const [working, setWorking] = useState<'later' | 'pr' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
-  useEffect(() => box.current?.focus(), []);
+  useEffect(() => void box.current?.focus(), []);
   // Ô sửa hiện cả phần đã lưu cùng ghi nhớ.
   const shownEdits = new Map(notes.flatMap(({ note }) => { const e = editOf(note, edits); return e ? [[note.id, e] as const] : []; }));
   const run = async (kind: 'later' | 'pr', work: () => Promise<void>) => {

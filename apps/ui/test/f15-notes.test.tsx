@@ -393,7 +393,7 @@ it('"Đánh dấu bỏ" nói rõ bài học không được ghi và ẩn các ô
 
 it('T-15-39: bấm Lưu rồi gõ tiếp khi chưa lưu xong thì không mất chữ; lần lưu sau gửi đúng bản vừa lưu', async () => {
   const user = userEvent.setup();
-  let done = () => undefined as void;
+  let done: () => void = () => undefined;
   const onSave = vi.fn<Save>(() => new Promise((ok) => { done = ok; }));
   const { rerender } = show(<Edits notes={two()} open="a" onSave={onSave} />);
   await user.click(button('Sửa'));
