@@ -96,7 +96,7 @@ function warnings(w: Workflow): WorkflowProblem[] {
   return staticNotices(w).flatMap((n) => {
     if (!('stepId' in n)) return [];
     const at = ['steps', w.steps.findIndex((s) => s.id === n.stepId)];
-    const field = n.code === 'unknown_decide_label' ? ['when'] : n.code === 'findings_not_used' ? ['with', 'output_schema'] : n.code === 'changes_not_committed' ? ['with', 'changes'] : ['uses'];
+    const field = n.code === 'unknown_decide_label' ? ['when'] : n.code === 'findings_not_used' || n.code === 'notes_not_used' ? ['with', 'output_schema'] : n.code === 'changes_not_committed' ? ['with', 'changes'] : ['uses'];
     return [{ path: [...at, ...field], code: n.code, text: noticeText(n) }];
   });
 }

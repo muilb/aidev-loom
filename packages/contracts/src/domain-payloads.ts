@@ -20,6 +20,7 @@ import { IdSchema, TimestampSchema } from './common.ts';
 import { DecisionEscalatedPayloadSchema, DecisionMadePayloadSchema } from './decide.ts';
 import { AgentHandoffPayloadSchema, ToolBlockedPayloadSchema } from './event-payloads.ts';
 import { REVIEWER_KEY } from './finding.ts';
+import { MEMORY_NOTE_ORIGINS } from './memory-notes.ts';
 import { PrReviewPostedPayloadSchema } from './pr-review-post.ts';
 import { ROLES_YAML_MAX } from './roles.ts';
 import { SettingsChangedPayloadSchema } from './settings.ts';
@@ -57,9 +58,10 @@ export const DOMAIN_EVENT_PAYLOAD_SCHEMAS = {
     provider: ProviderIdSchema, model: z.string().min(1).max(200), waitMs: count, retryAt: TimestampSchema,
   }),
   repo_lock_wait: z.strictObject({ projectId: IdSchema, waitedMs: count, holder: z.string().min(1).max(200) }),
-  memory_proposed: z.strictObject({ count, hidden: count, consolidator: z.string().min(1).max(64) }),
-  memory_proposal_decided: z.strictObject({ proposalId: IdSchema, decision: z.string().min(1).max(32), action: z.string().min(1).max(64) }),
-  memory_committed: z.strictObject({ sha: CommitShaSchema, entryIds: z.array(z.string().min(1).max(200)).max(500) }),
+  /** Ba event ghi nhớ chỉ có mã và số đếm, không có chữ của ghi nhớ (ADR-043). `batchId`: lần tạo PR bài học (`memory_batches`). */
+  memory_noted: z.strictObject({ count: count.positive(), by: z.enum(MEMORY_NOTE_ORIGINS) }),
+  memory_lessons_chosen: z.strictObject({ batchId: IdSchema.optional(), chosen: count, dropped: count }),
+  memory_committed: z.strictObject({ sha: CommitShaSchema, entryIds: z.array(z.string().min(1).max(200)).max(500), batchId: IdSchema.optional() }),
   memory_consolidate_skipped: z.strictObject({ reason: z.string().min(1).max(64) }),
   trust_required: TrustRequiredPayloadSchema,
   /**

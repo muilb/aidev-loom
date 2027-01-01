@@ -2,7 +2,7 @@
 import { redactSecrets } from '@aidev/contracts';
 import { lintMemory, parseEntry, type TeamEntry } from '@aidev/service-memory';
 import { describe, expect, it } from 'vitest';
-import { buildLessonFiles, type LessonChoice, type LessonNote, type LessonPlan, type LessonStamp, type LessonStore, suggestId, usableNotePaths } from '../src/index.ts';
+import { buildLessonFiles, fromEdit, type LessonChoice, type LessonNote, type LessonPlan, type LessonStamp, type LessonStore, suggestId, usableNotePaths } from '../src/index.ts';
 
 const STAMP: LessonStamp = { decidedBy: 'Người chốt', date: '2027-01-02', sprint: 'Sprint 3', lang: 'vi' };
 const NOTE: LessonNote = {
@@ -128,11 +128,51 @@ describe('id, tag, chữ', () => {
   it('thiếu ô, thiếu nguồn, có chuỗi trông như khoá → báo, không có file', () => {
     const codes = (over: Partial<LessonNote>) => { const p = buildLessonFiles([choice(over)], [], STAMP); return [p.files.length, p.issues.map((i) => i.field ?? i.code)]; };
     expect(codes({ why: ' ', next: '' })).toEqual([0, ['why', 'next', 'no_summary']]);
-    expect(codes({ sources: [] })).toEqual([0, ['no_source']]);
     const token = `ghp_${'a1B2'.repeat(9)}`;
     expect(redactSecrets(token)).not.toBe(token);
     expect(codes({ what: token })).toEqual([0, ['secret']]);
   });
+});
+
+describe('AC-15-42: nguồn của ghi nhớ gõ tay', () => {
+  const repo = { remote: 'git@github.com:o/r.git', files: ['src/auth/token.ts', 'docs/auth.md'] };
+  const plan = (over: Partial<LessonNote>, source?: string, stamp: LessonStamp = { ...STAMP, repo }) => buildLessonFiles([choice({ sources: [], ...over }, { id: 'tay', ...fromEdit(source === undefined ? null : { source }) })], [], stamp);
+  const sources = (p: LessonPlan) => { const r = parseEntry('.aidev/memory/tay.md', text(p, 'tay')); return 'entry' in r ? r.entry.frontmatter.sources : p.issues.map((i) => i.code); };
+
+  it('có đường dẫn trong repo → đường dẫn đó là nguồn, file vẫn đúng định dạng của kho', async () => {
+    const p = plan({});
+    expect(sources(p)).toEqual([{ doc: 'src/auth/token.ts' }]);
+    expect((await applied([], p)).lint).toEqual([]);
+  });
+
+  it('không có gì → báo đúng bài học còn thiếu, bài học khác vẫn dựng; đường dẫn không dùng được thì coi như không có', () => {
+    expect([sources(plan({ paths: [] })), sources(plan({ paths: ['../x', '/etc/x'] }))]).toEqual([['no_source'], ['no_source']]);
+    const two = buildLessonFiles([choice({ sources: [], paths: [] }), choice({ title: 'Mục khác' }, { key: 'n2' })], [], STAMP);
+    expect([two.issues, [...new Set(two.files.flatMap((f) => f.keys))]]).toEqual([[{ key: 'n1', code: 'no_source' }], ['n2']]);
+  });
+
+  it('người chốt thêm link PR hoặc đường dẫn → tạo được; link chỉ còn số PR, không có địa chỉ nào trong file', () => {
+    for (const link of ['https://github.com/o/r/pull/812', ' https://github.com/O/R/pull/812/files?x=1#y ']) {
+      const p = plan({ paths: [] }, link);
+      expect(sources(p)).toEqual([{ pr: 812 }]);
+      expect(text(p, 'tay')).not.toContain('http');
+    }
+    expect([sources(plan({ paths: [] }, 'docs\\auth.md')), sources(plan({ paths: [] }, 'src/auth/'))]).toEqual([[{ doc: 'docs/auth.md' }], [{ doc: 'src/auth' }]]);
+    expect(sources(plan({ sources: NOTE.sources }, 'docs/auth.md'))).toEqual([...NOTE.sources, { doc: 'docs/auth.md' }]);
+    expect(sources(plan({ paths: [] }, 'https://gitlab.com/a/b/c/-/merge_requests/7', STAMP))).toEqual([{ pr: 7 }]);
+  });
+
+  it('chữ gõ thêm không phải link PR của repo này hay đường dẫn có trong repo → báo, không tự bỏ qua', () => {
+    for (const bad of ['https://example.com/a', 'http://github.com/o/r/pull/1', 'https://github.com/khac/r/pull/1', 'https://github.com/o/r/pull/0', 'https://a:b@github.com/o/r/pull/1', 'docs/khong-co.md', '../docs/auth.md', '/etc/x', 'file:///etc/x']) {
+      expect(sources(plan({}, bad)), bad).toEqual(['bad_source']);
+    }
+  });
+});
+
+it('phần sửa ở màn xem trước (`MemoryLessonEdit`) đổi thành lựa chọn của bộ dựng', () => {
+  expect(fromEdit({ id: 'moi', type: 'howto', summary: 'x', target: { action: 'supersede', id: 'luat-cu' }, source: 'docs/auth.md' }))
+    .toEqual({ id: 'moi', type: 'howto', summary: 'x', action: { kind: 'supersede', id: 'luat-cu' }, source: 'docs/auth.md' });
+  expect(fromEdit(null)).toEqual({});
 });
 
 describe('mục đã có', () => {
@@ -153,7 +193,7 @@ describe('mục đã có', () => {
 
   it('cập nhật: giữ `id`, chỗ đặt, ngày tạo, nguồn cũ; không thêm dòng thứ hai vào trang mục lục', () => {
     const sub = { ...OLD, path: '.aidev/memory/auth/luat-cu.md' };
-    const plan = buildLessonFiles([choice({ sources: [] }, { action: { kind: 'update', id: 'luat-cu' } })], [AUTH, sub], STAMP);
+    const plan = buildLessonFiles([choice({ sources: [], paths: [] }, { action: { kind: 'update', id: 'luat-cu' } })], [AUTH, sub], STAMP);
     expect(plan.issues).toEqual([]);
     expect(plan.files.map((f) => [f.path, f.before])).toEqual([[sub.path, sub.text]]);
     expect(text(plan, 'luat-cu')).toMatch(/id: luat-cu\n[\s\S]*pr: 7\ncreated: 2026-01-01\nupdated: 2027-01-02/);

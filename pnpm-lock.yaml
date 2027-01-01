@@ -476,6 +476,9 @@ importers:
       '@aidev/service-review':
         specifier: workspace:*
         version: link:../services/review
+      '@aidev/service-session-rounds':
+        specifier: workspace:*
+        version: link:../services/session-rounds
       '@aidev/service-session-views':
         specifier: workspace:*
         version: link:../services/session-views
@@ -912,6 +915,15 @@ importers:
         version: link:../../kernel
 
   packages/services/review:
+    dependencies:
+      '@aidev/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
+      '@aidev/kernel':
+        specifier: workspace:*
+        version: link:../../kernel
+
+  packages/services/session-rounds:
     dependencies:
       '@aidev/contracts':
         specifier: workspace:*

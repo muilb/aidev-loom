@@ -27,6 +27,7 @@ export const UNSUPPORTED_STEP_GATEWAYS: StepGateways = {
     seen: () => unsupported('review', 'F07'), open: () => unsupported('review', 'F07'), merge: () => unsupported('review', 'F07'),
   },
   artifacts: { write: reject('artifacts', 'F06') },
+  summary: { session: reject('summary', 'F06') },
 };
 
 export function unsupportedStepGateways(_at: StepGatewayAt): StepGateways {

@@ -75,7 +75,7 @@ function walk(steps: readonly ParsedStep[], scenario: DryRunScenario, params: Pa
     const r = outcomeOf(s, n > 0, scenario);
     runs.push({ ...base, result: r.passed ? 'passed' : 'failed', ...(r.label === undefined ? {} : { label: r.label }) });
     done[s.id] = { status: r.passed ? 'passed' : 'failed', output: r.output };
-    if (r.passed || s.onFail === 'continue') {
+    if (r.passed || s.onFail === 'continue' || s.onFail === 'ignore') {
       i++;
       continue;
     }
