@@ -1,7 +1,7 @@
 // Tập lệnh cần tin cậy của project (F12 R2b, 02 §7.3, INV-21; T-12-50): lệnh ở commit cấu hình ∪ lệnh guard chỉ có ở bản
 // nhóm. Một cách tính duy nhất cho `commandsHash`, `project.register`, `project.trustInfo`, `project.trust` và cổng tạo
 // session. Bản nhóm đọc bằng `readTeamDoc`, đúng ref mà session đọc guard để chạy (`readProjectGuards`).
-import { type TrustCommand, type TrustDiff, type TrustInfo, configFileInUse } from '@aidev/contracts';
+import { type TrustCommand, type TrustDiff, type TrustInfo, configFileInUse, configFileOf } from '@aidev/contracts';
 import {
   type ConfigDoc, GUARDS_YAML, type TeamConfigProblem, type TeamProjectRef, commandsHash, configRef, readTeamDoc, sortCommands, teamRef,
   trustInfoDiff,
@@ -47,7 +47,9 @@ export async function readTrustReview(config: ConfigGitPort | undefined, project
   const own = reviewOf(snap);
   // Commit cấu hình chính là bản nhóm → đã có đủ trong snapshot, không đọc lần hai (hai lần đọc có thể rơi vào hai commit).
   if (snap && ref === teamRef(project)) {
-    const file = configFileInUse(GUARDS_YAML, (p) => snap.files.includes(p))?.path;
+    // `files` bị cắt khi `.aidev/` có quá nhiều file, nên hỏi `configFiles` trước.
+    const used = snap.configFiles ? snap.configFiles.find((f) => configFileOf(f.path) === GUARDS_YAML) : configFileInUse(GUARDS_YAML, (p) => snap.files.includes(p));
+    const file = used?.path;
     const broken = file !== undefined && !readable(snap.documents.find((d) => d.path === file)?.data);
     return { ...own, teamGuards: [], teamSha: own.configSha, teamUnreadable: broken ? 'team_config_invalid' : null };
   }

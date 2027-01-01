@@ -3,16 +3,16 @@
 // `fail_when` (F06 §5) cũng nằm ở đây, kết quả ở `self`.
 import {
   type ApiOutput, type ApiParsedInput, type Db, REVIEW_LIMITS, type ReviewFindingView, ReviewFindingViewSchema,
-  type ReviewRunView, ReviewStepOutputSchema, type SelfReportView, type WorkflowStep,
+  type ReviewRunView, ReviewStepOutputSchema, type SelfReportView,
 } from '@aidev/contracts';
-import { type KernelRouter, readSnapshot, requireSessionRow } from '@aidev/kernel';
+import { isJudge, judgeNote, type KernelRouter, readSnapshot, requireSessionRow } from '@aidev/kernel';
 import { severityRank } from './feedback.ts';
 import { shown } from './shown.ts';
 
 /** Trang dừng sau lần chạy làm tổng chữ của finding vượt mức này; các lần chạy còn lại ở trang sau (INV-11). */
 const PAGE_CHARS = 200_000;
 
-type RunRow = Omit<ReviewRunView, 'output' | 'self'> & { out: string | null };
+type RunRow = Omit<ReviewRunView, 'output' | 'self' | 'cutOff' | 'rerun'> & { out: string | null };
 interface Said { id: string; state: string; reporter: string; severity: string; raw: string | null; file: string | null; line: number | null; message: string }
 
 function parse(raw: string | null): unknown {
@@ -49,9 +49,6 @@ function selfReport(db: Db, { out, ...run }: RunRow): SelfReportView | null {
   return { findings: saidIn(db, run.stepRunId).get('') ?? [], fallback: fallback !== undefined, dismissed: o.passedBy === 'dismissed' };
 }
 
-/** Bước có mặt ở query này: `review`, và `agent` tự báo được là chưa đạt. */
-const reports = (s: WorkflowStep): boolean => s.uses === 'review' || (s.uses === 'agent' && s.fail_when !== undefined);
-
 function runView(db: Db, { out, ...run }: RunRow, uses: string | undefined): ReviewRunView {
   if (uses === 'agent') {
     const self = selfReport(db, { out, ...run });
@@ -69,7 +66,7 @@ const charsOf = (r: ReviewRunView): number =>
 
 export function sessionReviews(db: Db, input: ApiParsedInput<'session.reviews'>): ApiOutput<'session.reviews'> {
   const row = requireSessionRow(db, input.sessionId);
-  const steps = readSnapshot(db, row.snapshot).workflow.steps.filter(reports);
+  const steps = readSnapshot(db, row.snapshot).workflow.steps.filter(isJudge);
   if (steps.length === 0) return { items: [], nextCursor: null };
   const only = [...(input.stepRunId === undefined ? [] : [['id = ?', input.stepRunId]]), ...(input.cursor === undefined ? [] : [['id < ?', input.cursor]])];
   const rows = db.prepare(
@@ -80,7 +77,8 @@ export function sessionReviews(db: Db, input: ApiParsedInput<'session.reviews'>)
   const items: ReviewRunView[] = [];
   for (let chars = 0; items.length < Math.min(rows.length, input.limit) && chars <= PAGE_CHARS; chars += charsOf(items.at(-1) as ReviewRunView)) {
     const row = rows[items.length] as RunRow;
-    items.push(runView(db, row, steps.find((s) => s.id === row.stepId)?.uses));
+    const step = steps.find((s) => s.id === row.stepId);
+    items.push({ ...runView(db, row, step?.uses), ...(step ? judgeNote(db, step, row.stepRunId) : {}) });
   }
   return { items, nextCursor: rows.length > items.length ? (items.at(-1)?.stepRunId ?? null) : null };
 }

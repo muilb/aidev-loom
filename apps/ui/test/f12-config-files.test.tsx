@@ -3,7 +3,7 @@
 import type { ProjectConfigOutput } from '@aidev/contracts';
 import { cleanup, screen, within } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
-import { FAKE_CHECKS_MISSING, createFakeChecks } from '../src/screens/projects/fake-checks.ts';
+import { FAKE_CHECKS, FAKE_CHECKS_MISSING, createFakeChecks } from '../src/screens/projects/fake-checks.ts';
 import { createFakeProjectConfig, type FakeConfigSeed } from '../src/screens/projects/fake-config.ts';
 import { FAKE_PROJECT_IDS, createFakeProjects } from '../src/screens/projects/fake.ts';
 import { renderInShell, seededSettings } from './f12-shell-harness.tsx';
@@ -53,4 +53,14 @@ it('AC-12-55: thư mục repo có `checks.yml` chưa commit → ba việc còn l
   const steps = await within(at).findByRole('list', { name: 'Ba việc còn lại' });
   expect(steps.textContent).toContain('Commit file .aidev/checks.yml.');
   expect(at.textContent).not.toContain('checks.yaml');
+});
+
+it.each([['.aidev/checks.yml', '.aidev/checks.yaml'], ['.aidev/checks.yaml', '.aidev/checks.yml']])('AC-12-54: commit dùng `%s`, thư mục repo vừa đổi sang `%s` mà chưa commit → mọi câu về file đang dùng ghi tên ở commit', async (path, renamed) => {
+  const at = await open('checks', { configFiles: [use(path, 'local')], files: [{ path, uncommitted: true }, { path: renamed, uncommitted: true }] }, {
+    over: createFakeChecks({ checks: () => ({ ...FAKE_CHECKS, inWorkdir: true, workdirFile: renamed }) }).handlers,
+  });
+  await within(at).findAllByRole('note');
+  const texts = [...at.querySelectorAll('.sh-hint')].map((n) => n.textContent).filter((t) => t.includes('.aidev/checks.'));
+  expect(texts.length).toBeGreaterThan(0);
+  for (const text of texts) expect([text, text.includes(path), text.includes(renamed)]).toEqual([text, true, false]);
 });

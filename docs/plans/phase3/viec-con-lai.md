@@ -1,13 +1,14 @@
 # Việc còn lại của Phase 3
 
-Rà ngày 2027-01-01, theo `int/p3-board` sau #1236. Nguồn là bảng việc của từng phần (`docs/v2/features/*/tasks.md`); việc nào xong thì sửa bảng đó trước, rồi bỏ dòng ở đây.
+Rà ngày 2027-01-01, theo `int/p3-board` sau #1244. Nguồn là bảng việc của từng phần (`docs/v2/features/*/tasks.md`); việc nào xong thì sửa bảng đó trước, rồi bỏ dòng ở đây.
 
-**Đang làm, không nằm trong ba nhóm dưới:** T-03-41 (phần engine: #1241), T-05-55, T-05-56, T-05-68, T-07-35 (#1235), T-13-28, và đặc tả phần ghi nhớ từ session (dưới đây).
+**Đang làm, không nằm trong ba nhóm dưới:** T-03-41 (phần engine: #1241; phần giao diện mở PR sau đó), T-05-55 và T-05-56 (#1245), T-05-57 phần kit qua AI (#1249), T-05-68 (#1240), T-10-52 (#1248), T-16-73 (#1247), và đặc tả phần ghi nhớ từ session (dưới đây).
 
 **Owner đã chốt ngày 2027-01-01:**
 
 - **Ghi nhớ từ session: làm trong Phase 3, theo cách mới.** Trong sprint, session chỉ tạo ghi nhớ tạm. Khi đóng sprint, cả nhóm chọn điều nào thành bài học, gồm cả thành công và thất bại; chỉ bài học đã chọn mới vào bộ nhớ của project. Đang viết lại đặc tả F15, F17 và T-09-11, chưa code.
-- **T-10-52: làm trong Phase 3**, chỉ cho lệnh tạo PR. Đặc tả ngắn trước.
+- **T-10-52: làm trong Phase 3**, chỉ cho lệnh tạo PR (#1248).
+- **T-16-73: app chép dữ liệu cũ trước khi nâng cấu trúc.** Đĩa đầy thì vẫn nâng và báo một lần; quay lại bản cũ theo hướng dẫn bằng tay. Phải vào trước lần gộp `int` vào `main` (#1247).
 - **T-12-79 (chạy app sau proxy công ty): để sau**, làm khi có người cần. #932 vẫn mở.
 - **#847 và #1000: đóng.**
 
@@ -15,14 +16,11 @@ Rà ngày 2027-01-01, theo `int/p3-board` sau #1236. Nguồn là bảng việc c
 
 ## 1. Làm được ngay
 
-Xếp theo lợi ích cho người dùng. Đặc tả đã duyệt, trừ T-10-52.
+Đặc tả đã duyệt.
 
 | Thứ tự | Việc | Người dùng được gì | Mức | Độ lớn |
 |---|---|---|---|---|
-| 1 | T-05-57: E2E bản đóng gói cho kit qua AI, sau khi T-05-56 vào | Không đổi màn hình; giữ cho phần nhập kit không hỏng lại | 1 | nhỏ |
-| 2 | T-02-17: gợi ý workflow bằng Jev ở hộp Session mới | Gõ yêu cầu xong thì có gợi ý nên chọn workflow nào. Chỉ người đã bật Jev mới thấy | 2 | vừa |
-| 3 | T-17-73: giới hạn số trang khi tải lịch sử thẻ | Trạm hỏng trả mãi trang đầy thì app không tải mãi. Hiếm gặp | 2 | nhỏ |
-| 4 | T-10-52: biến môi trường cho lệnh tạo PR | Ai đăng nhập `glab` bằng `GITLAB_TOKEN` cũng tạo được merge request từ app. Cần đặc tả ngắn trước | 2 | vừa |
+| 1 | T-02-17: gợi ý workflow bằng Jev ở hộp Session mới | Gõ yêu cầu xong thì có gợi ý nên chọn workflow nào. Chỉ người đã bật Jev mới thấy | 2 | vừa |
 
 ## 2. Chờ Owner quyết
 

@@ -7,7 +7,7 @@ import { CursorSchema, IdSchema, TimestampSchema, limitSchema, pageSchema } from
 import { DecisionLabelSchema } from '../decide.ts';
 import { GIT_CONFIG_FAILURE_VIEW_LIMITS, GitConfigFailureOutputSchema } from '../git-config-snapshot.ts';
 import { MemoryLevelSchema, MemoryUsageRecordSchema, utf8Bytes } from '../memory.ts';
-import { StepRunStateSchema, STEP_RUN_STATES } from '../session.ts';
+import { JUDGE_NOTE, StepRunStateSchema, STEP_RUN_STATES } from '../session.ts';
 import { StepIdSchema, StepUsesSchema, WORKFLOW_LIMITS } from '../workflow.ts';
 import { endpoint, SessionRefSchema } from './endpoint.ts';
 import { SessionOutputSchema } from './session.ts';
@@ -44,6 +44,7 @@ export const StepViewSchema = z
     lastStepRunId: IdSchema.nullable(),
     loop: z.strictObject({ count, max: z.number().int().positive() }).nullable(),
     decision: z.strictObject({ label: DecisionLabelSchema, probability: z.number().min(0).max(1).nullable() }).nullable(),
+    ...JUDGE_NOTE,
   })
   .refine((s) => s.state !== 'not_started' || (s.lastStepRunId === null && s.attempts === 0), { message: 'not_started_has_run', path: ['lastStepRunId'] })
   .refine((s) => s.lastStepRunId !== null || s.state === 'not_started' || s.state === 'skipped', { message: 'run_required', path: ['lastStepRunId'] });
