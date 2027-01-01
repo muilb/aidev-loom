@@ -262,6 +262,7 @@
       "notes_shape": "output_schema đã có khoá notes dạng khác nên không dùng được notes: true. Hãy đổi tên khoá đó, hoặc viết nó đúng khuôn ghi nhớ tạm.",
       "notes_not_used": "Khoá notes trong output_schema khác khuôn ghi nhớ tạm của app nên sẽ không được lưu.",
       "changes_no_loop": "Bước agent có loop thì không dùng được changes.",
+      "summary_no_loop": "Bước agent có loop thì không dùng được summary.",
       "changes_needs_worktree": "changes cần worktree: hãy đặt workspace là worktree.",
       "changes_not_committed": "changes chỉ gồm phần đã commit, nhưng bước ghi file đứng trước chưa có git.commit theo sau.",
       "write_needs_worktree": "Có bước ghi file nên không đặt được workspace là none.",

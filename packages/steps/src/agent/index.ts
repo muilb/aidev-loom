@@ -3,6 +3,7 @@
 import { AgentStepWithSchema, type AgentStep, type JSONSchema, type StepRunReason, stepOutputSchema } from '@aidev/contracts';
 import type { AgentTurnRequest, AgentTurnResult, StepContext, StepResult, StepType } from '@aidev/kernel';
 import { type StepChanges, stepChanges } from './changes.ts';
+import { summaryBlock } from './summary.ts';
 import { compactNote } from './compact.ts';
 import { cutOffOf, type LeftFiles, runTurnWithRetry } from './errors.ts';
 import { checkFailWhen } from './fail-when.ts';
@@ -66,9 +67,10 @@ export async function runAgentStep(ctx: StepContext<AgentStepConfig>): Promise<S
   // Trạng thái worktree trước lượt (bước ghi): so với sau lượt ra `filesChanged` của chính lượt này.
   let before: Baseline | null = null;
   let changes: StepChanges | null = null;
+  let summary: string | null = null;
   try {
     if (writes(ctx)) before = { files: await fileStates(ctx), unfinished: await unfinishedFiles(ctx) };
-    if (!userTurn) changes = await stepChanges(ctx);
+    if (!userTurn) [changes, summary] = [await stepChanges(ctx), await summaryBlock(ctx)];
   } catch (err) {
     return workspaceFailed(err);
   }
@@ -83,6 +85,7 @@ export async function runAgentStep(ctx: StepContext<AgentStepConfig>): Promise<S
     ...(ctx.resumeNote ? { resumeNote: ctx.resumeNote } : {}),
     ...(before?.unfinished.length ? { unfinished: unfinishedBlock(before.unfinished) } : {}),
     ...(open ? { open } : {}),
+    ...(summary ? { summary } : {}),
     ...(changes ? { changes: changes.block } : {}),
   }, userTurn ? (ctx.attachments?.prompt ?? prompt) : prompt);
   // Lõi chưa lưu `message` của bước fail: lý do vào output để còn xem lại được ở `step_runs.output_json`.

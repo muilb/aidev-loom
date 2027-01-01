@@ -15,6 +15,7 @@ import { registerProjectHandlers, type SelfTestPort } from '@aidev/service-proje
 import { registerFindingsHandlers } from '@aidev/service-findings';
 import { createPrStore } from '@aidev/service-pr-feedback';
 import { registerReviewHandlers } from '@aidev/service-review';
+import { registerIterationsViewHandlers } from '@aidev/service-session-rounds';
 import { registerSessionViewHandlers } from '@aidev/service-session-views';
 import { registerSettingsHandlers } from '@aidev/service-settings';
 import { memoryTotals, registerChatListHandlers, registerTreeViewHandlers, registerApprovalViewHandlers } from '@aidev/service-views';
@@ -107,6 +108,7 @@ function treeRegistrar(git: EngineGit | null, dispatch: RouterHost['dispatch'] |
   return (r) => {
     const sessions = dispatch ? createSessionPort(r, dispatch) : undefined;
     registerTreeViewHandlers(r, sessions ? { sessions } : {});
+    registerIterationsViewHandlers(r);
     registerSessionViewHandlers(r, {
       ...(git ? { diff: sessionDiffDeps({ git: git.git, db: r.services.db }) } : {}),
       ...(home ? { checkOutput: checkOutputPort(home) } : {}),

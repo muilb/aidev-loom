@@ -40,7 +40,7 @@ const FULL: Workflow = {
     {
       id: 'code', uses: 'agent', fail_when: 'output.structured.ket_qua == hong',
       with: {
-        role: 'coder', profile: 'read-only', prompt_file: 'prompts/full.md', agent: [{ provider: 'codex', model: 'model-y', effort: 'medium' }], changes: 'both', notes: true,
+        role: 'coder', profile: 'read-only', prompt_file: 'prompts/full.md', agent: [{ provider: 'codex', model: 'model-y', effort: 'medium' }], changes: 'both', summary: 'session', notes: true,
         output_schema: { type: 'object', properties: { ket_qua: { type: 'string', enum: ['tot', 'hong'] } }, required: ['ket_qua'], additionalProperties: false },
       },
     },
@@ -179,6 +179,17 @@ describe('Màn tin cậy workflow hiện đủ mọi trường (F12 R2d, INV-21)
     for (const changes of ['off', 'session', 'round']) expect(region(show({ ...FULL, steps: [{ ...code, with: { ...code?.with, changes } }] } as Workflow), 'Các bước')).toContain(`(changes: ${changes})`);
     expect(region(show({ ...FULL, steps: [{ ...code, with: { ...code?.with, changes: 'moi' } }] } as unknown as Workflow), 'Các bước')).toContain('"changes": "moi"');
     expect(region(show(FULL, 'ja'), 'ステップ')).toContain('（changes: both）');
+  });
+
+  it('T-15-32: `summary` nói bằng câu đọc được; giá trị lạ thì hiện nguyên dạng', () => {
+    const steps = region(show(FULL), 'Các bước');
+    expect(steps).toContain('App đưa vào prompt một bản tóm tắt session');
+    expect(steps).not.toContain('"summary"');
+    const [, code] = FULL.steps;
+    const other = (summary: string) => region(show({ ...FULL, steps: [{ ...code, with: { ...code?.with, summary } }] } as unknown as Workflow), 'Các bước');
+    expect(other('off')).toContain('(summary: off)');
+    expect(other('moi')).toContain('"summary": "moi"');
+    expect(region(show(FULL, 'ja'), 'ステップ')).toContain('（summary: session）');
   });
 
   it('trường vắng: workspace và budget nói rõ mặc định; không có tham số, policy thì không có mục trống', () => {
