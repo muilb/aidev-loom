@@ -6,11 +6,12 @@ import { visibleName } from '../common/visibleText.ts';
 export function NotesLines({ steps, stepRunId }: { steps: readonly StepView[] | undefined; /** Đang lọc theo bước. */ stepRunId?: Id | undefined }) {
   const { t } = useTranslation('f03');
   const shown = steps?.filter((s) => s.notes && (stepRunId === undefined || s.lastStepRunId === stepRunId)) ?? [];
-  return shown.map(({ stepId, notes }) => {
+  return shown.map(({ stepId, notes, attempts }) => {
     const step = visibleName(stepId);
+    // Chạy lại mà bị bỏ qua: ghi nhớ của lần trước vẫn còn, nên chỉ nói là không lưu thêm.
     return (
       <p key={stepId} className="tr-note">
-        {notes && 'off' in notes ? t('transcript.notes.off', { step, why: t(`transcript.notes.why.${notes.off}`) }) : t('transcript.notes.extra', { step, saved: notes?.saved, extra: notes?.extra, max: MEMORY_NOTE_LIMITS.perSession })}
+        {notes && 'off' in notes ? t(attempts > 1 ? 'transcript.notes.offAgain' : 'transcript.notes.off', { step, why: t(`transcript.notes.why.${notes.off}`) }) : t('transcript.notes.extra', { step, saved: notes?.saved, extra: notes?.extra, max: MEMORY_NOTE_LIMITS.perSession })}
       </p>
     );
   });
