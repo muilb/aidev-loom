@@ -107,6 +107,11 @@ describe('lệnh, query và event (§6)', () => {
     const none = { ...view, batchId: null, contentHash: null, files: [], problems: [{ noteId: ID, code: 'body_too_large', bytes: 4500 }] };
     expect([view, none].map((v) => output.safeParse(v).success)).toEqual([true, true]);
     expect([{ ...view, files: [] }, { ...view, contentHash: null }, { ...view, files: [{ ...file, path: '.aidev/memory/../x.md' }] }].map((v) => output.safeParse(v).success)).toEqual([false, false, false]);
+    const at = (path: string) => output.safeParse({ ...view, files: [{ ...file, path }] }).success;
+    expect(['auth/luat.md', 'a/b/Luat cu.md'].map((p) => at(`.aidev/memory/${p}`))).toEqual([true, true]);
+    expect(['auth/../../x.md', './x.md', 'a\\..\\x.md', '/x.md', 'x.txt', 'a\nb.md'].map((p) => at(`.aidev/memory/${p}`))).toEqual([false, false, false, false, false, false]);
+    // 100 bài học thay 100 mục cũ, thêm trang mục lục.
+    expect(output.safeParse({ ...view, files: Array.from({ length: 201 }, (_, i) => ({ ...file, path: `.aidev/memory/m${i}.md` })), cuts: [{ noteId: ID, field: 'tags', count: 1 }] }).success).toBe(true);
   });
 
   it('event chỉ có mã và số đếm; hai event của cách cũ không còn', () => {
