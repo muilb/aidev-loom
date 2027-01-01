@@ -1,10 +1,11 @@
 // Lệnh và query của ghi nhớ trên máy này (F15 §6): xem, thêm, sửa, bỏ, lấy lại.
-import { ApiFailure, apiError, type MemoryNote, type MemoryNoteContent, type MemoryNoteHold } from '@aidev/contracts';
+import { ApiFailure, apiError, type MemoryNote, type MemoryNoteContent } from '@aidev/contracts';
 import { type KernelRouter, readSessionRow } from '@aidev/kernel';
 import { cleanContent } from './clean.ts';
 import { repoPath } from './files/paths.ts';
 import type { LessonGit } from './lesson-git.ts';
 import { registerLessonHandlers } from './lessons.ts';
+import type { NoteStation } from './station.ts';
 import { createNoteStore } from './store.ts';
 
 const notFound = (what: string): never => {
@@ -26,18 +27,6 @@ function userContent(c: MemoryNoteContent): MemoryNoteContent {
   return content.title === '' ? invalid('title', 'required') : content;
 }
 
-/** Phần gửi lên trạm (R37, F17 R50); vắng = máy không có phần nối trạm. */
-export interface NoteStation {
-  /** Vì sao chưa lên trạm; undefined = đã lên, đã chốt, hoặc project chưa ghép với trạm. */
-  hold(note: MemoryNote): MemoryNoteHold | undefined;
-  /** Người dùng bấm "Đưa lên trạm". */
-  send(note: MemoryNote): void;
-  /** Chữ vừa đổi hoặc ghi nhớ vừa bị bỏ: lệnh chưa gửi lần nào thì thôi. Gọi trong transaction. */
-  forget(noteId: string): void;
-  /** Ghi nhớ vừa được lấy lại. */
-  sync(): void;
-}
-
 const PURGE_EVERY_MS = 24 * 3_600_000;
 
 export interface NoteHandlerDeps {
@@ -48,10 +37,12 @@ export interface NoteHandlerDeps {
   git?: LessonGit | undefined;
   /** Hỏi lúc dùng, vì phần nối trạm đăng ký sau. */
   station?: (() => NoteStation | null) | undefined;
+  /** Nhận hàm báo nốt link PR bài học lên trạm; gọi khi nối được trạm. */
+  onReport?: ((report: () => void) => void) | undefined;
 }
 
 /** Trả hàm dừng. */
-export function registerMemoryNoteHandlers(router: KernelRouter, { every, onError, git, station = () => null }: NoteHandlerDeps = {}): () => void {
+export function registerMemoryNoteHandlers(router: KernelRouter, { every, onError, git, station = () => null, onReport }: NoteHandlerDeps = {}): () => void {
   const { services } = router;
   const store = createNoteStore(services);
   const need = (projectId: string, id: string): MemoryNote => store.get(projectId, id) ?? notFound(`ghi nhớ ${id}`);
@@ -98,7 +89,8 @@ export function registerMemoryNoteHandlers(router: KernelRouter, { every, onErro
     return { note: shown(need(projectId, noteId)) };
   });
 
-  const lessons = git && registerLessonHandlers(router, store, git);
+  const lessons = git && registerLessonHandlers(router, store, git, { station, onError });
+  if (lessons) onReport?.(lessons.report);
 
   // Dọn hỏng thì để lần sau, không được chặn app mở.
   const purge = () => {

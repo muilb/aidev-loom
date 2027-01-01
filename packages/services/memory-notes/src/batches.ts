@@ -31,10 +31,10 @@ export function createBatchStore({ db, now }: Pick<KernelServices, 'db' | 'now'>
       const r = db.prepare('SELECT sha, entry_ids_json AS ids FROM memory_commits WHERE batch_id = ?').get<{ sha: string; ids: string }>(batchId);
       return r && { sha: r.sha, entryIds: JSON.parse(r.ids) as string[] };
     },
-    draft(r: { projectId: string; baseSha: string; contentHash: string; lessons: readonly MemoryLesson[]; at: number }): string {
+    draft(r: { projectId: string; baseSha: string; contentHash: string; lessons: readonly MemoryLesson[]; sprintId: string | null; at: number }): string {
       const id = newId(r.at);
-      db.prepare("INSERT INTO memory_batches (id, project_id, base_sha, content_hash, note_ids_json, state, created_at) VALUES (?, ?, ?, ?, ?, 'draft', ?)")
-        .run(id, r.projectId, r.baseSha, r.contentHash, JSON.stringify(r.lessons), r.at);
+      db.prepare("INSERT INTO memory_batches (id, project_id, station_sprint_id, base_sha, content_hash, note_ids_json, state, created_at) VALUES (?, ?, ?, ?, ?, ?, 'draft', ?)")
+        .run(id, r.projectId, r.sprintId, r.baseSha, r.contentHash, JSON.stringify(r.lessons), r.at);
       return id;
     },
     /** Gọi trong transaction của bên gọi. */
@@ -45,6 +45,10 @@ export function createBatchStore({ db, now }: Pick<KernelServices, 'db' | 'now'>
     },
     setState: (id: string, state: Batch['state'], prUrl: string | null = null): void =>
       void db.prepare('UPDATE memory_batches SET state = ?, pr_url = coalesce(?, pr_url) WHERE id = ?').run(state, prUrl, id),
+    /** Lần chốt từ trạm đã có link PR, từ `since` tới nay: để báo nốt link mà trạm có thể chưa nhận. */
+    fromStation: (since: number): { id: string; prUrl: string; lessons: MemoryLesson[] }[] =>
+      db.prepare('SELECT id, pr_url AS prUrl, note_ids_json AS lessons FROM memory_batches WHERE station_sprint_id IS NOT NULL AND pr_url IS NOT NULL AND decided_at >= ? ORDER BY id')
+        .all<{ id: string; prUrl: string; lessons: string }>(since).map((r) => ({ ...r, lessons: JSON.parse(r.lessons) as MemoryLesson[] })),
     /** Đã có commit mà chưa có link PR, mới nhất trước. */
     unfinished: (projectId: string, sprintId: string | null): (Pick<Batch, 'id' | 'contentHash' | 'sprintId' | 'state'> & { branch: string; sha: string; decidedAt: number; lessons: MemoryLesson[] })[] =>
       db.prepare(`SELECT b.id, b.content_hash AS contentHash, b.station_sprint_id AS sprintId, b.state, b.branch, c.sha, b.decided_at AS decidedAt, b.note_ids_json AS lessons

@@ -9,6 +9,9 @@ import { buildLessonFiles } from './files/plan.ts';
 import { fromEdit, typedSource } from './files/sources.ts';
 import type { LessonChoice, LessonFile, LessonIssue, LessonLang, LessonNote, LessonPlan } from './files/types.ts';
 import { filesHash, type LessonBase, type LessonGit } from './lesson-git.ts';
+import { idsOf, type LessonDesk, localDesk, stationDesk } from './lesson-desk.ts';
+import { lessonHolds } from './lesson-holds.ts';
+import type { NoteStation } from './station.ts';
 import type { NoteStore } from './store.ts';
 
 type Preview = ApiOutput<'memory.lessons.preview'>;
@@ -17,7 +20,6 @@ type PrOutput = ApiOutput<'memory.lessons.createPr'>;
 
 const changed = (): ApiFailure => new ApiFailure(apiError('conflict', 'Ghi nhớ hoặc kho memory đã đổi từ lúc xem trước', { reason: 'lessons_changed' }));
 const union = (lists: readonly (readonly string[])[]): string[] => [...new Set(lists.flat())];
-const idsOf = (l: MemoryLesson): string[] => [l.noteId, ...(l.merged ?? [])];
 const dayOf = (at: number): string => {
   const d = new Date(at);
   return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
@@ -33,9 +35,9 @@ function sourceOf({ source: s }: MemoryNote, base: LessonBase): SourceRef[] {
 }
 
 /** Ghi nhớ gốc cho chữ của bài học; ghi nhớ gộp vào chỉ thêm nguồn, đường dẫn và tag. */
-function lessonNote(notes: readonly MemoryNote[], base: LessonBase): LessonNote {
+function lessonNote(notes: readonly MemoryNote[], base: LessonBase, desk: LessonDesk): LessonNote {
   const [main] = notes as readonly [MemoryNote, ...MemoryNote[]];
-  return { ...main.content, paths: union(notes.map((n) => n.content.paths)), tags: union(notes.map((n) => n.content.tags)), sources: notes.flatMap((n) => sourceOf(n, base)), cards: [] };
+  return { ...main.content, paths: union(notes.map((n) => n.content.paths)), tags: union(notes.map((n) => n.content.tags)), sources: notes.flatMap((n) => sourceOf(n, base)), cards: union(notes.map((n) => (n.source.cardId === null ? [] : [desk.cardKey(n.source.cardId) ?? '']))).filter(Boolean) };
 }
 
 const PROBLEM = {
@@ -58,50 +60,52 @@ const PR_TEXT = {
 } as const satisfies Record<LessonLang, unknown>;
 
 interface Built { base: LessonBase; by: string; plan: LessonPlan; used: readonly MemoryLesson[] }
+type Open = (projectId: string, sprintId: string | null, decidedOnly: boolean) => Promise<LessonDesk>;
 
 /** Dựng mọi file của bản xem từ ghi nhớ và commit base. Dùng chung cho lúc xem và lúc tạo nên hai lần ra cùng một kết quả. */
-function builder(store: NoteStore, git: LessonGit) {
-  const openNote = (projectId: string, id: string): MemoryNote => {
-    const note = store.get(projectId, id);
-    if (!note) throw new ApiFailure(apiError('not_found', `Không có ghi nhớ ${id}`));
-    if (note.state !== 'open') throw new ApiFailure(apiError('conflict', 'Ghi nhớ đã được chọn hoặc đã bỏ', { reason: 'state' }));
-    return note;
-  };
-
-  async function build(projectId: string, lessons: readonly MemoryLesson[], at: number): Promise<Built> {
-    const [base, by] = [await git.base(projectId), await git.decider(projectId)];
-    const choices = lessons.map((l): LessonChoice => {
-      const notes = idsOf(l).map((id) => openNote(projectId, id));
-      return { key: l.noteId, note: lessonNote(notes, base), ...fromEdit(l.edit ?? notes[0]?.lesson) };
-    });
-    const plan = buildLessonFiles(choices, base.store, { decidedBy: by, date: dayOf(at), lang: git.lang(), repo: { remote: base.remote, files: base.files } });
+function builder(git: LessonGit) {
+  return async function build(projectId: string, desk: LessonDesk, lessons: readonly MemoryLesson[], at: number): Promise<Built> {
+    const all = lessons.map((l) => ({ l, notes: desk.notes(l), who: desk.decided(l) }));
+    const base = await git.base(projectId);
+    const me = all.every((x) => x.who !== null) ? '' : await git.decider(projectId);
+    const choices = all.map(({ l, notes, who }): LessonChoice => ({
+      key: l.noteId, note: lessonNote(notes, base, desk), ...fromEdit(l.edit ?? notes[0]?.lesson), ...(who && { decided: { decidedBy: who.by, date: dayOf(who.at ?? at) } }),
+    }));
+    const stamp = { decidedBy: me, date: dayOf(at), lang: git.lang(), repo: { remote: base.remote, files: base.files }, ...(desk.sprint === null ? {} : { sprint: desk.sprint }) };
+    const plan = buildLessonFiles(choices, base.store, stamp);
     const bad = new Set(plan.issues.map((i) => i.key));
-    return { base, by, plan, used: lessons.filter((l) => !bad.has(l.noteId)) };
-  }
-  return build;
+    const used = lessons.filter((l) => !bad.has(l.noteId));
+    const by = union([all.filter(({ l }) => used.includes(l)).map(({ who }) => who?.by ?? me)]).join(', ');
+    // Bài học chưa dựng được không thuộc lần chốt này, nên không được để lại dấu nào trong các file.
+    const files = bad.size === 0 ? plan.files : buildLessonFiles(choices.filter((c) => !bad.has(c.key)), base.store, stamp).files;
+    return { base, by, plan: { ...plan, files }, used };
+  };
 }
 
 /** Hai nửa của "Tạo PR": ghi commit, rồi đẩy và mở PR. Nửa sau làm lại được khi lần trước dở. */
-function lessonPr(services: KernelRouter['services'], store: NoteStore, git: LessonGit, build: ReturnType<typeof builder>) {
+function lessonPr(services: KernelRouter['services'], store: NoteStore, git: LessonGit, { build, open, chosen }: { build: ReturnType<typeof builder>; open: Open; chosen(noteId: string): void }) {
   const batches = createBatchStore(services);
   /** Dựng lại rồi so với bản đã xem. Ghi nhớ không còn mở cũng là đã đổi. */
   async function rebuild(projectId: string, b: Batch): Promise<Built> {
-    if (services.now() - b.createdAt > DRAFT_KEEP_MS || b.lessons.flatMap(idsOf).some((id) => store.get(projectId, id)?.state !== 'open')) throw changed();
-    const built = await build(projectId, b.lessons, b.createdAt);
+    if (services.now() - b.createdAt > DRAFT_KEEP_MS || (b.sprintId === null && b.lessons.flatMap(idsOf).some((id) => store.get(projectId, id)?.state !== 'open'))) throw changed();
+    const built = await build(projectId, await open(projectId, b.sprintId, true), b.lessons, b.createdAt);
     if (built.plan.files.length === 0 || previewHash(built.plan.files) !== b.contentHash) throw changed();
     return built;
   }
 
-  async function commit(projectId: string, b: Batch): Promise<void> {
+  /** `hold`: giữ việc trên trạm, sau khi biết chắc bản đã xem còn đúng. */
+  async function commit(projectId: string, b: Batch, hold: () => Promise<void>): Promise<void> {
     const { base, by, plan, used } = await rebuild(projectId, b);
+    await hold();
     const files = plan.files.map(({ path, content }) => ({ path, content }));
     const made = await git.commit({ projectId, baseSha: base.sha, files, title: PR_TEXT[git.lang()].title(dayOf(b.createdAt)), from: batches.count(projectId) + 1 });
     const entryIds = files.map((f) => entryId(f.path));
     services.events.transact((emit) => {
       batches.committed(b.id, { by, baseSha: base.sha, ...made, contentHash: filesHash(files), entryIds });
       const ids = used.flatMap(idsOf);
-      for (const id of ids) store.setState(id, 'chosen');
-      emit({ type: 'memory_lessons_chosen', actor: 'user', payload: { batchId: b.id, chosen: ids.length, dropped: 0 } });
+      for (const id of ids) chosen(id);
+      // Từ trạm thì việc chốt đã ghi ở `board_lessons_chosen`.
+      if (b.sprintId === null) emit({ type: 'memory_lessons_chosen', actor: 'user', payload: { batchId: b.id, chosen: ids.length, dropped: 0 } });
       emit({ type: 'memory_committed', actor: 'user', payload: { sha: made.sha, entryIds, batchId: b.id } });
     });
   }
@@ -131,22 +135,32 @@ function lessonPr(services: KernelRouter['services'], store: NoteStore, git: Les
   return { commit, publish };
 }
 
-export function registerLessonHandlers(router: KernelRouter, store: NoteStore, git: LessonGit): { purge(): void } {
+interface LessonPorts { station(): NoteStation | null; onError?: ((err: unknown) => void) | undefined }
+
+export function registerLessonHandlers(router: KernelRouter, store: NoteStore, git: LessonGit, { station, onError }: LessonPorts): { purge(): void; report(): void } {
   const { services } = router;
   const batches = createBatchStore(services);
-  const build = builder(store, git);
-  const { commit, publish } = lessonPr(services, store, git, build);
+  const holds = lessonHolds(services, batches, station, onError);
+  const open: Open = async (projectId, sprintId, decidedOnly) =>
+    sprintId === null ? localDesk(store, station(), projectId) : stationDesk(projectId, await holds.need().sprint(projectId, sprintId), decidedOnly);
+  const build = builder(git);
+  const { commit, publish } = lessonPr(services, store, git, {
+    build, open,
+    chosen(id) {
+      store.setState(id, 'chosen');
+      station()?.forget(id);
+    },
+  });
 
-  router.handle('memory.lessons.preview', async ({ projectId, sprintId, lessons }): Promise<Preview> => {
-    if (sprintId !== undefined) throw new ApiFailure(apiError('unsupported', 'Chưa dựng được bài học từ ghi nhớ trên trạm', { reason: 'station_notes' }));
+  router.handle('memory.lessons.preview', async ({ projectId, sprintId = null, lessons }): Promise<Preview> => {
     batches.purge();
     const at = services.now();
-    const { base, plan } = await build(projectId, lessons, at);
+    const { base, plan, used } = await build(projectId, await open(projectId, sprintId, false), lessons, at);
     const { files } = plan;
     const noteIds = new Map(lessons.map((l) => [l.noteId, idsOf(l)]));
     const contentHash = files.length === 0 ? null : previewHash(files);
     return {
-      batchId: contentHash === null ? null : batches.draft({ projectId, baseSha: base.sha, contentHash, lessons, at }),
+      batchId: contentHash === null ? null : batches.draft({ projectId, sprintId, baseSha: base.sha, contentHash, lessons: used, at }),
       baseSha: base.sha, contentHash,
       files: files.map((f) => ({ path: f.path, change: f.before === null ? 'added' : 'modified', text: f.content, noteIds: isMoc(f) ? [] : f.keys.flatMap((k) => noteIds.get(k) ?? []), hidden: f.hidden })),
       problems: plan.issues.map(problem),
@@ -170,8 +184,12 @@ export function registerLessonHandlers(router: KernelRouter, store: NoteStore, g
     };
     const b = read();
     if (b.contentHash !== contentHash) throw changed();
-    if (b.state === 'draft') await commit(projectId, b);
-    return publish(projectId, read(), b.state !== 'draft');
+    const made = async (hold: () => Promise<void>): Promise<PrOutput> => {
+      if (b.state === 'draft') await commit(projectId, b, hold);
+      else if (b.prUrl === null) await hold();
+      return publish(projectId, read(), b.state !== 'draft');
+    };
+    return b.sprintId === null ? made(() => Promise.resolve()) : holds.during(b, made);
   }));
   router.handle('memory.lessons.unfinished', async ({ projectId, sprintId }): Promise<ApiOutput<'memory.lessons.unfinished'>> => {
     const rows = batches.unfinished(projectId, sprintId ?? null);
@@ -183,5 +201,5 @@ export function registerLessonHandlers(router: KernelRouter, store: NoteStore, g
       })),
     };
   });
-  return { purge: batches.purge };
+  return { purge: batches.purge, report: holds.report };
 }

@@ -26,13 +26,13 @@ const rev = { expectedRev: z.number().int().positive() };
  * `board_too_large`: bảng trạm gửi dài hơn mức app đọc. `plan_changed`: bản kế hoạch đã đổi sau lần màn hình đọc; `plan_not_ready`: còn thẻ
  * thiếu mục, vừa đổi hoặc đã rời Backlog; `plan_sending`: đang đưa đi nên chưa sửa được (R40). `draft_same_title`: bảng đã có thẻ cùng tiêu đề,
  * phải hỏi người dùng (R45); `drafts_sending`: đang tạo thẻ từ chính danh sách nháp này.
- * `no_open_sprint`: đưa ghi nhớ lên trạm mà project chưa có sprint nào đang mở (R50).
+ * `no_open_sprint`: đưa ghi nhớ lên trạm mà project chưa có sprint nào đang mở (R50). `station_old`: trạm chưa nhận ghi nhớ.
  */
 export const BOARD_ERROR_REASONS = [
   'card_claimed', 'card_changed', 'claim_expired', 'transition_not_allowed', 'station_version', 'station_offline',
   'not_joined', 'project_not_linked', 'cert_not_confirmed', 'cert_changed', 'invite_invalid', 'too_many_attempts', 'key_storage_unavailable',
   'not_accepted', 'sprint_already_open', 'sprint_cards', 'project_exists', 'limit_reached', 'board_too_large',
-  'plan_changed', 'plan_not_ready', 'plan_sending', 'draft_same_title', 'drafts_sending', 'no_open_sprint', ...REWORK_BLOCKS,
+  'plan_changed', 'plan_not_ready', 'plan_sending', 'draft_same_title', 'drafts_sending', 'no_open_sprint', 'station_old', ...REWORK_BLOCKS,
 ] as const;
 
 export const STATION_CONNECTIONS = ['not_joined', 'connecting', 'online', 'offline', 'version_mismatch', 'cert_changed', 'revoked'] as const;
