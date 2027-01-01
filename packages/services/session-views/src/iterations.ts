@@ -5,6 +5,7 @@ import {
   type ApiOutput, type ApiParsedInput, type Db, type IterationFeedback, type SessionIteration, type StepRunState, type WorkflowStep,
 } from '@aidev/contracts';
 import { type KernelRouter, readSnapshot, requireSessionRow } from '@aidev/kernel';
+import { findingRounds, type RoundFindings } from './finding-rounds.ts';
 
 interface RunRow { id: string; stepId: string; state: StepRunState; cause: string | null; fromStep: string | null; fromOutput: string | null; before: string | null; after: string | null }
 
@@ -13,14 +14,7 @@ const RUNS_SQL = `SELECT r.id, r.step_id AS stepId, r.state, r.cause, c.step_id 
 const RANK = FINDING_SEVERITIES.map((s, i) => `WHEN '${s}' THEN ${i}`).join(' ');
 const FEEDBACK_SQL = `SELECT f.id, f.severity, f.file, f.line, f.message, f.state FROM step_run_feedback b JOIN findings f ON f.id = b.finding_id
   WHERE b.step_run_id = ? ORDER BY CASE f.severity ${RANK} END, f.id LIMIT ${ITERATION_FEEDBACK_MAX}`;
-/** Mỗi finding của session một dòng: vòng thấy đầu, vòng thấy cuối, vòng được đóng, và có được báo ở vòng đang hỏi không. */
-const COUNTS_SQL = `SELECT COALESCE(SUM(first = :n), 0) AS found, COALESCE(SUM(state = 'resolved' AND closed = :n), 0) AS resolved,
-    COALESCE(SUM(said AND state <> 'dismissed' AND NOT (state = 'resolved' AND closed = :n)), 0) AS open,
-    COALESCE(SUM(state = 'dismissed' AND last = :n), 0) AS dismissed
-  FROM (SELECT f.state, a.iteration AS first, z.iteration AS last, COALESCE(d.iteration, 0) AS closed,
-      EXISTS (SELECT 1 FROM finding_occurrences o JOIN step_runs r ON r.id = o.step_run_id WHERE o.finding_id = f.id AND r.iteration = :n) AS said
-    FROM findings f JOIN step_runs a ON a.id = f.first_seen_run JOIN step_runs z ON z.id = f.last_seen_run LEFT JOIN step_runs d ON d.id = f.resolved_in_run
-    WHERE f.session_id = :s AND f.state <> 'merged_into')`;
+const NONE: RoundFindings = { checked: false, counts: { found: 0, resolved: 0, reopened: 0, open: 0, dismissed: 0 } };
 
 const clip = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
@@ -44,14 +38,12 @@ function commitsOf(runs: readonly RunRow[]): SessionIteration['commits'] {
   return from && to && from !== to ? { from, to } : null;
 }
 
-const judges = (s: WorkflowStep): boolean => s.uses === 'check' || s.uses === 'review' || s.fail_when !== undefined;
-
 const feedbackOf = (db: Db, stepRunId: string): IterationFeedback[] =>
   db.prepare(FEEDBACK_SQL).all<IterationFeedback>(stepRunId).map((f) => ({
     ...f, file: f.file === null ? null : redactSecrets(f.file).slice(0, 1024), message: clip(redactSecrets(f.message), ITERATION_MESSAGE_MAX),
   }));
 
-function viewOf(db: Db, sessionId: string, iteration: number, steps: readonly WorkflowStep[]): SessionIteration {
+function viewOf(db: Db, sessionId: string, iteration: number, steps: readonly WorkflowStep[], found: RoundFindings): SessionIteration {
   const runs = db.prepare(RUNS_SQL).all<RunRow>(sessionId, iteration);
   const last = new Map(runs.map((r) => [r.stepId, r]));
   const first = runs[0];
@@ -64,16 +56,17 @@ function viewOf(db: Db, sessionId: string, iteration: number, steps: readonly Wo
     }),
     feedback: first ? feedbackOf(db, first.id) : [],
     commits: commitsOf(runs),
-    checked: steps.some((x) => judges(x) && ['passed', 'failed'].includes(last.get(x.id)?.state ?? '')),
-    findings: db.prepare(COUNTS_SQL).get<SessionIteration['findings']>({ n: iteration, s: sessionId }) ?? { found: 0, resolved: 0, open: 0, dismissed: 0 },
+    checked: found.checked,
+    findings: found.counts,
   };
 }
 
 export function sessionIterations(db: Db, input: ApiParsedInput<'session.iterations'>): ApiOutput<'session.iterations'> {
   const row = requireSessionRow(db, input.sessionId);
   const steps = readSnapshot(db, row.snapshot).workflow.steps.slice(0, SESSION_STEPS_MAX);
+  const found = findingRounds(db, input.sessionId, steps, row.iteration);
   const top = Math.min(row.iteration, input.cursor === undefined ? row.iteration : Number(input.cursor) - 1);
-  const items = Array.from({ length: Math.max(0, Math.min(top, input.limit)) }, (_, i) => viewOf(db, input.sessionId, top - i, steps));
+  const items = Array.from({ length: Math.max(0, Math.min(top, input.limit)) }, (_, i) => viewOf(db, input.sessionId, top - i, steps, found[top - i - 1] ?? NONE));
   const end = top - items.length;
   return { items, nextCursor: items.length > 0 && end > 0 ? String(end + 1) : null };
 }

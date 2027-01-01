@@ -142,8 +142,9 @@ function StepButton({ step: s, queueReason, approving, selected, cardId, onSelec
   const decide = s.uses === 'decide';
   const hint = decide ? t(selected ? 'decision.close' : 'decision.open', { step: s.stepId }) : t(selected ? 'steps.unfilter' : 'steps.filter', { step: s.stepId });
   const failed = s.state === 'failed';
-  const state = approving ? t('steps.needsApproval') : failed ? t('steps.failed') : t(STEP_STATE_LABEL[s.state]);
+  const state = approving ? t('steps.needsApproval') : failed ? t(s.cutOff ? 'steps.noResult' : 'steps.failed') : t(STEP_STATE_LABEL[s.state]);
   const running = s.state === 'running' && !approving;
+  const why = [s.cutOff && t(`checks.review.cutOff.${s.cutOff}`), s.rerun && t('checks.review.rerun')].filter(Boolean).join('\n');
   const type = s.auto ? `${s.uses} · ${t('steps.auto')}` : s.uses;
   return (
     <button
@@ -154,7 +155,7 @@ function StepButton({ step: s, queueReason, approving, selected, cardId, onSelec
       disabled={runId === null}
       aria-expanded={decide ? selected : undefined}
       aria-controls={decide && selected ? cardId : undefined}
-      title={runId === null ? type : `${type}\n${hint}`}
+      title={runId === null ? type : [type, why, hint].filter(Boolean).join('\n')}
       onClick={() => onSelect(selected || runId === null ? null : { stepId: s.stepId, stepRunId: runId })}
     >
       <span className="ss-symbol" aria-hidden="true">
@@ -172,6 +173,7 @@ function StepButton({ step: s, queueReason, approving, selected, cardId, onSelec
         </span>
       )}
       {queueReason && <span className="ss-wait">{queueReasonText(t, queueReason, time)}</span>}
+      {s.rerun && <span className="ss-meta">{t('steps.rerun')}</span>}
       {s.attempts > 1 && <span className="ss-meta">{t('steps.attempts', { count: s.attempts })}</span>}
       {(approving || running || failed) && <span className="ss-now" aria-hidden="true">{state}</span>}
       {running && runId !== null && !queueReason && <span className="ss-meta" data-volatile=""><ElapsedSince since={ulidTime(runId)} /></span>}

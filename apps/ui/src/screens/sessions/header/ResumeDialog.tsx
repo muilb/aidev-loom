@@ -11,7 +11,7 @@ import { rerunOptions, useNewSessionDialog } from '../../../dialogs/new-session/
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { toApiError } from '../../../engine/transport.ts';
 import { whileOpen } from '../../../engine/while-open.ts';
-import { STEP_STATE_LABEL, STEP_SYMBOL } from '../steps/model.ts';
+import { STEP_SYMBOL, stepStateLabel } from '../steps/model.ts';
 import { useSessionSteps } from '../steps/useSessionSteps.ts';
 import { SETTINGS_KEY } from '../tree/useCollapsedProjects.ts';
 import type { RunButtonProps } from './RunButtons.tsx';
@@ -135,7 +135,7 @@ function StepPicker(p: {
           <span aria-hidden="true" className="state-symbol">
             {STEP_SYMBOL[s.state]}
           </span>{' '}
-          <code>{s.stepId}</code> · {t(STEP_STATE_LABEL[s.state])}
+          <code>{s.stepId}</code> · {t(stepStateLabel(s))}
           {s.auto && ` · ${t('steps.auto')}`}
           {s.stepId === p.targets.current && ` · ${t('resume.current')}`}
         </label>
