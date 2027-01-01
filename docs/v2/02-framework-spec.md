@@ -109,6 +109,10 @@ params:
     type: boolean
     default: false
     label: Duyệt plan trước khi code
+  ghiNho:
+    type: boolean
+    default: true
+    label: Ghi nhớ tạm sau khi xong
 workspace: worktree               # none | worktree
 budget: { tokens: 2_000_000, minutes: 60 }
 steps:
@@ -137,6 +141,18 @@ steps:
     with: { title: "Duyệt thay đổi", show: [diff, checks], on_changes: code }   # "Yêu cầu sửa" → chạy lại code kèm nhận xét, tối đa 3 lần
   - id: pr
     uses: git.pr
+  - id: ghi-nho
+    uses: agent
+    when: params.ghiNho           # F15 R34: bật sẵn, tắt được lúc tạo session
+    timeout: 5
+    with:
+      role: assistant
+      profile: none
+      memory: off
+      summary: session
+      prompt_file: prompts/ghi-nho.md
+      notes: true
+    on_fail: ignore               # hỏng thì session vẫn xong, PR đã tạo
 ```
 
 **`implement-review`** (built-in, Phase 3, F07): như `implement`, thêm bước `review` giữa `test` và `approve`. `implement` giữ nguyên và vẫn là workflow cho máy chỉ có một model.

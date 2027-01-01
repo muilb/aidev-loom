@@ -145,7 +145,7 @@
       "measure": "算出方法",
       "inject": "プロンプトに挿入したメモリ",
       "read": "エージェントが読んだメモリファイル",
-      "consolidate": "コンソリデーター",
+      "consolidate": "メモのステップ",
       "decision": "メモリ用の Jev（memory.* ポイント）",
       "share": "予算計上トークンに占める割合",
       "estimate": "推定",
