@@ -134,7 +134,7 @@ steps:
     on_fail: { goto: code, max_attempts: 3, feedback: findings }
   - id: approve
     uses: approval
-    with: { title: "Duyệt thay đổi", show: [diff, checks, memory], on_changes: code }   # "Yêu cầu sửa" → chạy lại code kèm nhận xét, tối đa 3 lần
+    with: { title: "Duyệt thay đổi", show: [diff, checks], on_changes: code }   # "Yêu cầu sửa" → chạy lại code kèm nhận xét, tối đa 3 lần
   - id: pr
     uses: git.pr
 ```
@@ -207,7 +207,7 @@ steps:
 | `with` | Cấu hình, validate theo `configSchema` của step type |
 | `when` | Điều kiện chạy (§3.6). Sai → bước `skipped` |
 | `fail_when` | Chỉ bước `agent`: điều kiện trên output của chính bước; đúng → bước `failed` dù lượt chạy xong (§3.6b). Vắng → như hiện nay |
-| `on_fail` | `stop` (mặc định) \| `continue` \| `{ goto: <id trước đó>, max_attempts: n, feedback: findings\|none }` |
+| `on_fail` | `stop` (mặc định) \| `continue` \| `ignore` (§3.7) \| `{ goto: <id trước đó>, max_attempts: n, feedback: findings\|none }` |
 | `timeout` | Phút; mặc định theo step type |
 
 ### 3.4 Tham số
@@ -246,6 +246,9 @@ Ngữ pháp tối thiểu: `<đường.dẫn>` (truthy) | `not <đường.dẫn>
 - `max_attempts` là số lần goto tối đa của cặp (bước fail, đích), **không tính lần chạy đầu**: `max_attempts: 3` → bước đích chạy lại tối đa 3 lần (tổng 4 lần); lần trượt thứ 4 hết lượt.
 - Bộ đếm `max_attempts` theo cặp (bước fail, đích), lưu ở bảng `loop_counters` và tăng **cùng transaction** với quyết định goto. Resume, crash hay restart không bao giờ reset bộ đếm (INV-18). Hết lượt → xử lý như `stop`.
 - **Bước soát không cho ra kết quả** (hết giờ, mất mạng, tiến trình AI chết; bước `review`, hoặc bước `agent` có `fail_when`): bước báo `cutOff`, `on_fail.goto` không nhảy lùi mà chạy lại chính bước đó, vẫn cùng vòng. Mỗi lần chạy lại tính một lượt vào bộ đếm của cặp (bước fail, đích). Tiến trình AI chết thì `continue` xử lý như `stop`. Chi tiết: F07 R3b.
+- **`on_fail: ignore`** (bước phụ, chỉ bước `agent`): bước không cho ra kết quả vì **bất cứ lý do nào**, kể cả hết hạn mức, mất đăng nhập, model không có, tiến trình AI chết, hết giờ hay chạm budget → bước `failed` kèm lý do, session đi tiếp; là bước cuối thì session vẫn xong. `continue` không đỡ được các trường hợp đó. Bước agent phía sau vẫn chịu đủ luật budget và đăng nhập của nó.
+  - Người dùng huỷ hay tạm dừng, và app bị tắt giữa chừng, vẫn theo luật chung.
+  - Bước ghi file, bước có `fail_when`, hoặc bước mà bước sau lấy output → không dùng được `ignore` (lỗi validate).
 - `feedback: findings` → các finding đang `open`/`reopened` mà bước fail báo ra được đưa vào prompt của bước đích (step `agent` đọc `ctx.feedback`).
   - Danh sách finding đã đưa ghi vào `step_run_feedback`.
   - Finding đang `dismissed` (người bỏ qua) không được đưa vào feedback. Chỉ khi người mở lại (`finding.reopen`, F09 R12) nó mới về `reopened` và được đưa như finding đang mở (§10.3).
@@ -339,7 +342,7 @@ interface StepContext<C> {
   human: HumanGateway;                      // requestApproval / requestInput → treo bước, nhả slot
   decide: DecisionGateway;                  // hỏi decision provider qua Decider (§5b): ngưỡng, dự phòng, memo, audit
   sessions: SessionGateway;                 // chỉ fanout dùng
-  memory: MemoryGateway;                    // select(step) → khối memory + unit đã chọn + lý do; consolidate(session) → đề xuất (F15). Step type không tự đọc kho memory
+  memory: MemoryGateway;                    // select(step) → khối memory + unit đã chọn + lý do; ghi nhớ tạm không đi qua đây (F15 R34). Step type không tự đọc kho memory
   review: ReviewGateway;                    // chỉ bước review dùng: diff và file ở đúng commit được review, gộp finding (F07)
   artifacts: ArtifactStore;
   emit(e: StepEvent): void;                 // tiến độ cho UI (không phải event miền)
@@ -654,7 +657,7 @@ max_diff_lines: 2000
 - Quy tắc `tests` là heuristic, đánh dấu rõ trên UI là "cảnh báo có thể sai".
 - Policy áp = mặc định built-in ∪ `policy.yaml` của cấu hình nhóm ∪ `policy.yaml` ở commit cấu hình (§3.9).
 - Thay đổi con trỏ submodule (gitlink) luôn là vi phạm `protected_paths`.
-- **Ngoại lệ memory** (ngoại lệ duy nhất của `protected_paths`): thay đổi `.aidev/memory/**` được cho qua khi và chỉ khi nằm trong commit có ở `memory_commits` (do engine tạo sau khi người duyệt đề xuất, F15 R39) **và** nội dung các file đó ở `checkedSha` khớp `contentHash` đã duyệt. Mọi thay đổi khác vào `.aidev/memory/**` → vi phạm (INV-20).
+- **Ngoại lệ memory** (ngoại lệ duy nhất của `protected_paths`): thay đổi `.aidev/memory/**` được cho qua khi và chỉ khi nằm trong commit có ở `memory_commits` (do engine tạo sau khi người dùng xem trước và chốt bài học, F15 R39) **và** nội dung các file đó ở `checkedSha` khớp `contentHash` đã duyệt. Mọi thay đổi khác vào `.aidev/memory/**` → vi phạm (INV-20).
 
 ## 9. Người tham gia (approval, input)
 - `requestApproval({kind, title, show})` → tạo bản ghi `approvals(state=pending)`, session `waiting(approval)`, nhả slot.
@@ -706,10 +709,12 @@ memory_fts   -- FTS5 (tokenize='trigram remove_diacritics 1'; đ/Đ → d/D ở 
 memory_usage(id PK, step_run_id FK, scope, tier, unit_id, kind, strategy, mode, level, score, signals_json, reason,
              tokens_est, bytes_read, decision_id FK?, created_at)
              -- scope: team|personal|wiki|local; kind: injected|read; mode: active|shadow; reason: engine|jev|default|budget
-memory_proposals(id PK, session_id FK, step_run_id FK?, consolidator, proposal_json, state, action, target_id,
-                 hidden, decision_ids_json, approval_id FK?, commit_sha, created_at, decided_at)
-             -- state: pending|accepted|edited|rejected; action: new|update|supersede|deprecate
-memory_commits(sha PK, session_id FK, approval_id FK, content_hash, entry_ids_json, created_at)
+memory_notes(id PK, project_id FK, session_id FK?, step_run_id FK?, origin, note_json, state, rev, station_note_id, created_at, decided_at)
+             -- ghi nhớ tạm (F15 R36); origin: agent|engine|user; state: open|chosen|dropped. Thay memory_proposals (ADR-043)
+memory_batches(id PK, project_id FK, station_sprint_id, decided_by, decided_at, base_sha, content_hash, note_ids_json, branch, pr_url, state, created_at)
+             -- một lần tạo PR bài học (F15 R39); state: draft|committed|pushed|failed
+memory_commits(sha PK, session_id FK?, approval_id FK?, batch_id FK?, content_hash, entry_ids_json, created_at)
+             -- đúng một kiểu: (session_id, approval_id) hoặc batch_id
 personal_memory(id PK, project_id FK?, title, summary, body, tags_json, paths_json, created_at, updated_at)
 memory_eval_runs(id PK, project_id FK, strategies_json, dataset_hash, metrics_json, created_at)
 leases(session_id PK FK, executor_id, acquired_at)
@@ -723,7 +728,7 @@ workflow_kits(session_id FK, step_run_id, turn, files_json, items_json, created_
 settings(key PK, value_json)
 schema_meta(version)
 ```
-Index: `sessions(project_id, updated_at)`, `sessions(parent_id)`, `sessions(state)`, `step_runs(session_id, iteration)`, `findings(session_id, fingerprint)` UNIQUE, `findings(session_id, state)`, `finding_occurrences(step_run_id)`, `events(session_id, id)`, `approvals(state)`, `decisions(session_id, created_at)`, `decisions(point, created_at)`, `decisions(session_id, step_run_id, question_hash, state_hash, model)` (memo), `memory_usage(scope, unit_id, created_at)`, `memory_usage(step_run_id)`, `memory_proposals(session_id, state)`, `events(type, id)`, `events(ts)`, `agent_turns(started_at)` (ba index cuối cho F13 `audit.list`, `usage.report`; migration 003).
+Index: `sessions(project_id, updated_at)`, `sessions(parent_id)`, `sessions(state)`, `step_runs(session_id, iteration)`, `findings(session_id, fingerprint)` UNIQUE, `findings(session_id, state)`, `finding_occurrences(step_run_id)`, `events(session_id, id)`, `approvals(state)`, `decisions(session_id, created_at)`, `decisions(point, created_at)`, `decisions(session_id, step_run_id, question_hash, state_hash, model)` (memo), `memory_usage(scope, unit_id, created_at)`, `memory_usage(step_run_id)`, `memory_notes(project_id, state)`, `events(type, id)`, `events(ts)`, `agent_turns(started_at)` (ba index cuối cho F13 `audit.list`, `usage.report`; migration 003).
 State gửi tới Jev lưu ở `sessions/<id>/decisions/<decisionId>.json` (đã che secret), bảng chỉ giữ hash + đường dẫn.
 
 ### 10.2 Quy tắc
@@ -820,9 +825,9 @@ Khai báo trong `contracts/api.ts`, mỗi mục có schema input/output (zod). `
 | query | `data.cleanupPreview()` → kế hoạch dọn (số mục, dung lượng theo loại, `planId`) | F12, F13 |
 | query | `decisions.list({sessionId?, point?, cursor})`, `decisions.get({id})`, `decisions.status()` | F14 |
 | command | `decision.test({state, question})` (tốn token, có xác nhận) | F14 |
-| query | `memory.list / get / usage / proposals / tryRetrieve / metrics / lint / config` | F15 |
+| query | `memory.list / get / usage / notes / tryRetrieve / metrics / lint / config` | F15 |
 | command | `memory.eval.run` | F15 |
-| command | `memory.proposal.decide`, `memory.restoreHidden`, `memory.createPr`, `memory.personal.save / remove` | F15 |
+| command | `memory.note.save / drop / restore / toStation`, `memory.lessons.preview / createPr / group`, `memory.personal.save / remove` | F15 |
 | command | `project.trust({projectId, configSha, commandsHash})` (tin cậy / tin cậy lại; hai hash phải khớp bản người dùng đã xem trong `project.trustInfo`, lệch → `conflict`) | F12 |
 | query | `board.get({projectId})`, `board.card({cardId})`, `board.status()`, `board.plan.get({projectId})`, `board.drafts.get({projectId, source})` (Phase 3) | F17 |
 | command | `board.join / confirmCert / leave / linkProject`, `board.card.save / move / accept / start / release / review`, `board.sprint.open / close`, `board.plan.save / discard / send / resume`, `board.drafts.create`, `board.pause / resume / stopAll` (Phase 3; chỉ từ UI, INV-10; danh sách và schema chốt ở plan F17) | F17 |
@@ -876,7 +881,7 @@ restrict:                         # chỉ SIẾT, không nới được gì
   providers: [claude]             # chỉ các provider này được resolve (§7.2)
   min_read_scope: worktree        # dev không đặt được readScope rộng hơn
   allow_unscoped_providers: false # khoá cờ allowUnscopedProviders
-  memory_proposals: deny          # không chạy consolidator memory, không đề xuất (vẫn đọc memory)
+  memory_proposals: deny          # không tạo ghi nhớ tạm (F15 R36); vẫn đọc memory
 pr:                               # Phase 3, F10 R6b–R6e: cách tạo PR, KHÔNG phải ràng buộc
   host: gitlab                    # auto (mặc định) | github | gitlab | bitbucket | other
   # new_url: "{web}/pulls/new?from={branch}&to={base}"   # chỉ với host: other
@@ -935,7 +940,7 @@ Agent đổi cấu hình git dùng chung trong lúc chạy (F10 R2b): sau mỗi 
 - `fanout` *(F11 R7)*: budget của cha là **budget cây** — token và lượt bằng tổng của cha + mọi con; mặc định = budget của cha + số con × budget của workflow con, không vượt trần cây. Phút không cộng dồn (mỗi session giới hạn phút riêng). Chạm budget cây → huỷ con đang chạy, cha `failed: budget_exceeded` (`INV-09`).
 - `review` có `parallel: true` *(F07 R5)*: các reviewer dùng chung budget của session. Mỗi lượt được kiểm riêng nên lúc chạm budget, mỗi reviewer đang chạy vượt tối đa một lượt (`INV-09`); không reviewer nào bắt đầu lượt mới.
 - Quyết định (Jev) có ngân sách **riêng**: `budget.decisions = {calls, memoryCalls}` (mặc định 50 và 10/session; lần gọi của nhóm điểm `memory.*` tính vào cả hai); token Jev ghi vào `usage.decision`, không cộng vào token agent. Hết → các quyết định sau đi theo `on_uncertain` (F14 R19), session không fail vì lý do này.
-- Memory không có ngân sách riêng: lượt consolidator (F15 R34–R35) tính vào budget session như mọi lượt agent; `usage.memory` (F15 R47) chỉ tách phần memory để báo cáo.
+- Memory không có ngân sách riêng: bước ghi nhớ (F15 R34) tính vào budget session như mọi bước agent; `usage.memory` (F15 R47) chỉ tách phần memory để báo cáo.
 
 ## 15. Bất biến (mỗi INV có ít nhất một test tên chứa ID)
 
@@ -960,7 +965,7 @@ Agent đổi cấu hình git dùng chung trong lúc chạy (F10 R2b): sau mỗi 
 | INV-17 | Project `decisions: off` → không có byte nào của project được gửi tới decision provider; state gửi đi luôn đã qua bộ che secret |
 | INV-18 | Bộ đếm vòng lặp (`loop_counters`), trạng thái finding và `step_run_feedback` được ghi cùng transaction với kết quả bước gây ra chúng; resume / crash không reset bộ đếm; finding đang `dismissed` không được đưa vào feedback; chỉ người mở lại (`finding.reopen`) mới đưa nó về `reopened` |
 | INV-19 | Không có hai lệnh git của engine cùng ghi vào phần dùng chung của một repo tại cùng một thời điểm; engine không bao giờ xoá file `.lock` của git |
-| INV-20 | Kho memory nhóm chỉ thay đổi qua commit memory do engine tạo, khớp đúng nội dung người đã duyệt; process agent không ghi được memory nhóm và không quyết được đề xuất. Nội dung memory đưa vào prompt chỉ lấy từ mục ở commit cấu hình của session (§3.9; bằng commit base, trừ khi bắt đầu từ một PR) (hoặc memory cá nhân) và luôn nằm trong khung dữ liệu |
+| INV-20 | Kho memory nhóm chỉ thay đổi qua commit memory do engine tạo, khớp đúng nội dung người đã duyệt; process agent không ghi được memory nhóm và không chọn được bài học. Ghi nhớ tạm không vào prompt của agent nào, trừ lượt "Nhờ AI gom nhóm" do người dùng bấm (F15 R41). Nội dung memory đưa vào prompt chỉ lấy từ mục ở commit cấu hình của session (§3.9; bằng commit base, trừ khi bắt đầu từ một PR) (hoặc memory cá nhân) và luôn nằm trong khung dữ liệu |
 | INV-21 | Không lệnh nào khai báo trong `.aidev/` (check `run` / `setup`, guard `run`, lệnh tạo PR `pr.create`) được chạy khi đúng nội dung lệnh đó chưa được dev tin cậy trên máy này; lệnh đổi (do commit của bất kỳ ai) → phải tin cậy lại trước khi chạy (ngoại lệ duy nhất, ADR-020: chạy thử bản nháp `checks.yaml` mà dev vừa xác nhận đủ từng lệnh, cho đúng một lần chạy, F08 R15); không session nào được tạo từ workflow hay `prompt_file` của project, hay từ workflow của project có prompt gọi trực tiếp một file lệnh trong `.claude/commands`, hay từ workflow bất kỳ dùng vai trò có file hướng dẫn của project (F12 R6d), khi đúng nội dung các file đó chưa được dev tin cậy trên máy này |
 | INV-22 | Không session nào được tạo từ một thẻ trên trạm tin khi người phụ trách chưa nhận đúng nội dung thẻ đó (yêu cầu, điều kiện xong, workflow, cỡ) trên chính máy này; việc nhận chỉ đến từ command của UI (F17, Phase 3). Session review một PR (F17 R21b) không làm thẻ nên không thuộc luật này; người bấm xem đúng chữ sẽ gửi trước khi tạo |
 | INV-23 | Dữ liệu app gửi tới trạm tin chỉ gồm các trường khai báo ở F17 §6, và mọi chữ đã qua bộ che secret; chưa nối trạm thì không có byte nào được gửi (F17, Phase 3) |
