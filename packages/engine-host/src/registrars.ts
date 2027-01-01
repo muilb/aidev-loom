@@ -19,7 +19,7 @@ import { registerSettingsHandlers } from '@aidev/service-settings';
 import { memoryTotals, registerChatListHandlers, registerTreeViewHandlers, registerApprovalViewHandlers } from '@aidev/service-views';
 import { type LayeredCatalog, registerWorkflowCatalogHandlers, type WorkflowSourcePort } from '@aidev/service-workflow-catalog';
 import { registerWorkflowDryRunHandlers } from '@aidev/service-workflow-dry-run';
-import { registerRepoOutlineHandlers } from '@aidev/service-repo-outline';
+import { createKitStore, registerRepoOutlineHandlers } from '@aidev/service-repo-outline';
 import { workflowKit } from '@aidev/service-workflow-kit';
 import { type PreviewPorts, registerWorkflowLibraryHandlers, registerWorkflowPreviewHandler, registerWorkflowStoreHandlers } from '@aidev/service-workflow-library';
 import { attachmentCleanup, type Drafts } from '@aidev/service-attachments';
@@ -132,7 +132,9 @@ function auditRegistrar({ diagnostics, onError, onClose }: RegistrarDeps): Handl
     // duyệt thư mục của SDK. Nén nền khi rảnh chỉ bật khi có chỗ đăng ký việc dừng.
     const { providers } = r.services as AgentServices;
     const attachments = homeRoot ? attachmentCleanup({ db: r.services.db, home: homeRoot, onError: onError ?? (() => {}) }) : undefined;
-    const jobs = registerAuditHandlers(r, { attachments, ...(onError ? { onError } : {}), ...anchors, ...exportPorts, providers, every: onClose && repeat, forget: createPrStore(r.services).forget });
+    const [prs, kits] = [createPrStore(r.services), createKitStore(r.services)];
+    const forget = (sessionId: string) => [prs, kits].forEach((s) => s.forget(sessionId));
+    const jobs = registerAuditHandlers(r, { attachments, ...(onError ? { onError } : {}), ...anchors, ...exportPorts, providers, every: onClose && repeat, forget });
     onClose?.(() => jobs.close());
   };
 }
