@@ -177,6 +177,17 @@ describe('Tab Agent: Jev theo project (T-12-29, F12 R19)', () => {
     await waitFor(() => expect(env.saved().decisions.mode).toBe('off'));
   });
 
+  it('T-12-81: project.yaml hỏng → một câu ngắn và nút mở tab Ràng buộc nhóm; Jev đang bật vẫn bật, không tự gửi gì', async () => {
+    const env = await open({ saved: { decisions: { mode: 'on' } }, config: { problems: [{ source: 'team', file: '.aidev/project.yaml', reason: 'invalid', message: 'x' }] } });
+    expect((await jevBox()).checked).toBe(true);
+    const jev = screen.getByRole('group', { name: 'Jev' });
+    expect(jev.textContent).not.toContain('Chưa tạo được session');
+    expect(env.updates()).toEqual([]);
+    await env.user.click(within(jev).getByRole('button', { name: 'Ràng buộc nhóm' }));
+    const team = await screen.findByRole('tabpanel', { name: 'Ràng buộc nhóm' });
+    expect((await within(team).findByRole('alert')).textContent).toContain('Chưa tạo được session cho tới khi sửa file này.');
+  });
+
   it('AC-12-26 (UI): engine từ chối lúc lưu → báo đúng lý do, ô vẫn tắt', async () => {
     const env = await open({ over: { 'project.update': boom('team_restricted') } });
     await env.user.click(await jevBox());

@@ -7,7 +7,7 @@ import { I18nextProvider } from 'react-i18next';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { FakeHandlers } from '../src/dev/fake-engine.ts';
 import { createI18n } from '../src/i18n/i18n.ts';
-import { createFakeProjectConfig, type FakeConfigSeed } from '../src/screens/projects/fake-config.ts';
+import { createFakeProjectConfig, fakeProjectConfig, type FakeConfigSeed } from '../src/screens/projects/fake-config.ts';
 import { FAKE_PROJECT_IDS, createFakeProjects, fakeProject } from '../src/screens/projects/fake.ts';
 import { TeamLocked, isTeamLocked } from '../src/screens/projects/TeamLocked.tsx';
 import { renderInShell, seededSettings } from './f12-shell-harness.tsx';
@@ -71,6 +71,36 @@ describe('Tab Ràng buộc nhóm (T-12-28)', () => {
     expect(within(local.panel).queryByRole('note')).toBeNull();
     expect(within(local.panel).getByText('Không có ràng buộc nào đang áp.')).toBeTruthy();
   });
+
+  it('T-12-81: project.yaml hỏng → nói đúng file, đúng bản và phải làm gì, không kết luận là không có ràng buộc; lỗi của file khác không hiện ở đây', async () => {
+    const broken = (source: 'team' | 'local', file: string, reason: 'invalid' | 'unsupported_major' | 'team_ref_missing') => ({ source, file, reason, message: 'chi tiết của engine' });
+    const env = await open({ team: { teamConfigSha: SHA }, problems: [broken('team', '.aidev/project.yaml', 'invalid'), broken('team', '.aidev/project.yaml', 'invalid'), broken('local', '.aidev/project.yml', 'unsupported_major'), broken('team', '.aidev/policy.yaml', 'invalid')] });
+    expect(within(env.panel).getAllByRole('alert').map((a) => a.textContent)).toEqual([
+      '.aidev/project.yaml (bản nhóm) sai định dạng nên app chưa biết nhóm quy định gì. Chưa tạo được session cho tới khi sửa file này.',
+      '.aidev/project.yml (bản trên máy) cần bản aidev mới hơn. Chưa tạo được session cho tới khi cập nhật aidev.',
+    ]);
+    expect(within(env.panel).queryByText('Không có ràng buộc nào đang áp.')).toBeNull();
+    await act(() => env.i18n.changeLanguage('ja'));
+    expect(within(env.panel).getAllByRole('alert')[0]?.textContent).toBe('.aidev/project.yaml（チーム版）の形式が正しくないため、チームの規定を確認できません。修正するまでセッションを作成できません。');
+    cleanup();
+    // Mất branch base trên origin không phải lỗi của file: chỉ có câu "chưa biết nhóm quy định gì" của tab.
+    const gone = await open({ problems: [broken('team', '.aidev/project.yaml', 'team_ref_missing')] });
+    expect(within(gone.panel).queryByRole('alert')).toBeNull();
+    expect(within(gone.panel).getByRole('note').textContent).toContain('Không đọc được bản nhóm trên origin');
+  });
+
+  it('T-12-81: sửa file xong thì câu lỗi tự hết, không phải mở lại màn; hết lỗi thì thôi đọc lại', async () => {
+    const seed: FakeConfigSeed = { team: { teamConfigSha: SHA }, problems: [{ source: 'local', file: '.aidev/project.yaml', reason: 'invalid', message: 'x' }] };
+    let reads = 0;
+    const env = await open({}, {}, { 'project.config': () => (reads++, fakeProjectConfig(seed)) });
+    expect(within(env.panel).getByRole('alert')).toBeTruthy();
+    seed.problems = [];
+    await waitFor(() => expect(within(env.panel).queryByRole('alert')).toBeNull(), { timeout: 8_000 });
+    expect(within(env.panel).getByText('Không có ràng buộc nào đang áp.')).toBeTruthy();
+    const after = reads;
+    await new Promise((r) => setTimeout(r, 5_500));
+    expect(reads).toBe(after);
+  }, 20_000);
 
   it('AC-12-27 (UI): requires ">=99.0" không thoả → banner cần cập nhật aidev và dải cần có; project khác không có banner', async () => {
     const env = await open(

@@ -28,11 +28,14 @@ export function useProjectRoles(projectId: string) {
   return useQuery({ queryKey: ['roles.list', input], queryFn: () => engine.call('roles.list', input), staleTime: 0 });
 }
 
+/** Nhịp đọc lại khi đang có file cấu hình hỏng: người dùng sửa ở ngoài app, sửa xong thì câu lỗi tự hết. */
+const BROKEN_POLL_MS = 5_000;
+
 /** Cấu hình `.aidev/` đã hợp với bản nhóm; đọc lại mỗi lần mở (file và bản nhóm đổi ngoài app). */
 export function useProjectConfig(projectId: string) {
   const engine = useEngine();
   const input = { projectId };
-  return useQuery({ queryKey: ['project.config', input], queryFn: () => engine.call('project.config', input), staleTime: 0 });
+  return useQuery({ queryKey: ['project.config', input], queryFn: () => engine.call('project.config', input), staleTime: 0, refetchInterval: (q) => (q.state.data?.problems?.length ? BROKEN_POLL_MS : false) });
 }
 
 /** Badge dùng chung (F12 R22, F01 R3b): danh sách project, sức khoẻ, cây session. */
