@@ -51,6 +51,17 @@ describe('lưu ghi nhớ của bước (R34, R36)', () => {
     expect(s.x.events('memory_noted')).toEqual([expect.objectContaining({ count: 1, by: 'agent' })]);
   });
 
+  it('R37: prompt của bước có tiêu đề bài học của repo thì nhật ký ghi `sawLessons`; không có thì không ghi', OPTS, async () => {
+    const muc = (id: string, type: string, body: string) => ({ [`.aidev/memory/${id}.md`]: ['---', `id: ${id}`, `type: ${type}`, `title: ${id}`, `summary: ${id}`, 'paths: [src/**]', 'sources: [{ doc: a.ts }]', '---', body, ''].join('\n') });
+    const baiHoc = { ...muc('auth', 'pitfall', 'chuyện'), ...muc('muc-luc', 'moc', '- [[auth]] — nhớ khoá') };
+    for (const [files, saw] of [[baiHoc, { sawLessons: true }], [{}, {}]] as const) {
+      const buoc = ghi();
+      const s = await run([agentStep(), commitStep(), { ...buoc, with: { ...buoc.with, summary: 'session' } }], (t) => (t.step === 'ghi-nho' ? [NOTE('a')] : undefined), { files: () => files });
+      expect(await s.x.settled(), s.errors.join('; ')).toBe('succeeded');
+      expect(s.x.events('memory_noted')).toEqual([{ count: 1, by: 'agent', stepRunId: expect.any(String) as string, ...saw }]);
+    }
+  });
+
   it('AC-15-23: khuôn tự viết cũng được lưu; hai bước cùng trả 2 thì giữ 3 và ghi lại số bị bỏ; token nằm ở phần memory của session', OPTS, async () => {
     const s = await run([agentStep(), commitStep(), tuViet, ghi()], (t) => (t.step === 'code' ? undefined : [1, 2].map((n) => NOTE(`${t.step} ${n}`, t.step === 'tu-viet' ? { source: '' } : {}))));
     expect(await s.x.settled(), s.errors.join('; ')).toBe('succeeded');

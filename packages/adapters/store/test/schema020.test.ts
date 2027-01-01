@@ -27,6 +27,8 @@ it('nâng DB version 19 có dữ liệu: dòng cũ giữ nguyên, không ghi nh�
   const add = db.prepare("INSERT INTO board_note_outbox (command_id, note_id, input_json, created_at) VALUES (?, ?, '{}', 1)");
   add.run('c1', 'n1');
   add.run('c2', 'n2');
+  expect(db.prepare('SELECT by_user AS u FROM board_note_outbox').all()).toEqual([{ u: 0 }, { u: 0 }]);
+  expect(() => db.exec('UPDATE board_note_outbox SET by_user = 2')).toThrow(/CHECK/);
   expect(() => add.run('c2', 'n1')).toThrow(/UNIQUE/);
   expect(() => add.run('c3', 'không có')).toThrow(/FOREIGN KEY/);
   db.prepare("DELETE FROM memory_notes WHERE id = 'n1'").run();

@@ -71,6 +71,24 @@ it.skipIf(NO_AGENT)('AC-17-64: session xong lúc mất mạng, sprint đã đón
   expect([bytes.includes('MOC-CHUYEN'), bytes.includes('MOC-LOI-AGENT')]).toEqual([true, false]);
 }, 2 * SLOW);
 
+it.skipIf(NO_AGENT)('F15 R37: bấm "Đưa lên trạm" lúc mất nối rồi sửa chữ → bản cũ không lên trạm; cái không sửa vẫn lên, nhật ký ghi người dùng bấm', async () => {
+  const { a, desk, station } = await team();
+  const b = await desk({});
+  await b.app.query('board.get', { projectId: b.projectId });
+  await station.stop();
+  await b.app.untilConnection('offline');
+  const add = async (title: string) => (await b.app.command<{ note: MemoryNote }>('memory.note.save', { projectId: b.projectId, content: { ...note(title), outcome: 'success' } })).note;
+  const [x, y] = [await add('MOC-sua'), await add('MOC-giu')];
+  for (const n of [x, y]) await b.app.command('memory.note.toStation', { projectId: b.projectId, noteId: n.id, rev: n.rev });
+  expect(await holds(b)).toEqual([['MOC-sua', false, 'queued'], ['MOC-giu', false, 'queued']]);
+  await b.app.command('memory.note.save', { projectId: b.projectId, noteId: x.id, rev: x.rev, content: { ...x.content, title: 'MOC-moi' } });
+  expect(await holds(b)).toEqual([['MOC-moi', false, 'edited'], ['MOC-giu', false, 'queued']]);
+  await station.start();
+  await expect.poll(() => onStation(station).map((r) => r['id']), RECONNECT).toEqual([y.id]);
+  await expect.poll(() => b.app.engine().services.db.prepare("SELECT actor FROM events WHERE type = 'board_notes_sent'").all()).toEqual([{ actor: 'user' }]);
+  expect(a.app.errors.concat(b.app.errors).map(String)).toEqual([]);
+}, 2 * SLOW);
+
 it.skipIf(NO_AGENT)('R50, F15 R34: bước chạy lại thì trạm thay chữ của đúng ghi nhớ đó; có PR thì ghi nhớ trên trạm có link; sửa chữ ở máy thì bản đã sửa không tự rời máy', async () => {
   let round = 0;
   const { station, b, id } = await setup((t) => (t.step === 'kin' ? { structured: { notes: [note(`MOC-lan-${++round}`)] } } : t.step === 'code' ? { files: { 'nut.ts': `export const nut = ${round};\n` } } : {}), WITH_PR);
