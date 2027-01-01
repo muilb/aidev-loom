@@ -225,6 +225,36 @@ it('T-15-43: thêm ghi nhớ bằng tay khi chưa có ghi nhớ nào; kèm ngu�
   expect(field('Nguồn').value).toBe('docs/db.md');
 });
 
+it('T-15-43: "Áp dụng cho" mỗi dòng một đường dẫn; đường dẫn sai thì báo ở ô đó, chữ còn nguyên; có đường dẫn thì không phải thêm nguồn', async () => {
+  const t = await open({ notes: [] });
+  await t.user.click(button('Thêm ghi nhớ'));
+  await t.user.type(field('Tiêu đề'), 'Đóng kết nối');
+  for (const p of ['Chuyện gì', 'Vì sao', 'Lần sau làm gì']) await t.user.type(field(p), 'x');
+  await t.user.type(field('Áp dụng cho'), ' src/db.ts {Enter}{Enter}../ngoai');
+  await t.user.click(button('Lưu'));
+  expect(await screen.findByText(/^Có đường dẫn không dùng được/)).toBeTruthy();
+  expect([screen.queryByRole('alert'), field('Áp dụng cho').value]).toEqual([null, ' src/db.ts \n\n../ngoai']);
+  await t.user.clear(field('Áp dụng cho'));
+  expect(screen.queryByText(/^Có đường dẫn không dùng được/)).toBeNull();
+  await t.user.type(field('Áp dụng cho'), ' src/db.ts {Enter}{Enter}src/auth/**');
+  await t.user.click(button('Lưu'));
+  await screen.findByRole('article', { name: 'Đóng kết nối' });
+  expect(t.sent('memory.note.save').at(-1)).toMatchObject({ content: { paths: ['src/db.ts', 'src/auth/**'] } });
+  await t.preview('Đóng kết nối');
+  expect(screen.queryByLabelText('Nguồn')).toBeNull();
+});
+
+it('T-15-43: quá 20 đường dẫn thì báo và chưa cho lưu; sửa ghi nhớ đã có thì thấy đúng đường dẫn của nó', async () => {
+  const t = await open({ notes: [note(1, { content: { paths: Array.from({ length: 20 }, (_, i) => `src/${i}.ts`) } })] });
+  await t.user.click(await t.row('Bài 1'));
+  await t.user.click(button('Sửa'));
+  expect(field('Áp dụng cho').value.split('\n')).toHaveLength(20);
+  await t.user.type(field('Áp dụng cho'), '{Enter}');
+  expect(button('Lưu').disabled).toBe(false);
+  await t.user.type(field('Áp dụng cho'), 'src/x.ts');
+  expect([button('Lưu').disabled, screen.queryByText('Tối đa 20 đường dẫn, mỗi đường dẫn 500 ký tự.') !== null]).toEqual([true, true]);
+});
+
 it('T-15-43: không có nguồn vẫn lưu được; Huỷ thì bỏ; mở ghi nhớ khác rồi quay lại vẫn còn chữ', async () => {
   const t = await open({ notes: [note(1)] });
   await t.user.click(button('Thêm ghi nhớ'));

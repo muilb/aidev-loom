@@ -68,6 +68,7 @@ export function createFakeNotes({ notes: start = defaultFakeNotes(), pr = () => 
         return { items: rows.slice(from, from + limit), nextCursor: from + limit < rows.length ? String(from + limit) : null };
       },
       'memory.note.save': (i) => {
+        if (i.content.paths.some((p) => p.split('/').includes('..'))) throw new ApiFailure(apiError('validation_failed', 'đường dẫn', { fieldErrors: { paths: 'not_in_repo' } }));
         if (!('noteId' in i)) return put(fakeNote(fakeNoteId(900 + notes.size), { origin: 'user', edited: true, source: NO_SOURCE, content: i.content, lesson: i.lesson ?? null, createdAt: 1000 + notes.size }));
         const n = need(i.noteId);
         fresh(n, i.rev);

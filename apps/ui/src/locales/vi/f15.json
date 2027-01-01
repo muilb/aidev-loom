@@ -168,10 +168,15 @@
       "updateHint": "Nội dung cũ của mục đó sẽ được thay toàn bộ bằng bài học này.",
       "deprecateHint": "Chỉ đánh dấu bỏ mục đó. Bài học này không được ghi vào kho."
     },
+    "paths": {
+      "hint": "Không bắt buộc. Mỗi dòng một file, thư mục hay mẫu trong repo.",
+      "over": "Tối đa {{max}} đường dẫn, mỗi đường dẫn {{chars}} ký tự.",
+      "bad": "Có đường dẫn không dùng được. Chỉ nhận đường dẫn trong repo, không có .. và không nằm trong .aidev/."
+    },
     "source": {
       "label": "Nguồn",
       "hint": "Ghi nhớ này chưa có nguồn. Thêm link PR hoặc đường dẫn trong repo. App chỉ lưu chữ, không mở link.",
-      "addHint": "Không bắt buộc, nhưng cần có mới tạo PR bài học được. Link PR hoặc đường dẫn trong repo. App chỉ lưu chữ, không mở link.",
+      "addHint": "Không bắt buộc. Chưa ghi file nào ở \"Áp dụng cho\" thì cần có nguồn mới tạo PR bài học được: link PR hoặc đường dẫn trong repo. App chỉ lưu chữ, không mở link.",
       "example": "https://…/pull/812 hoặc docs/auth.md",
       "bad": "Cần link PR bắt đầu bằng https, hoặc đường dẫn trong repo."
     },

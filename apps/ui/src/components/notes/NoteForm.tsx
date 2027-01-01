@@ -17,6 +17,17 @@ export interface NoteEditing {
   onSave(noteId: string, draft: NoteDraft, content: MemoryNoteContent): Promise<void>;
 }
 
+/** Dòng trống giữ lúc đang gõ, bỏ lúc lưu. */
+const filled = (paths: readonly string[]): string[] => paths.map((p) => p.trim()).filter((p) => p !== '');
+
+/** "Áp dụng cho" (R36): mỗi dòng một đường dẫn. Engine kiểm đường dẫn lúc lưu; màn chỉ báo trước phần quá trần. */
+function PathsField({ paths, refused, onChange }: { paths: readonly string[]; refused: boolean; onChange(next: string[]): void }) {
+  const { t } = useTranslation('f15');
+  const error = tooMany(paths) ? t('notes.paths.over', { max: MAX.paths, chars: MAX.path }) : refused ? t('notes.paths.bad') : undefined;
+  return <DialogField label={t('detail.paths')} hint={t('notes.paths.hint')} error={error}>{(c) => <textarea {...c} name="paths" rows={2} placeholder="src/auth/**" value={paths.join('\n')} onChange={(e) => onChange(e.target.value.split('\n'))} />}</DialogField>;
+}
+const tooMany = (paths: readonly string[]): boolean => filled(paths).length > MAX.paths || paths.some((p) => p.trim().length > MAX.path);
+
 /** Dùng qua `NoteDetail`, nơi đặt `key` theo ghi nhớ. */
 export function NoteForm({ note, edit, editing }: { note: MemoryNote; edit: NoteDraft; editing: NoteEditing }) {
   const { t, i18n } = useTranslation('f15');
@@ -27,6 +38,7 @@ export function NoteForm({ note, edit, editing }: { note: MemoryNote; edit: Note
   const { rev, toMissing = false } = edit;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [refused, setRefused] = useState(false);
   const over = (k: 'title' | (typeof LESSON_PARTS)[number], max: number) => (draft[k].length > max ? t('notes.tooLong', { count: draft[k].length, max }) : undefined);
   const left = charsLeft(draft, i18n.language);
   const form = useRef<HTMLFormElement>(null);
@@ -35,16 +47,19 @@ export function NoteForm({ note, edit, editing }: { note: MemoryNote; edit: Note
     if (toMissing) form.current?.querySelector<HTMLElement>(first === undefined ? 'textarea' : `textarea[name="${first}"]`)?.focus();
   }, [toMissing, first]);
   const { source = '' } = edit;
-  const bad = (source.trim() !== '' && !looksLikeSource(source)) || draft.title.trim() === '' || draft.title.length > MAX.title || LESSON_PARTS.some((p) => draft[p].length > MAX.text);
+  const bad = (source.trim() !== '' && !looksLikeSource(source)) || draft.title.trim() === '' || draft.title.length > MAX.title || LESSON_PARTS.some((p) => draft[p].length > MAX.text) || tooMany(draft.paths);
   // Đang lưu thì bản mới hơn có thể chính là bản mình vừa gửi.
   const newer = !busy && note.rev > rev;
   const save = async () => {
     setBusy(true);
     setError(null);
+    setRefused(false);
     try {
-      await editing.onSave(note.id, edit, { ...draft, title: draft.title.trim() });
+      await editing.onSave(note.id, edit, { ...draft, title: draft.title.trim(), paths: filled(draft.paths) });
     } catch (err) {
-      setError(t('notes.saveFailed', { code: toApiError(err).code }));
+      const { code, fieldErrors } = toApiError(err);
+      if (fieldErrors?.['paths'] === undefined) setError(t('notes.saveFailed', { code }));
+      else setRefused(true);
     } finally {
       setBusy(false);
     }
@@ -59,6 +74,7 @@ export function NoteForm({ note, edit, editing }: { note: MemoryNote; edit: Note
       {LESSON_PARTS.map((p) => (
         <DialogField key={p} label={t(`notes.part.${p}`)} error={over(p, MAX.text)}>{(c) => <textarea {...c} name={p} rows={3} value={draft[p]} onChange={(e) => setDraft({ ...draft, [p]: e.target.value })} />}</DialogField>
       ))}
+      <PathsField paths={draft.paths} refused={refused} onChange={(paths) => (setRefused(false), setDraft({ ...draft, paths }))} />
       {note.id === NEW_NOTE && <SourceField adding value={source} disabled={busy} onChange={(s) => editing.onDraft(note.id, { ...edit, source: s })} />}
       <p className={left < 0 ? 'sh-warn-line' : 'sh-hint'}>{left < 0 ? t('notes.charsOver', { count: -left }) : t('notes.charsLeft', { count: left })}</p>
       {newer && (
@@ -66,6 +82,7 @@ export function NoteForm({ note, edit, editing }: { note: MemoryNote; edit: Note
           <p className="sh-warn-line">{t('notes.newer')}</p>
           <p><bdi className="nt-title">{shown(note.content.title)}</bdi></p>
           {LESSON_PARTS.map((p) => <p key={p}>{t(`notes.part.${p}`)}: <bdi>{shown(note.content[p])}</bdi></p>)}
+          {note.content.paths.length > 0 && <p>{t('detail.paths')}: <bdi>{shown(note.content.paths.join(', '))}</bdi></p>}
           <button type="button" className="sh-btn" onClick={() => editing.onDraft(note.id, { ...edit, content: draft, rev: note.rev })}>{t('notes.keepMine')}</button>
         </div>
       )}
