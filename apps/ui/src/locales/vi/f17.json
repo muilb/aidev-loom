@@ -108,6 +108,7 @@
   },
   "form": {
     "add": "+ Thêm việc",
+    "addLabel": "+ Thêm việc",
     "newTitle": "Thêm việc",
     "newCode": "Việc này",
     "edit": "Sửa",
@@ -487,8 +488,8 @@
     }
   },
   "accept": {
-    "open": "Nhận các việc của tôi ({{count}})",
-    "title": "Nhận các việc của tôi",
+    "open": "Nhận việc của tôi ({{count}})",
+    "title": "Nhận việc của tôi",
     "hint": "Khung chữ của mỗi thẻ là đúng chữ sẽ đưa cho agent. Đọc hết rồi chọn thẻ muốn nhận; thẻ có ký tự ẩn không được chọn sẵn. Thẻ bị sửa sau khi nhận thì phải nhận lại.",
     "empty": "Không có việc nào chờ bạn nhận.",
     "submit": "Nhận {{count}} việc",
@@ -518,9 +519,9 @@
     }
   },
   "progress": {
-    "stale": "Thẻ hoặc workflow đã đổi sau khi bạn nhận nên chưa chạy. Mở \"Nhận các việc của tôi\" để đọc và nhận lại.",
-    "prChanged": "PR đang review đã đổi sau khi bạn nhận nên chưa chạy. Mở \"Nhận các việc của tôi\" để xem lại nơi sửa rồi nhận lại.",
-    "placeMissing": "Cách tính nơi sửa đã đổi, cần nhận lại. Mở \"Nhận các việc của tôi\" để chọn nơi sửa rồi nhận.",
+    "stale": "Thẻ hoặc workflow đã đổi sau khi bạn nhận nên chưa chạy. Mở \"Nhận việc của tôi\" để đọc và nhận lại.",
+    "prChanged": "PR đang review đã đổi sau khi bạn nhận nên chưa chạy. Mở \"Nhận việc của tôi\" để xem lại nơi sửa rồi nhận lại.",
+    "placeMissing": "Cách tính nơi sửa đã đổi, cần nhận lại. Mở \"Nhận việc của tôi\" để chọn nơi sửa rồi nhận.",
     "branch": "Nhánh",
     "checks": {
       "passed": "Check đạt",

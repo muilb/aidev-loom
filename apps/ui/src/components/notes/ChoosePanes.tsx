@@ -3,7 +3,7 @@ import type { MemoryNote } from '@aidev/contracts';
 import { useEffect, useRef, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import { useTranslation } from 'react-i18next';
 import { GroupAsk, GroupList } from './GroupNotes.tsx';
-import { choose, mergedNotes, mergeInto, mergeTargets, review, unmerge, type Pick, type PickNote } from './lesson-pick.ts';
+import { choose, mergedNotes, mergeInto, mergeTargets, review, type Pick, type PickNote } from './lesson-pick.ts';
 import { NoteDetail } from './NoteDetail.tsx';
 import type { NoteEditing } from './NoteForm.tsx';
 import { NoteList } from './NoteList.tsx';
@@ -49,7 +49,7 @@ export function ChoosePanes({ notes, pick, setPick, openId, onOpen, editing, ai,
       <div>
         <NoteList notes={notes} openId={openId} onOpen={onOpen} pick={pick} onChoose={(id, on) => setPick(choose(pick, id, on))} />
         {more}
-        <GroupAsk api={ai.api} notes={ai.sendable} found={ai.groups.length} gone={ai.gone} onShow={() => open(GROUPS)} />
+        <GroupAsk api={ai.api} notes={ai.sendable} groups={ai.groups} gone={ai.gone} onShow={() => open(GROUPS)} />
       </div>
       {openId === GROUPS && ai.groups.length > 0 ? (
         <GroupList {...ai} notes={notes} onAccept={ai.accept} onUndo={(g) => ai.undo(g).then(() => focusDetail())} onSkip={(g) => (ai.skip(g), focusDetail())} />
@@ -59,7 +59,7 @@ export function ChoosePanes({ notes, pick, setPick, openId, onOpen, editing, ai,
           editing={item.note.state === 'open' ? editing : undefined}
           actions={actions?.(item, () => open(null))}
           pick={pick} merged={mergedNotes(pick, notes, item.note.id)} targets={mergeTargets(pick, notes, item.note.id)}
-          onUnmerge={(id) => setPick(unmerge(pick, id))} onReviewed={(n) => setPick(review(pick, n))}
+          onUnmerge={(id) => ai.unmergeFrom(item.note.id, id)} onReviewed={(n) => setPick(review(pick, n))}
           onMerge={(to) => (setPick(mergeInto(pick, notes, item.note.id, to)), open(to))}
         />
       ) : <p className="nt-detail sh-hint" tabIndex={-1}>{t('notes.pick')}</p>}

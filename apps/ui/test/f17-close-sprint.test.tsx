@@ -167,6 +167,31 @@ it('R39, R52: bỏ dấu hết ở màn xem trước → nói không còn bài h
   expect([screen.queryByText('Đang dựng bản xem trước…'), button('Đóng sprint và tạo PR').disabled, button('Đóng sprint, tạo PR sau').disabled]).toEqual([null, true, false]);
 });
 
+it('F15 R38, R52: nhờ AI gom nhóm ở màn này gửi cả ghi nhớ trên trạm; nhận rồi hỏi lại vẫn tách ra được chữ cũ trên trạm', async () => {
+  const r = await openClose();
+  let turn = 0;
+  const content = { ...note(1).content, title: 'Bài gộp', what: 'Chuyện gộp' };
+  r.engine.handle('memory.lessons.group', ({ agent }) => ({ agent, groups: turn++ === 0 ? [{ noteIds: [id(1), id(3)], content }] : [] }));
+  const at = () => r.fake.stationNotes().find((n) => n.id === id(1))?.content;
+  const first = at();
+  await r.user.click(button('Chọn bài học'));
+  const ask = async () => {
+    await waitFor(() => expect(button('Nhờ AI gom nhóm').disabled).toBe(false));
+    await r.user.click(button('Nhờ AI gom nhóm'));
+  };
+  await ask();
+  await r.user.click(await screen.findByRole('button', { name: 'Xem gợi ý' }));
+  await r.user.click(button('Nhận'));
+  await screen.findByText('Đã nhận');
+  expect(at()).toEqual(content);
+  await ask();
+  await waitFor(() => expect(r.sent('memory.lessons.group')).toHaveLength(2));
+  expect(r.sent('memory.lessons.group')[0]).toMatchObject({ sprintId: S3, noteIds: [1, 2, 3, 4].map(id) });
+  await r.user.click(await screen.findByRole('button', { name: 'Tách ra' }));
+  await waitFor(() => expect(at()).toEqual(first));
+  await waitFor(() => expect(box('Ghi nhớ 3').checked).toBe(false));
+});
+
 it('NFR-09: đổi phần, tạo PR xong, xem gợi ý: con trỏ vào phần vừa mở; xong thì về nút đã mở màn', async () => {
   const r = await openClose();
   const at = () => document.activeElement;

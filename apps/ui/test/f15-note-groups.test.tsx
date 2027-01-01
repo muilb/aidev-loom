@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // T-15-44: "Nhờ AI gom nhóm" ở màn chọn bài học (F15 R38, R41; AC-15-37 phần màn hình) trong khung thật với engine giả. Không gọi AI thật.
-import { AGENT_ERROR_CODES, ApiFailure, apiError, type MemoryNoteContent } from '@aidev/contracts';
+import { AGENT_ERROR_CODES, ApiFailure, apiError, MEMORY_NOTE_LIMITS, type MemoryNoteContent } from '@aidev/contracts';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeAll, expect, it } from 'vitest';
@@ -123,6 +123,7 @@ it('R38: nhận rồi sửa tiếp thì Tách ra giữ chữ vừa sửa; ghi nh
   await t.user.click(screen.getAllByRole('button', { name: 'Tách ra' })[0] as HTMLElement);
   await waitFor(() => expect(box(4)).toBeTruthy());
   expect(t.at(3)?.content.what).toBe('Sửa tiếp');
+  expect(screen.getByText('Đã tách ra. Ghi nhớ nhận giữ chữ bạn đã sửa sau đó.')).toBeTruthy();
 });
 
 it('R38: ghi nhớ trong gợi ý vừa đổi chữ thì gợi ý đó mất và màn nói ra; Bỏ qua thì không đổi gì', async () => {
@@ -166,4 +167,141 @@ it('R38: mỗi lỗi một câu; lỗi chưa biết thì kèm mã', async () => 
   await t.user.click(button(ASK));
   expect((await screen.findByRole('alert')).textContent).toBe('Không gom nhóm được (internal). Bấm lại để thử.');
   expect(button(ASK).disabled).toBe(false);
+});
+
+const accept = async (t: Awaited<ReturnType<typeof open>>) => {
+  await t.user.click(await find('Xem gợi ý'));
+  await t.user.click(button('Nhận'));
+  await screen.findAllByText('Đã nhận');
+};
+
+it.each([
+  ['không có gợi ý nào', () => []],
+  ['lỗi', () => { throw fail('agent_failed', { code: 'quota' }); }],
+  ['bị dừng', () => new Promise<never>(() => {})],
+] as const)('R38: đã nhận một gợi ý rồi hỏi lại, lượt sau %s → vẫn tách ra được chữ cũ', async (kind, again) => {
+  let turn = 0;
+  const t = await open({ notes: [note(1), note(2), note(3)], group: () => (turn++ === 0 ? [group(1, 2)] : again()) });
+  await ready();
+  await t.user.click(button(ASK));
+  await accept(t);
+  await t.user.click(button(ASK));
+  if (kind === 'bị dừng') await t.user.click(await find('Dừng'));
+  await ready();
+  expect(t.at(1)?.content).toEqual(merged);
+  await t.user.click(button('Tách ra'));
+  await waitFor(() => expect(t.at(1)?.content.what).toBe('Chuyện 1'));
+  await waitFor(() => expect(box(2)).toBeTruthy());
+});
+
+it('R38: nhận xong khi lượt hỏi sau đã chạy thì vẫn tách ra được', async () => {
+  let turn = 0;
+  let go: () => unknown = () => undefined;
+  const fake = createFakeNotes({ notes: [note(1), note(2), note(3)] });
+  const save = fake.handlers['memory.note.save'];
+  const t = await open({ notes: [note(1), note(2), note(3)] }, { ...fake.handlers, 'memory.lessons.group': ((i: { agent: unknown }) => ({ groups: turn++ === 0 ? [group(1, 2)] : [], agent: i.agent })) as never, 'memory.note.save': (async (i: Parameters<typeof save>[0]) => {
+    await new Promise<void>((r) => (go = r));
+    return save(i);
+  }) as never });
+  await ready();
+  await t.user.click(button(ASK));
+  await t.user.click(await find('Xem gợi ý'));
+  await t.user.click(button('Nhận'));
+  await t.user.click(button(ASK));
+  await ready();
+  await act(async () => void go());
+  await t.user.click(await find('Xem gợi ý'));
+  await t.user.click(await find('Tách ra'));
+  await act(async () => void go());
+  await waitFor(() => expect(fake.notes().find((n) => n.id === id(1))?.content.what).toBe('Chuyện 1'));
+});
+
+it('R38: hai lượt cùng ghi vào một ghi nhớ → phải tách nhóm nhận sau trước, rồi nhóm trước trả đúng chữ đầu tiên', async () => {
+  const second: MemoryNoteContent = { ...merged, title: 'Bài gộp hai', what: 'Chuyện gộp hai' };
+  let turn = 0;
+  const t = await open({ notes: [note(1), note(2), note(3)], group: () => (turn++ === 0 ? [group(1, 2)] : [{ ...group(1, 3), content: second }]) });
+  await ready();
+  await t.user.click(button(ASK));
+  await accept(t);
+  await t.user.click(button(ASK));
+  await screen.findByText('Có 1 gợi ý.');
+  await t.user.click(button('Nhận'));
+  await waitFor(() => expect(t.at(1)?.content).toEqual(second));
+  await waitFor(() => expect(screen.getAllByRole<HTMLButtonElement>('button', { name: 'Tách ra' }).map((b) => b.disabled)).toEqual([true, false]));
+  expect(screen.getByText(/^Ghi nhớ này còn nhận chữ của một gợi ý sau/)).toBeTruthy();
+  await t.user.click(screen.getAllByRole('button', { name: 'Tách ra' })[1] as HTMLElement);
+  await waitFor(() => expect(t.at(1)?.content).toEqual(merged));
+  await waitFor(() => expect(button('Tách ra').disabled).toBe(false));
+  await t.user.click(button('Tách ra'));
+  await waitFor(() => expect(t.at(1)?.content.what).toBe('Chuyện 1'));
+  await waitFor(() => expect([2, 3].map((n) => box(n)?.checked)).toEqual([false, false]));
+});
+
+it('R38: "Tách ra" ở khung của ghi nhớ nhận cũng trả lại chữ cũ; trả hỏng thì báo và chưa tách', async () => {
+  const t = await open({ group: () => [group(1, 2)] });
+  await ready();
+  await t.user.click(button(ASK));
+  await accept(t);
+  const real = t.fake.handlers['memory.note.save'];
+  t.engine.handle('memory.note.save', () => { throw new ApiFailure(apiError('internal', 'x')); });
+  await t.user.click(button(/^Bài gộp/));
+  await t.user.click(button('Tách ra'));
+  expect((await screen.findByRole('alert')).textContent).toBe('Chưa làm được (internal). Thử lại.');
+  expect([box(2), t.at(1)?.content]).toEqual([null, merged]);
+  t.engine.handle('memory.note.save', real);
+  await t.user.click(button('Tách ra'));
+  await waitFor(() => expect(box(2)).toBeTruthy());
+  expect([t.at(1)?.content.what, screen.queryByRole('alert'), screen.queryByRole('button', { name: 'Xem gợi ý' })]).toEqual(['Chuyện 1', null, null]);
+});
+
+it('R38: Nhận hỏng thì báo ở gợi ý đó, chưa gộp gì, bấm lại được', async () => {
+  const t = await open({ group: () => [group(1, 2)] }, { 'memory.note.save': () => { throw new ApiFailure(apiError('internal', 'x')); } });
+  await ready();
+  await t.user.click(button(ASK));
+  await t.user.click(await find('Xem gợi ý'));
+  await t.user.click(button('Nhận'));
+  expect((await screen.findByRole('alert')).textContent).toBe('Chưa làm được (internal). Thử lại.');
+  expect([box(1) !== null, box(2) !== null, button('Nhận').disabled]).toEqual([true, true, false]);
+});
+
+it('R38: đọc lại tên AI bị lỗi → màn nói chưa biết gửi cho ai và nút tắt; đọc được thì bấm lại được', async () => {
+  let down = false;
+  const t = await open({ group: () => { down = true; throw fail('agent_changed'); } }, { 'agents.resolve': () => {
+    if (down) throw new ApiFailure(apiError('internal', 'x'));
+    return { roles: [fakeResolution('assistant')] };
+  } });
+  await ready();
+  await t.user.click(button(ASK));
+  expect(await screen.findByText(/^Chưa biết sẽ gửi cho AI nào/, undefined, { timeout: 8_000 })).toBeTruthy();
+  expect(button(ASK).disabled).toBe(true);
+  down = false;
+  await t.user.click(button('Thử lại'));
+  await ready();
+}, 15_000);
+
+it('R38: ghi nhớ đã lên trạm không gửi cho AI; quá trần thì gửi đúng số đã nói', async () => {
+  const t = await open({ notes: [note(1), note(2, { onStation: true }), note(3)], group: () => [] });
+  await ready();
+  await t.user.click(button(ASK));
+  await waitFor(() => expect(t.sent('memory.lessons.group')[0]?.['noteIds']).toEqual([id(1), id(3)]));
+  cleanup();
+  const max = MEMORY_NOTE_LIMITS.lessons;
+  const many = await open({ notes: Array.from({ length: max + 2 }, (_, i) => note(i + 1, { createdAt: 1000 - i })), group: () => [] });
+  await ready();
+  expect(screen.getByText(new RegExp(`ba ô chữ của ${max} ghi nhớ`))).toBeTruthy();
+  await many.user.click(button(ASK));
+  await waitFor(() => expect(many.sent('memory.lessons.group')[0]?.['noteIds']).toHaveLength(max));
+});
+
+it('R38: đang chạy mà sang màn khác của app thì lượt vẫn chạy, quay lại vẫn thấy (F16 R4); đổi project thì dừng', async () => {
+  const t = await open({ group: () => new Promise(() => {}) });
+  await ready();
+  await t.user.click(button(ASK));
+  await find('Dừng');
+  await t.user.click(button('Projects'));
+  await screen.findByRole('heading', { name: 'Projects' });
+  await t.user.click(button('Memory'));
+  expect([(await find('Dừng')).disabled, t.sent('memory.lessons.groupStop')]).toEqual([false, []]);
+  await t.user.selectOptions(screen.getAllByRole('combobox', { name: 'Project của màn này' }).at(-1) as HTMLElement, FAKE_PROJECT_IDS.api);
+  await waitFor(() => expect(t.sent('memory.lessons.groupStop')).toHaveLength(1));
 });

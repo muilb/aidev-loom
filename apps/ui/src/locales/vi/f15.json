@@ -99,6 +99,8 @@
       "acceptFailed": "Chưa làm được ({{code}}). Thử lại.",
       "accepted": "Đã nhận",
       "skip": "Bỏ qua",
+      "kept": "Đã tách ra. Ghi nhớ nhận giữ chữ bạn đã sửa sau đó.",
+      "under": "Ghi nhớ này còn nhận chữ của một gợi ý sau. Tách gợi ý đó ra trước.",
       "gone": "Đã bỏ {{count}} gợi ý vì ghi nhớ trong đó vừa đổi.",
       "error": {
         "busy": "Project này đang có một lượt gom nhóm khác. Đợi xong rồi bấm lại.",
