@@ -44,7 +44,8 @@ First read the repository: its README, scripts, test layout, and any command, sk
 
 /** Phần khuôn JSON không nói được (F04 R12). Ví dụ trong nháy ngược được test chạy qua đúng bộ kiểm của app. */
 const rules = (budget: BudgetCap): string => `How a workflow runs:
-- Steps run from top to bottom. on_fail.goto and on_changes may only name an earlier step. on_fail: stop, continue, or {goto, max_attempts, feedback: findings}.
+- Steps run from top to bottom. on_fail.goto and on_changes may only name an earlier step. on_fail: stop, continue, or {goto, max_attempts, feedback: findings}. An agent step that only adds something extra (it edits no file, has no fail_when, and no later step uses its output) may use on_fail: ignore: the session goes on whatever goes wrong in that step.
+- To keep lessons from a session, end with an agent step with notes: true, summary: session, profile: none, memory: off and on_fail: ignore. The application adds the notes key to its output. Add it only when the user wants it.
 - when: one of \`params.x\`, \`not params.x\`, \`params.x == value\`, \`steps.id.status == passed\`, \`steps.id.output.label == value\` (decide steps). No and / or. The when of an approval step may only read params.
 - Texts and prompts may use {{session.request}}, {{session.title}}, {{params.x}}, {{steps.<earlier id>.output.finalText}} (agent steps), {{project.name}}. Nothing else goes inside {{ }}.
 - An agent step that edits files needs profile workspace-write, a role based on implementer, and workspace: worktree. Follow it with git.commit before check, review or git.pr.

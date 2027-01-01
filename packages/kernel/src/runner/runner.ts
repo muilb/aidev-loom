@@ -14,7 +14,7 @@ import { stepAttachments } from './attachments.ts';
 import { createGitConfigGuard, settleGitConfigFailure, type GitConfigFailure, type GitConfigGuard } from './git-config-guard.ts';
 import { createGitGateway } from './git-gateway.ts';
 import { headRecorder } from './heads.ts';
-import { openStepRun, renderConfig, renderCriteria, sessionReason, settleStep, skipStep, templateRoot, whenHolds } from './flow.ts';
+import { advance, openStepRun, renderConfig, renderCriteria, sessionReason, settleStep, skipStep, templateRoot, whenHolds } from './flow.ts';
 import { ReviewConflict } from './findings.ts';
 import { readSnapshot, type Snapshot } from './snapshot.ts';
 import { chatState, closeCancelledRuns, finishStepRun, fromEmptyReview, gotoOrigin, latestStepRun, readStepRun, writeChatState, type StepRunRow } from './step-runs.ts';
@@ -122,9 +122,11 @@ function buildContext(
     services, rt, publish: d.publish, snapshot: snap, project: agentProject, sessionId: row.id, stepRun: sr, signal: a.ac.signal, guards: a.guards,
     ...(attached ? { attachments: attached.sent } : {}),
   });
+  const gateways = rt.stepGateways({ sessionId: row.id, stepRunId: sr.id, projectId: row.projectId });
   return {
     // Spread trước: khoá của lõi đứng sau nên không bị bản cài gateway đè.
-    ...rt.stepGateways({ sessionId: row.id, stepRunId: sr.id, projectId: row.projectId }),
+    ...gateways,
+    ...(guard ? { checks: guard.wrapChecks(gateways.checks) } : {}),
     // `ctx.decide` (F14, T-14-15): bản cài của `service-decisions`; chưa nối → `escalate_human` cause `disabled`.
     decide: rt.decide?.({ sessionId: row.id, stepRunId: sr.id, projectId: row.projectId }) ?? disabledDecisionGateway(services.now),
     // `ctx.human` của lõi trên port `ReviewPort` (F09, T-09-02); chưa nối port → gateway của engine-host.
@@ -196,6 +198,16 @@ function untrustedGuard(db: KernelServices['db'], step: WorkflowStep, sr: StepRu
   return { status: 'failed', reason: 'config_error', findings: [], output: { ...partial, ...extra } };
 }
 
+/** Kết quả bước đã rollback vì dữ liệu finding đổi giữa chừng: bước lỗi hệ thống, chạy tiếp được; luôn trả `false`. */
+function settleConflict(services: KernelServices, sr: StepRunRow, decisions: readonly DecisionRecord[]): false {
+  services.events.transact((emit) => {
+    writeDecisions(services, emit, decisions); // đã rollback ở trên; kết quả thật của bước là lỗi này
+    finishStepRun(services, emit, sr, 'failed', { reason: 'internal_error' });
+    transitionIn(services, emit, sr.sessionId, 'failed', { reason: 'internal_error', resumable: true, from: ['running'] });
+  });
+  return false;
+}
+
 /** Một bước: trả `true` nếu runner nên chạy tiếp bước kế. */
 async function runStep(d: RunnerDeps, row: SessionRow, snap: Snapshot, step: WorkflowStep, a: Active, ws: WorkspaceInfo | null): Promise<boolean> {
   const { services, rt } = d;
@@ -206,6 +218,8 @@ async function runStep(d: RunnerDeps, row: SessionRow, snap: Snapshot, step: Wor
   }
   const root = templateRoot(services, rt, row, snap);
   if (latestStepRun(services.db, row.id, step.id)?.state !== 'running' && !whenHolds(step, root)) return skipStep(services, row, snap, step);
+  const noNotes = rt.notes?.skip({ sessionId: row.id, step }) ?? null;
+  if (noNotes !== null) return skipStep(services, row, snap, step, noNotes);
   const sr = openStepRun(services, row, step);
   const chat = step.loop === 'input' ? chatState(sr) : null;
   if (chat && chat.turns > 0 && chat.pendingInput === null) {
@@ -221,11 +235,12 @@ async function runStep(d: RunnerDeps, row: SessionRow, snap: Snapshot, step: Wor
     config = type.parseConfig(renderConfig(step, root, snap));
     criteria = renderCriteria(step, root, snap);
   } catch (err) {
-    services.events.transact((emit) => {
+    return services.events.transact((emit) => {
       finishStepRun(services, emit, sr, 'failed', { reason: err instanceof TemplateError ? 'template_error' : 'config_error' });
+      if (step.on_fail === 'ignore') return advance(services, emit, row, snap, step.id);
       transitionIn(services, emit, row.id, 'failed', { reason: 'config_error', from: ['running'] });
+      return false;
     });
-    return false;
   }
   const guard = ws && rt.worktrees ? createGitConfigGuard({ services, port: rt.worktrees, sessionId: row.id, ws }) : null;
   // Ảnh chụp của lượt agent trước chưa được so (engine dừng giữa lượt): so trước khi bước chạy lệnh git nào.
@@ -246,6 +261,7 @@ async function runStep(d: RunnerDeps, row: SessionRow, snap: Snapshot, step: Wor
   const human = takeHumanWait(services, sr.id);
   const decisions = closeDecisions();
   await heads?.after();
+  const notes = result.status === 'waiting' ? null : await rt.notes?.read({ sessionId: row.id, step, stepRunId: sr.id, output: result.output });
   if (a.why === 'cancel' || a.why === 'shutdown') return false; // lệnh huỷ / recover đổi trạng thái
   // Bước agent đã chạy với ghi chú resume (02 §2.5): ghi chú chỉ cho bước agent kế tiếp, không lặp lại ở bước sau.
   if (isAgentStep(step)) clearResumeNote(services.db, row.id);
@@ -257,8 +273,11 @@ async function runStep(d: RunnerDeps, row: SessionRow, snap: Snapshot, step: Wor
     return services.events.transact((emit) => {
       if (requireSessionRow(services.db, row.id).state !== 'running') return false;
       writeDecisions(services, emit, decisions); // INV-16: cùng transaction với kết quả bước
+      notes?.(emit);
       if (step.loop !== 'input' && settleHumanWait(services, emit, sr, result, human, rt.findings)) return false;
-      if (step.loop !== 'input') return settleStep(services, emit, { row, snap, step, sr, result, type, findings: rt.findings });
+      // Guard chưa tin cậy thì người phải xem, kể cả ở bước phụ (INV-21).
+      const settled = untrusted && step.on_fail === 'ignore' ? { ...step, on_fail: 'stop' as const } : step;
+      if (step.loop !== 'input') return settleStep(services, emit, { row, snap, step: settled, sr, result, type, findings: rt.findings });
       settleLoop(services, emit, row, sr, result, a);
       return false;
     });
@@ -266,12 +285,7 @@ async function runStep(d: RunnerDeps, row: SessionRow, snap: Snapshot, step: Wor
     if (!(err instanceof ReviewConflict)) throw err;
     // Phần ghi finding đụng dữ liệu đã đổi (02 §10.3): cả kết quả bước rollback → bước lỗi hệ thống, resume được.
     d.onError?.(err);
-    services.events.transact((emit) => {
-      writeDecisions(services, emit, decisions); // đã rollback ở trên; kết quả thật của bước là lỗi này
-      finishStepRun(services, emit, sr, 'failed', { reason: 'internal_error' });
-      transitionIn(services, emit, row.id, 'failed', { reason: 'internal_error', resumable: true, from: ['running'] });
-    });
-    return false;
+    return settleConflict(services, sr, decisions);
   }
 }
 

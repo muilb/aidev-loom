@@ -13,7 +13,7 @@ import { transitionIn } from '../session/transition.ts';
 import { runReviewWrite, type FindingScope, type FindingsPort } from './findings.ts';
 import { emitStepResult } from './result-events.ts';
 import type { Snapshot } from './snapshot.ts';
-import { chatState, finishStepRun, isEmptyReview, latestStepRun, startStepRun, type StepRunRow } from './step-runs.ts';
+import { chatState, finishStepRun, isEmptyReview, isJudge, latestStepRun, startStepRun, type StepRunRow } from './step-runs.ts';
 import type { StepResult, StepRunCause, StepType } from './step-type.ts';
 import { renderDeep, renderTemplate } from './template.ts';
 import { redactDeep } from './transcript.ts';
@@ -102,7 +102,7 @@ export function openStepRun(services: KernelServices, row: SessionRow, step: Wor
 }
 
 /** Sang bước kế (cập nhật `current_step_id`), hết bước → `succeeded`. Trả `true` nếu còn bước. */
-function advance(services: KernelServices, emit: Emit, row: SessionRow, snap: Snapshot, stepId: string): boolean {
+export function advance(services: KernelServices, emit: Emit, row: SessionRow, snap: Snapshot, stepId: string): boolean {
   const steps = snap.workflow.steps;
   const next = steps[steps.findIndex((s) => s.id === stepId) + 1];
   if (next) {
@@ -113,13 +113,14 @@ function advance(services: KernelServices, emit: Emit, row: SessionRow, snap: Sn
   return false;
 }
 
-/** `when` sai: step run `skipped` rồi sang bước kế (một transaction). */
-export function skipStep(services: KernelServices, row: SessionRow, snap: Snapshot, step: WorkflowStep): boolean {
+/** `when` sai, hoặc bước ghi nhớ không được chạy (`noNotes`: vì sao, F15 R36): step run `skipped` rồi sang bước kế (một transaction). */
+export function skipStep(services: KernelServices, row: SessionRow, snap: Snapshot, step: WorkflowStep, noNotes?: string): boolean {
   return services.events.transact((emit) => {
     const prev = latestStepRun(services.db, row.id, step.id);
     const sr = prev?.state === 'running'
       ? prev
       : startStepRun(services, emit, { sessionId: row.id, stepId: step.id, iteration: row.iteration, ...causeOf(row, prev) });
+    if (noNotes !== undefined) emit({ type: 'memory_consolidate_skipped', actor: 'system', sessionId: row.id, payload: { reason: noNotes, stepRunId: sr.id } });
     finishStepRun(services, emit, sr, 'skipped');
     return advance(services, emit, row, snap, step.id);
   });
@@ -254,10 +255,14 @@ function emptyAgain(db: Db, sr: StepRunRow): boolean {
   return isEmptyReview({ uses: 'review' }, prev?.reason ?? null);
 }
 
-/** Reviewer lỗi giữa chừng (quá giờ, mất mạng) cũng là `step_failed`, nhưng bước không có output: chưa xem xong nên chưa nói gì về finding cũ (F07 R3). */
-const cutReview = (s: Settle, r: FailedResult): boolean => s.step.uses === 'review' && r.output === undefined;
+/**
+ * Lần chạy trượt này có chạy đủ phạm vi không; dùng cả lúc ghi finding lẫn lúc đọc lại từ `step_runs` (F03 R12). Lượt của bước tự chấm lỗi giữa
+ * chừng (quá giờ, mất mạng) cũng là `step_failed` nhưng không có output: chưa xem xong nên chưa nói gì về finding cũ (F07 R3).
+ */
+export const failedInFull = (step: WorkflowStep, reason: string | null, hasOutput: boolean): boolean =>
+  !INCOMPLETE.has(reason as StepRunReason) && (!isJudge(step) || hasOutput);
 
-const ranFully = (s: Settle, r: FailedResult): boolean => !INCOMPLETE.has(r.reason) && !cutReview(s, r) && (s.step.fail_when === undefined || selfFailed(s, r));
+const ranFully = (s: Settle, r: FailedResult): boolean => failedInFull(s.step, r.reason, r.output !== undefined) && (s.step.fail_when === undefined || selfFailed(s, r));
 
 /** Kết quả bước thường (trong transaction của người gọi); trả `true` nếu runner chạy tiếp. */
 export function settleStep(services: KernelServices, emit: Emit, settle: Settle): boolean {
@@ -278,7 +283,9 @@ export function settleStep(services: KernelServices, emit: Emit, settle: Settle)
   // Output của bước trượt vẫn lưu (vd. kết quả `check`): `steps.<id>.output` và `session.checks` đọc từ đó.
   emitStepResult(emit, step.uses, sr, 'failed', result.output);
   finishStepRun(services, emit, sr, 'failed', { reason, ...(result.output !== undefined ? { output: result.output } : {}) });
-  let onFail = HALTING.has(reason) || reason === 'stuck' ? 'stop' : (step.on_fail ?? 'stop');
+  // Bước phụ (02 §3.7): lỗi nào của chính bước cũng không dừng session. `interrupted` là người hoặc app dừng, không phải lỗi của bước.
+  if (step.on_fail === 'ignore' && reason !== 'interrupted') return advance(services, emit, row, s.snap, step.id);
+  let onFail = HALTING.has(reason) || reason === 'stuck' || step.on_fail === 'ignore' ? 'stop' : (step.on_fail ?? 'stop');
   // Tiến trình AI chết là lỗi hệ thống như không khởi động được: chưa ai chấm thì không đi tiếp (F07 R3b).
   if (result.cutOff === 'died' && onFail === 'continue') onFail = 'stop';
   if (onFail === 'continue') return advance(services, emit, row, s.snap, step.id);

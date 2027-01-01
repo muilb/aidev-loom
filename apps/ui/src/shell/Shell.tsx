@@ -12,6 +12,7 @@ import { AuditKeyProvider } from './audit/AuditKeyProvider.tsx';
 import { IconBar } from './IconBar.tsx';
 import { EngineDownBanner } from './EngineDownBanner.tsx';
 import { InterruptedBanner } from './InterruptedBanner.tsx';
+import { OldDataBanner } from './OldDataBanner.tsx';
 import { useLayoutMode } from './layout-mode.ts';
 import { initialShellState, shellReducer, sidebarOf, type ShellState } from './layout-state.ts';
 import { useProjectWindowApi } from './project-window.ts';
@@ -92,6 +93,7 @@ export function Shell({ initialScreen, initialState, showIconLabels = false, onS
                 <RenderGuard area="banner">
                   <EngineDownBanner />
                   <AuditKeyBanner />
+                  {api.windowKind === 'main' ? <OldDataBanner /> : null}
                   {api.windowKind === 'main' ? <InterruptedBanner /> : null}
                 </RenderGuard>
                 {state.visited.map((id) => (

@@ -1,5 +1,5 @@
 # F02 — Tạo session: nhập yêu cầu, chọn workflow có sẵn
-Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; R9 định nghĩa tham số chính, §6 `budget?` khi duyệt F14, Owner duyệt cùng ngày; R6 thêm nhãn cảnh báo provider không bị giới hạn đọc (AC-06-18, T-06-50), Owner chốt 2026-12-23, duyệt khi merge PR; R6, R6b, R7, §5 hộp hai cột, Xem trước luôn mở, Owner chốt 2026-12-28 (issue #447, #690), chờ Owner duyệt câu chữ khi merge PR; R7 liên kết mở tab Checks khi repo chưa có `checks.yaml` (F08 R12, Phase 3), Owner chốt hướng 2026-12-29 (chat Claude Duet), chờ Owner duyệt câu chữ khi merge PR; R7b, AC-02-15 (bắt đầu từ một PR, F10 R17), chờ Owner duyệt khi gộp PR)   Phase: 1 (tối thiểu: chat), 2 (đầy đủ)   Liên quan: F04, F05, F14, 02 §3.2, §3.4, §3.9, §3.10
+Trạng thái: approved (Owner duyệt 2026-12-09; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; R9 định nghĩa tham số chính, §6 `budget?` khi duyệt F14, Owner duyệt cùng ngày; R6 thêm nhãn cảnh báo provider không bị giới hạn đọc (AC-06-18, T-06-50), Owner chốt 2026-12-23, duyệt khi merge PR; R6, R6b, R7, §5 hộp hai cột, Xem trước luôn mở, Owner chốt 2026-12-28 (issue #447, #690), chờ Owner duyệt câu chữ khi merge PR; R7 liên kết mở tab Checks khi repo chưa có `checks.yaml` (F08 R12, Phase 3), Owner chốt hướng 2026-12-29 (chat Claude Duet), chờ Owner duyệt câu chữ khi merge PR; R7b, AC-02-15 (bắt đầu từ một PR, F10 R17), chờ Owner duyệt khi gộp PR; R10, R10b–R10e, §5, §6, AC-02-16 đến AC-02-24 (gợi ý workflow, T-02-17), Owner chốt 2027-01-01 phần không hỏi khi đang chọn Chat, phần còn lại chờ Owner duyệt khi gộp PR)   Phase: 1 (tối thiểu: chat), 2 (đầy đủ)   Liên quan: F04, F05, F14, 02 §3.2, §3.4, §3.9, §3.10
 
 ## 1. Mục tiêu
 Tạo session nhanh:
@@ -65,9 +65,32 @@ Sau đó workflow **chạy tự động**, chỉ dừng ở các điểm cần n
 
   Đổi được ngay trong hộp thoại hoặc sau này (F01).
 - R10. **Gợi ý workflow bằng Jev** (phase 3, khi project bật Jev và bật "Gợi ý workflow", F12):
-  - Ngừng gõ yêu cầu 800 ms → hỏi điểm `workflow.route` (F14 §4.4). Câu hỏi là `choice` trên các workflow của project + `other`.
+  - Ngừng gõ yêu cầu 800 ms → hỏi điểm `workflow.route` (F14 §4.4), một câu `choice` trên các workflow ở R10d + `other`. Không gửi theo từng chữ.
   - `probabilities[workflow] ≥ 0.8` → hiện chip "Gợi ý: *Thực hiện một thay đổi* (0.91)" cạnh danh sách. Bấm chip mới đổi lựa chọn; **không** tự đổi workflow đang chọn, **không** tự bắt đầu.
-  - Jev không chắc, lỗi hoặc tắt → không hiện chip.
+  - Jev không chắc, lỗi hoặc tắt → không hiện chip. Workflow được gợi ý đang là workflow đã chọn → cũng không hiện.
+  - Bấm Bắt đầu không chờ Jev. Jev trả lời sau 3 giây, hoặc yêu cầu, project đã đổi trong lúc chờ → bỏ câu trả lời; lần hỏi đó vẫn được ghi và tính (R10c).
+  - Chip đang hiện thì gỡ ngay khi: sửa yêu cầu, đổi project, chuyển sang `chat`, đổi sang bắt đầu từ một PR, hay tắt gợi ý.
+- R10b. **Khi nào hỏi.** Phải đủ mọi điều sau; thiếu một điều thì không có byte nào được gửi. Engine tự kiểm lại mọi điều, trừ hai điều chỉ hộp thoại biết (bắt đầu từ PR, yêu cầu điền sẵn):
+  - project bật Jev, bật "Gợi ý workflow", và nhóm không cấm (`restrict.decisions`, 02 §12.1); máy có khoá Jev;
+  - Jev của project không ở chế độ chỉ ghi lại (`decisions.shadow`, F12 R19) và điểm `workflow.route` đang `active`: chế độ này không hiện kết quả, nên gửi chữ đi là vô ích;
+  - workflow đang chọn **không phải `chat`** (Owner chốt 2027-01-01): F14 R9 ghi chữ của Chat không gửi tới Jev, mà lúc này chưa biết người dùng định chat hay không. Đổi sang workflow khác → hỏi như vừa ngừng gõ. Lần đầu mở hộp ở một project thì `chat` được chọn sẵn (R3), nên người mới chỉ thấy gợi ý sau khi tự chọn workflow khác; dòng báo nói rõ điều này (R10e);
+  - bắt đầu từ branch base (R7b): bắt đầu từ một PR thì F10 R20 đã chọn sẵn workflow;
+  - người dùng đã tự gõ hoặc sửa ô Yêu cầu. Yêu cầu điền sẵn ("Chạy lại", mở từ chat, từ thẻ) chưa sửa thì không hỏi;
+  - yêu cầu có từ 10 ký tự trở lên, không tính khoảng trắng;
+  - có ít nhất hai workflow để chọn theo R10d.
+- R10c. **Trần số lần hỏi.** Tối đa 5 lần cho mỗi lần mở hộp thoại, hộp thoại đếm. Cùng project và cùng nội dung (bỏ khoảng trắng đầu, cuối) → dùng lại câu trả lời đã có, không gửi lại. Cả máy tối đa 200 lần mỗi ngày, engine đếm từ bảng `decisions`, cộng các lần đang chờ. **Đã gửi là tính**, kể cả khi bị huỷ, quá 3 giây, lỗi hay đóng hộp thoại: lần đó vẫn có bản ghi. Chạm trần → thôi gợi ý, mọi việc khác của hộp thoại vẫn bình thường.
+- R10d. **Gửi gì.** Chỉ gửi:
+  - nội dung ô Yêu cầu, tối đa 4 000 ký tự. Không gửi file đính kèm, tham số, tiêu đề, tên project hay đường dẫn repo; đường dẫn người dùng chèn bằng `@` là chữ của yêu cầu nên có đi theo;
+  - id, tên và mô tả (300 ký tự đầu) của các workflow chạy được ở project này. Workflow không có mô tả thì gửi tên. Workflow chưa tin cậy, bị che bởi nguồn khác, hoặc không nhận yêu cầu (`input.request: none`) thì không nằm trong câu hỏi;
+  - workflow có `id` là `other` cũng không nằm trong câu hỏi, vì `other` là phương án dành riêng của Jev (F14 R6). Nó vẫn chọn tay được, chỉ không được gợi ý.
+
+  Mọi chữ qua bộ che khoá (INV-12) **trước, rồi mới cắt** theo các độ dài trên, để không cắt đôi một khoá làm bộ che không nhận ra. Hơn 50 workflow → không hỏi, vì bỏ bớt phương án có thể làm gợi ý sai.
+- R10e. **Cho thấy và cho tắt.** Khi project bật Jev, không ở chế độ chỉ ghi lại và bật gợi ý, dưới ô Yêu cầu có một dòng nói đủ thứ được gửi (ô Yêu cầu; id, tên, mô tả của các workflow), gửi lúc nào, tới host nào và đã gửi mấy lần; không cần rê chuột mới thấy. Đang chọn `chat` → dòng này ghi không gửi gì, và chọn workflow khác thì được gợi ý.
+  - Engine trả lý do không gửi (`skipped`) → dòng này nói đúng lý do đó thay cho câu "app gửi…", cho tới lần hỏi sau gửi được hoặc cài đặt của project đổi. Các con số trong câu chữ lấy từ hằng số.
+  - Chưa có khoá Jev hoặc nhóm cấm Jev → nói ngay khi mở hộp và không hỏi, kể cả khi Xem trước chưa tải xong hoặc lỗi. Chưa biết hai điều này thì chưa hiện dòng báo và chưa gửi.
+  - Cạnh dòng có nút **"Tắt gợi ý"**: tắt gợi ý cho project, không tắt Jev, có hiệu lực ngay; câu đang chờ bị bỏ. Cùng một cài đặt với ô "Gợi ý workflow bằng Jev" ở Projects › Agent › Jev (F12 R19), lưu ở `projects.settings_json`, khoá **mới** `suggestWorkflow`, mặc định tắt. Bật lại ở màn Projects.
+  - Khoá cũ `workflowSuggest` đã lưu từ các bản trước **không còn tác dụng**: lúc bật nó, người dùng chưa được báo chữ gửi khi nào. Ai đã bật thì nay là tắt, và tự bật lại nếu muốn. Engine vẫn đọc được khoá cũ để không báo lỗi file, không chép sang khoá mới, không cần migration.
+  - Gợi ý đang tắt → hộp thoại y như khi không có tính năng này, không thêm dòng nào.
 - R11. Lịch sử: ô yêu cầu có `↑` gọi lại yêu cầu gần đây (lưu cục bộ 50 mục).
 
 ## 5. Giao diện
@@ -91,17 +114,46 @@ Sau đó workflow **chạy tự động**, chỉ dừng ở các điểm cần n
 └─────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
+Dòng báo và nút của R10e nằm giữa ô Yêu cầu và khung Workflow; chip nằm dưới ô lọc workflow:
+```
+│ Ngừng gõ 0,8 giây, app gửi ô Yêu cầu cùng id,    │
+│ tên, mô tả các workflow đã tin cậy tới Jev…      │
+│                                      [Tắt gợi ý] │
+│ Workflow  [lọc…]                                 │
+│ [Gợi ý: Thực hiện một thay đổi (0.91)]           │
+```
+
+| Chỗ | VI | JA |
+|---|---|---|
+| Dòng báo | Ngừng gõ {{seconds}} giây, app gửi ô Yêu cầu cùng id, tên, mô tả các workflow đã tin cậy tới Jev ({{host}}) để gợi ý. Khoá và mật khẩu nhận ra được sẽ được che. | 入力を {{seconds}} 秒止めると、「依頼内容」と信頼済みの各ワークフローの ID・名前・説明を Jev（{{host}}）に送信し、ワークフローを提案します。検出したキーやパスワードはマスクされます。 |
+| Đã gửi | Đã gửi {{count}}/{{max}} lần. | 送信済み：{{count}}/{{max}} 回 |
+| Đủ 5 lần | Đã gửi {{max}}/{{max}} lần, không gửi thêm cho tới khi mở lại hộp này. | 送信済み：{{max}}/{{max}} 回。このダイアログを開き直すまで送信しません。 |
+| Chạm trần ngày | Hôm nay đã hỏi Jev đủ {{max}} lần, không gợi ý thêm. | 本日の上限（{{max}} 回）に達したため、提案を停止しています。 |
+| Đang chọn Chat | Đang chọn Chat: không gửi gì tới Jev. Chọn workflow khác để được gợi ý. | Chat を選択中：Jev には何も送信しません。別のワークフローを選ぶと提案を受けられます。 |
+| Nhóm cấm Jev | Nhóm không cho project này dùng Jev, nên không gửi gì tới Jev. | チームの規定によりこのプロジェクトでは Jev を使えないため、Jev には何も送信しません。 |
+| Chưa có khoá Jev | Máy này chưa có khoá Jev nên không gửi gì. Xem cách đặt khoá ở Settings › Jev. | この PC に Jev のキーがないため、何も送信しません。設定方法は「設定 › Jev」で確認できます。 |
+| Quá ít workflow | Project này có dưới {{min}} workflow để gợi ý, nên không gửi gì tới Jev. | このプロジェクトには提案の対象になるワークフローが {{min}} 件以上ないため、Jev には何も送信しません。 |
+| Quá nhiều workflow | Project này có hơn {{max}} workflow, quá nhiều để gợi ý, nên không gửi gì tới Jev. | このプロジェクトのワークフローは {{max}} 件を超えていて提案できないため、Jev には何も送信しません。 |
+| Engine báo đang tắt | Gợi ý đang tắt ở project hoặc do nhóm, nên không gửi gì tới Jev. | プロジェクトまたはチームの設定で提案がオフのため、Jev には何も送信しません。 |
+| Engine báo chỉ ghi lại | Jev đang chỉ ghi lại nên không gợi ý, không gửi gì. | Jev は記録のみのため、提案も送信も行いません。 |
+| Nút tắt | Tắt gợi ý | 提案をオフにする |
+| Sau khi tắt | Đã tắt gợi ý cho project này. Bật lại ở Projects › Agent › Jev. | このプロジェクトの提案をオフにしました。「プロジェクト › エージェント › Jev」でオンに戻せます。 |
+| Chip | Gợi ý: {{title}} ({{p}}) | おすすめ：{{title}}（{{p}}） |
+
 ## 6. Dữ liệu và API
 - Query:
   - `workflow.list({projectId})` → `[{id, title, description, source, stepCount, input, params, overridden}]`
   - `workflow.get({id, projectId})`
   - `workflow.preview({id, projectId, params})` → bước, agent đã resolve, budget, mức cô lập, base, `warnings` (mã), `notices?` (lưu ý kèm chi tiết, R7; vắng = engine chưa điền), ràng buộc nhóm.
 - Command `session.create({workflowId, projectId?, request?, params, title?, base?: {kind: 'remote' | 'local', branch}, budget?: {tokens?, turns?, minutes?}, expectedWorkflow?: {source, hash}})` (`expectedWorkflow` = bản đã xem trước, bản sẽ chạy khác → `conflict` / `workflow_changed`, 02 §3.9; `budget` có trong contract từ Phase 1, engine validate ≤ trần app; ô nhập ở R6b từ Phase 2) → `{session}` hoặc lỗi `validation_failed` có `fieldErrors`.
+- Command `workflow.suggest({projectId, workflowId, request, dialog?})` (R10, Phase 3; `workflowId` = workflow đang chọn; `dialog` = một chuỗi cho mỗi lần mở hộp thoại) → `{suggestion: {workflowId, probability} | null, sent, skipped?}`. `sent`: đã gửi tới Jev hay chưa, để màn hình đếm; `skipped`: lý do không gửi (`disabled`, `shadow`, `chat`, `too_short`, `too_few`, `too_many`, `day_limit`, `no_key`). Là command vì có gửi dữ liệu ra ngoài và có ghi bản ghi. Không trả lỗi khi Jev lỗi: `suggestion: null`. Lần gọi mới huỷ lần đang chờ cùng `dialog`: engine chỉ có một kết nối cho mọi cửa sổ nên không tự biết lời gọi của cửa sổ nào.
+- `project.update` và cài đặt project có thêm khoá `suggestWorkflow` (không bắt buộc, vắng = tắt); `workflowSuggest` giữ trong contract nhưng engine không dùng.
+- Bản ghi của lần hỏi này: F14 R12.
 - Validate tham số là hàm thuần trong `contracts` (`validateSessionInput(workflow, {request, params})`), dùng chung UI + engine + CLI.
 - CLI: `aidev-cli run <workflowId> --project <path> --request "…" --param key=value` (cho test, CI).
 
 ## 7. Tiêu chí chấp nhận
-**Theo phase** (trace-check strict theo phase, 03 §2): Phase 1: AC 04, 06, 07, 08, 09, 11. Phase 2: AC 01, 02, 05, 12, 13, 14. Phase 3: AC 10, 15. Phase 4: AC 03.
+**Theo phase** (trace-check strict theo phase, 03 §2): Phase 1: AC 04, 06, 07, 08, 09, 11. Phase 2: AC 01, 02, 05, 12, 13, 14. Phase 3: AC 10, 15, 16–24. Phase 4: AC 03.
 
 - AC-02-01: Nhập yêu cầu "Thêm validate email", chọn `implement`, bấm Bắt đầu → session có `request` đúng, `workflowId = implement`, tiêu đề "Thêm validate email", workflow chạy tới bước đầu tiên mà không cần thao tác thêm.
 - AC-02-02: Workflow test `fix-ticket` có tham số `ticket` (`pattern: ^[A-Z]+-[0-9]+$`), nhập `abc` → lỗi ở trường `ticket`, nút Bắt đầu vô hiệu, không tạo session.
@@ -118,6 +170,15 @@ Sau đó workflow **chạy tự động**, chỉ dừng ở các điểm cần n
 - AC-02-13: Project "cần tin cậy lại" → nút Bắt đầu vô hiệu, lý do có link mở màn tin cậy lại.
 - AC-02-14: Trần token 2M, đặt budget 1M trong hộp Session mới → snapshot session có budget 1M; đặt 3M → lỗi tại trường budget, nút Bắt đầu vô hiệu, không tạo session.
 - AC-02-15: Đổi "Bắt đầu từ" sang một PR → danh sách PR, nội dung sẽ gửi và lý do khoá workflow hiện đúng F10 R17–R20, thao tác được chỉ bằng bàn phím; đổi về "Branch base" → yêu cầu, tham số đã nhập còn nguyên, không còn chữ nào của PR.
+- AC-02-16: Lần lượt: project tắt Jev, tắt gợi ý, nhóm cấm Jev, Jev ở chế độ chỉ ghi lại, chưa có khoá, bắt đầu từ PR, yêu cầu điền sẵn chưa sửa, yêu cầu 9 ký tự → gõ xong không có request nào tới Jev (kiểm bằng mock mạng).
+- AC-02-17: Đang chọn `chat`, gõ yêu cầu dài → không có request nào, dòng báo ghi không gửi gì và mời chọn workflow khác. Đổi sang `implement` → sau 800 ms có đúng một request.
+- AC-02-18: Gõ liên tục 20 chữ rồi dừng → một request. Sửa rồi trả về nội dung cũ → không hỏi lại. Lần thứ 6 trong cùng lần mở hộp → không gửi; mở lại hộp → gửi được. Đã hỏi 200 lần trong ngày, tính cả lần bị huỷ và lần đang chờ → không gửi.
+- AC-02-19: Yêu cầu dài 5 000 ký tự có chuỗi giống token nằm vắt qua ký tự thứ 4 000 → bản gửi đi đã che, tối đa 4 000 ký tự của yêu cầu; không có tên project, tham số, tiêu đề, file đính kèm hay workflow chưa tin cậy. Project có workflow `id: other` → không nằm trong câu hỏi, và không hiện chip khi Jev trả `other`.
+- AC-02-20: Bấm "Tắt gợi ý" khi đang chờ Jev → không hiện chip, lần gõ sau không có request, Jev của project vẫn bật, ô ở màn Projects cũng tắt.
+- AC-02-21: Một lần hỏi → đúng một dòng `decisions` không có session và một event, tính vào số dùng trong ngày; không dòng, event hay log nào chứa nội dung yêu cầu, không có file state. Jev trả lỗi có chép lại yêu cầu trong lời lỗi → bản ghi chỉ có mã lỗi. Mở chi tiết quyết định → ghi đã gửi nhưng không lưu.
+- AC-02-22: Đã gửi rồi sửa yêu cầu (lần hỏi bị huỷ), hoặc Jev trả lời sau 3 giây → không hiện chip, vẫn có đúng một bản ghi và số dùng trong ngày tăng một.
+- AC-02-23: Chip đang hiện → lần lượt sửa yêu cầu, đổi project, chuyển sang `chat`, đổi sang bắt đầu từ PR → chip mất ngay.
+- AC-02-24: Cài đặt lưu từ bản trước có `workflowSuggest: true` → mở bản mới: ô gợi ý tắt, gõ yêu cầu không có request nào, không có cảnh báo cài đặt hỏng. Bật lại → lưu `suggestWorkflow: true` và hỏi được.
 
 ## 8. Câu hỏi mở
 - (Đã chốt khi duyệt) Đặt budget trong hộp thoại: có, ở cột phải (R6), chỉ được thấp hơn hoặc bằng trần (R6b).

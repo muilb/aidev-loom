@@ -47,6 +47,7 @@
     "when": "Chỉ chạy khi",
     "goto": "trượt thì quay lại {{step}} · tối đa {{max}} lần",
     "continue": "trượt vẫn chạy tiếp",
+    "ignore": "bước phụ: hỏng thì bỏ qua, chạy tiếp",
     "reviewer": "Reviewer {{n}} ({{role}})"
   },
   "editor": {
@@ -188,6 +189,10 @@
       "fail_when_syntax": "Điều kiện fail_when viết chưa đúng. Ví dụ: output.structured.verdict == fail.",
       "fail_when_agent_only": "Chỉ bước agent không có loop mới dùng được fail_when.",
       "fail_when_needs_schema": "Bước có fail_when cần khai output_schema.",
+      "ignore_agent_only": "Chỉ bước agent không có loop mới dùng được on_fail: ignore.",
+      "ignore_no_writes": "Bước được ghi file không dùng được on_fail: ignore, vì hỏng giữa chừng thì file sửa dở sẽ đi tiếp.",
+      "ignore_no_fail_when": "Bước có fail_when không dùng được on_fail: ignore, vì kết quả chưa đạt sẽ bị bỏ qua.",
+      "notes_no_loop": "Bước agent có loop thì không dùng được notes.",
       "duplicate_step_id": "Có hai bước trùng id. Mỗi bước cần một id riêng.",
       "too_many_params": "Có quá nhiều tham số, tối đa {{params}}.",
       "loop_agent_only": "Chỉ bước agent mới dùng được loop.",
@@ -217,6 +222,7 @@
       "policy_manual": "Không tự viết bước policy: app tự thêm bước này trước khi mở PR.",
       "nested_fanout": "Workflow chạy trong fanout không được có bước fanout.",
       "goto_not_before": "goto phải trỏ tới một bước đứng trước bước này.",
+      "ignore_output_used": "Bước có on_fail: ignore có thể không có kết quả, mà bước “{{detail}}” lại dùng kết quả đó. Hãy bỏ phần dùng kết quả hoặc đổi on_fail.",
       "on_changes_not_before": "on_changes phải trỏ tới một bước đứng trước bước này.",
       "approval_when_not_params": "Điều kiện when của bước duyệt chỉ được dùng tham số (params).",
       "unknown_param": "Tham số này chưa khai báo trong params.",
@@ -253,7 +259,10 @@
       "fail_when_nullable": "Khoá này được phép để null nên fail_when chỉ so được với null.",
       "fail_when_value": "fail_when so với một giá trị mà output_schema không cho phép.",
       "findings_not_used": "Khoá findings trong output_schema khác khuôn của app nên không tách được từng lỗi.",
+      "notes_shape": "output_schema đã có khoá notes dạng khác nên không dùng được notes: true. Hãy đổi tên khoá đó, hoặc viết nó đúng khuôn ghi nhớ tạm.",
+      "notes_not_used": "Khoá notes trong output_schema khác khuôn ghi nhớ tạm của app nên sẽ không được lưu.",
       "changes_no_loop": "Bước agent có loop thì không dùng được changes.",
+      "summary_no_loop": "Bước agent có loop thì không dùng được summary.",
       "changes_needs_worktree": "changes cần worktree: hãy đặt workspace là worktree.",
       "changes_not_committed": "changes chỉ gồm phần đã commit, nhưng bước ghi file đứng trước chưa có git.commit theo sau.",
       "write_needs_worktree": "Có bước ghi file nên không đặt được workspace là none.",
@@ -588,6 +597,28 @@
     },
     "draft": "Soạn",
     "draftOne": "Soạn {{title}}",
+    "draftAgain": "Soạn lại",
+    "draftAgainOne": "Soạn lại {{title}}",
+    "skip": "Bỏ qua",
+    "skipOne": "Bỏ qua {{title}}",
+    "restore": "Đưa lại",
+    "restoreOne": "Đưa lại {{title}}",
+    "state": {
+      "todo": "Chưa soạn",
+      "draft": "Đang soạn",
+      "skipped": "Đã bỏ qua",
+      "saved": "Đã lưu",
+      "savedAs": "Đã lưu với id {{id}}"
+    },
+    "progressFailed": "Chưa đọc hay ghi được tiến độ của danh sách (mã {{code}}).",
+    "changedTitle": "File của kit đã đổi sau khi AI đọc.",
+    "fileNow": {
+      "changed": "{{file}}: nội dung đã đổi",
+      "missing": "{{file}}: không còn trong repo"
+    },
+    "changedHint": "Workflow đã lưu vẫn giữ nguyên. Đọc lại kit thì AI viết danh sách mới; làm tiếp thì dùng danh sách này với file hiện tại.",
+    "readAgain": "Đọc lại kit…",
+    "keepGoing": "Làm tiếp",
     "itemTooLong": "Mục này dựa vào quá nhiều file nên không gửi được trong một tin. Hãy nhờ AI tách mục này ra.",
     "checkFailed": "Chưa kiểm được file nguồn của danh sách (mã {{code}}).",
     "sending": "Đang gửi…",
@@ -607,7 +638,7 @@
       "shape": "Danh sách không đúng khuôn."
     },
     "message": {
-      "draft": "Soạn workflow \"{{title}}\" (id: {{id}}) theo danh sách vừa rồi. {{does}}",
+      "draft": "(id: {{id}}) Soạn workflow \"{{title}}\" theo danh sách vừa rồi. {{does}}",
       "attached": "Dựa vào file đính kèm: {{files}}.",
       "after": "Ghi trong mô tả của workflow: chạy sau {{ids}}, và cần kết quả gì từ đó."
     }

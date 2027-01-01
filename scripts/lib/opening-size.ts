@@ -16,6 +16,7 @@ export const DEFERRED = [
   'src/screens/workflows/ai-draft/WorkflowDraftView.tsx', // chỉ hiện khi bấm xem bản nháp workflow trong hội thoại
   'src/screens/workflows/ai-kit/KitAskDialog.tsx', // hộp "Nhờ AI đọc kit", chỉ khi bấm nút ở đầu chat
   'src/screens/workflows/ai-kit/KitListRow.tsx', // danh sách workflow của kit, chỉ ở chat đã nhờ AI đọc kit
+  'src/screens/sessions/steps/RoundList.tsx', // khối vòng, chỉ khi bật "Theo vòng" ở session có từ hai vòng
   'src/screens/pr-review/PostButton.tsx', // nút đăng nhận xét, chỉ có ở session bắt đầu từ PR đã kết thúc
   'src/screens/pr-review/markdown.ts', // chỉ chạy khi bấm chép nhận xét
 ];

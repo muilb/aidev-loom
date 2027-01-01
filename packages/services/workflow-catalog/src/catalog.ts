@@ -123,6 +123,7 @@ const PROBLEM_TEXT: Readonly<Record<string, string>> = {
   fail_when_unknown_key: 'fail_when trỏ tới khoá không có trong output_schema',
   fail_when_nullable: 'khoá này được phép null nên fail_when chỉ so được với null',
   fail_when_value: 'fail_when so với giá trị mà output_schema không cho phép',
+  notes_shape: 'output_schema đã có khoá notes dạng khác nên notes: true không thêm được, hãy đổi tên khoá đó hoặc viết đúng khuôn ghi nhớ',
   pr_without_check: 'git.pr cần ít nhất một bước check hoặc review đứng trước',
 };
 

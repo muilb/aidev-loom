@@ -1,0 +1,17 @@
+{
+  "name": "@aidev/service-session-rounds",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Read model từng vòng của session: vì sao mở vòng, agent nhận vấn đề gì, commit nào, kết quả ra sao. Tách từ service-session-views theo ADR-044.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@aidev/contracts": "workspace:*",
+    "@aidev/kernel": "workspace:*"
+  }
+}

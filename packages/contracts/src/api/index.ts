@@ -12,10 +12,12 @@ import { humanCommands, humanQueries } from './human.ts';
 import type { Endpoint } from './endpoint.ts';
 import type { Topic } from './envelope.ts';
 import { memoryCommands, memoryQueries } from './memory.ts';
+import { memoryNoteCommands, memoryNoteQueries } from './memory-notes.ts';
 import { prFeedbackCommands, prFeedbackQueries } from './pr-feedback.ts';
 import { prReviewPostCommands, prReviewPostQueries } from './pr-review-post.ts';
 import { prSourceQueries } from './pr-source.ts';
 import { projectCommands, projectQueries } from './project.ts';
+import { iterationQueries } from './iterations.ts';
 import { reviewQueries } from './review.ts';
 import { repoOutlineQueries } from './repo-outline.ts';
 import { roleCommands, roleQueries } from './roles.ts';
@@ -25,6 +27,8 @@ import type { TopicEvent } from './topics.ts';
 import { workflowQueries } from './workflow.ts';
 import { workflowEditCommands, workflowEditQueries } from './workflow-edit.ts';
 import { workflowKitCommands, workflowKitQueries } from './workflow-kit.ts';
+import { workflowKitStateCommands, workflowKitStateQueries } from './workflow-kit-state.ts';
+import { workflowSuggestCommands } from './workflow-suggest.ts';
 import { workflowTrustCommands, workflowTrustQueries } from './workflow-trust.ts';
 
 /** Command: đổi trạng thái (đi qua kernel, trong transaction — INV-03). */
@@ -37,12 +41,15 @@ export const ENGINE_COMMANDS = {
   ...appCommands,
   ...decisionCommands,
   ...memoryCommands,
+  ...memoryNoteCommands,
   ...humanCommands,
   ...auditCommands,
   ...roleCommands,
   ...workflowTrustCommands,
   ...workflowEditCommands,
   ...workflowKitCommands,
+  ...workflowKitStateCommands,
+  ...workflowSuggestCommands,
   ...boardCommands,
   ...prFeedbackCommands,
   ...prReviewPostCommands,
@@ -54,6 +61,7 @@ export const ENGINE_QUERIES = {
   ...sessionQueries,
   ...sessionRunQueries,
   ...humanQueries,
+  ...iterationQueries,
   ...reviewQueries,
   ...chatQueries,
   ...projectQueries,
@@ -62,10 +70,12 @@ export const ENGINE_QUERIES = {
   ...workflowTrustQueries,
   ...workflowEditQueries,
   ...workflowKitQueries,
+  ...workflowKitStateQueries,
   ...repoOutlineQueries,
   ...appQueries,
   ...decisionQueries,
   ...memoryQueries,
+  ...memoryNoteQueries,
   ...auditQueries,
   ...roleQueries,
   ...boardQueries,

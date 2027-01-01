@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { PR_CONTENT_LIMITS, REDACTED } from '@aidev/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
-import { type PrCommandRequest, createProcessRunner, runPrCommand } from '../src/index.ts';
+import { type PrCommandRequest, createProcessRunner, prEnvPresent, runPrCommand } from '../src/index.ts';
 import { CHAIN, killAll, readPids, tempDir, waitDead, waitPids } from './helpers.ts';
 
 const URL_OK = 'https://git.example.test/team/app/-/merge_requests/12';
@@ -68,11 +68,11 @@ describe('runPrCommand: thành công (AC-10-24)', () => {
 
   it('env: chỉ biến trong passEnv tới được lệnh', async () => {
     process.env['AIDEV_T1027_SECRET'] = 'không được thấy';
-    process.env['AIDEV_T1027_OK'] = 'được';
+    process.env['AIDEV_T1027_OK'] = 'được thấy';
     try {
       const t = make(SEE, [], { passEnv: ['AIDEV_T1027_OK'] });
       await t.run();
-      expect(seen(t.worktree).env).toEqual({ ok: 'được' });
+      expect(seen(t.worktree).env).toEqual({ ok: 'được thấy' });
     } finally {
       delete process.env['AIDEV_T1027_SECRET'];
       delete process.env['AIDEV_T1027_OK'];
@@ -150,17 +150,6 @@ describe('runPrCommand: stderr (INV-12)', () => {
     expect(r).toEqual({ status: 'failed', reason: 'command_no_url', stderrTail: `GITLAB_TOKEN=${REDACTED} https://${REDACTED}@host/x ${REDACTED}` });
   });
 
-  it('lệnh in lại giá trị biến được truyền thêm, không kèm tên biến → vẫn bị che; giá trị quá ngắn thì giữ câu chữ', async () => {
-    Object.assign(process.env, { AIDEV_T1027_KEY: 'giatri-rieng-123', AIDEV_T1027_FLAG: '1' });
-    try {
-      const r = await make(print('', 'từ chối giatri-rieng-123 ở lần 1', 1), [], { passEnv: ['AIDEV_T1027_KEY', 'AIDEV_T1027_FLAG'] }).run();
-      expect(r).toEqual({ status: 'failed', reason: 'command_failed', stderrTail: `từ chối ${REDACTED} ở lần 1` });
-    } finally {
-      delete process.env['AIDEV_T1027_KEY'];
-      delete process.env['AIDEV_T1027_FLAG'];
-    }
-  });
-
   it('stderr dài → chỉ giữ phần cuối, không quá 2 KB theo byte UTF-8; stdout dài vẫn đọc được URL cuối', async () => {
     const long = await make(print('', `đầu${'語'.repeat(5000)}cuối`, 1)).run();
     const tail = long.status === 'failed' ? (long.stderrTail ?? '') : '';
@@ -172,6 +161,52 @@ describe('runPrCommand: stderr (INV-12)', () => {
 
   it('output vượt trần 10 MB → command_failed', async () => {
     expect(await make("const s='y'.repeat(1<<20);setInterval(()=>process.stdout.write(s),1)").run()).toEqual({ status: 'failed', reason: 'command_failed' });
+  });
+});
+
+describe('runPrCommand: biến ở pr.env (T-10-52, AC-10-66, AC-10-68)', () => {
+  const KEY = 'AIDEV_T1052_KEY';
+  const VALUE = 'giá/trị+riêng 123';
+  const LOW = encodeURIComponent(VALUE).replace(/%[0-9A-F]{2}/g, (h) => h.toLowerCase());
+  afterEach(() => {
+    for (const n of [KEY, 'AIDEV_T1052_SHORT']) Reflect.deleteProperty(process.env, n);
+  });
+
+  it.each([['nguyên văn', VALUE], ['mã hoá URL', encodeURIComponent(VALUE)], ['mã hoá URL chữ thường', LOW], ['base64', Buffer.from(VALUE).toString('base64')]])('lệnh in giá trị ra stderr, %s → bị che', async (_name, shown) => {
+    process.env[KEY] = VALUE;
+    const r = await make(print('', `từ chối ${shown} ở lần 1`, 1), [], { passEnv: [KEY] }).run();
+    expect(r).toEqual({ status: 'failed', reason: 'command_failed', stderrTail: `từ chối ${REDACTED} ở lần 1` });
+  });
+
+  it.each([['nguyên văn', 'khoarieng-123', 'khoarieng-123'], ['mã hoá URL', VALUE, encodeURIComponent(VALUE)], ['mã hoá URL chữ thường', VALUE, LOW], ['mã hoá cả chữ thường', 'khoarieng-123', '%6bhoarieng-123']])('link có giá trị, %s → bỏ link', async (_name, value, shown) => {
+    process.env[KEY] = value;
+    expect(await make(print(`${URL_OK}?t=${shown}\n`), [], { passEnv: [KEY] }).run()).toEqual({ status: 'failed', reason: 'command_no_url' });
+  });
+
+  it('giá trị nằm vắt qua chỗ cắt 2 KB vẫn bị che', async () => {
+    process.env[KEY] = 'khoarieng-123';
+    const r = await make(print('', `khoarieng-123${'x'.repeat(PR_CONTENT_LIMITS.stderrTail - 5)}`, 1), [], { passEnv: [KEY] }).run();
+    expect(JSON.stringify(r)).not.toMatch(/eng-123/);
+  });
+
+  it('AC-10-70: biến là tên máy chủ của `origin` → vẫn nhận link', async () => {
+    process.env[KEY] = 'git.example.test';
+    expect(await make(print(`${URL_OK}\n`), [], { passEnv: [KEY], origin: 'https://git.example.test/team/app' }).run()).toEqual({ status: 'created', url: URL_OK });
+  });
+
+  it('quá hạn giữa lúc in giá trị → đoạn đã in bị che', async () => {
+    process.env[KEY] = 'khoarieng-123';
+    const script = "process.stderr.write('đang gửi khoarieng-1');setInterval(()=>{},1000);";
+    expect(await make(script, [], { passEnv: [KEY], timeoutMs: 5_000 }).run()).toEqual({ status: 'failed', reason: 'command_timeout', stderrTail: `đang gửi ${REDACTED}` });
+  });
+
+  it('biến thiếu, quá ngắn để che hoặc bị app cấm → không truyền, lệnh vẫn chạy; lệnh lỗi thì nêu tên', async () => {
+    Object.assign(process.env, { [KEY]: 'khoarieng-123', AIDEV_T1052_SHORT: 'abc' });
+    const env = [KEY, 'AIDEV_T1052_SHORT', 'AIDEV_T1052_NONE'];
+    const show = `process.stderr.write(JSON.stringify(Object.keys(process.env).filter((n)=>/T1052/i.test(n))));process.exitCode=1`;
+    expect(await make(show, [], { passEnv: env, neverPassEnv: [KEY.toLowerCase()] }).run()).toEqual({ status: 'failed', reason: 'command_failed', stderrTail: '[]', missingEnv: env });
+    expect(await make(print(`${URL_OK}\n`), [], { passEnv: env }).run()).toEqual({ status: 'created', url: URL_OK });
+    expect(env.map(prEnvPresent)).toEqual([true, false, false]);
   });
 });
 

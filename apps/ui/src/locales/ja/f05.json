@@ -47,6 +47,7 @@
     "when": "実行条件",
     "goto": "失敗したら {{step}} に戻る · 最大 {{max}} 回",
     "continue": "失敗しても続行",
+    "ignore": "補助ステップ: 失敗してもスキップして続行",
     "reviewer": "レビュアー{{n}}（{{role}}）"
   },
   "editor": {
@@ -188,6 +189,10 @@
       "fail_when_syntax": "fail_when の条件の書き方が正しくありません。例: output.structured.verdict == fail",
       "fail_when_agent_only": "fail_when を使えるのは loop のない agent ステップだけです。",
       "fail_when_needs_schema": "fail_when を使うステップには output_schema が必要です。",
+      "ignore_agent_only": "on_fail: ignore を使えるのは loop のない agent ステップだけです。",
+      "ignore_no_writes": "ファイルを書き込むステップでは on_fail: ignore を使えません。途中で失敗すると、編集途中のファイルのまま続行してしまうためです。",
+      "ignore_no_fail_when": "fail_when のあるステップでは on_fail: ignore を使えません。不合格の結果が無視されるためです。",
+      "notes_no_loop": "loop のある agent ステップでは notes を使えません。",
       "duplicate_step_id": "同じ ID のステップがあります。ステップごとに別の ID を付けてください。",
       "too_many_params": "パラメーターが多すぎます。最大 {{params}} 個です。",
       "loop_agent_only": "loop を使えるのは agent ステップだけです。",
@@ -217,6 +222,7 @@
       "policy_manual": "policy ステップは書かないでください。PR を作成する前にアプリが自動で追加します。",
       "nested_fanout": "fanout の中で動くワークフローには fanout ステップを入れられません。",
       "goto_not_before": "goto には、このステップより前のステップを指定してください。",
+      "ignore_output_used": "on_fail: ignore のステップは結果が残らないことがありますが、ステップ「{{detail}}」がその結果を使っています。結果を使わないようにするか、on_fail を変更してください。",
       "on_changes_not_before": "on_changes には、このステップより前のステップを指定してください。",
       "approval_when_not_params": "承認ステップの when で使えるのはパラメーター（params）だけです。",
       "unknown_param": "このパラメーターは params で宣言されていません。",
@@ -253,7 +259,10 @@
       "fail_when_nullable": "この項目は null を許可しているため、fail_when では null とだけ比べられます。",
       "fail_when_value": "fail_when で比べている値は output_schema で許可されていません。",
       "findings_not_used": "output_schema の findings がアプリの形式と異なるため、指摘ごとに分けられません。",
+      "notes_shape": "output_schema に別の形式の notes があるため、notes: true を使えません。その項目の名前を変えるか、一時メモの形式に合わせてください。",
+      "notes_not_used": "output_schema の notes がアプリの一時メモの形式と異なるため、保存されません。",
       "changes_no_loop": "loop のある agent ステップでは changes を使えません。",
+      "summary_no_loop": "loop のある agent ステップでは summary を使えません。",
       "changes_needs_worktree": "changes には worktree が必要です。workspace を worktree にしてください。",
       "changes_not_committed": "changes に含まれるのはコミット済みの変更だけですが、前の書き込みステップの後に git.commit がありません。",
       "write_needs_worktree": "ファイルに書き込むステップがあるため、workspace を none にはできません。",
@@ -588,6 +597,28 @@
     },
     "draft": "下書き",
     "draftOne": "{{title}} を下書き",
+    "draftAgain": "下書きし直す",
+    "draftAgainOne": "{{title}} を下書きし直す",
+    "skip": "スキップ",
+    "skipOne": "{{title}} をスキップ",
+    "restore": "一覧に戻す",
+    "restoreOne": "{{title}} を一覧に戻す",
+    "state": {
+      "todo": "未作成",
+      "draft": "下書き中",
+      "skipped": "スキップ済み",
+      "saved": "保存済み",
+      "savedAs": "保存済み（id: {{id}}）"
+    },
+    "progressFailed": "一覧の進み具合を読み書きできませんでした（コード {{code}}）。",
+    "changedTitle": "AI が読んだ後に、キットのファイルが変わりました。",
+    "fileNow": {
+      "changed": "{{file}}：内容が変わりました",
+      "missing": "{{file}}：リポジトリにありません"
+    },
+    "changedHint": "保存済みのワークフローはそのままです。キットを読み直すと、AI が新しい一覧を作ります。続ける場合は、この一覧を今のファイルで使います。",
+    "readAgain": "キットを読み直す…",
+    "keepGoing": "続ける",
     "itemTooLong": "この項目は元のファイルが多すぎて、1 回のメッセージで送信できません。AI に項目の分割を依頼してください。",
     "checkFailed": "一覧の元のファイルを確認できません（{{code}}）。",
     "sending": "送信中…",
@@ -607,7 +638,7 @@
       "shape": "一覧の形式が正しくありません。"
     },
     "message": {
-      "draft": "先ほどの一覧から、ワークフロー「{{title}}」（id: {{id}}）を下書きしてください。{{does}}",
+      "draft": "(id: {{id}}) 先ほどの一覧から、ワークフロー「{{title}}」を下書きしてください。{{does}}",
       "attached": "元にする添付ファイル: {{files}}",
       "after": "ワークフローの説明に、{{ids}} の後に実行することと、そこから必要な結果を書いてください。"
     }

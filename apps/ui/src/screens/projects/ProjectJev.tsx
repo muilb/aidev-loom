@@ -84,13 +84,13 @@ export function ProjectJev({ project, config }: { project: Project; config: UseQ
   const [asking, setAsking] = useState<DecisionProfile | null>(null);
   if (config.isPending || settings.isPending) return <p role="status">{t('common:status.loading')}</p>;
 
-  const { decisions, workflowSuggest } = project.settings;
+  const { decisions, suggestWorkflow = false } = project.settings;
   const team = config.data?.teamConstraints;
   const locked = team !== undefined && isTeamLocked(team, 'decisions');
   const on = decisions.mode === 'on' && !locked;
   const profile = settings.data ? (settings.data.decisions ?? DEFAULT_DECISIONS_APP_SETTINGS).profile : null;
   const unknown = !config.data || config.data.problems?.some((p) => configFileOf(p.file) === CONFIG_FILES.project) === true;
-  const save = (patch: { decisions?: { mode?: 'on' | 'off'; shadow?: boolean }; workflowSuggest?: boolean }) => update.mutate({ projectId: project.id, settings: patch });
+  const save = (patch: { decisions?: { mode?: 'on' | 'off'; shadow?: boolean }; suggestWorkflow?: boolean }) => update.mutate({ projectId: project.id, settings: patch });
   /** Host trong hộp xác nhận phải là host sẽ nhận: cửa sổ khác có thể vừa đổi profile. */
   const askEnable = async () => {
     update.reset();
@@ -100,8 +100,8 @@ export function ProjectJev({ project, config }: { project: Project; config: UseQ
   const to = profile && { host: JEV_HOSTS[profile], profile: t(`jev.profile.${profile}`) };
   return (
     <fieldset className="pj-plain" aria-label={t('projects.agent.jev.title')} disabled={locked || update.isPending}>
-      {team && (
-        <TeamLocked team={team} item="decisions">
+      {config.data && (
+        <TeamLocked config={config.data} item="decisions">
           {decisions.mode === 'on' && t('projects.security.lockedUnscopedIgnored')}
         </TeamLocked>
       )}
@@ -118,11 +118,11 @@ export function ProjectJev({ project, config }: { project: Project; config: UseQ
         label={t('projects.agent.jev.suggest')}
         hint={
           <>
-            {t('projects.agent.jev.suggestHint')} <span className="pj-warn">{t('projects.agent.jev.suggestNotYet')}</span>
+            {t('projects.agent.jev.suggestHint')} {decisions.shadow && <span className="pj-warn">{t('projects.agent.jev.suggestShadow')}</span>}
           </>
         }
-        checked={workflowSuggest}
-        onToggle={() => save({ workflowSuggest: !workflowSuggest })}
+        checked={suggestWorkflow}
+        onToggle={() => save({ suggestWorkflow: !suggestWorkflow })}
       />
       <SaveStatus update={update} />
       <EnableConfirm project={project} profile={asking} onClose={() => setAsking(null)} onConfirm={() => save({ decisions: { mode: 'on' } })} />

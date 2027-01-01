@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createGhLoginReader, createRepoInspector, sweepDiffStores } from '@aidev/adapter-git';
-import { MEMORY_DB, acquireEngineLock, openStore } from '@aidev/adapter-store';
+import { MEMORY_DB, acquireEngineLock, copyBeforeUpgrade, openStore } from '@aidev/adapter-store';
 import { API_VERSION, type AuditKeyStatus, type AuditKeyring, type DecisionProvider, type DomainEventView } from '@aidev/contracts';
 import type { JevOptions } from '@aidev/decision-jev';
 import {
@@ -30,18 +30,20 @@ import { createEngineRuntime, type EngineGit } from './runtime.ts';
 import type { SnapshotServices } from './snapshots.ts';
 import { builtInWorkflowsDir, yamlWorkflowSource } from './workflows.ts';
 import { workspacePrecheckPort } from './workspace-precheck.ts';
-import { attachMemory } from './memory-tree.ts';
+import { attachProjectMemory } from './memory-notes.ts';
 import { engineCatalog } from './project-workflows.ts';
 import { userWorkflowTrust } from './user-workflow-trust.ts';
 import { watchedUserWorkflows } from './user-workflows-watch.ts';
+import { prCleanCopy, startPin } from './pr-clean-copy.ts';
 import { withPrCommand } from './pr-command.ts';
-import { originUrl, sessionGitPort } from './session-git.ts';
+import { sessionGitPort, sessionOrigin } from './session-git.ts';
 import { type CheckedWorkflowFiles, checkedWorkflowFiles } from './workflow-trust.ts';
 import { pendingConfigStore } from './pending-config.ts';
 import { sessionWorktreePort } from './worktrees.ts';
 import { selfTestPort } from './self-test.ts';
 import type { StationKeyPort } from './station-key.ts';
 import { ANCHORS_FILE, handlerRegistrars } from './registrars.ts';
+import { summaryGateway } from './session-summary.ts';
 
 export { ANCHORS_FILE, HANDLER_REGISTRARS, handlerRegistrars, registerAppHandlers, type RegistrarDeps } from './registrars.ts';
 
@@ -64,6 +66,8 @@ export function diagnosticsOptions(aidevHome: string, appVersion: string | undef
 }
 
 export const DB_FILE = 'aidev.db';
+/** Bản chép dữ liệu trước mỗi lần nâng cấu trúc (F16 R32). */
+export const BACKUP_DIR = 'backup';
 /** Khoá một engine mỗi thư mục dữ liệu, cạnh DB (01 §5.1). */
 const LOCK_FILE = 'engine.lock';
 
@@ -163,11 +167,28 @@ function prepareHome(home: string): void {
   void sweepDiffStores();
 }
 
+type HomeOptions = Pick<EngineOptions, 'aidevHome' | 'dbFile' | 'lockWaitMs' | 'now' | 'onError'>;
+function lockHome(opts: HomeOptions) {
+  const file = opts.dbFile ?? path.join(opts.aidevHome, DB_FILE);
+  return { file, lock: file === MEMORY_DB ? null : acquireEngineLock(path.join(path.dirname(file), LOCK_FILE), opts.lockWaitMs) };
+}
+
+/** Chép dữ liệu nếu `startEngine` sắp nâng cấu trúc của nó (F16 R32). App gọi trước `startEngine`; aidev-cli và test thì không. */
+export async function keepOldData(opts: HomeOptions): Promise<'none' | 'made' | 'failed'> {
+  const { file, lock } = lockHome(opts);
+  if (!lock) return 'none';
+  try {
+    const dir = path.join(path.dirname(file), BACKUP_DIR);
+    return await copyBeforeUpgrade({ file, dir, now: (opts.now ?? Date.now)(), onError: opts.onError ?? (() => undefined) });
+  } finally {
+    lock.release();
+  }
+}
+
 /** Khoá thư mục dữ liệu rồi mới mở DB: engine thứ hai không được tới migration hay `recover()` (01 §7.2, T-16-38). */
 function openHome(opts: EngineOptions): { db: KernelServices['db']; closeDb(): void } {
   prepareHome(opts.aidevHome);
-  const file = opts.dbFile ?? path.join(opts.aidevHome, DB_FILE);
-  const lock = file === MEMORY_DB ? null : acquireEngineLock(path.join(path.dirname(file), LOCK_FILE), opts.lockWaitMs);
+  const { file, lock } = lockHome(opts);
   try {
     const db = openStore(file);
     return { db, closeDb: () => (db.close(), lock?.release()) };
@@ -208,19 +229,19 @@ export function startEngine(opts: EngineOptions): Engine {
     // `ctx.checks` thật (T-08-05): runner check + làm sạch cây ghim gitDir của worktree, bọc kiểm tin cậy, `prepare` ngoài cùng.
     const checks = config && git?.workspace && worktrees ? checksWiring({ services, aidevHome: opts.aidevHome, config, workspace: git.workspace, worktrees, git: git.git, onError }) : undefined;
     const wired = config ? sessionConfigWiring(services, config, appVersion, checks?.base, git ? { git: git.git, store: createPluginStore(opts.aidevHome), onError, promptFile: workflow.promptFile, assertCommands: workflow.assertCommands } : undefined) : undefined;
-    const sessionGit = git?.workspace && wired && checks ? withPrCommand(sessionGitPort({ git: git.git, mutex: git.mutex, gh: git.gh, appVersion }), { trust: wired.trust, cleanSession: checks.cleanSession, remoteUrl: (at) => originUrl(git.git, at) }) : undefined;
+    const sessionGit = git?.workspace && wired && checks ? withPrCommand(sessionGitPort({ git: git.git, mutex: git.mutex, gh: git.gh, appVersion }), { trust: wired.trust, cleanSession: checks.cleanSession, origin: (at) => sessionOrigin(git.git, at), startPin: (id) => startPin(db, id), cleanCopy: prCleanCopy(git.git, opts.aidevHome), neverPassEnv: () => diagnostics.secretEnvKeys ?? [] }) : undefined;
     const sessionConfig = wired && checks ? checks.withPrepare(wired) : wired;
     const projectAgents = projectAgentConfig(services, { config, appVersion, onError });
-    const runtime = withWorkflowRoleCheck(createEngineRuntime({ services, home: opts.aidevHome, providers, onError, projectGate, worktrees, sessionGit, sessionConfig, projectAgents, readScope: effectiveReadScope(services, config), ...ports }), services, projectAgents);
+    const runtime = withWorkflowRoleCheck(createEngineRuntime({ services, home: opts.aidevHome, providers, onError, projectGate, worktrees, sessionGit, sessionConfig, projectAgents, readScope: effectiveReadScope(services, config), summary: (at) => summaryGateway({ db, git: git?.git, onError }, at), ...ports }), services, projectAgents);
     decisions.attach(runtime);
-    if (git) attachMemory(runtime, { git: git.git, db, aidevHome: opts.aidevHome, onError });
+    attachProjectMemory(runtime, { services, git: git?.git, aidevHome: opts.aidevHome, onError });
     runtime.review = opts.review ?? withDecideOutput(createReviewPort({ services, decisions: decisions.recorder }), services.db);
     // `.aidev/roles.yaml` đổi `base` của vai trò cấp app → `session.create` lỗi `validation_failed` (AC-12-21, T-12-19).
     if (config) runtime.agents = withProjectRoleCheck(runtime.agents, services, projectRolesReader(services, { config }));
     attachRuntime(services, runtime);
     // Việc cần dừng khi tắt engine (job nền của service-audit, F13 R4: job dở bị bỏ).
     const closers: (() => void)[] = [workflow.stopWatch, () => closing.abort()];
-    for (const register of opts.registrars ?? handlerRegistrars({ ...ports, beforeGit: worktrees?.beforeGit, diagnostics, decisions: decisions.register, selfTest: checks && git?.workspace ? selfTestPort({ git: git.git, mutex: git.mutex, workspace: git.workspace, aidevHome: opts.aidevHome, checks }) : undefined, guardTest: (r) => registerGuardTestHandler(r, runtime, wired?.guardTest), stationKey: opts.stationKey, onError, dispatch: host.dispatch, onClose: (stop) => closers.push(stop) })) register(host.router);
+    for (const register of opts.registrars ?? handlerRegistrars({ ...ports, beforeGit: worktrees?.beforeGit, diagnostics, decisions: decisions.register, suggest: decisions.suggest, selfTest: checks && git?.workspace ? selfTestPort({ git: git.git, mutex: git.mutex, workspace: git.workspace, aidevHome: opts.aidevHome, checks }) : undefined, guardTest: (r) => registerGuardTestHandler(r, runtime, wired?.guardTest), stationKey: opts.stationKey, onError, dispatch: host.dispatch, onClose: (stop) => closers.push(stop) })) register(host.router);
     closers.push(decisions.start());
     // Push ban đầu `slots` lấy số liệu thật của scheduler (A) khi bộ máy session đã bật (02 §11).
     const sessions = sessionEngine(host.router);

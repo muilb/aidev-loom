@@ -147,17 +147,21 @@ Chi tiết:
 
 | Đường | Dùng để |
 |---|---|
-| `GET /v1/hello` | Phiên bản kết nối, tên trạm; so phiên bản trước mọi việc khác (R33) |
+| `GET /v1/hello` | Phiên bản kết nối, tên trạm, `features` (phần trạm có thêm mà không đổi phiên bản, ví dụ `notes`; vắng = trạm cũ); so phiên bản trước mọi việc khác (R33) |
 | `POST /v1/join` | Đổi mã mời lấy khoá máy |
 | `GET /v1/projects`, `GET /v1/projects/:id/board` | Danh sách project (trả thẳng một mảng); ảnh chụp cả bảng kèm số thứ tự cuối |
 | `GET /v1/projects/:id/changes?after=<số>` | App giữ kết nối này mở, trạm đẩy từng thay đổi (Server-Sent Events): mỗi thay đổi một dòng `data: <StationChange dạng JSON>` rồi một dòng trống. 20 giây một nhịp, là dòng bắt đầu bằng `:`; quá 45 giây không có gì thì app coi là mất nối |
-| `GET /v1/cards/:id/log?historyAfter=<số>` | Bình luận và lịch sử của một thẻ, tối đa 500 dòng mỗi loại. Không có `historyAfter`: các dòng mới nhất. Có thì không kèm bình luận, lịch sử là 500 dòng ngay sau số đó, cũ trước mới sau; app đọc tiếp tới khi nhận ít hơn 500 dòng. Số sai → `invalid_input` |
+| `GET /v1/cards/:id/log?historyAfter=<số>` | Bình luận và lịch sử của một thẻ, tối đa 500 dòng mỗi loại. Không có `historyAfter`: các dòng mới nhất. Có thì không kèm bình luận, lịch sử là 500 dòng ngay sau số đó, cũ trước mới sau; app đọc tiếp tới khi nhận ít hơn 500 dòng, tối đa 20 lần; hết 20 lần thì coi như không thấy hết và phải nhận lại (T-17-73). Số sai → `invalid_input` |
 | `POST /v1/commands` | Mọi lệnh ghi: `{commandId, name, input, expectedRev?, claimToken?}` |
+| `POST /v1/notes/commands` | Lệnh về ghi nhớ (`station-notes.ts`, R50–R52): `note.add`, `note.save`, `note.want`, `notes.decide`, `lessons.begin`, `lessons.end`. Trả 200 cả khi từ chối, kèm bản hiện tại của các ghi nhớ trong lệnh |
+| `GET /v1/sprints/:id/notes`, `GET /v1/notes/:id/log` | Ghi nhớ của một sprint (tối đa 500), số ghi nhớ bị bỏ vì đã đủ, lúc đóng sprint; lịch sử của một ghi nhớ |
 
 - **Gửi lại không làm hai lần:** trạm nhớ kết quả theo cặp máy + `commandId`; cùng máy gửi lại cùng mã thì nhận đúng kết quả cũ (R25). Kết quả chỉ trả cho máy đã gửi lệnh.
 - **Hai người cùng sửa:** lệnh sửa thẻ mang `expectedRev`; khác số bản hiện tại → từ chối kèm bản mới (R28).
 - **Khôi phục bản sao lưu:** trạm có một mã đợt dữ liệu, đổi mỗi lần khôi phục. App thấy mã khác → bỏ bản sao, tải lại cả bảng (R32).
 - **Trường được gửi:** mỗi lệnh có schema kín (`strictObject`). `outgoing.ts` là chỗ duy nhất tạo nội dung gửi đi, che secret rồi kiểm schema (INV-23).
+- **Ghi nhớ đi đường riêng** (R50): không có trong ảnh chụp bảng hay dòng thay đổi. Có ghi nhớ vừa đổi thì luồng `changes` có thêm dòng `event: notes`; app cũ chỉ đọc dòng `data:` nên bỏ qua, app mới thì tải lại danh sách.
+- **Tạo PR bài học một lần** (R52): máy sắp tạo PR gửi `lessons.begin`, trạm giữ việc đó cho máy này 15 phút; xong gửi `lessons.end` kèm link, hoặc không có link để nhường máy khác. Câu trả lời của `lessons.begin` có bản hiện tại của các ghi nhớ: app dựng lại và so mã băm (F15 R39) với đúng bản đó. Từ lúc này máy khác không sửa được bài học tới khi hết giữ.
 - Không dùng thư viện WebSocket hay HTTP: `node:https` đủ cho cả hai phía.
 
 ### 5.2 Bảng dữ liệu
@@ -170,6 +174,7 @@ Chi tiết:
   **Migration 010** (T-17-66) thêm `board_accept.station_epoch`, `station_seq` NULL: bảng của trạm lúc nhận, để so với lịch sử thẻ xem thẻ có bị trả lại sau đó không (R11).
   Lần nhận từ trước migration này không có số đó nên phải nhận lại một lần. Để sau: `GET /v1/cards/:id/log` chưa có cách lấy riêng lịch sử, nên mỗi lần bắt đầu thẻ app tải cả bình luận (tối đa 500); lần tới đổi API trạm thì thêm.
 - **DB của trạm** (T-17-08): bảng ở F17 §6, thêm `applied_commands` (khoá là máy + `commandId`, chống làm hai lần, giữ 30 ngày) và `meta` (phiên bản, mã đợt dữ liệu).
+  **Migration 2** (T-17-99): `notes`, `note_wants` (ai muốn giữ), `note_changes` (lịch sử của ghi nhớ, mất cùng ghi nhớ), `sprints.closed_at`, `sprints.notes_refused`. Câu trả lời đã nhớ của lệnh ghi nhớ chỉ có mã, không có chữ.
   Bảng `changes` chỉ cho thêm: trigger chặn sửa và xoá (R34). Dùng `openStore(file, migrations)` có sẵn với bộ migration riêng của trạm.
 - **Cài đặt:** `settings.board` (địa chỉ, chứng chỉ đã xác nhận, mức, giờ chạy, số việc cùng lúc, trần token ngày, đang tạm dừng); `projects.settings_json.board.stationProjectId`.
   Chỉ `board.confirmCert` ghi được chứng chỉ đã xác nhận; `settings.update` không nhận trường này. Đổi địa chỉ thì giữ chứng chỉ, nên trạm lạ ở địa chỉ mới bị từ chối.
@@ -263,6 +268,7 @@ Phải quyết trước T-17-19: xem câu hỏi 1 ở §10. T-17-18 nhỏ, vẫn
 | Luật ở app và trạm lệch nhau | Một hàm `checkMove` trong `contracts`, trạm quyết cuối; test chạy cùng một bảng ca ở cả hai phía |
 | Workflow trong repo đổi thường xuyên làm thẻ "Cần nhận lại" nhiều lần | Đúng theo R11; đo ở sprint thử rồi mới xét đổi |
 | Session của thẻ xong khi đang mất mạng rồi thẻ bị trả lại cho người khác | Mã giữ cũ hết hiệu lực, kết quả thành bình luận (R27); AC-17-11 |
+| Dữ liệu hết hạn, dòng bị xoá hay sửa | Trạm mở SQLite với `secure_delete = ON`: chỗ trống trong file DB được ghi đè lúc xoá. File ghi tạm của SQLite được dọn lúc trạm khởi động rồi mỗi 10 phút. Bản sao lưu giữ đủ hạn ở R32 |
 | Trạm bị tắt giữa lúc ghi | SQLite ghi đồng bộ (`synchronous = FULL`), mỗi lệnh một transaction gồm cả dòng lịch sử và kết quả `commandId` |
 | `better-sqlite3` trên Linux | T-17-05 chạy một test mở DB trên runner ubuntu trước khi viết trạm |
 | Hai task cùng chạm `engine-host/src/registrars.ts` | Mỗi feature một file nối riêng; F17 chỉ thêm một dòng đăng ký ở T-17-16 |

@@ -20,6 +20,7 @@ import { IdSchema, TimestampSchema } from './common.ts';
 import { DecisionEscalatedPayloadSchema, DecisionMadePayloadSchema } from './decide.ts';
 import { AgentHandoffPayloadSchema, ToolBlockedPayloadSchema } from './event-payloads.ts';
 import { REVIEWER_KEY } from './finding.ts';
+import { MEMORY_NOTE_ORIGINS } from './memory-notes.ts';
 import { PrReviewPostedPayloadSchema } from './pr-review-post.ts';
 import { ROLES_YAML_MAX } from './roles.ts';
 import { SettingsChangedPayloadSchema } from './settings.ts';
@@ -57,10 +58,12 @@ export const DOMAIN_EVENT_PAYLOAD_SCHEMAS = {
     provider: ProviderIdSchema, model: z.string().min(1).max(200), waitMs: count, retryAt: TimestampSchema,
   }),
   repo_lock_wait: z.strictObject({ projectId: IdSchema, waitedMs: count, holder: z.string().min(1).max(200) }),
-  memory_proposed: z.strictObject({ count, hidden: count, consolidator: z.string().min(1).max(64) }),
-  memory_proposal_decided: z.strictObject({ proposalId: IdSchema, decision: z.string().min(1).max(32), action: z.string().min(1).max(64) }),
-  memory_committed: z.strictObject({ sha: CommitShaSchema, entryIds: z.array(z.string().min(1).max(200)).max(500) }),
-  memory_consolidate_skipped: z.strictObject({ reason: z.string().min(1).max(64) }),
+  /** Ba event ghi nhớ chỉ có mã và số đếm, không có chữ của ghi nhớ (ADR-043). `batchId`: lần tạo PR bài học (`memory_batches`). */
+  /** `extra`: số ghi nhớ bị bỏ vì session đã đủ (F15 R34), lúc đó `count` có thể là 0. `stepRunId` vắng = không do bước nào. */
+  memory_noted: z.strictObject({ count, by: z.enum(MEMORY_NOTE_ORIGINS), extra: count.positive().optional(), stepRunId: IdSchema.optional() }),
+  memory_lessons_chosen: z.strictObject({ batchId: IdSchema.optional(), chosen: count, dropped: count }),
+  memory_committed: z.strictObject({ sha: CommitShaSchema, entryIds: z.array(z.string().min(1).max(200)).max(500), batchId: IdSchema.optional() }),
+  memory_consolidate_skipped: z.strictObject({ reason: z.string().min(1).max(64), stepRunId: IdSchema.optional() }),
   trust_required: TrustRequiredPayloadSchema,
   /**
    * `project.trust` ghi `commandsHash`; `workflow.trust` ghi `workflow` (T-05-09). Mỗi event đúng một phần, để tin cậy một

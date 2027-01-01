@@ -32,6 +32,25 @@ function CommandHead({ command }: { command: TrustCommand }) {
 
 const Run = ({ children }: { children: ReactNode }) => <code className="pj-cmd">{children}</code>;
 
+/** Biến môi trường lệnh được nhận (F10 R6e): nêu từng tên, và nói agent hay bước khác không nhận. */
+function EnvNames({ command, changed }: { command: TrustCommand; changed?: TrustCommand }) {
+  const { t } = useTranslation('f12');
+  if (!command.env) return changed?.env ? <div className="pj-hint">{t('projects.review.noEnv')}</div> : null;
+  return (
+    <div className="pj-hint pj-env">
+      {t('projects.review.env')}{' '}
+      {command.env.map((name, i) => (
+        <span key={name}>
+          {i > 0 && ', '}
+          <code>{changed && !changed.env?.includes(name) ? <mark>{visibleCommand(name)}</mark> : visibleCommand(name)}</code>
+        </span>
+      ))}
+      <br />
+      {t('projects.review.envOnly')}
+    </div>
+  );
+}
+
 function CommitLine({ commit }: { commit: LastCommit }) {
   const { t } = useTranslation('f12');
   // Engine không đọc được `git log` thì trả commit cấu hình với tác giả rỗng: không hiện nó như commit đã đổi file.
@@ -58,8 +77,10 @@ function ChangedItem({ change }: { change: Diff['changed'][number] }) {
       <CommandHead command={change.after} />
       <span className="pj-cmd-label">{t('projects.review.before')}</span>
       {run(p.before)}
+      <EnvNames command={change.before} changed={change.after} />
       <span className="pj-cmd-label">{t('projects.review.after')}</span>
       {run(p.after)}
+      <EnvNames command={change.after} changed={change.before} />
       <CommitLine commit={change.lastCommit} />
     </li>
   );
@@ -81,6 +102,7 @@ function TrustDiffView({ diff }: { diff: Diff }) {
     <li key={i}>
       <CommandHead command={c} />
       <Run>{visibleCommand(c.run)}</Run>
+      <EnvNames command={c} />
       <CommitLine commit={c.lastCommit} />
     </li>
   );
@@ -109,6 +131,7 @@ function AllCommands({ commands }: { commands: TrustCommand[] }) {
           <li key={i}>
             <CommandHead command={c} />
             <Run>{visibleCommand(c.run)}</Run>
+            <EnvNames command={c} />
           </li>
         ))}
       </ul>

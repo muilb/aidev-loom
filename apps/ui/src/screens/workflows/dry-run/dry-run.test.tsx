@@ -5,7 +5,7 @@ import { EditorView } from '@codemirror/view';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { installDomStubs, renderShellApp } from '../../../../test/shell/helpers.tsx';
+import { installDomStubs, preloadEditor, renderShellApp } from '../../../../test/shell/helpers.tsx';
 import { createFakeEngine, type FakeHandlers } from '../../../dev/fake-engine.ts';
 import { createFakeNewSession, FAKE_CHAT_WORKFLOW } from '../../../dialogs/new-session/fake.ts';
 import { createFakeProjects, defaultFakeProjects, FAKE_PROJECT_IDS } from '../../projects/fake.ts';
@@ -18,6 +18,7 @@ const DECIDE = '  - id: loai\n    uses: decide\n    with: { state: x, question: 
 const yamlOf = (steps: string, params = '') => `schema: aidev/workflow@1\nid: cua-toi\ntitle: Của tôi\n${params}steps:\n${steps}`;
 const TWO_WAYS = yamlOf(DECIDE + agent('viet', '    when: steps.loai.output.label == docs\n') + agent('sua', '    when: steps.loai.output.label == code\n'), PARAMS);
 
+beforeAll(preloadEditor, 20_000);
 beforeAll(() => {
   installDomStubs();
   Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
@@ -187,6 +188,15 @@ describe('Bản của tôi (F05 R7)', () => {
     expect(t.runs()[0]?.scenario?.fail).toEqual({});
     expect(t.runs()[0]?.yaml).toContain('id: moi');
     expect(t.engine.calls.some((c) => c.name === 'workflow.save')).toBe(false);
+  });
+
+  it('T-15-31: bước phụ (on_fail: ignore) trượt → đi tiếp, chạy tới hết', async () => {
+    const t = await open();
+    await type(() => yamlOf(agent('viet', '    on_fail: ignore\n') + agent('sau')));
+    await choose(t.user, 'Bước viet trượt mấy lần', 'trượt 1 lần đầu');
+    await t.user.click(await runButton());
+    await ended(/Chạy tới hết/);
+    expect(path()).toBe('viet✕ sau✓');
   });
 
   it('F05 R7, T-05-37: tham số theo chữ đang gõ, đúng kiểu; giá trị sai engine báo ở đúng ô, nhập lại là chạy', async () => {

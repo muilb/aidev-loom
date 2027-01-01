@@ -2,7 +2,7 @@
 // `output_schema`, slash command theo plugin snapshot, `max_turns` với provider không áp được. Hàm thuần; danh sách lệnh do
 // engine-host đọc ở commit cấu hình rồi đưa vào.
 import {
-  type AgentRef, type AgentResolution, type AgentStep, agentSteps, ApiFailure, PREVIEW_NOTICE_LIMITS, type PreviewNotice, apiError, checkStrictJsonSchema, decideLabelWarnings, failWhenProblem, findingsShape, isAgentStep, parseWhen, slashCommandOf, surelyPassed, type Workflow, type WorkflowStep, workflowSlashCalls,
+  type AgentRef, type AgentResolution, type AgentStep, agentSteps, ApiFailure, PREVIEW_NOTICE_LIMITS, type PreviewNotice, apiError, checkStrictJsonSchema, decideLabelWarnings, failWhenProblem, findingsShape, isAgentStep, notesShape, parseWhen, slashCommandOf, surelyPassed, type Workflow, type WorkflowStep, workflowSlashCalls,
 } from '@aidev/contracts';
 import { type ProviderRegistry, reviewSteps, sensitiveRepoPath } from '@aidev/kernel';
 
@@ -74,6 +74,8 @@ export function workflowAgentIssues(w: Pick<Workflow, 'steps' | 'workspace'>): R
     const bad = checkStrictJsonSchema(s.with.output_schema);
     for (const x of bad) out[`steps.${i}.with.output_schema${x.path.replaceAll('/', '.')}`] ??= x.code;
     // Quy tắc 10: chỉ đối chiếu với khuôn đã đúng, để một chỗ sai không ra hai lỗi.
+    // Khuôn đã có `notes` dạng khác thì app không thêm khoá cùng tên được (F15 R34).
+    if (bad.length === 0 && s.with.notes === true && notesShape(s.with.output_schema) === 'other') out[`steps.${i}.with.notes`] = 'notes_shape';
     const expr = s.fail_when === undefined || bad.length > 0 ? null : parseWhen(s.fail_when);
     const problem = expr && failWhenProblem(expr, s.with.output_schema);
     if (problem) out[`steps.${i}.fail_when`] = problem;
@@ -167,6 +169,9 @@ function unusedFindings(s: WorkflowStep): boolean {
   return isAgentStep(s) && s.fail_when !== undefined && s.with.output_schema !== undefined && findingsShape(s.with.output_schema) === 'other';
 }
 
+/** Khuôn tự viết có `notes` khác dạng, không kèm `notes: true`: có thể là khoá riêng của người viết, nên chỉ nhắc (F15 R34). */
+const unusedNotes = (s: WorkflowStep): boolean => isAgentStep(s) && s.with.notes !== true && s.with.output_schema !== undefined && notesShape(s.with.output_schema) === 'other';
+
 /** Bước có `changes` mà bước ghi file gần nhất trước nó chưa qua `git.commit` nào (F06 R19). */
 function uncommittedChanges(steps: readonly WorkflowStep[]): PreviewNotice[] {
   let after: string | null = null;
@@ -178,13 +183,14 @@ function uncommittedChanges(steps: readonly WorkflowStep[]): PreviewNotice[] {
   });
 }
 
-/** Lưu ý biết được ngay từ file, chỉ báo, không chặn: nhãn `decide` lạ, `git.pr` không chắc có `approval` đứng trước (F12 R2d), `findings` khác khuôn, `changes` thiếu `git.commit`. */
+/** Lưu ý biết được ngay từ file, chỉ báo, không chặn: nhãn `decide` lạ, `git.pr` không chắc có `approval` đứng trước (F12 R2d), `findings` hay `notes` khác khuôn, `changes` thiếu `git.commit`. */
 export function staticNotices(w: Pick<Workflow, 'steps'>): PreviewNotice[] {
   const unapproved = w.steps.filter((s, i) => s.uses === 'git.pr' && !w.steps.slice(0, i).some((a) => a.uses === 'approval' && surelyPassed(a, s)));
   return [
     ...labelNotices(w),
     ...unapproved.map((s): PreviewNotice => ({ code: 'pr_without_approval', stepId: s.id })),
     ...w.steps.filter(unusedFindings).map((s): PreviewNotice => ({ code: 'findings_not_used', stepId: s.id })),
+    ...w.steps.filter(unusedNotes).map((s): PreviewNotice => ({ code: 'notes_not_used', stepId: s.id })),
     ...uncommittedChanges(w.steps),
   ];
 }
@@ -195,6 +201,7 @@ export function noticeText(n: PreviewNotice): string {
   if (n.code === 'plugin_files_sanitized') return `${n.total} file trong .claude/ bị làm sạch hoặc bỏ khi tạo snapshot: ${n.files.slice(0, 10).join(', ')}${n.total > 10 ? ', …' : ''}`;
   if (n.code === 'pr_without_approval') return `bước ${n.stepId}: mở PR mà có thể không có bước approval nào chạy trước`;
   if (n.code === 'findings_not_used') return `bước ${n.stepId}: findings trong output_schema khác khuôn của app nên không tách được từng lỗi`;
+  if (n.code === 'notes_not_used') return `bước ${n.stepId}: notes trong output_schema khác khuôn ghi nhớ của app nên không được lưu`;
   if (n.code === 'changes_not_committed') return `bước ${n.stepId}: changes chỉ gồm phần đã commit, mà sau bước ${n.after} không có git.commit`;
   return `bước ${n.stepId}: when so với nhãn "${n.label}" không có trong bước decide ${n.decideStepId}`;
 }

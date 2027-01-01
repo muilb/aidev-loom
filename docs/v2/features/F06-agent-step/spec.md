@@ -17,7 +17,7 @@ Chạy một lượt agent có kiểm soát: đúng vai trò, đúng tool, trong
 **Theo phase:**
 - Phase 1 (đủ cho chat F04): registry, `provider-claude`, `provider-fake`, `provider-testkit`, profile `chat`; R1 (chưa có khối feedback, khối memory), R3–R6, R8, R9, R9b, R10, R11, R12–R14, R16, R17. AC 01, 04–08, 10, 13, 14, 19, 21–24, 26, 27, 32, 33, 36.
 - Phase 2: `provider-codex`, khối feedback, memory, `output_schema`, slash command / skill (S4), `continue_session`, `no_changes`, guard script, R15, R6b. AC 02, 03, 09, 11, 12, 15–18, 20, 25, 28–31, 34, 35, 37–40.
-- Phase 3: `fail_when`, `changes`, lỗi còn mở của bước (R18–R20). AC 41–59.
+- Phase 3: `fail_when`, `changes`, lỗi còn mở của bước (R18–R20), tóm tắt session (R21). AC 41–60.
 
 ### 4.1 Cấu hình step
 ```yaml
@@ -35,6 +35,8 @@ with:
   output_schema: {...}         # tuỳ chọn: JSON Schema thuộc tập con strict (02 §3.8, ADR-003) → output.structured
   skills: off                  # off (mặc định) | all | [tên skill] — skill của repo từ plugin snapshot (R2b)
   changes: session             # tuỳ chọn: off (mặc định) | session | round | both — phần code vừa đổi vào prompt (R19)
+  summary: session             # tuỳ chọn: off (mặc định) | session — tóm tắt session vào prompt (R21)
+  notes: true                  # tuỳ chọn: thêm khoá `notes` vào output_schema; app lưu thành ghi nhớ tạm (F15 R34)
   project_instructions: false  # true → CLAUDE.md của repo (ở origin/<branch base>) vào systemAppend
 ```
 - Agent được resolve **một lần cho mỗi vai trò** của session (02 §7.2) và ghi vào snapshot theo vai trò. Vì vậy các bước cùng `role` phải khai cùng một `agent` (hoặc cùng không khai); khác nhau → workflow không hợp lệ (`validation_failed`, `workflow_invalid`), Xem trước và `session.create` cùng báo. Muốn hai bước dùng hai agent khác nhau thì dùng vai trò tuỳ chỉnh (F12 R6). *(Owner chốt 2026-12-23.)*
@@ -80,7 +82,7 @@ with:
   - Chat không tự chuyển: người dùng đổi agent rồi bấm Tiếp tục chat (F04 R9b).
 - R6. Transcript: mọi event ghi JSONL theo lượt (đã che secret, INV-12); `agent_turns` lưu tổng hợp.
 - R6b. **Chữ dở** (02 §5, F03 R4c): `provider-claude` bật `includePartialMessages` và gọi `onPartialText` với `text_delta` của khối chữ trong `stream_event` (bỏ `thinking_delta`, bỏ message có `parent_tool_use_id`); `message_start` mới khi khối còn mở (SDK thử lại) → `discard`. `provider-codex` không gọi (SDK đang khoá không gửi chữ dở). Chữ dở không vào transcript (R6).
-- R7. Kết thúc lượt: `output = {finalText, structured?, sdkSessionId, filesChanged}`. Đề xuất memory **không** nằm trong output của bước: engine tạo bằng consolidator riêng (F15 R34–R35); agent không ghi file memory. Profile ghi mà không có thay đổi file nào → step `failed` reason `no_changes` (để `on_fail.goto` xử lý).
+- R7. Kết thúc lượt: `output = {finalText, structured?, sdkSessionId, filesChanged}`. Ghi nhớ tạm đi qua khoá `notes` của `structured` (F15 R34, R36); agent không ghi file memory. Profile ghi mà không có thay đổi file nào → step `failed` reason `no_changes` (để `on_fail.goto` xử lý).
   - **Chạy tiếp lần chạy chưa xong** (step run mở vì `resume` hay thử lại lỗi tạm; Owner chốt 2026-12-24): worktree còn file chưa commit (so với commit cuối engine đã ghi nhận, 02 §2.5) do chính các lần chạy trước của bước này đổi → message đầu có khối việc dở: danh sách file đó và yêu cầu agent rà soát lại toàn bộ theo yêu cầu và plan, sửa chỗ sai, làm nốt phần thiếu. `filesChanged` gồm cả các file đó, nên agent rà xong thấy đủ, không sửa gì thêm → step qua, không `no_changes`. Không còn file nào như vậy → như lần chạy thường. Lần chạy do `goto` không tính thay đổi của vòng trước. File của bước ghi khác mà chưa commit (hai bước ghi liền nhau) cũng không tính, trừ khi bước này đã sửa tiếp file đó (T-06-59).
   - Có `output_schema` *(ADR-003)*: engine validate lại `structured` bằng zod. Không hợp lệ (zod lỗi, lượt không có `structured`, error `schema`) → thử lại 1 lần bằng resume kèm tối đa 5 lỗi validate; vẫn lỗi → step `failed: output_invalid`. Vendor từ chối schema → `failed: config_error`, không thử lại.
 - R8. Abort (Dừng / budget / timeout): đóng query SDK, kill cây tiến trình, step `cancelled`/`failed` trong ≤ 5 s. Claude: `interrupt()` (≈ 1 s) → quá 3 s thì `close()` (≈ 2 s); `abortController.abort()` (≈ 7 s) chỉ là đường cuối *(spike S1)*.
@@ -114,6 +116,11 @@ with:
   - Danh sách giúp agent không quên, **không** buộc agent báo lại: agent bỏ ra mục đã hiện thì vẫn tính là đã sửa.
 
 ### 4.3 Lượt, cache và context
+- R21. **Tóm tắt session** (`summary: off | session`, mặc định `off`): app đưa vào prompt một bản tóm tắt dựng từ dữ liệu có sẵn, không gọi AI. Dùng được cho mọi bước `agent`, ví dụ viết mô tả PR hay ghi nhớ (F15 R34).
+  - Gồm: tiêu đề và yêu cầu, từng bước chạy mấy lần và kết quả, file đã đổi kèm số dòng, tên check và đạt hay trượt, finding và cách xử lý, lý do của mỗi lần "Yêu cầu sửa", tiêu đề bài học đã có trong kho về các file đã đổi (mục ở trang mục lục có `paths` khớp, hoặc mục mà chính nó có `paths` khớp). **Không có code.** Mỗi bước một dòng, theo lần chạy mới nhất; không gồm chính bước đang nhận tóm tắt. Mỗi phần có chỗ riêng nên danh sách file dài không đẩy mất yêu cầu sửa. Kho bài học đọc ở commit cấu hình của session; project tắt memory hay không đọc được kho thì không có phần này. Không đọc được git thì bước **vẫn chạy**, tóm tắt ghi "không đọc được danh sách file".
+  - Làm sau: kết quả các session con (cùng `fanout`, Phase 4).
+  - **Session làm một thẻ trên trạm** và bước có khoá `notes` (viết tắt `notes: true`, hoặc khuôn tự viết đúng dạng): bỏ finding và lý do lúc duyệt, vì kết quả có thể rời máy (F15 R37).
+  - Là dữ liệu, nằm trong khung dữ liệu, đã che khoá, tối đa 4 000 token ước lượng; vượt thì cắt và ghi rõ. Không dùng với `loop: input`.
 - R12. **Điều khiển lượt**:
   - `max_turns` → `maxTurns` của SDK; SDK báo vượt (`error_max_turns`) → error `max_turns` → step `failed` reason `max_turns` (để `on_fail` xử lý). Số vòng đếm theo số lần gọi API (SDK báo `num_turns` = `maxTurns` + 1); lỗi iterator ném ngay sau message `result` thuộc cùng kết quả, không phải lỗi thứ hai *(S1)*. App không lưu số vòng: `agent_turns` có một bản ghi cho cả lượt, với `error_code: max_turns` và số token đã dùng.
   - Provider không áp được `maxTurns` (`capabilities.maxTurns: false`, Codex): validate cảnh báo (lưu ý `max_turns_unsupported {stepId, provider}` ở Xem trước, 02 §3.8); chỉ budget và `timeoutMin` dừng bước.
@@ -214,6 +221,7 @@ Bước `agent` trượt vì `fail_when` (Phase 3): tab Kiểm tra liệt kê fi
 - AC-06-57: Khuôn có `ref`, agent báo lại lỗi cũ bằng câu khác kèm đúng id → không tạo finding mới, finding cũ vẫn `open`; hai lần liền như vậy → `failed: stuck`. `ref` trỏ tới id không có hoặc đã bỏ qua → xử lý theo chữ, kết quả của bước không hỏng.
 - AC-06-58: `changes: round`, bước sửa chỉ sửa một trong ba lỗi, agent báo lại hai lỗi kia → step `failed`, đúng một finding thành `resolved`.
 - AC-06-59: Danh sách dài hơn 20 KB → cắt từ mục nhẹ nhất, prompt ghi số mục không hiện; agent không báo lại mục nào → mục đã hiện thành `resolved`, mục bị cắt vẫn mở. Bước không có `fail_when` → prompt giống hệt trước khi có R20.
+- AC-06-60 (R21): `summary: session` → prompt có tên từng bước và kết quả, file đã đổi, check, finding, tiêu đề bài học đã có về file đã đổi, trong khung dữ liệu, không có code, không quá trần; không gọi AI. Không đọc được git → bước vẫn chạy, tóm tắt ghi rõ. Session làm thẻ và bước có `notes` → không có finding và lý do lúc duyệt. Không khai `summary` → prompt giống hệt trước.
 
 ## 8. Câu hỏi mở
 - (Để sau, Owner 2026-12-23) Agent theo từng bước thay vì theo vai trò: mỗi bước dùng đúng `agent` của nó. Cần đổi snapshot (theo bước), luật `diversity`, `continue_session` và dự phòng `onUnavailable` (đều đang theo vai trò); kernel phải dời code trước (ADR-014 §3). Xem xét lại nếu vai trò tuỳ chỉnh không đủ.

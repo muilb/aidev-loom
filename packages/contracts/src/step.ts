@@ -88,6 +88,26 @@ export interface ArtifactStore {
   write(name: string, data: string | Uint8Array): Promise<{ path: string }>;
 }
 
+/** Dữ liệu có sẵn của session cho `summary: session` (F06 R21). Chữ thô: bước `agent` che khoá và cắt trước khi đưa vào prompt. */
+export interface SessionSummary {
+  /** Mỗi bước một dòng theo thứ tự chạy lần đầu, kết quả của lần chạy mới nhất; không gồm lần chạy đang hỏi. */
+  steps: readonly { id: string; uses: string; runs: number; state: string; reason: string | null }[];
+  checks: readonly { name: string; status: string }[];
+  /** Lý do của mỗi lần "Yêu cầu sửa", cũ trước. */
+  changeRequests: readonly string[];
+  /** Nặng trước; không gồm finding đã gộp vào finding khác. */
+  findings: readonly { severity: string; file: string | null; line: number | null; message: string; state: string; note: string | null }[];
+  /** Đã commit trong session; `added` / `deleted` null = nhị phân. null = không đọc được git. */
+  files: readonly { status: string; path: string; added: number | null; deleted: number | null }[] | null;
+  /** Tiêu đề bài học đã có trong kho về phần đang sửa (F15 R16), để bước ghi nhớ không ghi lại điều đã có. */
+  lessons: readonly string[];
+  /** Session đang hoặc đã làm một thẻ trên trạm: ghi nhớ của nó có thể rời máy (F15 R37). */
+  onCard: boolean;
+}
+export interface SummaryGateway {
+  session(): Promise<SessionSummary>;
+}
+
 /** Phần gateway của `StepContext` (02 §4). Kernel ghép với phần lõi (config, session, agents, signal…). */
 export interface StepContextPorts {
   /** Finding `open` / `reopened` từ `on_fail.feedback: findings` (02 §3.7); không gồm `dismissed`. */
@@ -107,11 +127,13 @@ export interface StepContextPorts {
   /** Bước `review` (F07); bước `agent` có `changes` chỉ dùng `target`, `seen`, `diff` (F06 R19). */
   review: ReviewGateway;
   artifacts: ArtifactStore;
+  /** Bước `agent` có `summary: session` (F06 R21). */
+  summary: SummaryGateway;
 }
 
 /** Các gateway luôn có (engine-host nối theo từng step run). */
-export type StepGateways = Pick<StepContextPorts, 'checks' | 'git' | 'human' | 'decide' | 'memory' | 'review' | 'artifacts'>;
-export const STEP_GATEWAY_KEYS = ['checks', 'git', 'human', 'decide', 'memory', 'review', 'artifacts'] as const satisfies readonly (keyof StepGateways)[];
+export type StepGateways = Pick<StepContextPorts, 'checks' | 'git' | 'human' | 'decide' | 'memory' | 'review' | 'artifacts' | 'summary'>;
+export const STEP_GATEWAY_KEYS = ['checks', 'git', 'human', 'decide', 'memory', 'review', 'artifacts', 'summary'] as const satisfies readonly (keyof StepGateways)[];
 
 /** Step run mà engine-host dựng gateway cho. */
 export interface StepGatewayAt {

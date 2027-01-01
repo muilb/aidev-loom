@@ -243,6 +243,12 @@ describe('Dòng git (F03 R1c, T-03-14)', () => {
     expect(plain.querySelector('details')).toBeNull();
   });
 
+  it('AC-10-68 (UI): lệnh lỗi khi máy thiếu biến → lý do nêu tên biến', async () => {
+    setup({}, { events: [prEvent({ kind: 'compare', branch: BRANCH, baseBranch: 'main', fallbackReason: 'command_failed', missingEnv: ['GITLAB_TOKEN', 'CI_JOB'] })] });
+    const line = await gitLine();
+    expect(await within(line).findByText('Máy này chưa có biến môi trường mà lệnh cần: GITLAB_TOKEN, CI_JOB. Hãy đặt biến rồi mở lại app.')).toBeTruthy();
+  });
+
   it('F10 §5: không chép được thì báo lỗi, không báo đã chép', async () => {
     setup({}, { events: [prEvent({ kind: 'compare', branch: BRANCH, baseBranch: 'main' })], content: { title: 'a', body: 'b' } });
     const line = await gitLine();

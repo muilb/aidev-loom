@@ -72,7 +72,7 @@ function fakeDiff(trusted: TrustCommand[], commands: TrustCommand[]): NonNullabl
     added: [...after.values()].filter((c) => !before.has(key(c))).map((c) => ({ ...c, lastCommit })),
     changed: [...after.values()].flatMap((c) => {
       const b = before.get(key(c));
-      return b && b.run !== c.run ? [{ before: b, after: c, lastCommit }] : [];
+      return b && (b.run !== c.run || b.env?.join() !== c.env?.join()) ? [{ before: b, after: c, lastCommit }] : [];
     }),
     removed: [...before.values()].filter((c) => !after.has(key(c))).map((c) => ({ ...c, lastCommit })),
   };

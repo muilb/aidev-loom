@@ -73,7 +73,7 @@ const WorkflowRefInputSchema = z.strictObject({ id: WorkflowIdSchema, projectId:
  * vẽ từ dạng object.
  */
 export const PreviewOnFailSchema = z.union([
-  z.enum(['stop', 'continue']),
+  z.enum(['stop', 'continue', 'ignore']),
   z.strictObject({ goto: StepIdSchema, maxAttempts: z.number().int().positive().max(20), feedback: z.enum(['findings', 'none']) }),
 ]);
 export type PreviewOnFail = z.infer<typeof PreviewOnFailSchema>;
@@ -147,6 +147,8 @@ export const PreviewNoticeSchema = z.discriminatedUnion('code', [
   z.strictObject({ code: z.literal('pr_without_approval'), stepId: StepIdSchema }),
   /** Bước có `fail_when` mà khoá `findings` của khuôn không đọc được thành từng vấn đề (F06 R18). */
   z.strictObject({ code: z.literal('findings_not_used'), stepId: StepIdSchema }),
+  /** Khoá `notes` của khuôn tự viết không đọc được thành ghi nhớ nên app không lưu (F15 R34). */
+  z.strictObject({ code: z.literal('notes_not_used'), stepId: StepIdSchema }),
   /** Bước có `changes` đứng sau bước ghi file `after` mà giữa hai bước không có `git.commit`: phần vừa sửa có thể không nằm trong diff (F06 R19). */
   z.strictObject({ code: z.literal('changes_not_committed'), stepId: StepIdSchema, after: StepIdSchema }),
 ]);

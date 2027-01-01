@@ -1,0 +1,96 @@
+// Lệnh và query của ghi nhớ tạm và bài học (F15 §6, R34–R41, ADR-043). Chỉ khai báo: engine nhận lệnh ở T-15-36, T-15-37, T-15-40, T-17-100;
+// trước đó router trả `unsupported`. Ghi nhớ trên trạm đi qua `board.*`; `sprintId` ở đây nghĩa là lấy ghi nhớ của sprint đó trên trạm.
+import { z } from 'zod';
+import { PrUrlSchema } from '../board/card.ts';
+import { CursorSchema, IdSchema, limitSchema, pageSchema } from '../common.ts';
+import { MEMORY_NOTE_LIMITS, MEMORY_NOTE_STATES, MemoryLessonEditSchema, MemoryNoteContentSchema, MemoryNoteSchema } from '../memory-notes.ts';
+import { endpoint } from './endpoint.ts';
+import { CommitShaSchema } from './trust.ts';
+
+const hex64 = z.string().regex(/^[0-9a-f]{64}$/);
+const ref = { projectId: IdSchema, noteId: IdSchema };
+const rev = z.number().int().positive();
+const noteIds = (min: number, max: number) => z.array(IdSchema).min(min).max(max).refine((ids) => new Set(ids).size === ids.length, { message: 'duplicate_note' });
+const NoteOutputSchema = z.strictObject({ note: MemoryNoteSchema });
+
+export const MemoryNotesInputSchema = z.strictObject({
+  projectId: IdSchema,
+  sessionId: IdSchema.optional(),
+  state: z.enum(MEMORY_NOTE_STATES).optional(),
+  cursor: CursorSchema.optional(),
+  limit: limitSchema(MEMORY_NOTE_LIMITS.page, 100),
+});
+
+/**
+ * Thêm hoặc sửa một ghi nhớ. Thêm: `sessionId` hoặc `cardId` cho biết nó nói về việc nào (R35), vắng cả hai cũng được. Sửa: `noteId` kèm `rev`
+ * đang thấy; đã có bản mới hơn → `conflict`. `lesson` vắng = giữ nguyên, null = bỏ.
+ */
+export const MemoryNoteSaveInputSchema = z.union([
+  z.strictObject({ projectId: IdSchema, sessionId: IdSchema.optional(), cardId: IdSchema.optional(), content: MemoryNoteContentSchema }),
+  z.strictObject({ ...ref, rev, content: MemoryNoteContentSchema, lesson: MemoryLessonEditSchema.nullable().optional() }),
+]);
+
+/** Một bài học: ghi nhớ gốc, các ghi nhớ gộp vào nó, và phần sửa ở màn xem trước (R38, R39). */
+export const MemoryLessonSchema = z.strictObject({ noteId: IdSchema, merged: noteIds(1, MEMORY_NOTE_LIMITS.merged).optional(), edit: MemoryLessonEditSchema.optional() });
+export type MemoryLesson = z.infer<typeof MemoryLessonSchema>;
+
+const LessonsPreviewInputSchema = z.strictObject({
+  projectId: IdSchema,
+  sprintId: IdSchema.optional(),
+  lessons: z.array(MemoryLessonSchema).min(1).max(MEMORY_NOTE_LIMITS.lessons),
+}).refine(({ lessons }) => {
+  const ids = lessons.flatMap((l) => [l.noteId, ...(l.merged ?? [])]);
+  return new Set(ids).size === ids.length;
+}, { message: 'duplicate_note', path: ['lessons'] });
+
+/** Vì sao một bài học chưa vào bản xem trước: thiếu ô, chưa có nguồn nào, nguồn gõ thêm không phải link PR hay đường dẫn trong repo, thân quá 2 KB (`bytes`: cỡ hiện tại), mục đích không còn trong kho. */
+export const MEMORY_LESSON_PROBLEMS = ['missing_what', 'missing_why', 'missing_next', 'missing_summary', 'missing_source', 'bad_source', 'body_too_large', 'target_missing', 'id_taken'] as const;
+
+/** Trần số file của một bản xem trước: 100 bài học thay 100 mục cũ, còn lại là các trang mục lục. Bằng trần `entryIds` của event `memory_committed`. */
+const LESSON_FILES = 500;
+/** File trong kho, kể cả trong thư mục con; không có đoạn `.`, `..` hay `\`. */
+const LESSON_PATH = /^\.aidev\/memory\/(?!\.\.?\/)(?:[^/\\\p{Cc}]+\/(?!\.\.?\/))*[^/\\\p{Cc}]+\.md$/u;
+
+/**
+ * Bản xem trước (R39): đúng chữ sẽ ghi vào từng file, kể cả trang mục lục (`noteIds` rỗng). `batchId` null = không bài học nào dựng được.
+ * `hidden`: file có ký tự không nhìn thấy; bỏ chọn bài học đó thì gọi lại với danh sách mới, vì trang mục lục và mã băm đổi theo.
+ */
+export const MemoryLessonsPreviewOutputSchema = z.strictObject({
+  batchId: IdSchema.nullable(),
+  baseSha: CommitShaSchema,
+  contentHash: hex64.nullable(),
+  files: z.array(z.strictObject({
+    path: z.string().max(500).regex(LESSON_PATH),
+    change: z.enum(['added', 'modified']),
+    text: z.string(),
+    noteIds: z.array(IdSchema).max(MEMORY_NOTE_LIMITS.merged + 1),
+    hidden: z.boolean(),
+  })).max(LESSON_FILES),
+  problems: z.array(z.strictObject({ noteId: IdSchema, code: z.enum(MEMORY_LESSON_PROBLEMS), bytes: z.number().int().positive().optional() })).max(MEMORY_LESSON_PROBLEMS.length * MEMORY_NOTE_LIMITS.lessons),
+  /** Cập nhật một mục đã đầy: bỏ bao nhiêu giá trị cũ của ô nào. Bài học vẫn có trong bản xem trước. */
+  cuts: z.array(z.strictObject({ noteId: IdSchema, field: z.enum(['tags', 'paths', 'sources']), count: z.number().int().positive() })).max(3 * MEMORY_NOTE_LIMITS.lessons).optional(),
+}).refine((o) => (o.batchId === null) === (o.contentHash === null) && (o.batchId === null) === (o.files.length === 0), { message: 'batch_without_files', path: ['batchId'] });
+
+/** `prUrl` null = không có remote hay chưa tạo được PR: commit vẫn ở `branch` (R39). */
+export const MemoryLessonsPrOutputSchema = z.strictObject({ branch: z.string().min(1).max(250), commitSha: CommitShaSchema, prUrl: PrUrlSchema.nullable() });
+
+/** "Nhờ AI gom nhóm" (R38, R41): mỗi nhóm là các ghi nhớ trùng nhau và chữ gộp gợi ý. Không đổi ghi nhớ nào. */
+export const MemoryLessonsGroupOutputSchema = z.strictObject({
+  groups: z.array(z.strictObject({ noteIds: noteIds(2, MEMORY_NOTE_LIMITS.merged + 1), content: MemoryNoteContentSchema })).max(MEMORY_NOTE_LIMITS.lessons),
+});
+
+export const memoryNoteQueries = {
+  'memory.notes': endpoint(MemoryNotesInputSchema, pageSchema(MemoryNoteSchema, MEMORY_NOTE_LIMITS.page)),
+} as const;
+
+export const memoryNoteCommands = {
+  'memory.note.save': endpoint(MemoryNoteSaveInputSchema, NoteOutputSchema),
+  'memory.note.drop': endpoint(z.strictObject(ref), NoteOutputSchema),
+  'memory.note.restore': endpoint(z.strictObject(ref), NoteOutputSchema),
+  /** `rev`: đúng bản người dùng đã đọc mới rời máy (R37). */
+  'memory.note.toStation': endpoint(z.strictObject({ ...ref, rev }), NoteOutputSchema),
+  'memory.lessons.preview': endpoint(LessonsPreviewInputSchema, MemoryLessonsPreviewOutputSchema),
+  /** Dựng lại mọi file rồi so với `contentHash`; lệch → `conflict`, mời xem lại (R39). */
+  'memory.lessons.createPr': endpoint(z.strictObject({ projectId: IdSchema, batchId: IdSchema, contentHash: hex64 }), MemoryLessonsPrOutputSchema),
+  'memory.lessons.group': endpoint(z.strictObject({ projectId: IdSchema, sprintId: IdSchema.optional(), noteIds: noteIds(2, MEMORY_NOTE_LIMITS.lessons) }), MemoryLessonsGroupOutputSchema),
+} as const;

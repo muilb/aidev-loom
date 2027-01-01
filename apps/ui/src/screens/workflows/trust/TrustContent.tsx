@@ -1,7 +1,7 @@
 // Nội dung màn tin cậy workflow (F12 R2d; plan F05 §11.4 S3, §11.9): cấu hình chung và tham số (`WorkflowSettings`), các bước
 // (profile, prompt viết trong bước, logic bước, thời gian chờ, lặp), toàn văn từng `prompt_file` và file lệnh mà prompt gọi, commit, tác giả gần nhất, lưu ý `pr_without_approval`. Chữ của repo
 // không rút gọn; ký tự ẩn / đảo chiều hiện thành `⟨U+XXXX⟩` (`HiddenText`).
-import { previewOnFail, StepChangesSchema, stepRoleUses, type WorkflowStep, type WorkflowTrustCommand, type WorkflowTrustInfo, type WorkflowTrustPrompt, type WorkflowTrustRole } from '@aidev/contracts';
+import { previewOnFail, StepChangesSchema, StepSummarySchema, stepRoleUses, type WorkflowStep, type WorkflowTrustCommand, type WorkflowTrustInfo, type WorkflowTrustPrompt, type WorkflowTrustRole } from '@aidev/contracts';
 import { useTranslation } from 'react-i18next';
 import { NoticeLine } from '../../../dialogs/new-session/PreviewPanel.tsx';
 import { OnFail } from '../StepsPreview.tsx';
@@ -55,10 +55,11 @@ function FileItem({ head, f, steps }: { head: string; f: WorkflowTrustPrompt | W
 function StepItem({ s }: { s: WorkflowStep }) {
   const { t } = useTranslation('f12');
   const { id, uses, when, on_fail: onFail, fail_when: failWhen, timeout, loop, with: config = {}, ...extra } = s;
-  const { role, profile, prompt, prompt_file: promptFile, changes, ...rest } = (uses === 'agent' ? config : {}) as Record<string, unknown>;
+  const { role, profile, prompt, prompt_file: promptFile, changes, summary, ...rest } = (uses === 'agent' ? config : {}) as Record<string, unknown>;
   const told = StepChangesSchema.safeParse(changes);
+  const summed = StepSummarySchema.safeParse(summary);
   // Giá trị mà bản app này chưa có câu thì vẫn hiện nguyên dạng.
-  const other = uses === 'agent' ? { ...(changes === undefined || told.success ? {} : { changes }), ...rest } : config;
+  const other = uses === 'agent' ? { ...(changes === undefined || told.success ? {} : { changes }), ...(summary === undefined || summed.success ? {} : { summary }), ...rest } : config;
   return (
     <li className="wt-step">
       <p className="wt-step-head">
@@ -79,6 +80,7 @@ function StepItem({ s }: { s: WorkflowStep }) {
       )}
       {typeof role === 'string' && <p>{t('workflowTrust.agent', { role, profile })}</p>}
       {told.success && <p className="wt-hint">{t(`workflowTrust.changes.${told.data}`)}</p>}
+      {summed.success && <p className="wt-hint">{t(`workflowTrust.summary.${summed.data}`)}</p>}
       {typeof prompt === 'string' && <Body text={prompt} />}
       {typeof promptFile === 'string' && (
         <p>

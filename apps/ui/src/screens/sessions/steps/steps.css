@@ -6,8 +6,9 @@
   border-radius: var(--radius);
   background: var(--surface);
 }
-.ss-head-line { display: flex; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-2); color: var(--fg-muted); }
-.ss-title { color: var(--fg); font-weight: 600; }
+.ss-head-line { display: flex; gap: var(--space-4); margin: 0 0 var(--space-2); color: var(--fg-muted); }
+.ss-title { flex: 1; color: var(--fg); font-weight: 600; }
+.ss-switch { display: inline-flex; align-items: center; gap: 6px; color: var(--fg); cursor: pointer; }
 /* Khoảng cách đủ cho viền kép của bước đang chọn. */
 .ss-list { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 8px; list-style: none; margin: 0; padding: 0; }
 .ss-list > li { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; white-space: nowrap; }

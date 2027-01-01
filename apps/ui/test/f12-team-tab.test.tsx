@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // T-12-28: tab Ràng buộc nhóm và nhãn "nhóm quy định" dùng chung (F12 R2c, AC-12-26, AC-12-27) trên engine giả, trong khung thật.
-import { ApiFailure, apiError, type Project, type TeamConstraints } from '@aidev/contracts';
+import { ApiFailure, apiError, type Project, type ProjectConfigOutput, type TeamConstraints } from '@aidev/contracts';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { I18nextProvider } from 'react-i18next';
@@ -106,16 +106,47 @@ describe('Nhãn "nhóm quy định" dùng chung (T-12-28)', () => {
     const team: TeamConstraints = { requires: null, restrict: { decisions: 'deny', allowUnscopedProviders: false }, source: { decisions: 'team' }, teamConfigSha: SHA };
     render(
       <I18nextProvider i18n={createI18n('vi')}>
-        <TeamLocked team={team} item="decisions">
+        <TeamLocked config={{ teamConstraints: team }} item="decisions">
           câu riêng
         </TeamLocked>
-        <TeamLocked team={team} item="minReadScope" />
-        <TeamLocked team={team} item="providers" />
+        <TeamLocked config={{ teamConstraints: team }} item="minReadScope" />
+        <TeamLocked config={{ teamConstraints: team }} item="providers" />
       </I18nextProvider>,
     );
     const notes = screen.getAllByRole('note').map((n) => n.textContent);
     expect(notes).toHaveLength(1);
     for (const part of ['Nhóm quy định.', 'bản nhóm trên origin', 'câu riêng']) expect(notes[0]).toContain(part);
     expect((['decisions', 'allowUnscopedProviders', 'minReadScope', 'providers', 'memoryProposals'] as const).map((k) => isTeamLocked(team, k))).toEqual([true, true, false, false, false]);
+  });
+
+  const of = (...files: [source: 'team' | 'local', path: string][]) => files.map(([source, path]) => ({ source, path }));
+  const shown = (source: 'team' | 'local' | 'both' | undefined, configFiles?: ProjectConfigOutput['configFiles'], lng: 'vi' | 'ja' = 'vi') => {
+    const teamConstraints: TeamConstraints = { requires: null, restrict: { decisions: 'deny' }, source: source ? { decisions: source } : {}, teamConfigSha: SHA };
+    render(
+      <I18nextProvider i18n={createI18n(lng)}>
+        <TeamLocked config={{ teamConstraints, ...(configFiles ? { configFiles } : {}) }} item="decisions" />
+      </I18nextProvider>,
+    );
+    const text = screen.getByRole('note').textContent.trim();
+    cleanup();
+    return text.replace(/^(Nhóm quy định\.|チームの規定です。) /, '');
+  };
+
+  it('AC-12-26, AC-12-54: biết file nào đang dùng thì ghi đúng tên, kể cả đuôi `.yml`; hai bản khác tên thì ghi đủ hai tên', () => {
+    const [yaml, yml] = ['.aidev/project.yaml', '.aidev/project.yml'];
+    const mixed = of(['local', '.aidev/guards.yaml'], ['local', yaml], ['team', yml], ['team', '.aidev/policy.yml']);
+    expect(shown('team', mixed)).toBe('Khai trong .aidev/project.yml của bản nhóm trên origin; muốn đổi thì sửa file đó.');
+    expect(shown('local', mixed)).toBe('Khai trong .aidev/project.yaml ở commit cấu hình trên máy này; muốn đổi thì sửa file đó.');
+    expect(shown('both', of(['local', yml], ['team', yml]))).toBe('Khai trong .aidev/project.yml (bản nhóm và bản trên máy); muốn đổi thì sửa file đó.');
+    expect(shown('both', mixed)).toBe('Khai trong .aidev/project.yml (bản nhóm) và .aidev/project.yaml (bản trên máy); muốn đổi thì sửa cả hai file.');
+    expect(shown('both', mixed, 'ja')).toMatch(/^\.aidev\/project\.yml（チーム版）と \.aidev\/project\.yaml（/);
+    expect(shown('team', mixed, 'ja')).toContain('チーム版の .aidev/project.yml で');
+  });
+
+  it('F12 R2c: chưa biết tên file (engine chưa điền, hay thiếu một bản) → câu chung, không đoán đuôi', () => {
+    for (const source of ['team', 'local', 'both', undefined] as const) for (const lng of ['vi', 'ja'] as const) expect(shown(source, undefined, lng)).not.toMatch(/\.ya?ml|\{\{/);
+    expect(shown('team')).toBe('Khai trong file project trong .aidev/ của bản nhóm trên origin; muốn đổi thì sửa file đó.');
+    expect(shown('team', of(['local', '.aidev/project.yaml']))).toBe(shown('team'));
+    expect(shown('both', of(['team', '.aidev/project.yml']))).toBe(shown('both'));
   });
 });

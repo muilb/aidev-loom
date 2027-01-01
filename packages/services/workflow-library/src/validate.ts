@@ -1,7 +1,7 @@
 // Kiểm bản đang soạn, lỗi có số dòng và cột (F05 R4, R6; AC-05-02, 03, 06, 10). Luật nằm ở `checkWorkflow` của danh mục, cùng hàm với lúc nạp;
 // ở đây chỉ đổi đường dẫn thành chỗ trong file, thêm gợi ý và kiểm file prompt. Tham chiếu theo project (R11): `project-check.ts`.
 import {
-  type AiDraftProblem, aiDraftProblems, apiError, ApiFailure, type ApiOutput, type BudgetCap, decideLabels, DecideWithSchema, type LostGuard, lostGuards, stepTextFiles, WORKFLOW_EDIT_LIMITS, WORKFLOW_LIMITS,
+  type AiDraftProblem, aiDraftProblems, apiError, ApiFailure, type ApiOutput, type BudgetCap, decideLabels, DecideWithSchema, ignoredOutputIssues, type LostGuard, lostGuards, stepTextFiles, WORKFLOW_EDIT_LIMITS, WORKFLOW_LIMITS,
   workflowGrants, WorkflowSchema, type Workflow, type WorkflowDraftIssue, type WorkflowPromptDraft, type WorkflowSource, type WorkflowStep,
 } from '@aidev/contracts';
 import { PROMPT_FILE_MAX_BYTES, PROMPT_FILES_TOTAL_MAX_BYTES } from '@aidev/kernel';
@@ -96,7 +96,7 @@ function warnings(w: Workflow): WorkflowProblem[] {
   return staticNotices(w).flatMap((n) => {
     if (!('stepId' in n)) return [];
     const at = ['steps', w.steps.findIndex((s) => s.id === n.stepId)];
-    const field = n.code === 'unknown_decide_label' ? ['when'] : n.code === 'findings_not_used' ? ['with', 'output_schema'] : n.code === 'changes_not_committed' ? ['with', 'changes'] : ['uses'];
+    const field = n.code === 'unknown_decide_label' ? ['when'] : n.code === 'findings_not_used' || n.code === 'notes_not_used' ? ['with', 'output_schema'] : n.code === 'changes_not_committed' ? ['with', 'changes'] : ['uses'];
     return [{ path: [...at, ...field], code: n.code, text: noticeText(n) }];
   });
 }
@@ -134,7 +134,10 @@ export async function checkParts(d: Draft, ports: DraftPorts): Promise<{ own: Wo
   const refs = w && ports.references ? (await ports.references(w)).filter((p) => !known.some((k) => k.code === p.code && k.path.join('.') === p.path.join('.'))) : [];
   const ai = w ? await aiProblems(w, ports) : { errors: [], kept: [] };
   const texts = new Map<string, string | null>();
-  const errors = [...known.flatMap((p) => splitKeys(p, doc.data)), ...ai.errors, ...(w ? await promptProblems(w, d, ports, texts) : [])];
+  const prompts = w ? await promptProblems(w, d, ports, texts) : [];
+  // `checkWorkflow` chỉ xét chữ trong YAML; ở đây có thêm chữ của file prompt.
+  const ignored = w ? ignoredOutputIssues(w, (f) => texts.get(f) ?? undefined).filter((i) => !known.some((k) => k.code === i.code && k.path[1] === i.path[1])) : [];
+  const errors = [...known.flatMap((p) => splitKeys(p, doc.data)), ...ai.errors, ...prompts, ...ignored.map(({ path, code, message }) => ({ path, code, text: message }))];
   return { own: [...errors.map(issue('error')), ...[...ai.kept, ...(w ? warnings(w) : [])].map(issue('warning'))], refs: refs.map((p) => issue(p.severity)(p)), workflow: w, texts, data: doc.data };
 }
 

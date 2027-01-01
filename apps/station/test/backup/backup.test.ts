@@ -1,9 +1,9 @@
 // AC-17-18, AC-17-33 (thư mục sao lưu), F17 R32, R32b: chụp và khôi phục trên đĩa thật.
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Db } from '@aidev/adapter-store';
+import { type Db, openDb, openStore, schemaVersion } from '@aidev/adapter-store';
 import { applyCommand, createInvite, joinStation, listDevices, readEpoch, readProjects, revokeDevice } from '@aidev/station-board';
-import { newId } from '@aidev/station-board/testing';
+import { newId, STATION_MIGRATIONS } from '@aidev/station-board/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NotABackupError, restoreBackup } from '../../src/backup/restore.ts';
 import { listBackups, startDailyBackup, writeBackup } from '../../src/backup/snapshot.ts';
@@ -171,5 +171,63 @@ describe('khôi phục', () => {
     expect(restoreBackup(s.dir, file, NOW + 1000)).toEqual({ previous: null, toInviteAgain: null });
     expect(fs.existsSync(`${live}-wal`)).toBe(false);
     expect(keys(s.open())).toEqual(['WS']);
+  });
+});
+
+describe('T-17-99: chụp trước khi nâng dữ liệu', () => {
+  const LATEST = STATION_MIGRATIONS.length;
+  /** Trạm của bản cũ: dữ liệu ở cấu trúc trước đó, có một thành viên. */
+  function oldStation() {
+    const s = station();
+    const file = path.join(s.dir, 'station.db');
+    for (const suffix of ['', '-wal', '-shm']) fs.rmSync(`${file}${suffix}`, { force: true });
+    const db = openStore(file, STATION_MIGRATIONS.slice(0, LATEST - 1));
+    db.exec("INSERT INTO members VALUES ('m', 'An', 1); INSERT INTO meta VALUES ('epoch', 'e')");
+    db.close();
+    return { ...s, file };
+  }
+  function versionOf(file: string): number {
+    const db = openDb(file);
+    try {
+      return schemaVersion(db);
+    } finally {
+      db.close();
+    }
+  }
+
+  it('mở bằng bản mới → có một bản của cấu trúc cũ trong danh sách sao lưu; mở lại không chụp thêm; khôi phục lại được', () => {
+    const s = oldStation();
+    const report = vi.fn();
+    const { db } = openHome(s.dir, NOW, report);
+    expect(schemaVersion(db)).toBe(LATEST);
+    db.close();
+    const copy = path.join(s.backups, 'station-upgrade-2026-12-29T09-30-00.db');
+    expect(report).toHaveBeenCalledExactlyOnceWith({ file: copy });
+    expect([listBackups(s.backups), versionOf(copy)]).toEqual([[path.basename(copy)], LATEST - 1]);
+    openHome(s.dir, NOW + DAY, report).db.close();
+    expect(listBackups(s.backups)).toHaveLength(1);
+    restoreBackup(s.dir, copy, NOW + DAY);
+    expect(versionOf(copy), 'bản sao lưu không bị nâng theo').toBe(LATEST - 1);
+    expect(s.open().prepare('SELECT name FROM members').all()).toEqual([{ name: 'An' }]);
+  });
+
+  it('không chụp được → báo lỗi, trạm vẫn mở và dữ liệu vẫn được nâng', () => {
+    const s = oldStation();
+    fs.mkdirSync(s.backups);
+    openToEveryone(s.backups);
+    const report = vi.fn();
+    const { db } = openHome(s.dir, NOW, report);
+    expect(report).toHaveBeenCalledExactlyOnceWith({ error: expect.any(NotPrivateError) as unknown });
+    expect([schemaVersion(db), db.prepare('SELECT name FROM members').all()]).toEqual([LATEST, [{ name: 'An' }]]);
+    db.close();
+  });
+
+  it('khôi phục bằng bản mới khi dữ liệu đang có còn ở cấu trúc cũ → dữ liệu đó cũng được chụp trước', () => {
+    const s = oldStation();
+    const source = path.join(path.dirname(s.dir), 'ban-cu.db');
+    fs.copyFileSync(s.file, source);
+    const report = vi.fn();
+    restoreBackup(s.dir, source, NOW, report);
+    expect(report).toHaveBeenCalledExactlyOnceWith({ file: path.join(s.backups, 'station-upgrade-2026-12-29T09-30-00.db') });
   });
 });

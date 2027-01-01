@@ -440,6 +440,9 @@ importers:
       '@aidev/service-config':
         specifier: workspace:*
         version: link:../services/config
+      '@aidev/service-data-cleanup':
+        specifier: workspace:*
+        version: link:../services/data-cleanup
       '@aidev/service-decisions':
         specifier: workspace:*
         version: link:../services/decisions
@@ -452,6 +455,9 @@ importers:
       '@aidev/service-memory':
         specifier: workspace:*
         version: link:../services/memory
+      '@aidev/service-memory-notes':
+        specifier: workspace:*
+        version: link:../services/memory-notes
       '@aidev/service-memory-retrieval':
         specifier: workspace:*
         version: link:../services/memory-retrieval
@@ -473,6 +479,9 @@ importers:
       '@aidev/service-review':
         specifier: workspace:*
         version: link:../services/review
+      '@aidev/service-session-rounds':
+        specifier: workspace:*
+        version: link:../services/session-rounds
       '@aidev/service-session-views':
         specifier: workspace:*
         version: link:../services/session-views
@@ -494,6 +503,9 @@ importers:
       '@aidev/service-workflow-library':
         specifier: workspace:*
         version: link:../services/workflow-library
+      '@aidev/service-workflow-suggest':
+        specifier: workspace:*
+        version: link:../services/workflow-suggest
       '@aidev/steps':
         specifier: workspace:*
         version: link:../steps
@@ -640,9 +652,6 @@ importers:
       '@aidev/service-diagnostics':
         specifier: workspace:*
         version: link:../diagnostics
-      '@aidev/service-settings':
-        specifier: workspace:*
-        version: link:../settings
       '@aidev/service-views':
         specifier: workspace:*
         version: link:../views
@@ -749,6 +758,21 @@ importers:
         specifier: workspace:*
         version: link:../../contracts
 
+  packages/services/data-cleanup:
+    dependencies:
+      '@aidev/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
+      '@aidev/kernel':
+        specifier: workspace:*
+        version: link:../../kernel
+      '@aidev/service-audit':
+        specifier: workspace:*
+        version: link:../audit
+      '@aidev/service-settings':
+        specifier: workspace:*
+        version: link:../settings
+
   packages/services/decisions:
     dependencies:
       '@aidev/contracts':
@@ -787,6 +811,24 @@ importers:
       '@aidev/kernel':
         specifier: workspace:*
         version: link:../../kernel
+      '@aidev/service-memory-retrieval':
+        specifier: workspace:*
+        version: link:../memory-retrieval
+      yaml:
+        specifier: 2.8.1
+        version: 2.8.1
+
+  packages/services/memory-notes:
+    dependencies:
+      '@aidev/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
+      '@aidev/kernel':
+        specifier: workspace:*
+        version: link:../../kernel
+      '@aidev/service-memory':
+        specifier: workspace:*
+        version: link:../memory
       '@aidev/service-memory-retrieval':
         specifier: workspace:*
         version: link:../memory-retrieval
@@ -890,6 +932,15 @@ importers:
         specifier: workspace:*
         version: link:../../kernel
 
+  packages/services/session-rounds:
+    dependencies:
+      '@aidev/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
+      '@aidev/kernel':
+        specifier: workspace:*
+        version: link:../../kernel
+
   packages/services/session-views:
     dependencies:
       '@aidev/contracts':
@@ -979,6 +1030,18 @@ importers:
       yaml:
         specifier: 2.8.1
         version: 2.8.1
+
+  packages/services/workflow-suggest:
+    dependencies:
+      '@aidev/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
+      '@aidev/kernel':
+        specifier: workspace:*
+        version: link:../../kernel
+      '@aidev/service-decisions':
+        specifier: workspace:*
+        version: link:../decisions
 
   packages/services/workspace-precheck:
     dependencies:

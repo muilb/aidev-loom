@@ -2,12 +2,9 @@
 // `--header`. Giá trị ở đây có thể ngắn hay không giống khoá, nên chỉ nhận ra được nhờ tên cờ đứng trước. Cờ khác giữ nguyên.
 import { hasFormat } from './redact-format.ts';
 import { applySpans, redactIgnoringFormat } from './redact-spans.ts';
-import { ASSIGNMENT_PATTERN, patternPass, REDACTED } from './redact.ts';
+import { patternPass, REDACTED, SECRET_NAMES } from './redact.ts';
 
-/** Danh sách tên của `tên=giá trị`, lấy từ chính mẫu đó để chỉ có một danh sách và bản giao diện không nặng thêm. */
-const SECRET_NAMES = ASSIGNMENT_PATTERN.source.slice('((?:'.length, ASSIGNMENT_PATTERN.source.indexOf(')["'));
-
-/** Tên chỉ dùng cho cờ, thêm vào các tên trên. Nhận cả khi dính liền chữ phía trước (`--dbPassphrase`); `-` có thể là `_` hay không có. */
+/** Tên chỉ dùng cho cờ, thêm vào `SECRET_NAMES` của `tên=giá trị`. Nhận cả khi dính liền chữ phía trước (`--dbPassphrase`); `-` có thể là `_` hay không có. */
 const FLAG_NAMES = ['access-key', 'private-key', 'passphrase', 'credential', 'credentials', 'authorization', 'cookie'];
 /** Tên ngắn, hay là đuôi của chữ khác (`--compass`, `--oauth`), nên phải đứng riêng sau `--` hoặc sau dấu nối (`--db-pass`). */
 const SHORT_FLAG_NAMES = ['pass', 'pwd', 'pat', 'auth'];

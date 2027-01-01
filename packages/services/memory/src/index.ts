@@ -14,7 +14,7 @@ import { MEMORY_CONFIG_FILE, type MemorySnapshotDeps, parseMemoryConfigFile } fr
 import { createTeamSource, type MemoryTreeReader, type TeamSource } from './team-source.ts';
 import { createUsageReader, type ProjectMemoryTotals, type UsageReader } from './usage-query.ts';
 
-export { FRONTMATTER_LIMITS, MEMORY_DIR, type TeamEntry } from './entry.ts';
+export { FRONTMATTER_LIMITS, MEMORY_DIR, parseEntry, type TeamEntry } from './entry.ts';
 export { createEpisodeSource, EPISODE_LIMITS, type MemoryDb } from './episodes.ts';
 export { lintMemory, lintStore, type MemoryLintReport } from './lint.ts';
 export type { ConfigCommit } from './lint-query.ts';

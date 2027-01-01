@@ -2,7 +2,7 @@
 import { randomBytes } from 'node:crypto';
 import type { AuditKeyring } from '@aidev/contracts';
 import { kernelEnv } from '@aidev/kernel/testing';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type Engine, handlerRegistrars, startEngine } from '../src/index.ts';
 import { tempHome } from './helpers.ts';
 
@@ -28,6 +28,21 @@ describe('engine-host nối dây service-audit (T-13-01)', () => {
       expect(await env.call('audit.cancel', { jobId: '01JF0000000000000000000000' })).toEqual({ cancelled: false });
       stops[0]?.();
     } finally {
+      env.close();
+    }
+  });
+
+  it('F13 R9: nén nền khi rảnh được bật lúc đăng ký và dừng khi tắt engine', () => {
+    const stops: (() => void)[] = [];
+    const env = kernelEnv();
+    vi.useFakeTimers();
+    try {
+      handlerRegistrars({ git: null, onClose: (stop) => stops.push(stop) }).at(-1)?.(env.router);
+      expect(vi.getTimerCount()).toBe(1);
+      stops[0]?.();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
       env.close();
     }
   });

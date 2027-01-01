@@ -6,7 +6,7 @@ import {
 } from '@aidev/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  applyHuman, createDecisionProviderRegistry, decisionLedger, type FindingsPort, type HumanSessionChange, type ReviewPort, type ReviewWrite,
+  applyHuman, createDecisionProviderRegistry, decisionLedger, type FindingsPort, type HumanSessionChange, type ReviewPort, type ReviewWrite, writeSessionlessDecision,
 } from '../src/index.ts';
 import type { StepContext, StepType } from '../src/runner/index.ts';
 import type { SessionWorktreePort } from '../src/session/index.ts';
@@ -380,5 +380,33 @@ describe('kernel/decider — stage sai chỗ là lỗi lập trình (T-14-15)', 
     });
     expect(s.h.row(s.id).state).toBe('succeeded');
     expect(rows(s.h).map((r) => r['id'])).toEqual([did(1)]);
+  });
+});
+
+describe('lần hỏi không có session (F14 R12, T-02-17)', () => {
+  const route = (over: Partial<DecisionRecord> = {}): DecisionRecord =>
+    record({ sessionId: '', stepRunId: '' }, { sessionId: null, stepRunId: null, statePath: null, subject: null, point: 'workflow.route', ...over });
+
+  it('INV-16, AC-02-21: một dòng và một event trong cùng transaction; transaction hỏng thì không còn gì', async () => {
+    const s = await start(() => ({ status: 'passed', output: {} }));
+    const { services } = s.h;
+    const count = () => s.h.db.prepare("SELECT (SELECT COUNT(*) FROM decisions) AS d, (SELECT COUNT(*) FROM events WHERE type = 'decision_made' AND session_id IS NULL) AS e").get();
+    expect(() => services.events.transact((emit) => { writeSessionlessDecision(services, emit, route()); throw new Error('hỏng'); })).toThrow('hỏng');
+    expect(count()).toEqual({ d: 0, e: 0 });
+    services.events.transact((emit) => writeSessionlessDecision(services, emit, route()));
+    expect(count()).toEqual({ d: 1, e: 1 });
+  });
+
+  it.each<[string, Partial<DecisionRecord>]>([
+    ['điểm khác', { point: 'approval.scope_drift' }],
+    ['có session', { sessionId: did(9) }],
+    ['có bước', { stepRunId: did(9) }],
+    ['có file state', { statePath: 'sessions/x/decisions/y.json' }],
+    ['không nhãn, không cause', { label: null }],
+  ])('INV-15: %s → không ghi được qua đường này', async (_n, over) => {
+    const s = await start(() => ({ status: 'passed', output: {} }));
+    const { services } = s.h;
+    expect(() => services.events.transact((emit) => writeSessionlessDecision(services, emit, route(over)))).toThrow();
+    expect(s.h.db.prepare('SELECT COUNT(*) AS n FROM decisions').get()).toEqual({ n: 0 });
   });
 });

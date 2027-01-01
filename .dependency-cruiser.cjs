@@ -22,8 +22,12 @@ const SERVICE_DEPS = {
   views: ['project'],
   // ADR-035: phần của màn session tách từ `views`; hai phần không gọi nhau.
   'session-views': [],
+  // ADR-044: phần từng vòng tách từ `session-views`; hai phần không gọi nhau.
+  'session-rounds': [],
   decisions: [],
-  audit: ['views', 'settings', 'diagnostics'],
+  audit: ['views', 'diagnostics'],
+  // ADR-042: phần giữ và dọn dữ liệu tách từ `audit`; dùng bộ chạy job của gói đó.
+  'data-cleanup': ['audit', 'settings'],
   review: [],
   // ADR-028: workflow của người dùng, và Xem trước (T-05-34, cần cài đặt và tầng agent của project); danh mục không import ngược lại.
   'workflow-library': ['workflow-catalog', 'agents', 'settings'],
@@ -31,6 +35,8 @@ const SERVICE_DEPS = {
   'workflow-dry-run': ['workflow-library'],
   // ADR-037: nhập kit, tách từ `workflow-library`; gói đó không import ngược lại.
   'workflow-kit': ['workflow-library'],
+  // ADR-045: hỏi Jev khi chưa có session; dùng cách dựng câu hỏi và cách đọc câu trả lời của `decisions`.
+  'workflow-suggest': ['decisions'],
   // ADR-040: mục lục của repo; đọc git qua cổng do engine-host nối.
   'repo-outline': [],
   // ADR-027: phần finding tách từ `review`; hai phần không gọi nhau.
@@ -41,6 +47,8 @@ const SERVICE_DEPS = {
   // Q1-F15-1 (plan F15 §7), ADR-018 §2: service-memory chỉ import phần truy xuất (project / cấu hình đọc qua cổng của lõi).
   memory: ['memory-retrieval'],
   'memory-retrieval': [],
+  // ADR-043 §7: ghi nhớ tạm và bài học; đọc kho bằng bộ đọc của `memory`, gói đó không import ngược lại.
+  'memory-notes': ['memory', 'memory-retrieval'],
   // ADR-019 §2: cổng tạo session, tin cậy, provider đi qua port do engine-host nối.
   board: ['station-link', 'board-claims', 'board-take', 'board-plan', 'board-drafts'],
   // ADR-024: phần máy tự lấy thẻ tách từ `board`; chỉ đọc trạng thái nối và cách phân loại lỗi.
@@ -334,7 +342,7 @@ module.exports = {
       name: 'decision-no-node-core',
       comment: 'INV-15, AC-14-10: code quyết định không tự ghi file, chạy lệnh hay mở DB; chỉ được dùng crypto (hash, seed).',
       severity: 'error',
-      from: { path: '^packages/(kernel/src/decider|services/decisions/src|steps/src/decide)/|^packages/steps/src/review/ask-yes\\.ts$' },
+      from: { path: '^packages/(kernel/src/decider|services/(decisions|workflow-suggest)/src|steps/src/decide)/|^packages/steps/src/review/ask-yes\\.ts$' },
       to: { dependencyTypes: ['core'], pathNot: '^(node:)?crypto$' },
     },
     {

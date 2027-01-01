@@ -3,9 +3,10 @@
 // Bấm bước → chọn step run mới nhất của bước đó để lọc các tab (Hội thoại; Kiểm tra khi có T-03-19); bước đang chọn
 // chạy lần thử mới (ví dụ `on_fail.goto`) thì bộ lọc chuyển theo step run mới.
 // Bước `decide` (R11, T-03-17): nhãn + xác suất đã ghi ngay trên bước; chọn bước đó thì thẻ quyết định mở dưới dải.
+// Công tắc "Theo vòng" (R12): chỉ hiện khi session có từ hai vòng; bật thì các khối vòng thay dải bước và bỏ bộ lọc theo bước.
 // Chat không workspace không có dải bước (R10): `SessionView` chỉ dựng dải này cho session workflow.
 import type { Id, QueueReason, SessionDetail, StepView } from '@aidev/contracts';
-import { useEffect, useId } from 'react';
+import { lazy, Suspense, useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../../engine/transport.ts';
 import { queueReasonText, useClockText } from '../common/status.ts';
@@ -16,8 +17,12 @@ import { visibleName } from '../common/visibleText.ts';
 import { StepDecisions } from '../decisions/DecisionPanels.tsx';
 import { shortProbability } from '../decisions/model.ts';
 import { APPROVAL_SYMBOL, STEP_STATE_LABEL, STEP_SYMBOL } from './model.ts';
+import type { DiffRange } from '../changes/useSessionDiff.ts';
+import { useSessionIterations } from './useSessionIterations.ts';
 import type { useSessionSteps } from './useSessionSteps.ts';
 import './steps.css';
+
+const RoundList = lazy(() => import('./RoundList.tsx'));
 
 /** Bước đang chọn để lọc tab: step run mới nhất của bước (cập nhật khi bước chạy lần thử mới). */
 export interface StepFilter {
@@ -34,6 +39,8 @@ export interface StepStripProps {
   /** `null` = không lọc. */
   selected: StepFilter | null;
   onSelect(filter: StepFilter | null): void;
+  /** Mở tab Thay đổi ở đúng commit của một vòng; vắng khi session không có tab đó. */
+  onOpenDiff?: ((range: DiffRange) => void) | undefined;
 }
 
 /** Lý do chờ lượt của bước `stepId`; engine chỉ điền cho session `running` khi chờ hàng provider hoặc chờ hết 429 (02 §11). */
@@ -44,10 +51,12 @@ function queueReasonOf(w: StepStripProps['waiting'], stepId: string): QueueReaso
 const waitsForApproval = (w: StepStripProps['waiting'], stepId: string): boolean =>
   w?.state === 'waiting' && w.waitingFor === 'approval' && w.currentStepId === stepId;
 
-export function StepStrip({ sessionId, stepsQuery, waiting, selected, onSelect }: StepStripProps) {
+export function StepStrip({ sessionId, stepsQuery, waiting, selected, onSelect, onOpenDiff }: StepStripProps) {
   const { t } = useTranslation('f03');
   const cardId = useId();
   const { data: steps, error } = stepsQuery;
+  const rounds = useSessionIterations(sessionId, steps?.some((s) => s.attempts > 1) ?? false);
+  const [byRound, setByRound] = useState(false);
   const latest = selected === null ? undefined : steps?.find((s) => s.stepId === selected.stepId)?.lastStepRunId;
   useEffect(() => {
     if (selected !== null && latest != null && latest !== selected.stepRunId) onSelect({ stepId: selected.stepId, stepRunId: latest });
@@ -75,6 +84,13 @@ export function StepStrip({ sessionId, stepsQuery, waiting, selected, onSelect }
       {planned.includes(s) && s !== planned.at(-1) && <span className="ss-arrow" aria-hidden="true">→</span>}
     </li>
   );
+  const hasRounds = (rounds.data?.[0]?.iteration ?? 1) > 1;
+  const list = (
+    <ol className="ss-list">
+      {planned.map(item)}
+      {skipped.map(item)}
+    </ol>
+  );
   const decide = selected !== null && steps.some((s) => s.stepId === selected.stepId && s.uses === 'decide') ? selected : null;
   return (
     <>
@@ -82,14 +98,28 @@ export function StepStrip({ sessionId, stepsQuery, waiting, selected, onSelect }
         <p className="ss-head-line">
           <span className="ss-title">{t('steps.title')}</span>
           <span>{t('steps.progress', { done: planned.filter((s) => s.state === 'passed').length, total: planned.length })}</span>
+          {hasRounds && <RoundSwitch on={byRound} onChange={(on) => { setByRound(on); if (on) onSelect(null); }} />}
         </p>
-        <ol className="ss-list">
-          {planned.map(item)}
-          {skipped.map(item)}
-        </ol>
+        {rounds.data && hasRounds && byRound ? (
+          <Suspense fallback={list}>
+            <RoundList
+              rounds={rounds.data} strip={steps} live={waiting?.state === 'running' || waiting?.state === 'waiting'} onOpenDiff={onOpenDiff}
+              approving={steps.find((s) => waitsForApproval(waiting, s.stepId))?.stepId ?? null} onMore={rounds.hasNextPage ? () => void rounds.fetchNextPage() : undefined}
+            />
+          </Suspense>
+        ) : list}
       </nav>
       {decide && <StepDecisions key={decide.stepId} id={cardId} sessionId={sessionId} stepId={decide.stepId} stepRunId={decide.stepRunId} />}
     </>
+  );
+}
+
+function RoundSwitch({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+  const { t } = useTranslation('f03');
+  return (
+    <label className="ss-switch">
+      <input type="checkbox" role="switch" checked={on} aria-checked={on} onChange={(e) => onChange(e.target.checked)} /> {t('rounds.switch')}
+    </label>
   );
 }
 
@@ -112,8 +142,9 @@ function StepButton({ step: s, queueReason, approving, selected, cardId, onSelec
   const decide = s.uses === 'decide';
   const hint = decide ? t(selected ? 'decision.close' : 'decision.open', { step: s.stepId }) : t(selected ? 'steps.unfilter' : 'steps.filter', { step: s.stepId });
   const failed = s.state === 'failed';
-  const state = approving ? t('steps.needsApproval') : failed ? t('steps.failed') : t(STEP_STATE_LABEL[s.state]);
+  const state = approving ? t('steps.needsApproval') : failed ? t(s.cutOff ? 'steps.noResult' : 'steps.failed') : t(STEP_STATE_LABEL[s.state]);
   const running = s.state === 'running' && !approving;
+  const why = [s.cutOff && t(`checks.review.cutOff.${s.cutOff}`), s.rerun && t('checks.review.rerun')].filter(Boolean).join('\n');
   const type = s.auto ? `${s.uses} · ${t('steps.auto')}` : s.uses;
   return (
     <button
@@ -124,7 +155,7 @@ function StepButton({ step: s, queueReason, approving, selected, cardId, onSelec
       disabled={runId === null}
       aria-expanded={decide ? selected : undefined}
       aria-controls={decide && selected ? cardId : undefined}
-      title={runId === null ? type : `${type}\n${hint}`}
+      title={runId === null ? type : [type, why, hint].filter(Boolean).join('\n')}
       onClick={() => onSelect(selected || runId === null ? null : { stepId: s.stepId, stepRunId: runId })}
     >
       <span className="ss-symbol" aria-hidden="true">
@@ -142,6 +173,7 @@ function StepButton({ step: s, queueReason, approving, selected, cardId, onSelec
         </span>
       )}
       {queueReason && <span className="ss-wait">{queueReasonText(t, queueReason, time)}</span>}
+      {s.rerun && <span className="ss-meta">{t('steps.rerun')}</span>}
       {s.attempts > 1 && <span className="ss-meta">{t('steps.attempts', { count: s.attempts })}</span>}
       {(approving || running || failed) && <span className="ss-now" aria-hidden="true">{state}</span>}
       {running && runId !== null && !queueReason && <span className="ss-meta" data-volatile=""><ElapsedSince since={ulidTime(runId)} /></span>}

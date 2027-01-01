@@ -6,6 +6,7 @@ import { useEffect, useRef } from 'react';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { toApiError, type EngineTransport } from '../../../engine/transport.ts';
 import { useDraftStore, type DraftStore } from '../../../shell/drafts.ts';
+import { markKitSaved } from '../ai-kit/kit-saved.ts';
 import { myDraftKey, type MyDraft } from './my-drafts.ts';
 import { openedToSend } from './opened-prompts.ts';
 import { promptFiles, sentPrompts } from './prompt-files.ts';
@@ -147,6 +148,7 @@ async function saveDraft({ engine, qc, store, onSaved }: SaveDeps, id: string, i
   // Mở `id` mới trước khi bỏ bản nháp của `id` cũ: dòng cũ mất theo bản nháp.
   onSaved(out.id);
   settle(store, id, out, draft, sent);
+  if (draft.fromChat) await markKitSaved(engine, qc, draft.fromChat, out.id);
 }
 
 export interface SaveWorkflow {

@@ -57,6 +57,22 @@ fail_when: not output.structured.dat
 
 Gõ sai tên khoá hay sai giá trị thì app báo lỗi ngay ở màn soạn.
 
+### `summary`
+
+`summary: session` đưa vào prompt một bản tóm tắt session: đề bài, từng bước đã chạy và kết quả, check, lỗi đã báo và cách xử lý, lý do mỗi lần bạn yêu cầu sửa, tên file đã đổi. **Không có code** và không tốn lượt AI để tóm tắt. Hợp với bước viết tổng kết hay mô tả PR:
+
+```yaml
+- id: tong-ket
+  uses: agent
+  with:
+    role: planner
+    profile: none
+    prompt: Viết tổng kết ngắn cho người không đọc code.
+    summary: session
+```
+
+Dùng được cả khi workflow không có worktree, và dùng chung với `changes` được. Không dùng được ở bước chat (`loop: input`). Mặc định là `off`. App bản cũ chưa hiểu mục này, nên cả nhóm phải nâng cấp trước.
+
 ## 3. Khi bước soát báo chưa đạt mà bạn không đồng ý
 
 Session dừng khi đã sửa đủ số lần, hoặc khi hai lần soát liền nhau báo cùng các lỗi. Lúc đó:

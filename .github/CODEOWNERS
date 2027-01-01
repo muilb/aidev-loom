@@ -10,6 +10,8 @@
 /packages/guard/                      @muilb
 # ADR-013 §5, ADR-035: mọi package dịch vụ trừ /packages/services/views/ và /packages/services/session-views/ (mức 1); file chọn trường được che thì mức 2.
 /packages/services/session-views/src/git-config-failure.ts  @muilb
+# ADR-044: từng vòng của session, tách từ `session-views`.
+/packages/services/session-rounds/    @muilb
 /packages/services/settings/          @muilb
 /packages/services/project/           @muilb
 /packages/services/project-cleanup/   @muilb
@@ -24,7 +26,11 @@
 /packages/services/diagnostics/       @muilb
 # ADR-014 §2: bốn package dịch vụ mới (T-06-44).
 /packages/services/decisions/         @muilb
+# ADR-045: gợi ý workflow bằng Jev khi chưa có session.
+/packages/services/workflow-suggest/  @muilb
 /packages/services/audit/             @muilb
+# ADR-042: giữ và dọn dữ liệu, tách từ `audit`.
+/packages/services/data-cleanup/      @muilb
 /packages/services/review/            @muilb
 # ADR-028: workflow của người dùng (F05, T-05-19).
 /packages/services/workflow-library/  @muilb
@@ -39,6 +45,8 @@
 /packages/services/memory/            @muilb
 # ADR-018 §4: phần truy xuất memory (T-15-26).
 /packages/services/memory-retrieval/  @muilb
+# ADR-043 §7: ghi nhớ tạm và bài học (T-15-35).
+/packages/services/memory-notes/      @muilb
 # ADR-019 §2: phần nối trạm trong engine và trạm tin (T-17-05).
 /packages/services/board/             @muilb
 # ADR-023: phần gọi trạm tách từ `board`.
