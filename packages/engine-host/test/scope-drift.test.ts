@@ -8,7 +8,7 @@ import { type GitClient, GitCommandError, gitSubcommand } from '@aidev/adapter-g
 import { createFakeDecisionProvider, type FakeDecisionOptions } from '@aidev/decision-fake';
 import { createProviderRegistry, runtimeOf, type StepType } from '@aidev/kernel';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { defaultEngineGit, type Engine, startEngine } from '../src/index.ts';
+import { defaultEngineGit, type Engine, safeMessage, startEngine } from '../src/index.ts';
 import { isSensitivePath, SCOPE_DIFF_TIMEOUT_MS, scopeDiffPort, scopeDiffText } from '../src/scope-diff.ts';
 import { fixture } from './git-fixture.ts';
 import { tempHome } from './helpers.ts';
@@ -231,6 +231,8 @@ describe('approval.scope_drift trong engine (T-14-10)', () => {
     expect(e.rows()).toMatchObject([{ cause: 'error', code: 'internal', source: 'default' }]);
     expect(e.card).toMatchObject({ state: 'pending' });
     expect(e.payload.scopeDrift).toBeNull();
+    // Log có nguyên nhân thật, đúng một lần.
+    expect(e.errors.map(safeMessage)).toEqual([expect.stringMatching(/ràng buộc nhóm.*: đọc snapshot lỗi$/)]);
   }, 60_000);
 
   it('T-08-38, R18: hết lượt nhưng bước này đã có câu trả lời → vẫn đọc diff và dùng lại câu cũ', async () => {
