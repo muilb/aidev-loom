@@ -6,7 +6,9 @@ import { useTranslation } from 'react-i18next';
 import { ChoosePanes } from '../../../components/notes/ChoosePanes.tsx';
 import { MadeStep } from '../../../components/notes/MadeStep.tsx';
 import { PreviewStep } from '../../../components/notes/PreviewStep.tsx';
+import { dayText } from '../../../i18n/day.ts';
 import { visibleName } from '../../sessions/common/visibleText.ts';
+import { deletedAt } from './lessons-model.ts';
 import { useCloseView, type ClosePart, type CloseViewProps } from './useCloseView.ts';
 import './close.css';
 
@@ -63,15 +65,16 @@ function Problems({ v }: { v: View }) {
 }
 
 function LessonsPart({ v }: { v: View }) {
-  const { t } = useTranslation('f17');
+  const { t, i18n } = useTranslation('f17');
   if (!v.pick || !v.state) return null;
+  const sum = { count: v.state.chosen, left: v.state.left };
   return (
     <>
       <ChoosePanes notes={v.rows} pick={v.pick} setPick={v.setPick} openId={v.openId} onOpen={v.setOpenId} editing={v.readOnly ? undefined : v.editing} ai={v.ai} />
       <footer className="nt-foot">
         <Problems v={v} />
         <div className="nt-foot-row">
-          <p className="nt-summary sh-hint" role="status">{t('close.sum', { count: v.state.chosen, left: v.state.left, days: STATION_NOTE_LIMITS.keepDays })}</p>
+          <p className="nt-summary sh-hint" role="status">{v.closedAt === null ? t('close.sum', { ...sum, days: STATION_NOTE_LIMITS.keepDays }) : t('close.sumClosed', { ...sum, date: dayText(deletedAt(v.closedAt), i18n.language) })}</p>
           {v.closing.todo && <button type="button" className="sh-btn" disabled={v.blocked} onClick={() => void v.closeOnly()}>{t('close.later')}</button>}
           <button type="button" className="sh-btn sh-btn-primary" disabled={v.busy || !v.state.canPreview} onClick={() => v.go('preview')}>{t('close.preview')}</button>
         </div>
@@ -111,7 +114,7 @@ export function CloseView(props: CloseViewProps) {
         <button type="button" className="sh-btn" disabled={v.busy} onClick={onClose}>{t('accept.back')}</button>
       </div>
       {!v.made && <Parts v={v} />}
-      {what === 'close' && !v.closing.todo && <p role="status">{t('close.closed', { name })}</p>}
+      {what === 'close' && !v.closing.todo && <p role="status">{t(v.closing.byOther ? 'close.closedByOther' : 'close.closed', { name })}</p>}
       {v.made ? <MadeStep projectId={projectId} made={v.made} explain={v.refusal} onMade={v.setMade} onDone={onClose} />
         : v.part === 'cards' ? <CardsPart v={v} />
         : v.part === 'lessons' ? <LessonsPart v={v} />

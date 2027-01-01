@@ -129,6 +129,7 @@ export function useCloseView({ projectId, board, sprint, what, readOnly, onClose
     /** Sprint không có ghi nhớ nào: không có gì để chọn, cũng không có gì bị ai chốt mất. */
     empty: onStation?.length === 0,
     notesFailed: q.data === undefined && (q.isError || readOnly),
+    closedAt: q.data?.sprint?.closedAt ?? null,
     blocked: busy || readOnly || closing.bad,
     again: commands.again,
     closeOnly: () => working(async () => void ((await close()) && onClose())),

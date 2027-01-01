@@ -1,7 +1,4 @@
 {
-  "app": {
-    "name": "aidev"
-  },
   "status": {
     "loading": "Đang tải…"
   },

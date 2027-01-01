@@ -11,7 +11,7 @@ import ts from 'typescript';
 import { build, type Plugin, type Rolldown } from 'vite';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { bundledResources } from '../src/i18n/bundled.ts';
-import { joinStrings, splitResources } from '../src/i18n/resources.ts';
+import { joinStrings, packKeys, splitResources, unpackKeys } from '../src/i18n/resources.ts';
 import { SafeMarkdown } from '../src/screens/sessions/transcript/SafeMarkdown.tsx';
 import { bundledPackages } from '../../../scripts/lib/licenses.ts';
 import { directReact, dropUnusedParts, splitLocales, pureContracts, pureModules, readOnlyGfm } from '../vite-bundle.ts';
@@ -82,7 +82,7 @@ describe('T-16-36: gói giao diện bỏ phần thừa', () => {
   it('T-05-64: gói chính không mang sẵn chuỗi; cây khoá chỉ có một bản', () => {
     expect(built.bundledResources).toEqual({});
     expect(bundledResources['vi']?.['f16']).toHaveProperty('projectWindow.invalid');
-    expect(code.match(/\bprojectWindow["']?:\s*\{/g)).toHaveLength(1);
+    expect(code.match(/\bprojectWindow\(/g)).toHaveLength(1);
   });
 
   it('AC-03-08: Markdown của agent (bảng, việc cần làm, gạch, link, ghi chú, HTML thô) hiện như mã nguồn', () => {
@@ -168,7 +168,7 @@ describe('T-16-36: gộp chuỗi các ngôn ngữ', () => {
   /** Tách rồi dựng lại từng ngôn ngữ. */
   function roundTrip(res: Resource): Resource {
     const { keys, sep, texts } = splitResources(res);
-    return Object.fromEntries(Object.entries(texts).map(([lng, text]) => [lng, joinStrings(keys, sep, text)]));
+    return Object.fromEntries(Object.entries(texts).map(([lng, text]) => [lng, joinStrings(packKeys(keys), sep, text)]));
   }
 
   it('tách rồi dựng lại đúng như cũ, kể cả khác thứ tự khoá', () => {
@@ -181,6 +181,14 @@ describe('T-16-36: gộp chuỗi các ngôn ngữ', () => {
     const res = { vi: { f16: { b: 'Lưu', 2: 'Hai', 1: 'Lưu' }, f17: { c: 'Lưu', d: 'Lưu' } }, ja: { f16: { b: '保存', 2: '二', 1: '保存' }, f17: { c: '保存', d: '保管' } } };
     expect(splitResources(res)).toEqual({ keys: { f16: { 1: 0, 2: 0, b: 1 }, f17: { c: 1, d: 0 } }, sep: '|', texts: { vi: 'Lưu|Hai|Lưu', ja: '保存|二|保管' } });
     expect(roundTrip(res)).toEqual(res);
+  });
+
+  it('T-16-75: cây khoá viết gọn đọc lại đúng như cũ, giữ thứ tự khoá; tên khoá làm lệch cây thì dừng lúc đóng gói', () => {
+    const keys = { a: { b: 0, c: 5, d: { 1: 0, 'e-f': 40 } }, g: { h: 0 }, i: 0 };
+    expect(packKeys(keys)).toBe('(a(b,c:5,d(1,e-f:14)),g(h),i)');
+    expect(JSON.stringify(unpackKeys(packKeys(keys)))).toBe(JSON.stringify(keys));
+    for (const bad of ['a,b', 'a:1', 'a(b', 'a)']) expect(() => packKeys({ f16: { [bad]: 0, z: { y: 2 } } }), bad).toThrow(/Tên khoá/);
+    expect(() => packKeys({ f16: {} })).toThrow(/Tên khoá/);
   });
 
   it('T-05-40: chuỗi có sẵn ký tự ngăn → chọn ký tự khác, tách ra vẫn đúng; hết ký tự → lỗi', () => {

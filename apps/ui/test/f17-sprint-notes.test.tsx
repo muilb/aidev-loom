@@ -141,7 +141,7 @@ it('R50: trạm cũ thì nói cần cập nhật và không thêm được; spri
   cleanup();
   await openNotes({ notes: [one({ late: true })], refused: 4, closedAt: 1 });
   expect(screen.getByText(/không nhận 4 ghi nhớ/)).toBeTruthy();
-  expect(screen.getByText(/sau 30 ngày/)).toBeTruthy();
+  expect(screen.getByText(/sẽ bị xoá ngày/)).toBeTruthy();
   expect(screen.getByText('Đến muộn')).toBeTruthy();
 });
 
