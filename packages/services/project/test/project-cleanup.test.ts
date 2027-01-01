@@ -211,6 +211,22 @@ describe('service-project — branch trên remote (F10 R9, AC-10-19)', () => {
     expect(await env.callError('project.remoteBranches', { projectId: t.project.id })).toMatchObject({ reason: 'namespace_missing' });
   });
 
+  it('T-10-75, AC-10-19: branch bài học chỉ vào danh sách khi PR đã gộp; PR mở, đã đóng, không có PR, không đọc được thì không, và không xoá được', async () => {
+    const t = await setup();
+    const states = ['merged', 'open', 'closed', 'none', 'unknown'] as const;
+    t.state.remote = [...states.map((pr, i) => remote(`aidev/dev/memory-${i + 1}`, pr)), remote('aidev/dev/memory-abc', 'merged'), remote('aidev/dev/memory-1-x', 'merged'), remote('aidev/other/memory-1', 'merged')];
+    const out = await env.call('project.remoteBranches', { projectId: t.project.id, olderThanDays: 1 });
+    expect(out.items).toEqual([{ branch: 'aidev/dev/memory-1', sha: SHA1, pr: 'merged', sessionId: null, sessionEndedAt: null }]);
+
+    const branches = states.map((_, i) => `aidev/dev/memory-${i + 1}`);
+    const done = await env.call('project.deleteRemoteBranches', { projectId: t.project.id, branches });
+    expect([done.deleted, done.failed.map((f) => f.branch)]).toEqual([['aidev/dev/memory-1'], branches.slice(1)]);
+    for (const b of ['aidev/dev/memory-abc', 'aidev/dev/memory-1-x', 'aidev/other/memory-1']) {
+      expect(await env.callError('project.deleteRemoteBranches', { projectId: t.project.id, branches: [b] })).toMatchObject({ code: 'invalid_input' });
+    }
+    expect(t.state.deleteReqs.map((r) => r.branches)).toEqual([['aidev/dev/memory-1']]);
+  });
+
   it('AC-10-19: xoá — ngoài namespace → namespace_violation, không xoá gì; engine kiểm lại R9 và truyền sha đã liệt kê', async () => {
     const t = await seeded();
     for (const branches of [['aidev/dev/1-merged', 'aidev/other/1-x'], ['aidev/devx/1-a']]) {

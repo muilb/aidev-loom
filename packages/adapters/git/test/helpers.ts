@@ -114,7 +114,7 @@ export interface FakeGhConfig {
   exists?: boolean;
   url?: string;
   /** Kết quả `pr list --json …` (lọc theo `--head=` và `--state open` nếu có). */
-  prs?: { headRefName: string; state: string; isCrossRepository?: boolean; url?: string }[];
+  prs?: { headRefName: string; headRefOid?: string; state: string; isCrossRepository?: boolean; url?: string }[];
   /** `pr list` trả exit 1. */
   listFail?: boolean;
 }

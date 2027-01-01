@@ -68,6 +68,9 @@ describe('API dọn dẹp (F10 R9, Q-F10-2)', () => {
     expect(ProjectRemoteBranchesOutputSchema.safeParse({ user: 'mui', items: [{ ...b, pr: 'draft' }], truncated: false }).success).toBe(false);
 
     expect(ProjectDeleteRemoteBranchesInputSchema.safeParse({ projectId: PID, branches: ['aidev/mui/1-a'] }).success).toBe(true);
+    // T-10-75: branch của PR bài học cũng dọn được; tên gần giống thì không.
+    const clean = (branch: string) => ProjectDeleteRemoteBranchesInputSchema.safeParse({ projectId: PID, branches: [branch], expectedShas: { [branch]: SHA } }).success;
+    expect(['memory-12', 'memory-abc', 'memory-1-x', 'memory-0', 'wip'].map((n) => clean(`aidev/mui/${n}`))).toEqual([true, false, false, false, false]);
     for (const branches of [[], ['main'], ['refs/heads/aidev/mui/1-a'], Array(CLEANUP_LIMITS.maxDeleteBranches + 1).fill('aidev/mui/1-a')]) {
       expect(ProjectDeleteRemoteBranchesInputSchema.safeParse({ projectId: PID, branches }).success).toBe(false);
     }
