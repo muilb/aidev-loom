@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../../engine/transport.ts';
 import { visibleCode, visibleName } from '../common/visibleText.ts';
 import { diffFileCount, diffTotals, FILE_STATUS_SYMBOL, hunkBodyLines, hunkLineKinds, hunkLineNumbers } from './model.ts';
+import { useSessionIterations } from '../steps/useSessionIterations.ts';
 import { useOpenFiles } from './useOpenFiles.ts';
 import { useFileHunks, useRangeDiff, type DiffList, type DiffRange } from './useSessionDiff.ts';
 import './changes.css';
@@ -114,15 +115,20 @@ function FileRow({ sessionId, f, openFile, files, range }: FileRowProps) {
   );
 }
 
-/** Thay đổi của riêng một vòng (F03 R12), mở từ "Diff vòng này". */
-export function RoundChanges({ sessionId, range, onLeave }: { sessionId: Id; range: DiffRange; onLeave: () => void }) {
+/** Thay đổi của riêng một vòng (F03 R12), mở từ "Diff vòng này". Vòng còn chạy mà có commit mới thì xem tới commit mới nhất của vòng. */
+export function RoundChanges({ sessionId, range: opened, onLeave }: { sessionId: Id; range: DiffRange; onLeave: () => void }) {
   const { t } = useTranslation('f03');
+  const now = useSessionIterations(sessionId, true).data?.find((r) => r.iteration === opened.iteration)?.commits;
+  const range = now ? { iteration: opened.iteration, ...now } : opened;
   const diff = useRangeDiff(sessionId, range);
   return (
     <>
       <p className="cg-range" role="status">
         {t('rounds.viewing', { n: range.iteration })}
-        <button type="button" className="sh-btn" onClick={onLeave}>{t('rounds.viewAll')}</button>
+        <button type="button" className="sh-btn" onClick={(e) => {
+          e.currentTarget.closest('.sv-body')?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus(); // nút biến mất (NFR-09)
+          onLeave();
+        }}>{t('rounds.viewAll')}</button>
       </p>
       <ChangesTab sessionId={sessionId} diff={diff} range={range} />
     </>

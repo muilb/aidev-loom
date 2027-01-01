@@ -72,6 +72,30 @@ it.each([
   expect((await s.read())[0]).toMatchObject({ checked, findings: counts(0, 0, 0, 1, 0) });
 });
 
+const UNIT = (unit: object, lint: object = { status: 'passed' }) => JSON.stringify({ results: [{ name: 'lint', ...lint }, { name: 'unit', ...unit }] });
+it.each([
+  ['test qua, review còn chạy', { output: UNIT({ status: 'passed' }) }, { state: 'running', output: null }, false],
+  ['test qua, review đang chờ tới lượt', { output: UNIT({ status: 'passed' }) }, { state: 'pending', output: null }, false],
+  ['test qua, review hỏng', { output: UNIT({ status: 'passed' }) }, { ...FAILED, output: null }, false],
+  ['test qua, review bị bỏ qua', { output: UNIT({ status: 'passed' }) }, { state: 'skipped', output: null }, true],
+  ['cả hai xong', { output: UNIT({ status: 'passed' }) }, {}, true],
+  ['một lệnh của test quá giờ, review xong', { ...FAILED, output: UNIT({ status: 'failed', reason: 'timeout' }) }, {}, false],
+  ['một lệnh của test trượt, review xong', { ...FAILED, output: UNIT({ status: 'failed' }) }, {}, true],
+])('AC-03-10: %s → vòng đã kiểm hay chưa', async (_, unit, review, checked) => {
+  const s = seed(1);
+  s.run('unit', 1, unit);
+  s.run('soat', 1, review);
+  expect((await s.read())[0]).toMatchObject({ checked, findings: counts(0, 0, 0, 0, 0) });
+});
+
+it('review hỏng rồi chạy lại xong trong cùng vòng → đã kiểm; vòng sau tính lại từ đầu', async () => {
+  const s = seed(2);
+  s.run('soat', 1, { ...FAILED, output: null });
+  s.run('soat', 1);
+  s.run('code', 2);
+  expect((await s.read()).map((r) => r.checked)).toEqual([false, true]);
+});
+
 it('review xong rồi lần chạy lại trong cùng vòng bị huỷ → vẫn là đã kiểm, giữ số', async () => {
   const s = seed(1);
   s.finding('open', [s.run('soat', 1, FAILED)]);

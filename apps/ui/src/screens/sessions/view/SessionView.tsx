@@ -141,7 +141,7 @@ function WorkflowSessionView({ session, onOpenInNewWindow, onOpenSession, eventT
           <div className="sv-body">
             <SessionTabs<TabKey> label={t('tabs.label')} tabs={tabs} active={active} onChange={openTab}>
               {active === 'changes' && round !== null ? (
-                <RoundChanges key={round.to} sessionId={session.id} range={round} onLeave={() => setRound(null)} />
+                <RoundChanges key={round.iteration} sessionId={session.id} range={round} onLeave={() => setRound(null)} />
               ) : active === 'changes' ? (
                 <ChangesTab sessionId={session.id} diff={diff} openFile={openFile} />
               ) : active === 'checks' ? (

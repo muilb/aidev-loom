@@ -88,6 +88,7 @@ it('AC-03-10: "Diff vòng này" → tab Thay đổi chỉ với commit của vò
   expect(asked).toContainEqual({ sessionId: S.id, file: 'src/a.ts', ...range });
   await user.click(screen.getByRole('button', { name: 'Xem mọi thay đổi' }));
   expect(screen.queryByText(/Đang xem thay đổi của vòng/)).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole('tab', { name: /Thay đổi/ }));
   expect(screen.getByRole('list', { name: 'File thay đổi so với base' })).toBeTruthy();
 });
 
@@ -100,10 +101,12 @@ it('nhiều vấn đề → hiện năm dòng đầu, phần còn lại sau nút
   expect(screen.getAllByText(/vấn đề \d/, { selector: '.rd-body li' })).toHaveLength(5);
   await user.click(screen.getByRole('button', { name: 'Xem thêm 3 vấn đề' }));
   expect(screen.getAllByText(/vấn đề \d/, { selector: '.rd-body li' })).toHaveLength(8);
+  expect(document.activeElement?.textContent).toContain('vấn đề 6');
   expect(screen.queryByText('Vòng 1')).toBeNull();
   await user.click(screen.getByRole('button', { name: 'Tải thêm' }));
   await head(1);
   expect(screen.queryByRole('button', { name: 'Tải thêm' })).toBeNull();
+  expect(document.activeElement).toBe(await head(2));
 });
 
 it('một vòng → không có công tắc; chưa bước nào chạy lại → không hỏi engine; có vòng mới → tự đọc lại', async () => {
@@ -124,6 +127,45 @@ it('vấn đề đóng rồi bị mở lại → vòng đó ghi "mở lại"', a
   const { user } = setup([{ ...(now as SessionIteration), checked: true, findings: { found: 0, resolved: 0, reopened: 1, open: 2, dismissed: 0 } }, ...old]);
   await user.click(await toggle());
   expect((await head(3)).textContent).toMatch(/1 mở lại · 2 còn mở$/);
+});
+
+it('đang xem riêng một vòng mà đổi tab → quay lại thì là mọi thay đổi', async () => {
+  const { user } = setup();
+  await user.click(await toggle());
+  await user.click(await head(2));
+  await user.click(screen.getByRole('button', { name: 'Diff vòng này' }));
+  await screen.findByText('Đang xem thay đổi của vòng 2.');
+  await user.click(screen.getByRole('tab', { name: 'Sự kiện' }));
+  await user.click(screen.getByRole('tab', { name: /Thay đổi/ }));
+  expect(screen.queryByText(/Đang xem thay đổi của vòng/)).toBeNull();
+  expect(await screen.findByRole('list', { name: 'File thay đổi so với base' })).toBeTruthy();
+});
+
+it('đang xem diff của vòng còn chạy mà có commit mới → diff tự đổi tới commit mới, file đang mở vẫn mở', async () => {
+  const [now, ...old] = fakeThreeIterations();
+  const at = (to: string): SessionIteration[] => [{ ...(now as SessionIteration), commits: { from: '3'.repeat(40), to: to.repeat(40) } }, ...old];
+  const { user, engine, store } = setup(at('4'));
+  await user.click(await toggle());
+  await user.click(await screen.findByRole('button', { name: 'Diff vòng này' }));
+  await screen.findByText('Đang xem thay đổi của vòng 3.');
+  await user.click(await screen.findByRole('button', { name: /src\/a\.ts/ }));
+  store.set(S.id, at('5'));
+  act(() => engine.emit(`session:${S.id}`, [{ type: 'event', event: fakeEvent(S.id, 9, 'step_finished', 'system', {}) }]));
+  const range = { from: '3'.repeat(40), to: '5'.repeat(40) };
+  await waitFor(() => expect(engine.calls.filter((c) => c.name === 'session.diff').map((c) => c.input)).toContainEqual({ sessionId: S.id, file: 'src/a.ts', ...range }));
+  expect(screen.getByText('Đang xem thay đổi của vòng 3.')).toBeTruthy();
+  expect(screen.getByRole('button', { name: /src\/a\.ts/ }).getAttribute('aria-expanded')).toBe('true');
+});
+
+it('bỏ qua một vấn đề → số của vòng đọc lại', async () => {
+  const [now, second, first] = fakeThreeIterations() as [SessionIteration, SessionIteration, SessionIteration];
+  const at = (open: number, dismissed: number): SessionIteration[] => [{ ...now, checked: true, findings: { found: 0, resolved: 0, reopened: 0, open, dismissed } }, second, first];
+  const { user, engine, store } = setup(at(2, 0));
+  await user.click(await toggle());
+  expect((await head(3)).textContent).toMatch(/2 còn mở$/);
+  store.set(S.id, at(1, 1));
+  act(() => engine.emit(`session:${S.id}`, [{ type: 'event', event: fakeEvent(S.id, 9, 'finding_dismissed', 'user', {}) }]));
+  await waitFor(async () => expect((await head(3)).textContent).toMatch(/1 còn mở · 1 bỏ qua$/));
 });
 
 it('session đã kết thúc → vòng mới nhất không thêm bước "chưa chạy"', async () => {
