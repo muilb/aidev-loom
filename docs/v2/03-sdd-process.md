@@ -11,6 +11,7 @@
 > **Sửa đổi 2026-12-29 (2):** §5 (trần bundle renderer 1,75 MiB theo ADR-021), Owner chọn 2026-12-29 (báo qua #748). Sửa đổi có hiệu lực khi Owner merge PR này.
 > **Sửa đổi 2026-12-29 (3):** §5.1, §11.2 thêm `station-board` cạnh `apps/station` theo ADR-025. Sửa đổi có hiệu lực khi Owner merge PR này.
 > **Sửa đổi 2026-12-29 (4):** §2 (INV-22 … INV-24 áp dụng cho Phase 3; cổng truy vết theo tính năng; danh sách tiêu chí thử tay; T-17-45). Cổng theo phase của CI vẫn ở Phase 2. Sửa đổi có hiệu lực khi Owner merge PR này.
+> **Sửa đổi 2027-01-01:** §11.7 (PR chỉ thêm trường không bắt buộc ở `packages/contracts` vào thẳng nhánh sóng), Owner đồng ý 2027-01-01 (báo qua #748). Sửa đổi có hiệu lực khi PR này vào nhánh sóng.
 > Mục tiêu: mọi dòng code truy được về một tiêu chí chấp nhận (AC) đã được duyệt; kiến trúc không mục nát dần như PoC.
 > Phạm vi: quy trình **xây dựng chính aidev v2** (repo aidev). Không phải hành vi của sản phẩm: bước `approval` trong workflow của aidev vẫn chỉ do người quyết (02 INV-10, INV-15).
 
@@ -265,6 +266,8 @@ int/p2-2a   ●──A──B──C──U1──●──D──────�
   vẫn là `p2/<luồng>/<T-id>-<slug>`, mở PR (và draft PR làm khoá) vào nhánh sóng.
 - **Vào thẳng `main`, không qua nhánh sóng:** PR chỉ sửa tài liệu, PR chạm `packages/contracts/**`, PR thêm dependency
   (`pnpm-lock.yaml`) và việc của làn 0.
+  Ngoại lệ: PR chỉ **thêm trường không bắt buộc** ở `packages/contracts` được vào thẳng nhánh sóng. Mọi thay đổi khác ở
+  `packages/contracts`, như đổi hay bỏ trường đang có, vẫn qua `main` trước.
 - **PR nhỏ vào nhánh sóng:** CI theo §5.1, task review như §11.4; mức 0 / 1 task review merge, mức 2 Owner merge từng PR
   như với `main`. Mức tính từ diff so với nhánh sóng.
 - **PR đồng bộ `main` → nhánh sóng:** sau mỗi PR vào thẳng `main`, phiên điều phối mở PR `sync: main → <nhánh sóng>` (merge,
