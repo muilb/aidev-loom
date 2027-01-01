@@ -79,7 +79,7 @@ export async function openSprint(win: Page, name: string, days?: { from: string;
 
 /** Thêm một thẻ cỡ S giao cho `assignee`, rồi chuyển sang "Sẵn sàng". `code` là số việc trạm sẽ cấp, ví dụ `WEB-1`. */
 export async function addReadyCard(win: Page, card: { code: string; title: string; request: string; assignee: string }): Promise<void> {
-  await win.getByRole('button', { name: '+ Thêm việc' }).click();
+  await win.getByRole('button', { name: 'Thêm việc', exact: true }).click();
   const form = win.getByRole('complementary', { name: 'Thêm việc' });
   await form.getByRole('textbox', { name: 'Tiêu đề' }).fill(card.title);
   await form.getByRole('textbox', { name: 'Yêu cầu' }).fill(card.request);
@@ -93,10 +93,10 @@ export async function addReadyCard(win: Page, card: { code: string; title: strin
   await expect(column(win, 'Sẵn sàng').getByRole('button', { name: card.title })).toBeVisible();
 }
 
-/** "Nhận các việc của tôi": đủ `requests.length` thẻ, thấy chữ sẽ đưa cho agent, rồi nhận hết một lần. */
+/** "Nhận việc của tôi": đủ `requests.length` thẻ, thấy chữ sẽ đưa cho agent, rồi nhận hết một lần. */
 export async function acceptAll(win: Page, requests: readonly string[]): Promise<void> {
-  await win.getByRole('button', { name: `Nhận các việc của tôi (${requests.length})` }).click();
-  const list = win.getByRole('region', { name: 'Nhận các việc của tôi' });
+  await win.getByRole('button', { name: `Nhận việc của tôi (${requests.length})` }).click();
+  const list = win.getByRole('region', { name: 'Nhận việc của tôi' });
   for (const request of requests) await expect(list).toContainText(request);
   for (const box of await list.getByRole('checkbox').all()) await expect(box).toBeChecked();
   await list.getByRole('button', { name: `Nhận ${requests.length} việc` }).click();

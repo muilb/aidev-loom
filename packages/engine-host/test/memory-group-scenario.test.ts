@@ -87,7 +87,7 @@ it('bấm hai lần → một lượt; ghi nhớ bị sửa lúc AI đang nghĩ 
   expect(await first).toMatchObject({ ok: true, output: { groups: [] } });
   await s.call('command', 'memory.note.drop', { projectId: s.projectId, noteId: n.id });
   expect(await s.group()).toMatchObject({ ok: false, error: { code: 'conflict', reason: 'state' } });
-  expect(await s.group({ sprintId: '01ARZ3NDEKTSV4RRFFQ69G5FAV' })).toMatchObject({ ok: false, error: { code: 'unsupported' } });
+  expect(await s.group({ sprintId: '01ARZ3NDEKTSV4RRFFQ69G5FAV' })).toMatchObject({ ok: false, error: { code: 'conflict', reason: 'not_joined' } });
   expect(s.turns).toHaveLength(1);
 });
 

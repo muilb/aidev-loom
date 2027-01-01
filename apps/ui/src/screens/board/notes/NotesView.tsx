@@ -2,15 +2,16 @@
 import { STATION_NOTE_LIMITS, type BoardSnapshot, type Sprint } from '@aidev/contracts';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { blankNote } from '../../../components/notes/blank-note.ts';
 import type { PickNote } from '../../../components/notes/lesson-pick.ts';
 import { NoteDetail } from '../../../components/notes/NoteDetail.tsx';
 import { NoteForm, type NoteEditing } from '../../../components/notes/NoteForm.tsx';
 import { NoteList } from '../../../components/notes/NoteList.tsx';
-import { useFocusPane } from '../../../components/notes/useFocus.ts';
+import { useFocusPane, typingIn } from '../../../components/notes/useFocus.ts';
 import { useNoteDrafts } from '../../../components/notes/useNoteDrafts.ts';
 import { toApiError } from '../../../engine/transport.ts';
 import { visibleName } from '../../sessions/common/visibleText.ts';
-import { blankNote, newKey, toNote, toRows } from './notes-model.ts';
+import { newKey, toNote, toRows } from './notes-model.ts';
 import { NoteHistory } from './NoteHistory.tsx';
 import { useNoteCommands, type useSprintNotes } from './useSprintNotes.ts';
 import './notes-view.css';
@@ -47,13 +48,6 @@ function Want({ item, me, disabled, onWant }: { item: PickNote & { wantedIds: re
   return <button type="button" className="sh-btn" disabled={disabled} onClick={() => onWant(!mine)}>{t(mine ? 'notes.unwant' : 'notes.want')}</button>;
 }
 
-/** Ô chữ đang gõ trong khung; '' = con trỏ không ở ô nào nhưng cũng chưa đi đâu khác; null = người dùng đã sang chỗ khác. */
-function typingIn(box: HTMLElement | null): string | null {
-  const at = document.activeElement;
-  if (at !== document.body && !box?.querySelector('.nt-detail')?.contains(at)) return null;
-  return at instanceof HTMLTextAreaElement || (at instanceof HTMLInputElement && at.type === 'text') ? at.name : '';
-}
-
 export function NotesView({ projectId, board, sprint, me, readOnly, q, onClose }: NotesViewProps) {
   const { t } = useTranslation('f17');
   const title = useRef<HTMLHeadingElement>(null);
@@ -63,7 +57,7 @@ export function NotesView({ projectId, board, sprint, me, readOnly, q, onClose }
   const box = useRef<HTMLElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const made = useRef<{ id: string; part: string | null } | null>(null);
-  const editing = useNoteDrafts(`board/${projectId}/notes`, async (noteId, content, rev) => {
+  const editing = useNoteDrafts(`board/${projectId}/notes`, async (noteId, content, { rev }) => {
     const { note } = noteId === adding ? await add(sprint.id, content) : await save(noteId, content, rev);
     if (noteId === adding) {
       made.current = { id: note.id, part: typingIn(box.current) };
@@ -113,7 +107,7 @@ export function NotesView({ projectId, board, sprint, me, readOnly, q, onClose }
         {openId === adding && draft ? (
           <article className="nt-detail" aria-label={t('notes.add')} tabIndex={-1}>
             <h2>{t('notes.add')}</h2>
-            <NoteForm note={blankNote(projectId, adding)} edit={draft} editing={{ ...addingForm, locked: offline }} />
+            <NoteForm note={blankNote(projectId, adding, true)} edit={draft} editing={{ ...addingForm, locked: offline }} />
           </article>
         ) : item ? (
           <div className="bd-note-detail">

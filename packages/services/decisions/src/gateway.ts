@@ -128,11 +128,21 @@ async function within<T>(ms: number | undefined, signal: AbortSignalLike, f: (si
   }
 }
 
-async function evaluate(ports: DecisionPorts, at: StepGatewayAt, a: Asked, t: Trace, signal: AbortSignalLike): Promise<Verdict> {
-  const { sessionId, stepRunId, projectId } = at;
-  if (projectId === null) return { cause: 'disabled' };
+/** Cài đặt khi Jev được hỏi; `null` = project tắt Jev, nhóm cấm, hay không có project. */
+async function settingsIfOn(ports: Pick<DecisionPorts, 'settings' | 'teamDenied'>, at: StepGatewayAt): Promise<DecisionSettings | null> {
+  const { projectId } = at;
+  if (projectId === null) return null;
   const s = await ports.settings({ ...at, projectId });
-  if (s.project.mode !== 'on' || (await ports.teamDenied({ ...at, projectId }))) return { cause: 'disabled' };
+  return s.project.mode !== 'on' || (await ports.teamDenied({ ...at, projectId })) ? null : s;
+}
+
+/** `ask` lúc này có đi tiếp không. `false` thì nơi gọi không cần đọc dữ liệu để gửi (T-14-19); vẫn gọi `ask` để có dòng `disabled`. */
+export const decisionsOn = async (ports: Pick<DecisionPorts, 'settings' | 'teamDenied'>, at: StepGatewayAt): Promise<boolean> => (await settingsIfOn(ports, at)) !== null;
+
+async function evaluate(ports: DecisionPorts, at: StepGatewayAt, a: Asked, t: Trace, signal: AbortSignalLike): Promise<Verdict> {
+  const { sessionId, stepRunId } = at;
+  const s = await settingsIfOn(ports, at);
+  if (!s) return { cause: 'disabled' };
   // R22; điểm chưa có ngưỡng cũng không bao giờ tự quyết.
   const shadow = s.project.shadow || (a.spec !== undefined && (a.spec.mode === 'shadow' || a.spec.threshold === null));
   const provider = ports.providers.get(s.provider);

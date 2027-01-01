@@ -217,7 +217,7 @@ describe('service-config — requires và sức khoẻ (F12 R22, AC-12-27 engine
       const read = await readTeamConstraints(git, unfetched, '2.1.0');
       expect(read.constraints.requires).toEqual({ range: '>=3.0', satisfied: false });
       expect(read.constraints.source.requires).toBe(source);
-      expect(read.problems).toEqual([{ source, file: PROJECT_YAML, reason: 'invalid', message: 'Cần aidev >=3.0' }]);
+      expect(read.problems).toEqual([{ source, file: PROJECT_YAML, reason: 'unsupported_major', message: 'Cần aidev >=3.0' }]);
       expect(configHealthOf(read).requiresUpdate).toBe(true);
     }
     // Bản kia khai dải thoả được thì vẫn phải thoả cả hai.

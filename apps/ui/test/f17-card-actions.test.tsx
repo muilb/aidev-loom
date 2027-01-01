@@ -50,6 +50,14 @@ describe('nút trên thẻ', () => {
     expect(within(panel()).getByRole('link', { name: PR })).toBeTruthy();
   });
 
+  it('T-06-70: máy thiếu agent cho một bước → nói lý do và chỗ sửa, thẻ ở nguyên "Sẵn sàng"', async () => {
+    const { user, engine } = await openCard({ state: 'ready' });
+    engine.handle('board.card.start', () => { throw new ApiFailure(apiError('validation_failed', 'x', { reason: 'agent_unavailable' })); });
+    await user.click(click('Bắt đầu'));
+    expect((await within(panel()).findByRole('alert')).textContent).toBe('Máy này chưa có agent cho một bước của workflow, nên chưa bắt đầu. Xem Settings › Agent.');
+    expect(click('Bắt đầu').disabled).toBe(false);
+  });
+
   it('Esc trong hộp "Trả lại" chỉ đóng hộp, khung thẻ còn nguyên', async () => {
     const { user, sent } = await openCard({ state: 'doing' }, fakeClaim());
     await user.click(click('Trả lại'));

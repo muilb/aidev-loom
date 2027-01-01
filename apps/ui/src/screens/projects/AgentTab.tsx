@@ -7,6 +7,7 @@ import '../settings/settings.css';
 import { AgentChains } from './AgentChains.tsx';
 import { useProjectConfig, useProjectRoles, useResolve } from './hooks.ts';
 import { LoadNotice } from './LoadNotice.tsx';
+import type { ProjectTab } from './model.ts';
 import { ProjectJev } from './ProjectJev.tsx';
 import { ProjectRoles } from './ProjectRoles.tsx';
 import { ResolveList } from './ResolveList.tsx';
@@ -22,7 +23,7 @@ function Section({ title, hint, children }: { title: string; hint: string; child
   );
 }
 
-export function AgentTab({ project }: { project: Project }) {
+export function AgentTab({ project, onTabChange }: { project: Project; onTabChange(tab: ProjectTab): void }) {
   const { t } = useTranslation('f12');
   const resolve = useResolve(project.id);
   const roles = useProjectRoles(project.id);
@@ -41,7 +42,7 @@ export function AgentTab({ project }: { project: Project }) {
         {roles.data && <ProjectRoles list={roles.data} config={config.data} />}
       </Section>
       <Section title={t('projects.agent.jev.title')} hint={t('projects.agent.jev.intro')}>
-        <ProjectJev project={project} config={config} />
+        <ProjectJev project={project} config={config} onOpenTeam={() => onTabChange('team')} />
       </Section>
     </div>
   );

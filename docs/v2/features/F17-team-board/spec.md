@@ -53,7 +53,7 @@ Từ dùng trong spec này:
   - Agent không có công cụ hay đường nào để tạo, nhận hoặc chuyển thẻ (INV-10).
 
 ### 4.3 Nhận và chạy việc
-- R10. "Nhận các việc của tôi" hiện từng thẻ: yêu cầu, điều kiện xong, workflow, cỡ. Bỏ chọn được từng thẻ. App lưu mã băm của đúng nội dung và bản workflow đã hiện.
+- R10. "Nhận việc của tôi" hiện từng thẻ: yêu cầu, điều kiện xong, workflow, cỡ. Bỏ chọn được từng thẻ. App lưu mã băm của đúng nội dung và bản workflow đã hiện.
 - R10b. Màn nhận hiện **trọn vẹn** yêu cầu và điều kiện xong, đúng chữ sẽ đưa cho agent: chữ thuần, không cắt bớt, không thu gọn. Ký tự không nhìn thấy (ví dụ ký tự đổi hướng chữ, khoảng trắng không bề rộng) hiện thành dấu có mã; thẻ có ký tự như vậy mang dòng cảnh báo, mặc định không được chọn, và người phụ trách chọn riêng thẻ đó mới nhận được.
 - R11. Yêu cầu, điều kiện xong, workflow hoặc cỡ bị đổi sau khi nhận → lần nhận mất hiệu lực, thẻ hiện "Cần nhận lại". File workflow trong repo đổi cũng vậy. Đổi thứ tự hay bình luận thì không.
   - Có người bấm "Trả lại" → lần nhận của thẻ đó cũng mất hiệu lực, dù là người phụ trách trả lại thẻ của mình hay thành viên khác trả lại thẻ của máy mất liên lạc (R26). Máy chỉ chạy tiếp thẻ đó khi người phụ trách bấm nhận lại.
@@ -190,13 +190,17 @@ Từ dùng trong spec này:
   - Chốt xong, trạm ghi ai chốt, chọn gì, bỏ gì. Người khác đang mở màn này thấy kết quả ngay và không chốt lần hai được.
   - **Hai người cùng sửa một ghi nhớ**: lần lưu dựa trên bản cũ bị từ chối; ghi nhớ hiện "vừa đổi", chữ đang gõ vẫn còn, người sửa xem bản mới rồi lưu lại. Không tự trộn hai bản. Ghi nhớ đã chọn mà "vừa đổi" thì phải xem lại rồi mới chốt được. Bấm "Muốn giữ" không tính là sửa.
   - Trạm chỉ giữ danh sách. File và PR do máy của người bấm tạo. Máy đó không tạo được PR → bài học vẫn ở trạng thái đã chọn, người khác bấm "Tạo PR bài học" thay. Trạm giữ link PR để không ai tạo hai lần.
+    - Bấm "Tạo PR bài học" thì máy đó giữ việc này trên trạm 15 phút; máy khác bấm lúc đó được báo là đang có máy tạo, và chưa ai sửa được bài học đó. Giữ việc xong, máy so số bản của từng bài học với bản vừa dựng; khác thì nhường việc và mời xem lại. Không tạo được thì nhường ngay. Đã có PR thì máy khác được chỉ tới link đó.
+    - Có PR mà chưa báo được trạm (mất mạng, app tắt) → app báo lại khi nối được trạm và khi mở lại app, trong 30 ngày. Chỉ báo khi sprint đó có ở trạm đang nối.
+    - **Giới hạn đã biết**: máy tạo xong PR rồi mất nối quá 15 phút trước khi báo link thì máy khác tạo được PR thứ hai. Hai PR cùng nội dung, nhóm đóng một cái; trạm giữ link tới trước.
+    - **Giới hạn đã biết**: app chỉ đẩy được branch và đưa link để người dùng tự tạo PR trên web thì trạm không biết PR đó. Sau 15 phút máy khác tạo được PR thứ hai. Người đã tạo bấm lại "Tạo PR bài học" trên máy mình thì app tìm PR của commit đó và báo link lên trạm (GitHub, GitLab).
   - Ghi nhớ không được chọn: trạm xoá sau 30 ngày. Bản sao lưu của trạm (R32) còn giữ tới khi bị thay.
 
 **Về các con số** (R1, R5, R6, R13, R18, R26, R32, R36, R43, R47): là giá trị bắt đầu, chỉnh lại sau sprint thử đầu tiên bằng PR sửa spec này. Số việc cùng lúc, giờ chạy và trần token trong ngày đổi được ở Settings › Trạm.
 
 ## 5. Giao diện
 ```
-┌ Bảng việc ───────┬─ web-shop · Sprint 3 · tới 15/01    [Nhận các việc của tôi] [Tạm dừng nhận việc] [Dừng hết] [+ Thêm việc] ┐
+┌ Bảng việc ───────┬─ web-shop · Sprint 3 · tới 15/01    [Nhận việc của tôi] [Tạm dừng nhận việc] [Dừng hết] [+ Thêm việc] ┐
 │ Project          │ Backlog         │ Sẵn sàng        │ Đang làm        │ Chờ review      │ Xong            │
 │ ▸ web-shop       │ WS-14 Xuất CSV  │ WS-12 Lọc theo  │ WS-11 Màn tìm   │ WS-09 Sửa đăng  │ WS-07 Đổi màu   │
 │ Sprint           │ Cỡ L · cần tách │ ngày            │ kiếm            │ nhập            │ nút             │

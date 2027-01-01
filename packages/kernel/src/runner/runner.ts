@@ -14,7 +14,7 @@ import { stepAttachments } from './attachments.ts';
 import { createGitConfigGuard, settleGitConfigFailure, type GitConfigFailure, type GitConfigGuard } from './git-config-guard.ts';
 import { createGitGateway } from './git-gateway.ts';
 import { headRecorder } from './heads.ts';
-import { advance, openStepRun, renderConfig, renderCriteria, sessionReason, settleStep, skipStep, templateRoot, whenHolds } from './flow.ts';
+import { advance, openStepRun, renderConfig, renderCriteria, sessionReason, settleStep, lacksAgent, skipStep, templateRoot, whenHolds } from './flow.ts';
 import { ReviewConflict } from './findings.ts';
 import { readSnapshot, type Snapshot } from './snapshot.ts';
 import { chatState, closeCancelledRuns, finishStepRun, fromEmptyReview, gotoOrigin, latestStepRun, readStepRun, writeChatState, type StepRunRow } from './step-runs.ts';
@@ -219,7 +219,8 @@ async function runStep(d: RunnerDeps, row: SessionRow, snap: Snapshot, step: Wor
   const root = templateRoot(services, rt, row, snap);
   if (latestStepRun(services.db, row.id, step.id)?.state !== 'running' && !whenHolds(step, root)) return skipStep(services, row, snap, step);
   const noNotes = rt.notes?.skip({ sessionId: row.id, step }) ?? null;
-  if (noNotes !== null) return skipStep(services, row, snap, step, noNotes);
+  if (noNotes !== null) return skipStep(services, row, snap, step, { noNotes });
+  if (lacksAgent(step, snap)) return skipStep(services, row, snap, step, { reason: 'no_agent' });
   const sr = openStepRun(services, row, step);
   const chat = step.loop === 'input' ? chatState(sr) : null;
   if (chat && chat.turns > 0 && chat.pendingInput === null) {

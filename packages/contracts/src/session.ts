@@ -52,6 +52,8 @@ export const STEP_RUN_REASONS = [
   'dirty_tree',
   /** F08 R11: HEAD lúc `git.pr` có commit chưa qua check. */
   'unchecked_commit',
+  /** Bước `on_fail: ignore` bị bỏ qua vì lúc tạo session không có agent nào dùng được cho vai trò của nó (02 §7.2). */
+  'no_agent',
 ] as const;
 export const StepRunReasonSchema = z.enum(STEP_RUN_REASONS);
 export type StepRunReason = z.infer<typeof StepRunReasonSchema>;

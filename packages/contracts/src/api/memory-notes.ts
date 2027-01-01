@@ -3,7 +3,7 @@
 import { z } from 'zod';
 import { AgentRefSchema } from '../agent.ts';
 import { PrUrlSchema } from '../board/card.ts';
-import { CursorSchema, IdSchema, limitSchema, pageSchema } from '../common.ts';
+import { CursorSchema, IdSchema, limitSchema, pageSchema, TimestampSchema } from '../common.ts';
 import { MEMORY_NOTE_LIMITS, MEMORY_NOTE_STATES, MemoryLessonEditSchema, MemoryNoteContentSchema, MemoryNoteSchema } from '../memory-notes.ts';
 import { PR_FALLBACK_REASONS } from '../workspace.ts';
 import { endpoint } from './endpoint.ts';
@@ -25,10 +25,11 @@ export const MemoryNotesInputSchema = z.strictObject({
 
 /**
  * Thêm hoặc sửa một ghi nhớ. Thêm: `sessionId` hoặc `cardId` cho biết nó nói về việc nào (R35), vắng cả hai cũng được. Sửa: `noteId` kèm `rev`
- * đang thấy; đã có bản mới hơn → `conflict`. `lesson` vắng = giữ nguyên, null = bỏ.
+ * đang thấy; đã có bản mới hơn → `conflict`. `lesson` vắng = giữ nguyên, null = bỏ; lúc thêm
+ * thì để ghi luôn nguồn người dùng gõ (T-15-43).
  */
 export const MemoryNoteSaveInputSchema = z.union([
-  z.strictObject({ projectId: IdSchema, sessionId: IdSchema.optional(), cardId: IdSchema.optional(), content: MemoryNoteContentSchema }),
+  z.strictObject({ projectId: IdSchema, sessionId: IdSchema.optional(), cardId: IdSchema.optional(), content: MemoryNoteContentSchema, lesson: MemoryLessonEditSchema.optional() }),
   z.strictObject({ ...ref, rev, content: MemoryNoteContentSchema, lesson: MemoryLessonEditSchema.nullable().optional() }),
 ]);
 
@@ -45,8 +46,8 @@ const LessonsPreviewInputSchema = z.strictObject({
   return new Set(ids).size === ids.length;
 }, { message: 'duplicate_note', path: ['lessons'] });
 
-/** Vì sao một bài học chưa vào bản xem trước: thiếu ô, chưa có nguồn nào, nguồn gõ thêm không phải link PR hay đường dẫn trong repo, thân quá 2 KB (`bytes`: cỡ hiện tại), mục đích không còn trong kho hay bị hai bài học cùng đổi, `id` trùng hay sai dạng, còn chữ giống khoá, file dựng ra app không đọc được. */
-export const MEMORY_LESSON_PROBLEMS = ['missing_title', 'missing_what', 'missing_why', 'missing_next', 'missing_summary', 'missing_source', 'bad_source', 'body_too_large', 'target_missing', 'target_conflict', 'id_taken', 'bad_id', 'secret', 'invalid'] as const;
+/** Vì sao một bài học chưa vào bản xem trước: thiếu ô, chưa có nguồn nào, nguồn gõ thêm không phải link PR hay đường dẫn trong repo, thân quá 2 KB (`bytes`: cỡ hiện tại), mục đích không còn trong kho hay bị hai bài học cùng đổi, `id` trùng hay sai dạng, còn chữ giống khoá, file dựng ra app không đọc được, hoặc ghi nhớ đã lên trạm nên chọn ở sprint (`on_station`, kể cả khi chỉ một ghi nhớ gộp vào đã lên). */
+export const MEMORY_LESSON_PROBLEMS = ['missing_title', 'missing_what', 'missing_why', 'missing_next', 'missing_summary', 'missing_source', 'bad_source', 'body_too_large', 'target_missing', 'target_conflict', 'id_taken', 'bad_id', 'secret', 'invalid', 'on_station'] as const;
 
 /** Trần số file của một bản xem trước: 100 bài học thay 100 mục cũ, còn lại là các trang mục lục. Bằng trần `entryIds` của event `memory_committed`. */
 const LESSON_FILES = 500;
@@ -82,6 +83,17 @@ export const MemoryLessonsPrOutputSchema = z.strictObject({
   compareUrl: PrUrlSchema.optional(), fallbackReason: z.enum(PR_FALLBACK_REASONS).optional(),
 });
 
+/**
+ * Các lần tạo PR bài học đã có commit mà chưa có link PR, mới nhất trước (R39). Làm tiếp bằng `memory.lessons.createPr` với đúng `batchId` và
+ * `contentHash` này. `step`: bước còn lại. Project không có remote thì commit là kết quả cuối nên không có ở đây.
+ */
+export const MemoryLessonsUnfinishedOutputSchema = z.strictObject({
+  items: z.array(z.strictObject({
+    batchId: IdSchema, contentHash: hex64, sprintId: IdSchema.nullable(), branch: z.string().min(1).max(250), commitSha: CommitShaSchema,
+    step: z.enum(['push', 'pr']), noteIds: z.array(IdSchema).min(1), decidedAt: TimestampSchema,
+  })).max(MEMORY_NOTE_LIMITS.unfinished),
+});
+
 /** "Nhờ AI gom nhóm" (R38, R41): mỗi nhóm là các ghi nhớ trùng nhau và chữ gộp gợi ý. Không đổi ghi nhớ nào. */
 export const MemoryLessonsGroupOutputSchema = z.strictObject({
   groups: z.array(z.strictObject({ noteIds: noteIds(2, MEMORY_NOTE_LIMITS.merged + 1), content: MemoryNoteContentSchema })).max(MEMORY_NOTE_LIMITS.lessons),
@@ -98,6 +110,7 @@ const LessonsGroupInputSchema = z.strictObject({
 
 export const memoryNoteQueries = {
   'memory.notes': endpoint(MemoryNotesInputSchema, pageSchema(MemoryNoteSchema, MEMORY_NOTE_LIMITS.page)),
+  'memory.lessons.unfinished': endpoint(z.strictObject({ projectId: IdSchema, sprintId: IdSchema.optional() }), MemoryLessonsUnfinishedOutputSchema),
 } as const;
 
 export const memoryNoteCommands = {

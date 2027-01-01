@@ -404,7 +404,7 @@ README.md có ví dụ cho từng hàm
 
 → Hai thẻ ở cột "Sẵn sàng", thẻ S ở trên. **Chưa có gì chạy**, vì chưa ai nhận.
 
-B10. Bấm **Nhận các việc của tôi**, đọc khung chữ của từng thẻ, chọn cả hai rồi bấm **Nhận 2 việc**.
+B10. Bấm **Nhận việc của tôi**, đọc khung chữ của từng thẻ, chọn cả hai rồi bấm **Nhận 2 việc**.
 
 → Khung chữ đúng với yêu cầu và điều kiện xong vừa viết. Nhận xong thì thẻ S **tự chạy** trong vài giây và sang "Đang làm"; thẻ M vẫn chờ.
 
@@ -619,7 +619,7 @@ C12. An sửa thẻ: yêu cầu "Thêm hàm `tru(a, b)` vào `gia.js`, trả v�
 
 → Thẻ sang "Sẵn sàng" ở cả hai máy. Trên máy Bình **chưa có gì tự chạy**.
 
-C13. Bình bấm **Nhận các việc của tôi**, đọc khung chữ, chọn thẻ rồi bấm **Nhận 1 việc**.
+C13. Bình bấm **Nhận việc của tôi**, đọc khung chữ, chọn thẻ rồi bấm **Nhận 1 việc**.
 
 → Máy Bình tự chạy thẻ. An thấy thẻ sang "Đang làm", ghi Bình và "Máy Bình", và thấy bước đang làm đổi dần.
 

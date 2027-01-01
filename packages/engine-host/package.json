@@ -35,6 +35,7 @@
     "@aidev/service-findings": "workspace:*",
     "@aidev/service-memory": "workspace:*",
     "@aidev/service-memory-assist": "workspace:*",
+    "@aidev/service-memory-lessons": "workspace:*",
     "@aidev/service-memory-notes": "workspace:*",
     "@aidev/service-memory-retrieval": "workspace:*",
     "@aidev/service-pr-feedback": "workspace:*",

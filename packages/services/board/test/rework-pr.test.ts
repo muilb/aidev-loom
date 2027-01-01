@@ -26,8 +26,8 @@ async function setup({ pr: over = {}, reads = true }: { pr?: Partial<PlacedPr>; 
   const remote: { next: Partial<PlacedPr> } = { next: {} };
   const refresh = vi.fn(() => (Object.assign(placed, remote.next), Promise.resolve()));
   const create = vi.fn((_input: NewSession, ..._where: unknown[]) => Promise.resolve(SESSION));
-  const sessions = { tokenCap: () => 2_000_000, fixes: { ids: () => [], stopStarting: () => undefined }, hasPlanApproval: () => Promise.resolve(false), cancel: () => Promise.resolve(), create };
-  const e = engine({ address: s.address, cert: s.cert, joined: JOINED }, KEY, env, { get: () => ({ remote: null, linkedId: ID }), link: () => true }, () => Promise.resolve({ version: V1, blocked: null, agentReady: true }), [], sessions,
+  const sessions = { tokenCap: () => 2_000_000, fixes: { ids: () => [], stopStarting: () => undefined }, cancel: () => Promise.resolve(), create };
+  const e = engine({ address: s.address, cert: s.cert, joined: JOINED }, KEY, env, { get: () => ({ remote: null, linkedId: ID }), link: () => true }, () => Promise.resolve({ version: V1, blocked: null, params: {}, agentReady: true }), [], sessions,
     reads ? { look: () => Promise.resolve({ ...placed }), refresh } : undefined);
   madeSession(env.db, { id: EPOCH, projectId: LOCAL, cardId: CARD, pr: PR });
   await e.until('online');

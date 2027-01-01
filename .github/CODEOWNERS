@@ -48,6 +48,7 @@
 # ADR-043 §7: ghi nhớ tạm và bài học (T-15-35).
 /packages/services/memory-notes/      @muilb
 /packages/services/memory-assist/     @muilb
+/packages/services/memory-lessons/    @muilb
 # ADR-019 §2: phần nối trạm trong engine và trạm tin (T-17-05).
 /packages/services/board/             @muilb
 # ADR-023: phần gọi trạm tách từ `board`.

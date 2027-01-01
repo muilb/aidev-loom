@@ -1,0 +1,19 @@
+{
+  "name": "@aidev/service-memory-lessons",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Từ bài học đã chọn thành file của kho memory (F15 R39, ADR-047); hàm thuần.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@aidev/contracts": "workspace:*",
+    "@aidev/service-memory": "workspace:*",
+    "@aidev/service-memory-retrieval": "workspace:*",
+    "yaml": "2.8.1"
+  }
+}

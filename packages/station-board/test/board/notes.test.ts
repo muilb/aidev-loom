@@ -179,13 +179,13 @@ describe('chốt (R52)', () => {
     expect(t.code(t.send(BINH, 'lessons.begin', { noteIds }))).toBe('pr_taken');
   });
 
-  it('R52: máy khác đang tạo PR thì chưa sửa được bài học; hết hạn giữ thì sửa được', () => {
+  it('R52: đang có máy tạo PR thì chưa ai sửa được bài học, kể cả máy đó; hết hạn giữ thì sửa được', () => {
     const t = setup();
     const a = t.add();
     t.choose(a);
     t.send(AN, 'lessons.begin', { noteIds: [a.id] });
     const edit = { noteId: a.id, expectedRev: a.rev, content: { ...content, why: 'sửa giữa chừng' } };
-    expect(t.send(BINH, 'note.save', edit)).toMatchObject({ error: { code: 'pr_taken' }, notes: [{ content: { why: content.why } }] });
+    for (const who of [BINH, AN]) expect(t.send(who, 'note.save', edit)).toMatchObject({ error: { code: 'pr_taken' }, notes: [{ content: { why: content.why } }] });
     t.clock.now += STATION_NOTE_LIMITS.prMinutes * 60_000;
     expect(t.send(BINH, 'note.save', edit).ok).toBe(true);
   });

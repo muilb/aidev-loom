@@ -153,7 +153,7 @@ describe('AC-17-41: ẩn và hiện cột', () => {
     await user.click(fold(/^Ẩn cột Backlog/));
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('complementary', { name: /^WS-15/ })).toBeNull();
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: '+ Thêm việc' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Thêm việc' }));
   });
 });
 

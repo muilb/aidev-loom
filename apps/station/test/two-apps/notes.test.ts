@@ -66,6 +66,15 @@ it.skipIf(NO_AGENT)('AC-17-64: session xong lúc mất mạng, sprint đã đón
   b.app.restart();
   await b.app.untilConnection('online');
   expect(onStation(station)).toHaveLength(2);
+
+  // Bỏ ghép rồi ghép lại: ghi nhớ chưa lên trạm được gửi ngay, không phải chờ mở lại app.
+  const link = (stationProjectId: string | null) => b.app.command('board.linkProject', { projectId: b.projectId, target: stationProjectId === null ? null : { stationProjectId } });
+  const { linkedId } = await b.app.query<{ linkedId: string }>('board.projects', { projectId: b.projectId });
+  await link(null);
+  b.app.engine().services.db.prepare('UPDATE memory_notes SET station_note_id = NULL WHERE id = ?').run(kin?.id);
+  await link(linkedId);
+  await expect.poll(async () => (await holds(b))[0], RECONNECT).toEqual(['MOC-kin', true, undefined]);
+  expect(onStation(station)).toHaveLength(2);
   await station.stop();
   const bytes = stationBytes(station);
   expect([bytes.includes('MOC-CHUYEN'), bytes.includes('MOC-LOI-AGENT')]).toEqual([true, false]);

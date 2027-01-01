@@ -4,12 +4,12 @@ import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { type GitClient, GitCommandError } from '@aidev/adapter-git';
+import { type GitClient, GitCommandError, gitSubcommand } from '@aidev/adapter-git';
 import { createFakeDecisionProvider, type FakeDecisionOptions } from '@aidev/decision-fake';
 import { createProviderRegistry, runtimeOf, type StepType } from '@aidev/kernel';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defaultEngineGit, type Engine, startEngine } from '../src/index.ts';
-import { isSensitivePath, SCOPE_DIFF_TIMEOUT_MS, scopeDiffText } from '../src/scope-diff.ts';
+import { isSensitivePath, SCOPE_DIFF_TIMEOUT_MS, scopeDiffPort, scopeDiffText } from '../src/scope-diff.ts';
 import { fixture } from './git-fixture.ts';
 import { tempHome } from './helpers.ts';
 
@@ -78,8 +78,11 @@ async function run(o: Opts = {}) {
     ],
   }));
   const fake = createFakeDecisionProvider({ byQuestion: { scope_drift: { p: 0.9 } }, ...o.fake });
+  const ran: (string | undefined)[] = [];
+  const note = (args: readonly string[]) => void ran.push(gitSubcommand(args));
+  const spied: GitClient = { run: (dir, args, x) => (note(args), real.git.run(dir, args, x)), out: (dir, args, x) => (note(args), real.git.out(dir, args, x)) };
   const engine = startEngine({
-    aidevHome: home, keyring: { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: randomBytes(32).toString('hex') }] }, providers: createProviderRegistry(), git: { ...real, gh: null },
+    aidevHome: home, keyring: { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: randomBytes(32).toString('hex') }] }, providers: createProviderRegistry(), git: { ...real, git: spied, gh: null },
     workflowsDir, onError: (e) => errors.push(e), decisionProvider: fake,
   });
   engines.push(engine);
@@ -129,7 +132,7 @@ async function run(o: Opts = {}) {
   const waited = Date.now() - committedAt;
   const card = db.prepare('SELECT id, state, decision, payload_json AS p FROM approvals').all<{ id: string; state: string; decision: string | null; p: string }>();
   return {
-    engine, errors, fake, ok, state, waited, card: card[0], cards: card.length, payload: JSON.parse(card[0]?.p ?? '{}') as { scopeDrift: unknown; headSha: string },
+    engine, errors, fake, ok, ran, state, waited, card: card[0], cards: card.length, payload: JSON.parse(card[0]?.p ?? '{}') as { scopeDrift: unknown; headSha: string },
     sent: fake.requests.map((r) => String(r.state)), rows: () => db.prepare(`SELECT id, point, cause, source, label, error_code AS code, state_path AS file FROM decisions`).all<Record<string, string | null>>(),
     steps: () => db.prepare('SELECT step_id AS id, state, output_json AS o FROM step_runs ORDER BY rowid').all<{ id: string; state: string; o: string | null }>(),
   };
@@ -158,6 +161,17 @@ describe('approval.scope_drift trong engine (T-14-10)', () => {
     expect(after).toMatchObject({ id: 'after', state: 'skipped' });
     expect(e.errors).toEqual([]);
   }, 60_000);
+
+  it('T-14-19, F09 R10: project tắt Jev hay nhóm cấm → không chạy git để đọc diff, vẫn có dòng `disabled`; Jev bật → vẫn đọc', async () => {
+    const read = (e: { ran: readonly (string | undefined)[] }) => e.ran.filter((c) => c === 'diff' || c === 'pack-objects' || c === 'index-pack').length;
+    for (const o of [{ mode: 'off' }, { deny: true }] satisfies Opts[]) {
+      const off = await run(o);
+      expect(read(off)).toBe(0);
+      expect(off.rows()).toMatchObject([{ point: 'approval.scope_drift', cause: 'disabled' }]);
+      expect(off.card).toMatchObject({ state: 'pending' });
+    }
+    expect(read(await run())).toBeGreaterThan(0);
+  }, 120_000);
 
   it.each<[string, Opts, number, string | null]>([
     ['AC-09-09, AC-14-06: project tắt Jev', { mode: 'off' }, 0, 'disabled'],
@@ -236,6 +250,19 @@ describe('file nhạy cảm trong repo (02 §7.3)', () => {
     for (const p of ['.env', 'a/.env.local', '.ssh/id_rsa', 'home/.aws/credentials', '.azure/x', '.config/gh/hosts.yml', '.git-credentials', 'x/.claude/.credentials.json', '.codex/auth.json', 'a/.npmrc', 'k/ID.PEM', 'a.key', 'a.pfx', 'a.p12'])
       expect(isSensitivePath(p), p).toBe(true);
     for (const p of ['src/env.ts', 'src/key.ts', 'docs/ssh/a.md', 'auth.json', 'src/a.pem.ts', 'monkey', 'npmrc']) expect(isSensitivePath(p), p).toBe(false);
+  });
+});
+
+describe('scopeDiffPort khi Jev tắt (T-14-19)', () => {
+  it('tắt, hay không đọc được cài đặt → null, không lệnh git nào; bật → đi tiếp tới bước đọc worktree', async () => {
+    let calls = 0;
+    const count = () => (calls++, Promise.reject(new Error('không được chạy git')));
+    const db = { prepare: () => ({ get: () => undefined }) } as never;
+    const port = (isOn: () => boolean | Promise<boolean>) => scopeDiffPort(db, { run: count, out: count }, 'S', { isOn })('a', 'b', new AbortController().signal);
+    expect(await port(() => false)).toBeNull();
+    expect(await port(() => Promise.reject(new Error('cài đặt hỏng')))).toBeNull();
+    expect(calls).toBe(0);
+    await expect(port(() => true)).rejects.toThrow('worktree');
   });
 });
 

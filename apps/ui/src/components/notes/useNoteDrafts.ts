@@ -11,7 +11,7 @@ const NONE: Readonly<Record<string, NoteDraft>> = {};
  * `key`: khoá trong kho nháp, riêng cho mỗi màn và project. `save` trả ghi nhớ sau khi lưu. Ghi nhớ mới thì mã trả về khác mã của ô đang thêm: chữ gõ
  * tiếp trong lúc lưu chuyển sang ghi nhớ vừa tạo, để lưu lần nữa là sửa nó chứ không thêm cái thứ hai.
  */
-export function useNoteDrafts(key: string, save: (noteId: string, content: MemoryNoteContent, rev: number) => Promise<MemoryNote>): NoteEditing {
+export function useNoteDrafts(key: string, save: (noteId: string, content: MemoryNoteContent, sent: NoteDraft) => Promise<MemoryNote>): NoteEditing {
   const all = useDraft(key, NONE);
   const put = (id: string, next: (old: NoteDraft | undefined) => NoteDraft | null, to = id) =>
     all.set(({ [id]: old, ...rest }) => {
@@ -22,7 +22,7 @@ export function useNoteDrafts(key: string, save: (noteId: string, content: Memor
     drafts: all.value,
     onDraft: (id, draft) => put(id, () => draft),
     onSave: async (id, sent, content) => {
-      const note = await save(id, content, sent.rev);
+      const note = await save(id, content, sent);
       put(id, (now) => afterSave(now, sent, note), note.id);
     },
   };
