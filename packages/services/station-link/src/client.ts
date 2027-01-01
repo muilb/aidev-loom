@@ -4,9 +4,9 @@ import https from 'node:https';
 import type { TLSSocket } from 'node:tls';
 import {
   BoardSnapshotSchema, CardLogSchema, JoinOutputSchema, STATION_LIMITS, STATION_PATHS, STATION_PROTOCOL,
-  STATION_PROTOCOL_HEADER, STATION_NOTE_PATHS, STATION_NOTES_FEATURE, StationHelloSchema, StationNoteReplySchema, StationProjectSchema, StationReplySchema, outdatedSide,
-  type BoardSnapshot, type CardLog, type StationError, type StationHello,
-  type StationNoteReply, type StationProject, type StationReply,
+  STATION_PROTOCOL_HEADER, STATION_NOTE_PATHS, STATION_NOTES_FEATURE, SprintNotesSchema, StationHelloSchema, StationNoteLogSchema, StationNoteReplySchema, StationProjectSchema, StationReplySchema, outdatedSide,
+  type BoardSnapshot, type CardLog, type SprintNotes, type StationError, type StationHello,
+  type StationNoteLog, type StationNoteReply, type StationProject, type StationReply,
 } from '@aidev/contracts';
 import type { OutgoingCommand, OutgoingJoin, OutgoingNote } from './outgoing.ts';
 import { IDLE_MS, pinnedAgent, type PinnedCert, stationHost } from './pin.ts';
@@ -114,10 +114,22 @@ export class StationClient {
 
   /** Gửi một lệnh về ghi nhớ; trạm từ chối thì trả lời vẫn là `ok: false`, không ném. `null` = trạm cũ chưa nhận ghi nhớ, không gửi gì (R50). */
   async note(commandId: string, { name, input }: OutgoingNote): Promise<StationNoteReply | null> {
+    return (await this.takesNotes()) ? this.json({ path: STATION_NOTE_PATHS.commands, body: { commandId, name, input } }, StationNoteReplySchema) : null;
+  }
+
+  /** Ghi nhớ của một sprint; `null` = trạm cũ. */
+  async sprintNotes(sprintId: string): Promise<SprintNotes | null> {
+    return (await this.takesNotes()) ? this.json({ path: STATION_NOTE_PATHS.sprint(sprintId) }, SprintNotesSchema) : null;
+  }
+
+  noteLog(noteId: string): Promise<StationNoteLog> {
+    return this.checkedJson({ path: STATION_NOTE_PATHS.log(noteId) }, StationNoteLogSchema);
+  }
+
+  private async takesNotes(): Promise<boolean> {
     const takes = async () => (await this.hello()).features?.includes(STATION_NOTES_FEATURE) === true;
     // Lời chào đang giữ có thể từ trước khi trạm được cập nhật: hỏi lại rồi mới kết luận là trạm cũ.
-    if (!(await takes()) && ((this.checked = null), !(await takes()))) return null;
-    return this.json({ path: STATION_NOTE_PATHS.commands, body: { commandId, name, input } }, StationNoteReplySchema);
+    return (await takes()) || ((this.checked = null), takes());
   }
 
   /** Mở luồng thay đổi; người gọi đọc từng đoạn chữ. Im lặng quá `idleMs` thì luồng lỗi. */

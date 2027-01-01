@@ -75,7 +75,7 @@ async function setup(count: number, max = LISTEN_MAX) {
     const deps = { settings: { get: e.settings }, key: { current: () => KEY }, projects } as unknown as BoardDeps;
     const connection = createConnection({ ...deps, now, onChange: () => undefined, onRevoked: () => Promise.resolve(), onDrop: () => undefined, onPolled: () => undefined });
     closers.unshift(() => Promise.resolve(connection.close()));
-    return Object.assign(createMirror(createCache(env.services), deps, connection, { now, changed: () => undefined }), { ask: () => connection.check(), connection: () => connection.view().connection, calls: vi.spyOn(connection, 'use') });
+    return Object.assign(createMirror(createCache(env.services), deps, connection, { now, changed: () => undefined, notes: () => undefined }), { ask: () => connection.check(), connection: () => connection.view().connection, calls: vi.spyOn(connection, 'use') });
   };
   const changes = (n: number) => env.published.flatMap((p) => p.events as { type: string; projectId?: string }[]).filter((x) => x.type === 'changed' && x.projectId === id('L', n)).length;
   return { s, e, env, broken, mirror, asked, changes, titles, open, refused, get, title, loads, openAll, tick, listening: () => [...open.keys()].sort((a, b) => a - b) };
