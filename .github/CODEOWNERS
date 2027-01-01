@@ -30,6 +30,7 @@
 /packages/services/workflow-library/  @muilb
 /packages/services/workflow-dry-run/  @muilb
 /packages/services/workflow-kit/  @muilb
+/packages/services/repo-outline/  @muilb
 /packages/services/config/            @muilb
 /packages/services/config-trust/      @muilb
 # ADR-027: phần finding tách từ `review`.

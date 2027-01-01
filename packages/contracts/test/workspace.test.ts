@@ -146,6 +146,9 @@ describe('step `git.commit` / `git.pr` (F10 R4, R5, R6, §6)', () => {
   it('base status (R5b): `aheadBy` > 0; không xung đột thì danh sách rỗng', () => {
     expect(BaseStatusSchema.safeParse({ aheadBy: 3, conflicts: [] }).success).toBe(true);
     expect(BaseStatusSchema.safeParse({ aheadBy: 0, conflicts: [] }).success).toBe(false);
+    // T-12-77: số file xung đột ngoài 500 file đầu; có thì phải là số dương.
+    expect(BaseStatusSchema.safeParse({ aheadBy: 3, conflicts: ['a.ts'], omitted: 120 }).success).toBe(true);
+    expect(BaseStatusSchema.safeParse({ aheadBy: 3, conflicts: ['a.ts'], omitted: 0 }).success).toBe(false);
   });
 });
 
