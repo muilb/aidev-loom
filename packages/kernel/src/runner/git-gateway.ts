@@ -6,7 +6,7 @@ import {
   type BaseStatus, type GitGateway, type GitPrOutput, type GitTrailer,
 } from '@aidev/contracts';
 import { eventFiles } from '@aidev/event-log';
-import type { SessionWorktreePort } from '../session/runtime.ts';
+import type { SessionWorktreePort } from '../session/worktree-port.ts';
 import type { PinnedWorktree } from './git-port.ts';
 import { agentTrailers } from './git-provenance.ts';
 import { policyCheckedSha } from './policy-gate.ts';
