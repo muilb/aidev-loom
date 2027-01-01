@@ -95,7 +95,7 @@
       "from": "Ghi nhớ gốc",
       "to": "Chữ gộp đề nghị",
       "accept": "Nhận",
-      "acceptHint": "Nhận thì chữ này thay chữ của \"{{title}}\", các ghi nhớ còn lại gộp vào đó. Tách ra thì chữ cũ trở lại.",
+      "acceptHint": "Nhận thì chữ này thay chữ của \"{{title}}\", các ghi nhớ còn lại gộp vào đó. Tách ra thì chữ cũ trở lại; rời màn này thì không lấy lại chữ cũ được nữa.",
       "acceptFailed": "Chưa làm được ({{code}}). Thử lại.",
       "accepted": "Đã nhận",
       "skip": "Bỏ qua",

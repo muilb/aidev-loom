@@ -93,6 +93,7 @@ it('R38: gợi ý không tự gộp; Nhận thì chữ gộp vào một ghi nh�
   const area = screen.getByRole('article', { name: 'Gợi ý gom nhóm' });
   expect(['Chuyện 1', 'Chuyện 2', 'Chuyện gộp'].map((x) => within(area).getByText(x).textContent)).toHaveLength(3);
   expect([t.sent('memory.note.save'), box(1)?.checked, box(2)?.checked]).toEqual([[], false, true]);
+  expect(within(area).getByText(/rời màn này thì không lấy lại chữ cũ được nữa/)).toBeTruthy();
   await t.user.click(within(area).getByRole('button', { name: 'Nhận' }));
   expect(await within(area).findByText('Đã nhận')).toBeTruthy();
   expect([t.at(2)?.content, t.at(1)?.content.what]).toEqual([merged, 'Chuyện 1']);
