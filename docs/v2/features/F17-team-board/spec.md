@@ -6,7 +6,7 @@ Nhóm 2 tới 5 người làm chung một sprint trên một bảng việc. Mỗ
 
 ## 2. Phạm vi
 - Trong: trạm tin (dịch vụ nhỏ nhóm tự chạy trên một máy luôn bật, ADR-019), bảng năm cột, một sprint đang mở cho mỗi project, lập sprint (chọn thẻ, gán người, đưa cả nhóm sang "Sẵn sàng"), thẻ nháp từ chat hoặc từ bảng dán và file, AI gợi ý sprint bằng chữ, nhận việc mức 0 và mức 1, người khác xác nhận xong, xem bảng khi mất mạng, sao lưu trạm.
-- Ngoài: tự nhận việc theo điều kiện, máy chung chạy việc cho cả nhóm, agent tạo hay chia thẻ (agent **viết thẻ nháp hoặc gợi ý** để người dùng xem rồi tự bấm thì nằm trong phạm vi), tổng kết do agent viết, bước giao việc trong workflow, nhiều sprint song song, điểm số và biểu đồ, phân quyền theo vai trò, đồng bộ GitHub Projects hay Jira, tự biết PR đã merge, dùng trên điện thoại hay trình duyệt, báo tin sang Teams hay Slack, chứng chỉ HTTPS do công ty cấp.
+- Ngoài: tự nhận việc theo điều kiện, máy chung chạy việc cho cả nhóm, agent tạo hay chia thẻ (agent **viết thẻ nháp hoặc gợi ý** để người dùng xem rồi tự bấm thì nằm trong phạm vi), tổng kết sprint do agent tự chốt (agent chỉ viết ghi nhớ tạm, người chọn: R50–R52), bước giao việc trong workflow, nhiều sprint song song, điểm số và biểu đồ, phân quyền theo vai trò, đồng bộ GitHub Projects hay Jira, tự biết PR đã merge, dùng trên điện thoại hay trình duyệt, báo tin sang Teams hay Slack, chứng chỉ HTTPS do công ty cấp.
 
 Từ dùng trong spec này:
 - **Trạm**: dịch vụ giữ bảng việc. **Người giữ trạm**: thành viên cài trạm, gửi mã mời, thu hồi máy, xem sao lưu.
@@ -175,6 +175,19 @@ Từ dùng trong spec này:
   - Điều kiện xong đề xuất hiện cạnh chữ đang có, người dùng nhận từng thẻ; nhận thì lưu vào thẻ như R5. Lịch sử thẻ ghi "AI đề xuất" và ai nhận (R34); trạm cũ chưa biết dấu này thì thẻ vẫn lưu, chỉ thiếu dấu. Thẻ nên tách chỉ được nói bằng chữ, app không tự tách.
   - Agent không gợi ý người làm. App bỏ qua mọi tên người trong khối này.
 
+### 4.9 Ghi nhớ tạm và bài học
+
+> Owner chốt hướng 2027-01-01. Cách làm dưới đây là đề xuất, chờ Owner duyệt. Cách tạo ghi nhớ và cách ghi vào repo: F15 §4.5.
+
+- R50. **Ghi nhớ tạm của sprint**: session làm một thẻ có bước ghi nhớ (F15 R34, R35) → app gửi các ghi nhớ lên trạm, gắn với thẻ và sprint đang mở. Gửi theo hàng chờ như kết quả (R25), gửi lại không tạo bản thứ hai. Mỗi thẻ tối đa 20, mỗi sprint tối đa 500; quá thì bỏ cái mới và báo ở danh sách.
+  - Không có sprint đang mở → ghi nhớ vào sprint mở sau đó.
+- R51. **Xem trong sprint**: thanh trên của bảng có "Ghi nhớ (n)". Mọi thành viên xem được, thêm, sửa, và bấm **"Muốn giữ"**; tên người bấm hiện ở ghi nhớ đó. Mọi lần sửa có trong lịch sử (R34).
+- R52. **Chọn khi đóng sprint**: màn đóng sprint có hai phần, **Thẻ chưa xong** (R8) rồi **Bài học**. Ghi nhớ có người "Muốn giữ" được đánh dấu sẵn. Nhóm bàn với nhau, rồi **người đóng sprint chốt**; như R8, thành viên nào cũng đóng được. Không đếm phiếu và không cần đủ người.
+  - Chốt xong, trạm ghi ai chốt, chọn gì, bỏ gì. Người khác đang mở màn này thấy kết quả ngay và không chốt lần hai được.
+  - **"Chọn sau"**: sprint vẫn đóng; danh sách còn ở "Ghi nhớ" của sprint đó trong 30 ngày, thành viên nào cũng chốt được sau.
+  - Trạm chỉ giữ danh sách. File và PR do máy của người bấm tạo (F15 R39). Máy đó không tạo được PR → bài học vẫn ở trạng thái đã chọn, người khác bấm "Tạo PR bài học" thay. Trạm giữ link PR để không ai tạo hai lần.
+  - Ghi nhớ không được chọn: trạm xoá sau 30 ngày (F15 R41). Bản sao lưu của trạm (R32) còn giữ tới khi bị thay.
+
 **Về các con số** (R1, R5, R6, R13, R18, R26, R32, R36, R43, R47): là giá trị bắt đầu, chỉnh lại sau sprint thử đầu tiên bằng PR sửa spec này. Số việc cùng lúc, giờ chạy và trần token trong ngày đổi được ở Settings › Trạm.
 
 ## 5. Giao diện
@@ -194,6 +207,7 @@ Từ dùng trong spec này:
 - Kéo thẻ được. Mọi thao tác kéo đều có mục "Chuyển sang" dùng bằng bàn phím (NFR-09).
 - Settings › Trạm (F12 R26): địa chỉ, dấu nhận dạng chứng chỉ, mức nhận việc, giờ chạy, số việc cùng lúc, trần token trong ngày. Địa chỉ chỉ ở một chỗ, sửa ngay tại phần "Trạm nhóm". Chưa nối trạm → màn Bảng việc hiện hướng dẫn nối.
 - **Lập sprint** chiếm trọn vùng bảng như màn nhận việc, không phải hộp thoại. Trên cùng là tên, ngày, mục tiêu; bên trái là Backlog, bên phải là thẻ trong kế hoạch theo thứ tự; dưới cùng là khối lượng từng người, phần còn thiếu và nút đưa đi. Xếp thứ tự bằng kéo thả hoặc bàn phím (NFR-09). Bấm vào mục còn thiếu thì mở thẻ để điền.
+- **Đóng sprint** chiếm trọn vùng bảng như màn nhận việc, hai phần ở trên cùng: "Thẻ chưa xong" và "Bài học" (R52, hình ở F15 §5). Sprint không có ghi nhớ nào thì chỉ có phần đầu.
 - **Thẻ nháp** cũng chiếm trọn vùng: bên trái là danh sách có ô chọn, bên phải là thẻ đang xem, dưới cùng là số thẻ đã chọn và nút đưa vào Backlog. Mở từ khối thẻ nháp trong chat, hoặc từ menu của "+ Thêm việc": "Nhờ AI soạn" và "Dán bảng hoặc mở file". Từ file thì có thêm bước ghép cột trước màn này.
 - Cửa sổ project (F16 R24) chỉ hiện bảng của project đó.
 - Chữ có đủ tiếng Việt và tiếng Nhật (NFR-10).
@@ -209,6 +223,7 @@ Tên cột, tên lệnh và schema chính thức chốt ở `plan.md` và `contr
 | `projects`, `sprints` | Ký hiệu, tên, địa chỉ repo đã bỏ thông tin đăng nhập; mục tiêu, ngày bắt đầu và kết thúc |
 | `cards` | Số việc, tiêu đề, yêu cầu, điều kiện xong, workflow (mặc định `implement`), cỡ, người phụ trách, cách làm (agent / tự làm), thứ tự, trạng thái, cờ bị chặn, số bản |
 | `claims` | Thẻ, máy đang giữ, mã giữ, bước hiện tại, lần báo cuối, nhánh, commit, link PR, kết quả check (đạt / trượt) |
+| `notes` | Ghi nhớ tạm (R50): loại, tiêu đề, chuyện gì, vì sao, lần sau làm gì, đường dẫn trong repo, tag; thẻ, sprint, commit, link PR; người và máy gửi; ai muốn giữ; đã chọn hay bỏ; link PR bài học. Không có code, prompt hay hội thoại |
 | `comments`, `changes` | Bình luận; lịch sử có số thứ tự tăng dần, có dấu lần nào thêm điều kiện xong do AI đề xuất (R49) |
 
 **Ở app** (`aidev.db`, 02 §10.1): `board_link` (thẻ nối với session nào), `board_accept` (đã nhận nội dung nào), `board_outbox` (hàng chờ gửi), `board_cache` (bản sao để xem; tải lại được, không phải nguồn sự thật), `board_plan` (kế hoạch đang soạn và mã của lần đưa đi, R37, R41).
@@ -285,6 +300,9 @@ AC-17-01 thử trên hai máy thật. Các tiêu chí còn lại chạy tự đ�
 - AC-17-61 (R49): Khối gợi ý có một số thẻ không tồn tại, một thẻ đã "Xong" và một tên người → app chỉ nhận thẻ hợp lệ đang ở Backlog, nói rõ thẻ nào bị bỏ, không gán ai; bấm nhận → kế hoạch đổi, trạm chưa nhận lệnh nào.
 - AC-17-62 (R21b, INV-22): Thành viên khác bấm "Nhờ AI review" ở thẻ "Chờ review" → session được tạo từ PR, có yêu cầu, điều kiện xong và bình luận ghi tên người viết; thẻ, lần giữ và dữ liệu trạm không đổi. Thẻ chưa có link PR, hoặc ở cột khác → không có nút.
 - AC-17-63 (R16, R21b): Thẻ có bình luận, chạy session làm thẻ → bình luận không có trong prompt nào.
+- AC-17-64 (R50, INV-23): Session làm thẻ kết thúc lúc mất mạng → nối lại thì ghi nhớ lên trạm đúng một lần, đúng thẻ và sprint; nội dung gửi đi chỉ có các trường ở §6. Session không từ thẻ → không gửi gì.
+- AC-17-65 (R51, R52): Hai người bấm "Muốn giữ" hai ghi nhớ → người thứ ba đóng sprint thấy cả hai đã đánh dấu sẵn; bỏ một, giữ một rồi chốt → trạm ghi đúng người chốt; người khác chốt lần nữa bị từ chối. "Chọn sau" → sprint đóng, danh sách còn và chốt được sau.
+- AC-17-66 (R52): Chốt ở máy không tạo được PR → bài học còn ở trạng thái đã chọn; máy khác tạo PR được, link hiện ở mọi máy, bấm lần nữa không tạo PR thứ hai. Sau 30 ngày ghi nhớ bị bỏ không còn trong DB của trạm.
 
 ## 8. Câu hỏi mở
 - (Theo đề xuất, Owner duyệt khi gộp PR này) **Lập sprint:** thành viên nào cũng lập được; app không gợi ý người làm; kế hoạch nằm trên máy người lập, không thêm trạng thái chung ở trạm.

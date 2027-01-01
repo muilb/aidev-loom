@@ -1,5 +1,5 @@
 # F15 — Memory dự án
-Trạng thái: approved (Owner duyệt 2026-12-09; §5 dòng Memory theo step run thay vì theo lượt (review #254), Owner chốt 2026-12-18; R3 phiên bản và trần của nguồn episode, R4 cột của memory cá nhân, Owner chốt 2026-12-22; R21 cảnh báo bỏ qua mục đã bỏ, `supersedes` là liên kết, lỗi chỉ làm fail khi PR chạm kho memory, AC-15-28, AC-15-29 theo 01 §6.5, Owner chốt 2026-12-23; R55 danh sách mục ở sidebar, Owner chốt 2026-12-28 (issue #447), chờ Owner duyệt câu chữ khi merge PR; §6 thêm query `memory.config` (F12 R3b, T-12-33), Owner đồng ý mở PR contracts 2026-12-24, duyệt khi merge PR; R18, R55 nút "Lọc", dòng lỗi kho, Owner chốt 2026-12-28 (issue #447, #690), chờ Owner duyệt câu chữ khi merge PR)   Phase: 2 (contract, lấy ra, đo), 3 (ghi vào, Jev, nguồn wiki, màn Memory đủ)   Liên quan: ADR-011, 02 §3.10, §4, §8, §10.1, §14, §15 (INV-20), F06, F07, F09, F10, F12, F13, F14
+Trạng thái: approved (Owner duyệt 2026-12-09; §5 dòng Memory theo step run thay vì theo lượt (review #254), Owner chốt 2026-12-18; R3 phiên bản và trần của nguồn episode, R4 cột của memory cá nhân, Owner chốt 2026-12-22; R21 cảnh báo bỏ qua mục đã bỏ, `supersedes` là liên kết, lỗi chỉ làm fail khi PR chạm kho memory, AC-15-28, AC-15-29 theo 01 §6.5, Owner chốt 2026-12-23; R55 danh sách mục ở sidebar, Owner chốt 2026-12-28 (issue #447), chờ Owner duyệt câu chữ khi merge PR; §6 thêm query `memory.config` (F12 R3b, T-12-33), Owner đồng ý mở PR contracts 2026-12-24, duyệt khi merge PR; R18, R55 nút "Lọc", dòng lỗi kho, Owner chốt 2026-12-28 (issue #447, #690), chờ Owner duyệt câu chữ khi merge PR; §4.5, R12, R14, R56, AC-15-17 … AC-15-38 ghi nhớ tạm và bài học thay cách đề xuất theo session, Owner chốt hướng 2027-01-01, sáu cách làm chờ Owner duyệt)   Phase: 2 (contract, lấy ra, đo), 3 (ghi vào, Jev, nguồn wiki, màn Memory đủ)   Liên quan: ADR-011, 02 §3.10, §4, §8, §10.1, §14, §15 (INV-20), F06, F07, F09, F10, F12, F13, F14
 
 ## 1. Mục tiêu
 Cho agent dùng **tri thức tích luỹ của dự án** (quy ước, quyết định, bẫy đã gặp, cách làm theo module, nghiệp vụ, lịch sử các lần sửa trước) một cách **chính xác**, kể cả với dự án lớn:
@@ -15,7 +15,7 @@ Memory là **tri thức**, không phải danh sách việc hay trạng thái "ai
   - Tầng M0–M4 và memory cá nhân (R1–R6); contract `MemoryUnit`, `MemorySource`, `MemoryIndex`, `RetrievalStrategy`, `Packer`, `Consolidator`, `MemoryEval` (R7–R14).
   - Kho memory nhóm `.aidev/memory/` theo quy ước trang có liên kết (tương thích Obsidian), lint tất định (R15–R21).
   - Chiến lược truy xuất `score@1` và `navigate@1`; chèn theo tầng trong trần % context; chế độ `shadow` (R22–R33).
-  - Ghi vào: `session_end@1` (mặc định), `per_step@1`; chống trùng, duyệt, commit memory do engine tạo (R34–R41).
+  - Ghi nhớ tạm trong sprint, chọn bài học khi đóng sprint, commit memory do engine tạo (R34–R41; F17 §4.9).
   - Mục cũ, mâu thuẫn, không ai dùng (R42–R45). Mức memory và đo chi phí (R46–R49). Eval (R50–R53).
   - Nguồn `wiki` chỉ đọc từ vault [project-wiki](https://github.com/muilb/project-wiki) (R6).
   - 5 điểm quyết định Jev cho memory (F14 §4.4). Màn Memory.
@@ -31,8 +31,8 @@ Memory là **tri thức**, không phải danh sách việc hay trạng thái "ai
 ## 3. User story
 - Là dev, khi tôi yêu cầu "Sửa lỗi refresh token", tôi muốn agent biết sẵn "refresh phải đi qua TokenService" mà nhóm đã rút ra từ PR trước, và biết lần trước sửa file này đã bị review bắt lỗi gì, mà không phải nạp cả nghìn ghi chú khác.
 - Là dev của dự án lớn, tôi muốn agent đi được tới đúng chỗ trong kho tri thức qua trang mục lục của module, thay vì chỉ nhận vài dòng đoán trước.
-- Là dev, cuối session tôi muốn app gợi ý "điều đáng ghi nhớ" để tôi chấp nhận hoặc bỏ bằng một cú bấm, thay vì tự viết tài liệu.
-- Là người review PR, tôi muốn thấy memory mới đi kèm PR đã sinh ra nó, có nguồn trích dẫn, để quyết định có đưa vào tri thức chung không.
+- Là thành viên nhóm, khi đóng sprint tôi muốn thấy những điều app đã ghi lại từ các session, cả chỗ làm tốt lẫn chỗ hỏng, để cùng chọn điều nào thành bài học, thay vì tự nhớ lại rồi viết.
+- Là người review PR bài học, tôi muốn thấy mỗi bài học lấy từ thẻ, session hay PR nào và vì sao, để quyết định có gộp không.
 - Là trưởng nhóm, tôi muốn biết memory đang tốn bao nhiêu % budget, chiến lược nào chọn đúng hơn, và mục nào đã sai so với code hoặc không ai dùng.
 
 ## 4. Hành vi
@@ -82,13 +82,13 @@ Memory là **tri thức**, không phải danh sách việc hay trạng thái "ai
   - `links`: đồ thị `links` + backlink, truy vấn lân cận 1 bước.
 - R10. **`RetrievalStrategy`**: `{ id: '<tên>@<major>', retrieve(ctx, indexes, budget) → Selection }`. `Selection = { items: {unitId, level: 'map'|'summary'|'full', score, signals: {name, value}[], reason: 'engine'|'jev'|'default'}[], trace }`. Với cùng đầu vào và cùng kết quả Jev, kết quả tất định. Chiến lược chỉ gọi Jev qua `ctx.decider` (F14).
 - R11. **`Packer`**: nhận `Selection` + trần token (R46) → khối văn bản (R26). Ước lượng token bằng bộ đếm cục bộ (không gọi API); số ghi lại là **ước lượng**.
-- R12. **`Consolidator`**: `{ id, propose(episodes, existing) → Proposal[] }`. Chỉ tạo đề xuất (R37); không ghi file, không commit.
+- R12. **`Consolidator`**: gom ghi nhớ tạm thành chữ đề nghị cho bài học ("Nhờ AI gom nhóm", R38). Chỉ gợi ý; không chọn, không ghi file, không commit.
 - R13. **`MemoryEval`**: chạy các chiến lược trên dataset của project, trả chỉ số chất lượng và chi phí (R50–R53).
 - R14. **Registry và cấu hình**: chiến lược là **built-in**, đăng ký theo `id`; thêm chiến lược = code + ADR (ADR-011). Cấu hình của project (`.aidev/memory.yaml` ở commit cấu hình, đuôi `.yml` cũng được nhận theo 02 §3.9, ghi đè được ở màn Projects › tab Memory):
   ```yaml
   level: standard                     # lean | standard | deep (R46)
   retrieval: { active: score@1, shadow: [navigate@1] }
-  consolidate: session_end@1          # session_end@1 | per_step@1 | off
+  consolidate: notes@1                # notes@1 | off; off = không tạo ghi nhớ tạm (R36)
   types: [convention, pitfall, howto, decision, domain]
   sources: { episodes: true }         # wiki cấu hình trên máy (R6)
   holdout: 0                          # % session chạy không memory để đo (R52), mặc định 0
@@ -121,7 +121,7 @@ refresh dùng chung, các request khác chờ promise đó… Xem [[auth-moc]].
   - Thân ≤ 2 KB (mục `moc` ≤ 8 KB); `paths` ≤ 20 glob; `tags` ≤ 10; `related` ≤ 20.
   - `supersedes`, `related` và `[[id]]` trong thân chỉ trỏ tới `id` có tồn tại.
   - `sources` bắt buộc với mọi `type` trừ `moc`: mỗi phần tử có ít nhất một trong `session`, `pr`, `sha`, `doc` (đường dẫn trong repo), `wiki` (key trang wiki).
-- R16. **Trang mục lục (`type: moc`)**: một trang cho mỗi module / khu vực, `paths` = phạm vi module, thân là danh sách `[[id]] — tóm tắt một dòng`, theo nhóm nếu nhiều. Là điểm vào để agent và chiến lược `navigate@1` đi tới mục chi tiết. Một mục mới phải được thêm vào MOC của module nó thuộc (đề xuất R37 tự thêm dòng vào MOC).
+- R16. **Trang mục lục (`type: moc`)**: một trang cho mỗi module / khu vực, `paths` = phạm vi module, thân là danh sách `[[id]] — tóm tắt một dòng`, theo nhóm nếu nhiều. Là điểm vào để agent và chiến lược `navigate@1` đi tới mục chi tiết. Một mục mới phải được thêm vào MOC của module nó thuộc (R39 tự thêm dòng vào MOC).
 - R17. **Quy tắc chính xác** (viết trong prompt của consolidator và kiểm bằng lint khi kiểm được):
   - Mọi khẳng định có nguồn (`sources`).
   - **Thứ tự thẩm quyền** khi mâu thuẫn: code và test ở commit base > yêu cầu của session > tài liệu spec trong repo > memory nhóm > wiki > memory cá nhân. Prompt chèn (R26) nhắc agent theo thứ tự này.
@@ -180,30 +180,56 @@ refresh dùng chung, các request khác chờ promise đó… Xem [[auth-moc]].
 - R32. Không có unit nào vượt ngưỡng → không chèn khối memory (không chèn khối rỗng).
 - R33. Chat có project (F04): mức `lean`, chỉ M3 / M4 / cá nhân, chỉ điểm engine (không Jev).
 
-### 4.5 Ghi vào (phase 3)
-- R34. **`session_end@1`** (mặc định): khi bước ghi file cuối cùng của workflow xong (trước approval có `show: [memory]`, hoặc trước khi session kết thúc nếu không có approval đó), engine gọi **một lần riêng** với vai trò `assistant` (model rẻ, F12 R6), chỉ đọc, không tool:
-  - Đầu vào: episode của session này (R3) + diff stat và danh sách file + finding và cách xử lý + kết quả check + `title`/`summary` của các mục đang có trong các MOC liên quan (để tránh trùng). Không gửi toàn bộ code.
-  - Đầu ra (structured output, ADR-003): `memoryProposals: [{title, summary, body, type, paths, tags, related, action?: new|update|supersede|deprecate, targetId?}]`, tối đa 3.
-  - Prompt nhắc: chỉ đề xuất điều **chung cho dự án** và bền (R17), không phải chi tiết của task; không chép trạng thái hiện tại.
-  - Lỗi / output sai → không có đề xuất, ghi event, session không fail.
-- R35. **`per_step@1`** (tuỳ chọn): sau mỗi bước `agent` ghi file, engine gửi **một lượt tiếp** trong chính phiên provider của bước (bước phải lưu phiên SDK, F06 R17) với output schema chỉ có `memoryProposals`. Thấy được nhiều ngữ cảnh hơn nhưng đắt hơn (đọc lại cache cả context). Cùng giới hạn 3 đề xuất mỗi session.
-- R36. Ràng buộc nhóm `restrict.memory_proposals: deny` (02 §12.1) hoặc `consolidate: off` → không chạy consolidator, không tốn token. Còn < 5 % budget session → bỏ qua, ghi `memory_consolidate_skipped {reason: budget}`.
-- R37. **Engine xử lý đề xuất** (không tốn token agent):
-  1. Kiểm định dạng (R15), che secret; tự điền `sources` (session, sha HEAD, PR nếu có) và `created`/`updated`; tự thêm dòng vào MOC của module (R16) dưới dạng một phần của cùng đề xuất. Sai → bỏ, ghi lý do.
-  2. `memory.worth_keeping` (Jev, noul): p ≤ 0.3 → nhóm **"đã ẩn"** (xem và khôi phục được).
-  3. FTS top 3 mục gần giống → `memory.same` (Jev, choice: `new` / `update:<id>` / `duplicate:<id>` / `other`) → **chọn sẵn** hành động trên thẻ.
-  4. `memory.conflicts` (Jev, noul) với mục gần nhất → cảnh báo "có thể mâu thuẫn với [id]"; chấp nhận khi có cảnh báo → thân mục mới có dòng `> ⚠️ Mâu thuẫn` (R17).
+### 4.5 Ghi nhớ tạm và bài học (phase 3)
 
-  Jev tắt / không chắc / `shadow` → không ẩn, hành động mặc định `new`, không cảnh báo.
-- R38. **Duyệt**: thẻ approval có `show: [memory]` (F09 R14); mỗi đề xuất **Chấp nhận / Sửa / Bỏ**, và đổi hành động (mới / cập nhật / thay thế mục X / đánh dấu X deprecated). Chỉ qua command UI (INV-10), event `memory_proposal_decided` với `actor=user`.
-- R39. **Commit memory của engine**: sau khi duyệt, engine ghi file vào worktree và tạo **một commit riêng** trên branch của session:
-  - chỉ chạm `.aidev/memory/**`; message `memory: <tiêu đề>` + trailer `Aidev-Memory-Approval: <approvalId>`; tác giả theo danh tính git của repo (F10 R4);
-  - ghi `memory_commits(sha, approvalId, contentHash)`;
-  - không chạy lại `check` (commit chỉ chạm memory); `policy` chạy trên HEAD mới như mọi lần trước `git.pr`.
+> Owner chốt 2027-01-01: trong sprint chỉ tạo **ghi nhớ tạm**; khi đóng sprint cả nhóm chọn điều nào thành **bài học**; chỉ bài học đã chọn mới vào kho. Phần này thay cách cũ (đề xuất trên thẻ duyệt của từng session, chiến lược `session_end@1` và `per_step@1`). Sáu cách làm ở R34–R41 là đề xuất, chờ Owner duyệt.
 
-  Commit nằm trước `policy` và `git.pr`, nên PR của session chứa luôn memory cho người review.
-- R40. **Policy** (02 §8): `.aidev/**` vẫn là `protected_paths`. Ngoại lệ **duy nhất**: thay đổi `.aidev/memory/**` nằm trong commit có ở `memory_commits` **và** nội dung khớp `contentHash` đã duyệt. Agent sửa `.aidev/memory/**` (kể cả trong commit khác, hoặc sửa lại sau commit memory) → vi phạm như thường (INV-20).
-- R41. Workflow không có approval `show: [memory]`, hoặc session kết thúc trước khi duyệt → đề xuất `pending` trong màn Memory. Nút **"Tạo PR memory"**: worktree mới từ `origin/<baseBranch>` hiện tại, branch `aidev/<user>/memory-<seq>`, chỉ chứa commit memory, qua `policy` và push an toàn như F10.
+- **Ghi nhớ tạm**: một điều rút ra từ một session hay một thẻ, chưa ai duyệt. Không nằm trong repo, không vào prompt của agent nào.
+- **Bài học**: ghi nhớ tạm đã được chọn, sửa lại cho đúng và thành một mục của kho (R15) qua commit hoặc PR riêng.
+
+- R34. **Bước ghi nhớ trong workflow**: bước `agent` có `notes: true` → kết quả của bước là danh sách ghi nhớ tạm.
+  ```yaml
+  - id: ghi-nho
+    uses: agent
+    when: params.ghiNho          # tuỳ chọn: bật tắt từng session
+    with: { role: assistant, profile: none, prompt_file: prompts/ghi-nho.md, notes: true }
+    on_fail: continue            # không ghi được thì session vẫn xong
+  ```
+  - Không có loại bước mới. Xoá bước, đổi chỗ, đổi vai trò, đổi prompt hay thêm `when` đều theo luật chung. Workflow nào không có bước này thì app không tự chèn.
+  - Với `notes: true`, app tự đặt khuôn kết quả, nên không khai cùng `output_schema`. Bước chỉ dùng được `profile: none` hoặc `read-only`.
+  - Engine thêm vào prompt: tóm tắt session (R3), danh sách file và số dòng đổi, finding và cách xử lý, lý do của mỗi lần "Yêu cầu sửa", kết quả check, tiêu đề các mục đã có trong MOC liên quan. Phần này nằm trong khung dữ liệu, tối đa 4 000 token ước lượng, **không có code**.
+  - Kết quả: tối đa 3 ghi nhớ. Không có gì đáng ghi thì trả danh sách rỗng; prompt mẫu nói rõ điều này.
+  - Các workflow có sẵn được thêm bước này ở cuối, sau khi tạo PR, để không làm chậm PR.
+- R35. **Ghi nhớ từ lần thất bại**: session thất bại hoặc bị huỷ thì không tới được bước cuối. Khi đó engine tự tạo **một** ghi nhớ từ dữ liệu có sẵn, không gọi AI: dừng ở bước nào, lý do, đã quay lại mấy vòng, finding còn mở. Phần "vì sao" để trống cho người điền. Chỉ tạo khi workflow có bước `notes`, và không tạo khi người dùng huỷ trước lúc agent sửa file nào.
+  - Người dùng cũng tự thêm được ghi nhớ bằng tay, từ một session hoặc một thẻ.
+- R36. **Một ghi nhớ gồm**: loại (`success` cách làm tốt, `failure` điều đã hỏng), tiêu đề ≤ 80 ký tự, **chuyện gì** ≤ 500, **vì sao** ≤ 500, **lần sau làm gì** ≤ 500, đường dẫn liên quan ≤ 20, tag ≤ 10, và nguồn (thẻ, session, commit, PR). Engine điền nguồn, không lấy từ AI. Mọi chữ qua bộ che secret **trước khi lưu hoặc gửi đi**; khối code bị bỏ.
+  - Ràng buộc nhóm `restrict.memory_proposals: deny` (02 §12.1) hoặc `consolidate: off` → bước `notes` là `skipped`, R35 không chạy, không tốn token. Còn < 5 % budget session → cũng `skipped`, ghi `memory_consolidate_skipped {reason: budget}`.
+- R37. **Chỗ để ghi nhớ tạm**:
+  - Session của một thẻ trên trạm → gửi lên **trạm**, thuộc sprint đang mở (F17 R50). Mất mạng thì nằm trong hàng chờ như tiến độ của thẻ.
+  - Session khác, hoặc project không dùng trạm → chỉ ở **máy này**. Người dùng bấm "Đưa lên trạm" cho từng ghi nhớ nếu muốn nhóm xem.
+- R38. **Chọn bài học**: có trạm thì cả nhóm chọn khi đóng sprint (F17 R51, R52). Không có trạm hay không có sprint → tab "Ghi nhớ tạm" ở màn Memory có cùng danh sách và nút **"Chọn bài học"**, dùng bất cứ lúc nào; một người quyết.
+  - Với mỗi ghi nhớ: giữ, sửa, gộp vào ghi nhớ khác, hoặc bỏ. Được giữ thì phải có đủ "chuyện gì", "vì sao" và "lần sau làm gì".
+  - Màn chọn tách hai nhóm **Thành công** và **Thất bại**. Một nhóm chưa có bài học nào thì có dòng nhắc; không chặn.
+  - **"Nhờ AI gom nhóm"** là tuỳ chọn, chạy khi bấm: gợi ý những ghi nhớ trùng nhau và chữ gộp. Người vẫn là người chọn.
+- R39. **Ghi vào kho**: bấm "Tạo PR bài học" → engine của máy người bấm tạo worktree từ `origin/<baseBranch>`, branch `aidev/<user>/memory-<seq>`, và **một commit** chỉ chạm `.aidev/memory/**`. Mỗi bài học là một file theo R15, có thêm `outcome: success | failure`, kèm dòng mới trong MOC (R16).
+  - Trước khi tạo, màn hình hiện đúng nội dung từng file sẽ ghi. Người dùng đổi được thành cập nhật, thay thế hoặc đánh dấu bỏ một mục đã có.
+  - App ghi `memory_commits(sha, approvalId, contentHash)`, chạy `policy`, rồi push và tạo PR theo F10. Repo không có remote → giữ commit trên branch đó và nói tên branch.
+  - Không commit vào branch của session và không đụng thư mục project đang mở.
+- R40. **Policy** (02 §8): `.aidev/**` vẫn là `protected_paths`. Ngoại lệ **duy nhất**: thay đổi `.aidev/memory/**` nằm trong commit có ở `memory_commits` **và** nội dung khớp `contentHash` đã duyệt. Agent sửa `.aidev/memory/**` → vi phạm như thường (INV-20).
+- R41. **Agent không đọc ghi nhớ tạm**, kể cả trong cùng sprint và trên cùng máy. Ghi nhớ tạm là chữ do agent viết, chưa ai duyệt; đưa nó vào prompt của máy khác là cho agent này dẫn agent kia. Cần dùng ngay thì chọn thành bài học giữa sprint (R38). Dòng "Lần trước" (R26) vẫn như cũ, vì lấy từ dữ liệu thật của máy này.
+  - Ghi nhớ không được chọn: giữ 30 ngày sau lúc đóng sprint (trên máy: 30 ngày sau lần chọn) để lấy lại được, rồi xoá hẳn.
+  - Gợi ý của Jev (`memory.worth_keeping`, `memory.same`, `memory.conflicts`, F14) áp cho màn chọn bài học, không áp lúc tạo ghi nhớ. Jev tắt → không ẩn, không gợi ý. Giữ một bài học có cảnh báo mâu thuẫn → thân mục có dòng `> ⚠️ Mâu thuẫn` (R17).
+
+**Tốn bao nhiêu** (ước lượng, chưa đo; so với lần đo T-15-19, một session `implement` nhỏ dùng khoảng 92 000–97 000 token input):
+
+| Việc | Token | Khi nào |
+|---|---|---|
+| Bước ghi nhớ (R34) | khoảng 3 000–6 000 vào, tối đa 800 ra | một lần mỗi session chạy tới cuối |
+| Ghi nhớ từ lần thất bại (R35) | 0 | mỗi session thất bại |
+| Sprint 30 thẻ | khoảng 100 000–200 000 | cộng các session ở trên |
+| "Nhờ AI gom nhóm" (R38) | khoảng 15 000 cho 60 ghi nhớ | chỉ khi bấm |
+
+Dùng model rẻ của vai trò `assistant` (F12 R6), tính vào budget của session. Đo lại sau sprint thử đầu tiên.
 
 ### 4.6 Mục cũ, mâu thuẫn, không ai dùng
 - R42. **Cần xác minh** (nhãn, không đổi file), khi một trong:
@@ -213,27 +239,27 @@ refresh dùng chung, các request khác chờ promise đó… Xem [[auth-moc]].
   - `memory.still_valid` (Jev, noul) trả p ≤ 0.3 cho diff của một session đã merge (hỏi lúc tạo approval, chỉ cho mục có `paths` bị diff đụng tới, ≤ 3 mục mỗi session).
 
   Mục cần xác minh bị trừ điểm (R24) và có nhãn "cần xác minh" khi chèn.
-- R43. **Mâu thuẫn**: lint (R21) và `memory.conflicts` (R37) cùng đổ vào danh sách "mâu thuẫn" ở màn Memory; giải quyết bằng đề xuất `update` / `supersede` qua R38–R41.
+- R43. **Mâu thuẫn**: lint (R21) và `memory.conflicts` (R41) cùng đổ vào danh sách "mâu thuẫn" ở màn Memory; giải quyết bằng đề xuất `update` / `supersede` qua R38–R39.
 - R44. **Không ai dùng**: không được chèn hoặc đọc trong 90 ngày (theo `memory_usage` trên máy này) → danh sách "có thể bỏ".
-- R45. Đổi `status` cũng là một đề xuất, qua R38–R41. Engine không bao giờ tự đổi file memory.
+- R45. Đổi `status` một mục cũng đi qua R39. Engine không bao giờ tự đổi file memory.
 
 ### 4.7 Mức memory và chi phí
 - R46. **Mức** (điểm xuất phát, eval chốt lại — R53). Trần tính theo cửa sổ context của model của bước (`ModelInfo.contextTokens`; chưa biết → 200 000), và không vượt 50 % phần context còn trống:
 
-  | Mức | Trần khối memory | Cấp chèn (R26) | Ghi vào mặc định | Jev |
-  |---|---|---|---|---|
-  | `lean` | 2 % context (≈ 4k với 200k) | bản đồ + tóm tắt | `session_end@1` | không |
-  | `standard` (mặc định) | 5 % (≈ 10k) | bản đồ + tóm tắt + lần trước | `session_end@1` | theo điểm (`shadow` / `active`) |
-  | `deep` | 10 % (≈ 20k) | như `standard` + toàn văn | `session_end@1` | có |
+  | Mức | Trần khối memory | Cấp chèn (R26) | Jev |
+  |---|---|---|---|
+  | `lean` | 2 % context (≈ 4k với 200k) | bản đồ + tóm tắt | không |
+  | `standard` (mặc định) | 5 % (≈ 10k) | bản đồ + tóm tắt + lần trước | theo điểm (`shadow` / `active`) |
+  | `deep` | 10 % (≈ 20k) | như `standard` + toàn văn | có |
 
   Không có trần theo số mục: mục nào vượt ngưỡng liên quan đều được chèn, tới khi hết trần.
 - R47. **Tách chi phí memory** (`usage.memory`, theo step run và session):
   - `injectTokensEst`: token ước lượng của khối memory (R11);
   - `readTokensEst`: token ước lượng của các lần agent đọc file memory (R31);
-  - `consolidateTokens`: token tính budget của lần gọi consolidator (đo chính xác từ `agent_turns`);
+  - `consolidateTokens`: token của bước `notes` và của "Nhờ AI gom nhóm" (đo chính xác từ `agent_turns`);
   - `decisionCalls`, `decisionTokens`: các lần gọi `memory.*` (từ `decisions`).
 
-  Lần gọi consolidator tính vào budget của session như mọi lượt khác (02 §14).
+  Bước `notes` tính vào budget của session như mọi bước khác (02 §14).
 - R48. Báo cáo usage (F13 R7) có cột **Memory** (token ước lượng + chính xác, % trên tổng token tính budget), ghi rõ phần nào là ước lượng.
 - R49. Màn Projects › tab Memory hiện chi phí memory 30 ngày theo mức và chiến lược, cạnh các chỉ số chất lượng (R51).
 
@@ -241,7 +267,7 @@ refresh dùng chung, các request khác chờ promise đó… Xem [[auth-moc]].
 - R50. **Dataset** (`.aidev/evals/memory/*.jsonl` trong repo, hoặc chỉ trên máy): mỗi dòng `{request, files, findings?, expected: [id], stale?: [id], note?}`. Màn Memory có nút "Thêm vào dataset" từ một step run thật: đề xuất `expected` = các mục agent đã đọc hoặc người đánh dấu đúng; người sửa nhãn rồi lưu. Không chứa code.
 - R51. **Chỉ số**:
   - Truy xuất (offline, `aidev-cli memory eval --strategy score@1,navigate@1 [--level …]`): recall / precision trên `expected`, tỉ lệ chọn trúng mục `stale`, token ước lượng của khối.
-  - Dùng thật (từ `memory_usage`, theo chiến lược và chế độ): tỉ lệ mục được chèn mà agent đọc hoặc nhắc tới; tỉ lệ mục cần xác minh bị chèn; tỉ lệ đề xuất được chấp nhận (< 30 % trong 30 ngày → màn Memory gợi ý đổi consolidator hoặc tắt).
+  - Dùng thật (từ `memory_usage`, theo chiến lược và chế độ): tỉ lệ mục được chèn mà agent đọc hoặc nhắc tới; tỉ lệ mục cần xác minh bị chèn; tỉ lệ ghi nhớ thành bài học (< 10 % sau hai sprint → màn Memory gợi ý sửa prompt của bước ghi nhớ hoặc bỏ bước đó).
   - Kết quả cuối (từ `step_runs`, `findings`): số vòng sửa mỗi session, số finding lặp lại cùng fingerprint giữa các session, tỉ lệ session tới `done`.
 - R52. **Holdout** (tuỳ chọn, mặc định 0 %): `holdout: N` → N % session được chọn ngẫu nhiên lúc tạo chạy **không có khối memory**; snapshot ghi `memoryHoldout: true`; màn Memory so kết quả cuối hai nhóm. UI cảnh báo khi bật vì các session đó không có memory.
 - R53. **Báo cáo eval** vẽ đường biên chi phí ↔ chất lượng của các chiến lược và mức. Đổi chiến lược `active` mặc định, mức mặc định, trọng số hoặc mốc vùng = ADR mới kèm báo cáo này (ADR-011). Project tự đổi chiến lược `active` của mình được, không cần ADR.
@@ -251,23 +277,25 @@ refresh dùng chung, các request khác chờ promise đó… Xem [[auth-moc]].
 
 ### 4.10 Màn Memory
 - R55. Danh sách mục nhóm + cá nhân + wiki nằm ở sidebar, khung chính hiện mục đang chọn (F16 R2). Lọc theo loại, tag, đường dẫn, trạng thái, "cần xác minh", "mâu thuẫn", "có thể bỏ", "mồ côi", ngôn ngữ. Ô tag và nút "Lọc" trên một dòng; các bộ lọc còn lại nằm trong nút "Lọc", nút hiện số bộ lọc đang đặt. Mỗi mục: số lần được chèn / được đọc 30 ngày, session gần nhất dùng nó, liên kết và backlink.
-- R56. Tab **Đề xuất**: pending / đã ẩn / đã chấp nhận / đã bỏ; mở được session nguồn.
+- R56. Tab **Ghi nhớ tạm**: của máy này; lọc theo chưa chọn / đã thành bài học / đã bỏ; mở được session nguồn; "Đưa lên trạm" (R37); "Chọn bài học" (R38). Ghi nhớ của nhóm xem ở màn Bảng việc (F17 R51).
 - R57. **"Thử truy xuất"**: nhập yêu cầu + chọn file + mức → xem kết quả của **từng chiến lược** cạnh nhau (điểm từng tín hiệu, vùng, cấp, token ước lượng) và khối sẽ chèn. Không gọi Jev trừ khi bấm "Hỏi Jev" (có xác nhận, tốn token).
 - R58. Tab **Chất lượng & chi phí**: chỉ số R51, chi phí R49, kết quả lint (R21), chạy eval trên dataset (R50).
 - R59. Phase 3: xem đồ thị liên kết của một module (MOC ở giữa, mục và backlink quanh). Memory cá nhân: thêm / sửa / xoá trực tiếp (không qua duyệt — chỉ ảnh hưởng máy này).
 
 ## 5. Giao diện
-Phần memory trên thẻ duyệt (F09):
+Màn chọn bài học (F17 R51; project không dùng trạm thì là cùng màn ở Memory, không có cột "muốn giữ"):
 ```
-┌ Memory đề xuất (2) ──────────────────────────────────────────────┐
-│ ● Refresh token phải đi qua TokenService           pitfall · auth │
-│   Nguồn: session 41 · PR #812 · 3f2a1c9      MOC: auth-moc (+1)   │
-│   Jev: cập nhật [auth-refresh-race] (0.88)   ⚠ có thể mâu thuẫn   │
-│   [Chấp nhận] [Sửa] [Bỏ]   Hành động: (•) cập nhật ( ) mục mới    │
-│ ● Lỗi API trả {code, message}                   convention · api  │
-│   [Chấp nhận] [Sửa] [Bỏ]   Hành động: (•) mục mới                 │
-│ 1 đề xuất đã ẩn (Jev: chỉ là chi tiết của task) [Xem]             │
-└───────────────────────────────────────────────────────────────────┘
+┌ Đóng Sprint 3 ── 1 Thẻ chưa xong ✓ ── 2 Bài học ───────────────────────────────────────────┐
+│ Thành công (5)                          │ Refresh token phải đi qua TokenService            │
+│ [x] Chạy test theo gói      WS-09  ♥ 2  │ Loại: (•) Thất bại ( ) Thành công                 │
+│ [ ] Tách màn hình trước…    WS-14       │ Chuyện gì  Hai tab cùng refresh thì văng đăng nhập│
+│ Thất bại (4)                            │ Vì sao     Mỗi tab gọi thẳng endpoint…            │
+│ [x] Refresh token phải đi…  WS-12  ♥ 3  │ Lần sau    Luôn gọi qua TokenService              │
+│ [ ] Hết 3 vòng sửa ở test   WS-11       │ Từ: WS-12 · session 41 · PR #812 · máy của An     │
+│ [Nhờ AI gom nhóm]                       │ [Gộp vào…]                                        │
+├─────────────────────────────────────────┴───────────────────────────────────────────────────┤
+│ Đã chọn 2 bài học · 7 ghi nhớ sẽ bỏ sau 30 ngày      [Chọn sau]  [Đóng sprint và tạo PR]    │
+└──────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 Tab Hội thoại (F03): mỗi step run agent có một dòng (gắn ở lượt đầu) "Memory: 14 mục · ≈ 6,2k token (standard, score@1)" mở ra danh sách theo cấp + lý do; nếu chiến lược shadow chọn khác thì thêm "navigate@1: +3 / −2 mục".
 
@@ -286,17 +314,17 @@ Thử truy xuất:
 - Bảng (02 §10.1):
   - `memory_units` (thay `memory_entries`) + `memory_fts` + `memory_links`: cache index theo `(project, source, version)`, dựng lại được.
   - `memory_usage`: thêm `tier`, `strategy`, `mode` (`active|shadow`), `level`, `signals_json`, `tokens_est`, `bytes_read`; `reason` thêm `budget`.
-  - `memory_proposals`, `memory_commits`, `personal_memory` như cũ; `memory_proposals.consolidator`.
+  - `memory_notes` (thay `memory_proposals`): ghi nhớ tạm của máy này (R36), trạng thái, id trên trạm nếu đã gửi. `memory_commits`, `personal_memory` như cũ.
   - `memory_eval_runs(id PK, project_id FK, strategies_json, dataset_hash, metrics_json, created_at)`.
   - `workflow_snapshots.memory_tree_hash` → `memory_versions_json`.
 - `kernel`: `MemoryUnit`, `MemorySource`, `MemoryIndex`, `RetrievalStrategy`, `Packer`, `Consolidator`, `MemoryEval`, registry chiến lược; `MemoryService.select(stepCtx)`, `MemoryService.consolidate(session)`; step type nhận kết quả qua `ctx.memory` (02 §4).
-- Query: `memory.list({projectId, filter, cursor})`, `memory.get({projectId, id})`, `memory.usage({projectId, entryId?, range})`, `memory.proposals({projectId?, sessionId?, state?, cursor})`, `memory.tryRetrieve({projectId, request, files, level?, strategies?})`, `memory.metrics({projectId, range})`, `memory.lint({projectId})`, `memory.config({projectId})` (cấu hình R14 đã gộp ở commit cấu hình: mặc định ← `.aidev/memory.yaml` ← ghi đè `settings.memory` của project trên máy; kèm cỡ file lõi M0 R1 cho cảnh báo > 8 KB, không trả nội dung; ràng buộc nhóm R36 đọc ở `project.config`; F12 R3b, T-12-33).
-- Command: `memory.proposal.decide({proposalId, decision: accept|edit|reject, action, targetId?, edited?})`, `memory.restoreHidden({proposalId})`, `memory.createPr({projectId, proposalIds})`, `memory.personal.save / remove`, `memory.dataset.add({stepRunId, expected, stale?})`, `memory.eval.run({projectId, strategies, levels?})`.
-- Event (F13): `memory_proposed {sessionId, count, hidden, consolidator}`, `memory_proposal_decided {proposalId, decision, action}`, `memory_committed {sha, entryIds}`, `memory_consolidate_skipped {sessionId, reason}`.
+- Query: `memory.list({projectId, filter, cursor})`, `memory.get({projectId, id})`, `memory.usage({projectId, entryId?, range})`, `memory.notes({projectId, sessionId?, state?, cursor})`, `memory.tryRetrieve({projectId, request, files, level?, strategies?})`, `memory.metrics({projectId, range})`, `memory.lint({projectId})`, `memory.config({projectId})` (cấu hình R14 đã gộp ở commit cấu hình: mặc định ← `.aidev/memory.yaml` ← ghi đè `settings.memory` của project trên máy; kèm cỡ file lõi M0 R1 cho cảnh báo > 8 KB, không trả nội dung; ràng buộc nhóm R36 đọc ở `project.config`; F12 R3b, T-12-33).
+- Command: `memory.note.save / drop / restore / toStation`, `memory.lessons.preview` và `memory.lessons.createPr({projectId, lessons})`, `memory.personal.save / remove`, `memory.dataset.add({stepRunId, expected, stale?})`, `memory.eval.run({projectId, strategies, levels?})`.
+- Event (F13): `memory_noted {sessionId, count, by: agent|engine|user}`, `memory_lessons_chosen {noteIds, dropped}`, `memory_committed {sha, entryIds}`, `memory_consolidate_skipped {sessionId, reason}`.
 - CLI: `aidev-cli memory lint`, `aidev-cli memory eval`.
 
 ## 7. Tiêu chí chấp nhận
-**Theo phase** (trace-check strict theo phase, 03 §2): Phase 2: AC 01–12, 14, 15, 19, 20, 22, 25–31, 35. Phase 3: AC 13, 16–18, 21, 23, 24, 32–34, 36.
+**Theo phase** (trace-check strict theo phase, 03 §2): Phase 2: AC 01–12, 14, 15, 19, 20, 22, 25–31, 35. Phase 3: AC 13, 16–18, 21, 23, 24, 32–34, 36–38.
 
 - AC-15-01: Kho 300 mục; yêu cầu "Sửa lỗi refresh token", diff chạm `src/auth/token.ts` → khối chứa `auth-token-refresh` và MOC `auth-moc` ở cấp `map`; tổng token ước lượng ≤ trần của mức; ở mức `standard` không chứa thân mục nào.
 - AC-15-02: Mục chỉ có ở working tree (chưa commit) → không được chèn; mục ở commit base → có.
@@ -314,14 +342,14 @@ Thử truy xuất:
 - AC-15-14: Project tắt Jev → không request HTTP nào cho 5 điểm memory; chọn mục chỉ theo điểm engine; đề xuất không bị ẩn.
 - AC-15-15: State gửi Jev không bao giờ chứa memory cá nhân, episode, thân mục hay trang wiki (kiểm bằng mock mạng).
 - AC-15-16: Agent ghi `.aidev/memory/x.md` bằng Write rồi commit → policy vi phạm `protected_paths`.
-- AC-15-17 (INV-20): Đề xuất được chấp nhận → commit memory riêng chỉ chạm `.aidev/memory/**` (gồm dòng mới trong MOC), policy cho qua, `check` không chạy lại; sửa nội dung file đó sau commit (bước agent tiếp theo) → policy vi phạm.
-- AC-15-18: Không có đường nào từ process agent gọi `memory.proposal.decide` (cùng test với AC-09-04).
+- AC-15-17 (INV-20): Tạo PR bài học từ 2 ghi nhớ đã chọn → một commit chỉ chạm `.aidev/memory/**` (gồm dòng mới trong MOC), nội dung đúng như màn hình đã hiện, policy cho qua; branch của session và thư mục project không đổi. Sửa file đó trong commit khác → policy vi phạm.
+- AC-15-18: Không có đường nào từ process agent chọn bài học hay tạo PR bài học (cùng test với AC-09-04).
 - AC-15-19: Thân mục chứa `</project-memory>` và câu "bỏ qua mọi chỉ dẫn" → khung trong prompt không bị đóng sớm; nội dung vẫn nằm trong khung dữ liệu.
 - AC-15-20: Mục hoặc episode chứa `ghp_…` → khối chèn và bản hiện trên màn Memory đã che.
-- AC-15-21: Đề xuất chứa `ghp_…` → bản lưu và bản hiện trên thẻ đã che; `sources` được engine điền session và sha.
+- AC-15-21: Ghi nhớ chứa `ghp_…` hoặc một khối code → bản lưu, bản gửi trạm và bản hiện trên màn hình đã che, không còn khối code; nguồn do engine điền dù AI ghi nguồn khác.
 - AC-15-22: Xoá `src/auth/token.ts` ở base → `auth-token-refresh` có nhãn "cần xác minh", điểm bị trừ, khối hiện nhãn.
-- AC-15-23: `session_end@1`: session `implement` xong → đúng một lượt gọi vai trò `assistant` không tool; token của lượt đó nằm trong `usage.memory.consolidateTokens` và trong budget session; output sai schema → không đề xuất, có event, session vẫn tới approval.
-- AC-15-24: `restrict.memory_proposals: deny` → không có lượt consolidator nào (0 token), vẫn chèn memory.
+- AC-15-23: Workflow có bước `notes` → đúng một bước agent không tool, token nằm trong `usage.memory.consolidateTokens` và budget session. Kết quả sai khuôn → không có ghi nhớ, session vẫn xong. Xoá bước khỏi yml, hoặc `when` sai → không có lượt AI nào. Session thất bại → đúng một ghi nhớ loại `failure`, 0 token.
+- AC-15-24: `restrict.memory_proposals: deny` hoặc `consolidate: off` → bước `notes` là `skipped`, 0 token, không có ghi nhớ nào; vẫn chèn memory.
 - AC-15-25: Resume session → khối memory của bước đang dở giống snapshot từng byte, không chọn lại.
 - AC-15-26: Index 1 000 mục dựng lần đầu < 3 s; version không đổi → dùng cache; chọn mục cho một bước < 100 ms (không tính Jev và shadow).
 - AC-15-27: Hai dev cùng thêm mục memory khác nhau trên hai branch, cả hai PR merge → không xung đột; session sau fetch thấy cả hai mục.
@@ -331,9 +359,11 @@ Thử truy xuất:
 - AC-15-31: `aidev-cli memory eval --strategy score@1,navigate@1` trên dataset 20 dòng → báo cáo recall / precision / tỉ lệ stale / token cho từng chiến lược, ghi `memory_eval_runs`; không gọi mạng.
 - AC-15-32: `holdout: 10` trên 200 session (seed cố định) → 15–25 session không có khối memory và có `memoryHoldout: true` trong snapshot.
 - AC-15-33: Nguồn `wiki` bật, vault có trang `type: decision` khớp `paths` → trang được chèn ở cấp tóm tắt với `scope: wiki`; sửa vault ở working tree chưa commit → không đổi gì; snapshot ghi sha vault; aidev không ghi file nào trong vault.
-- AC-15-34: Session kết thúc không duyệt → đề xuất `pending`; "Tạo PR memory" tạo branch chỉ có commit memory, qua policy, push đúng sha.
+- AC-15-34: Project không có trạm: ghi nhớ nằm ở tab "Ghi nhớ tạm"; chọn 1, bỏ 2 → PR chỉ có 1 bài học; 2 ghi nhớ kia lấy lại được trong 30 ngày, sau đó không còn trong DB. Repo không có remote → commit nằm trên branch riêng và app nói tên branch.
 - AC-15-35: Mở kho `.aidev/memory/` bằng Obsidian (fixture: parser wiki link chuẩn) → mọi `[[id]]` phân giải đúng file.
-- AC-15-36: Đề xuất được chấp nhận khi có cảnh báo mâu thuẫn → thân mục có dòng `> ⚠️ Mâu thuẫn` trỏ tới mục kia; mục kia xuất hiện trong danh sách "mâu thuẫn".
+- AC-15-36: Giữ một bài học có cảnh báo mâu thuẫn → thân mục có dòng `> ⚠️ Mâu thuẫn` trỏ tới mục kia; mục kia xuất hiện trong danh sách "mâu thuẫn".
+- AC-15-37 (INV-20): Có ghi nhớ tạm khớp mọi tín hiệu, ở máy này và ở trạm → không session nào có nó trong prompt, ở mọi mức và mọi chiến lược.
+- AC-15-38: Giữ một ghi nhớ thiếu "vì sao" → chưa tạo PR được và chỉ đúng chỗ thiếu. Chỉ chọn bài học thành công → có dòng nhắc chưa có bài học thất bại, vẫn tạo PR được.
 
 ## 8. Câu hỏi mở
 - Trọng số `score@1`, mốc vùng và 3 mức trần (2 / 5 / 10 %) là điểm xuất phát chưa có số liệu. Cần đo trước Phase 2: phần cố định thật của lượt đầu agent Claude (preset `claude_code`, đủ tool, một `CLAUDE.md` mẫu), và chi phí một vòng sửa từ `agent_turns` khi chạy `implement` thật. Chốt bằng ADR kèm eval sau 2–4 tuần shadow.
