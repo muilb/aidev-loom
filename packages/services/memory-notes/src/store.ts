@@ -22,7 +22,8 @@ const SELECT = `SELECT id, project_id AS projectId, session_id AS sessionId, ori
 export const DROPPED_KEEP_MS = 30 * 24 * 3_600_000;
 const EDITED = "json_extract(note_json, '$.edited')";
 
-export interface NewNote extends Partial<Omit<NoteJson, 'content'>> { projectId: string; sessionId: string | null; stepRunId?: string; origin: MemoryNote['origin']; content: MemoryNoteContent }
+/** `id`: bước chạy lại thì dùng lại mã cũ, để trạm thay chữ thay vì có thêm bản nữa (F17 R50). `autoSend`: xem migration 020. */
+export interface NewNote extends Partial<Omit<NoteJson, 'content'>> { projectId: string; sessionId: string | null; stepRunId?: string; origin: MemoryNote['origin']; content: MemoryNoteContent; id?: string | undefined; autoSend?: string | undefined }
 
 export function createNoteStore({ db, now }: Pick<KernelServices, 'db' | 'now'>) {
   /** PR đọc lúc xem, vì bước ghi nhớ có thể đứng trước bước tạo PR. */
@@ -54,29 +55,42 @@ export function createNoteStore({ db, now }: Pick<KernelServices, 'db' | 'now'>)
     },
     add(n: NewNote): string {
       const at = now();
-      const id = newId(at);
+      const id = n.id ?? newId(at);
       const json: NoteJson = { content: n.content, stop: n.stop ?? null, lesson: n.lesson ?? null, edited: n.edited ?? false, stepId: n.stepId ?? null, cardId: n.cardId ?? null, commit: n.commit ?? null };
-      db.prepare("INSERT INTO memory_notes (id, project_id, session_id, step_run_id, origin, note_json, state, rev, created_at) VALUES (?, ?, ?, ?, ?, ?, 'open', 1, ?)")
-        .run(id, n.projectId, n.sessionId, n.stepRunId ?? null, n.origin, JSON.stringify(json), at);
+      db.prepare("INSERT INTO memory_notes (id, project_id, session_id, step_run_id, origin, note_json, state, rev, created_at, auto_send) VALUES (?, ?, ?, ?, ?, ?, 'open', 1, ?, ?)")
+        .run(id, n.projectId, n.sessionId, n.stepRunId ?? null, n.origin, JSON.stringify(json), at, n.autoSend ?? null);
       return id;
     },
     edit(note: MemoryNote, content: MemoryNoteContent, lesson: MemoryLessonEdit | null): void {
-      db.prepare("UPDATE memory_notes SET note_json = json_set(note_json, '$.content', json(?), '$.lesson', json(?), '$.edited', json('true')), rev = rev + 1 WHERE id = ?")
+      db.prepare("UPDATE memory_notes SET note_json = json_set(note_json, '$.content', json(?), '$.lesson', json(?), '$.edited', json('true')), rev = rev + 1, auto_send = 'edited' WHERE id = ?")
         .run(JSON.stringify(content), JSON.stringify(lesson), note.id);
     },
-    setState: (id: string, state: 'open' | 'dropped'): void =>
+    setState: (id: string, state: MemoryNote['state']): void =>
       void db.prepare('UPDATE memory_notes SET state = ?, decided_at = ? WHERE id = ?').run(state, state === 'open' ? null : now(), id),
-    /** Bản cũ của chính bước này mà chưa ai sửa hay quyết: lần chạy mới thay nó (R34). */
-    clearStep: (sessionId: string, stepId: string): void =>
-      void db.prepare(`DELETE FROM memory_notes WHERE session_id = ? AND origin = 'agent' AND state = 'open' AND ${EDITED} = 0 AND json_extract(note_json, '$.stepId') = ?`).run(sessionId, stepId),
+    /** Bản cũ của chính bước này mà chưa ai sửa hay quyết: lần chạy mới thay nó (R34). Trả các mã đã bỏ, cũ trước. */
+    clearStep: (sessionId: string, stepId: string): string[] =>
+      db.prepare(`DELETE FROM memory_notes WHERE session_id = ? AND origin = 'agent' AND state = 'open' AND ${EDITED} = 0 AND json_extract(note_json, '$.stepId') = ? RETURNING id`).all<{ id: string }>(sessionId, stepId).map((r) => r.id).sort(),
     /** Ghi nhớ của AI còn giữ trong session, tính vào trần mỗi session. */
     kept: (sessionId: string): number =>
       db.prepare("SELECT COUNT(*) AS n FROM memory_notes WHERE session_id = ? AND origin = 'agent' AND state <> 'dropped'").get<{ n: number }>(sessionId)?.n ?? 0,
-    /** Bỏ ghi nhớ thất bại mà chưa ai sửa hay quyết (R35); trả `true` nếu sau đó không còn cái nào. */
-    clearFailure(sessionId: string): boolean {
-      db.prepare(`DELETE FROM memory_notes WHERE session_id = ? AND origin = 'engine' AND state = 'open' AND ${EDITED} = 0`).run(sessionId);
-      return db.prepare("SELECT 1 AS x FROM memory_notes WHERE session_id = ? AND origin = 'engine' LIMIT 1").get(sessionId) === undefined;
+    /** Bỏ ghi nhớ thất bại mà chưa ai sửa hay quyết (R35). `id`: mã đã bỏ; `free`: sau đó không còn cái nào. */
+    clearFailure(sessionId: string): { free: boolean; id: string | undefined } {
+      const id = db.prepare(`DELETE FROM memory_notes WHERE session_id = ? AND origin = 'engine' AND state = 'open' AND ${EDITED} = 0 RETURNING id`).get<{ id: string }>(sessionId)?.id;
+      return { id, free: db.prepare("SELECT 1 AS x FROM memory_notes WHERE session_id = ? AND origin = 'engine' LIMIT 1").get(sessionId) === undefined };
     },
+    /** Ghi nhớ của các session làm thẻ mà app được tự gửi, xét riêng ghi nhớ: còn đó, chưa ai sửa; mới nhất trước. `onStation`: đã lên trạm hay chưa. */
+    sendable: (onStation: boolean, sessionId: string | null = null): MemoryNote[] =>
+      db.prepare(`${SELECT} WHERE auto_send = 'ok' AND state = 'open' AND ${EDITED} = 0 AND (station_note_id IS NOT NULL) = ? AND session_id = coalesce(?, session_id)
+        AND session_id IN (SELECT session_id FROM board_link) ORDER BY id DESC LIMIT 500`)
+        .all<Row>(onStation ? 1 : 0, sessionId).map(view),
+    find(id: string): MemoryNote | undefined {
+      const r = db.prepare(`${SELECT} WHERE id = ?`).get<Row>(id);
+      return r && view(r);
+    },
+    autoSend: (id: string): string | null => db.prepare('SELECT auto_send AS a FROM memory_notes WHERE id = ?').get<{ a: string | null }>(id)?.a ?? null,
+    sent: (id: string): void => void db.prepare('UPDATE memory_notes SET station_note_id = id WHERE id = ?').run(id),
+    /** Trạm không nhận: giữ lý do và thôi tự gửi. */
+    refused: (id: string, why: string): void => void db.prepare('UPDATE memory_notes SET auto_send = ? WHERE id = ?').run(why, id),
     purge: (): void => void db.prepare("DELETE FROM memory_notes WHERE state = 'dropped' AND decided_at < ?").run(now() - DROPPED_KEEP_MS),
     hasProject: (id: string): boolean => db.prepare('SELECT 1 AS x FROM projects WHERE id = ?').get(id) !== undefined,
     /** Thẻ mà session đang làm (F17); null = không làm thẻ nào. */

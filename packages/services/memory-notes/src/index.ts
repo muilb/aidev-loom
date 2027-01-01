@@ -7,6 +7,7 @@ export { fromEdit } from './files/sources.ts';
 export { suggestId, suggestSummary, suggestType } from './files/suggest.ts';
 export type { LessonAction, LessonChoice, LessonCut, LessonFile, LessonIssue, LessonLang, LessonNote, LessonPlan, LessonStore, LessonStamp } from './files/types.ts';
 export { cleanContent } from './clean.ts';
-export { registerMemoryNoteHandlers } from './handlers.ts';
+export { type NoteStation, registerMemoryNoteHandlers } from './handlers.ts';
+export { filesHash, type LessonBase, type LessonCommit, type LessonGit, type LessonPr } from './lesson-git.ts';
 export { createNotesPort, type NotesPortDeps, type SessionFiles } from './port.ts';
 export { createNoteStore, type NoteStore } from './store.ts';

@@ -5,7 +5,7 @@ import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { AgentErrorCode, AgentEvent, AgentRunInput, ApiError, AuditKeyring, CheckStepOutput, DecisionProvider, ModelInfo, ProcessResult } from '@aidev/contracts';
-import { createGitWorkspace } from '@aidev/adapter-git';
+import { createGitWorkspace, type GitClient } from '@aidev/adapter-git';
 import { createProviderRegistry } from '@aidev/kernel';
 import { createFakeProvider, FAKE_MODELS, type FakeStep } from '@aidev/provider-fake';
 import { afterEach, expect } from 'vitest';
@@ -55,7 +55,7 @@ export const PR_STEP = { id: 'pr', uses: 'git.pr' };
 
 const workflow = (id: string, steps: readonly object[], params?: object) => JSON.stringify({ schema: 'aidev/workflow@1', id, title: id, workspace: 'worktree', input: { request: 'required' }, ...(params ? { params } : {}), steps });
 
-export interface Turn { step: string; attempt: number; prompt: string; cwd: string; model: string; /** Chỉ dẫn hệ thống app thêm cho lượt. */ system: string; /** Số ảnh đính kèm lượt nhận. */ images: number; /** Phiên SDK mà lượt tiếp tục. */ resume?: string | undefined; /** Nội dung cần giữ khi SDK nén (F06 R16). */ keep?: (() => Promise<string>) | undefined }
+export interface Turn { step: string; attempt: number; prompt: string; cwd: string; model: string; /** Chỉ dẫn hệ thống app thêm cho lượt. */ system: string; /** Số ảnh đính kèm lượt nhận. */ images: number; /** Phiên SDK mà lượt tiếp tục. */ resume?: string | undefined; /** Nội dung cần giữ khi SDK nén (F06 R16). */ keep?: (() => Promise<string>) | undefined; /** Đúng đầu vào provider nhận. */ input: AgentRunInput }
 /** Lượt agent: ghi file vào worktree. */
 export type Agent = (t: Turn) => Files | undefined;
 
@@ -78,6 +78,8 @@ export interface ScenarioOptions {
   /** Lời agent (mặc định `xong`) và các lần gọi tool phát trước lời đó. */
   say?: (t: Turn) => Reply | undefined;
   remote?: boolean;
+  /** Địa chỉ app đọc được cho `origin`; đẩy và lấy về vẫn tới remote trần trên máy. */
+  originUrl?: string;
   decisionProvider?: DecisionProvider;
   /** Thêm một provider giả tên `claude` với các model này, cùng kịch bản. */
   claude?: ModelInfo[];
@@ -109,6 +111,12 @@ function turnEvents(input: AgentRunInput, { text, until, tools = [], structured,
   return [...(until ? [{ kind: 'until' as const, ready: until }] : []), ...events.map((event): FakeStep => ({ kind: 'event', event }))];
 }
 
+/** Git thật, riêng câu hỏi địa chỉ của `origin` trả `url`. */
+const withOrigin = (git: GitClient, url: string | undefined): GitClient => url === undefined ? git : {
+  run: async (cwd, args, opts) => ({ ...(await git.run(cwd, args, opts)), ...(args.includes('get-url') ? { stdout: `${url}\n` } : {}) }),
+  out: (cwd, args, opts) => (args.includes('get-url') ? Promise.resolve(url) : git.out(cwd, args, opts)),
+};
+
 function buildRepo(root: string, files: Files, remote: boolean): { repo: string; bare: string } {
   const repo = path.join(root, 'dự án');
   fs.mkdirSync(repo);
@@ -139,7 +147,7 @@ export async function scenario(o: ScenarioOptions) {
   const providers = createProviderRegistry();
   const script = (input: AgentRunInput): FakeStep[] => {
     const at = ref.engine ? runningAgentStep(ref.engine.services.db, input.cwd) : null;
-    const turn: Turn = { step: at?.stepId ?? '?', attempt: at?.attempt ?? 0, prompt: input.prompt, cwd: input.cwd, model: input.model, system: input.systemAppend ?? '', images: input.attachments?.length ?? 0, resume: input.resumeSessionId, keep: input.compactNote };
+    const turn: Turn = { step: at?.stepId ?? '?', attempt: at?.attempt ?? 0, prompt: input.prompt, cwd: input.cwd, model: input.model, system: input.systemAppend ?? '', images: input.attachments?.length ?? 0, resume: input.resumeSessionId, keep: input.compactNote, input };
     turns.push(turn);
     put(input.cwd, o.agent(turn) ?? {});
     return turnEvents(input, o.say?.(turn));
@@ -148,8 +156,9 @@ export async function scenario(o: ScenarioOptions) {
   providers.register(createFakeProvider({ models, script }));
   if (o.claude) providers.register(createFakeProvider({ id: 'claude', models: o.claude, script }));
   fs.mkdirSync(home);
-  const real = defaultEngineGit(home, onError);
-  if (!real) throw new Error(`không có git: ${errors.join('; ')}`);
+  const found = defaultEngineGit(home, onError);
+  if (!found) throw new Error(`không có git: ${errors.join('; ')}`);
+  const real = { ...found, git: withOrigin(found.git, o.originUrl) };
   const prCreates: (readonly string[])[] = [];
   const gh = { run(_cwd: string, args: readonly string[], opts?: { stdin?: string }) {
     const create = args[0] === 'pr' && args[1] === 'create';

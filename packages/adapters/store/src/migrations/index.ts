@@ -21,8 +21,11 @@ import { migration016 } from './016_session_archived_at.ts';
 import { migration017 } from './017_pr_review_posts.ts';
 import { migration018 } from './018_workflow_kits.ts';
 import { migration019 } from './019_memory_notes.ts';
+import { migration020 } from './020_board_notes.ts';
+import { migration021 } from './021_memory_group_runs.ts';
 
 export const MIGRATIONS: readonly Migration[] = [
   migration001, migration002, migration003, migration004, migration005, migration006, migration007, migration008, migration009, migration010,
-  migration011, migration012, migration013, migration014, migration015, migration016, migration017, migration018, migration019,
+  migration011, migration012, migration013, migration014, migration015, migration016, migration017, migration018, migration019, migration020,
+  migration021,
 ];
