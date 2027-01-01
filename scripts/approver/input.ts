@@ -10,10 +10,6 @@ export interface TaskInfo {
   acs: string[];
 }
 
-export function taskIdFromTitle(title: string): string | undefined {
-  return /\bT-\d{2}-\d{2}\b/.exec(title)?.[0];
-}
-
 /** Tìm dòng bảng `T-xx-yy | mô tả | AC | phụ thuộc | trạng thái` trong features/Fxx-*\/tasks.md. */
 export function findTask(specDir: string, taskId: string): TaskInfo | undefined {
   const feature = `F${taskId.slice(2, 4)}`;
