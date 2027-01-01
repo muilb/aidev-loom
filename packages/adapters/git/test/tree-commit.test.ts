@@ -47,7 +47,8 @@ describe('commitFiles (F15 R39)', () => {
       await git.run(repo, ['commit', '-q', '-m', 'bỏ']);
       return sha;
     };
-    for (const [mode, at] of [['120000', '.aidev'], ['120000', '.aidev/memory'], ['120000', MD], ['100644', '.AIDEV'], ['100644', '.aidev/memory/BAI.md']] as const) {
+    for (const [mode, at] of [['120000', '.aidev'], ['120000', '.aidev/memory'], ['120000', MD], ['100644', '.AIDEV'], ['100644', '.aidev/memory/BAI.md'],
+      ['100644', '.AIDEV/memory/khac.md'], ['100644', '.aidev/Memory/khac.md'], ['100644', '.aidev/Memory/sau/khac.md'], ['100644', `${MD}/x.md`]] as const) {
       await expect(withEntry(mode, at).then((base) => commit(MD, 'x\n', base)), at).rejects.toThrow('Không ghi được');
     }
     for (const bad of ['../x.md', '/x.md', 'a//b.md', 'a/./b.md', 'a\\b.md']) await expect(commit(bad, 'x\n'), bad).rejects.toThrow('không hợp lệ');

@@ -170,11 +170,11 @@ describe('AC-15-39: đã đổi từ lúc xem trước → không tạo, mời x
 
 it('cập nhật mục đã đủ tag → vẫn dựng, báo bỏ bao nhiêu tag cũ', OPTS, async () => {
   const day = entry('mot-muc', 'howto', 'Cũ', `tags: [${Array.from({ length: 10 }, (_, i) => `t${i}`).join(', ')}]\n`);
-  const s = await setup({ remote: false, kho: { '.aidev/memory/con/mot-muc.md': day } });
+  const s = await setup({ remote: false, kho: { '.aidev/memory/nhom/mot-muc.md': day } });
   const noteId = await s.add('một');
   const p = await s.see({ noteId, edit: { target: { action: 'update', id: 'mot-muc' } } });
   expect(p).toMatchObject({ problems: [], cuts: [{ noteId, field: 'tags', count: 2 }] });
-  expect(p.files.map((f) => f.path)).toContain('.aidev/memory/con/mot-muc.md');
+  expect(p.files.map((f) => f.path)).toContain('.aidev/memory/nhom/mot-muc.md');
   expect((await s.make(p)).branch).toBe('aidev/dev-a/memory-1');
 });
 
