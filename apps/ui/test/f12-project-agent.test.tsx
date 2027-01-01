@@ -185,7 +185,7 @@ describe('Tab Agent: Jev theo project (T-12-29, F12 R19)', () => {
     expect(env.updates()).toEqual([]);
     await env.user.click(within(jev).getByRole('button', { name: 'Ràng buộc nhóm' }));
     const team = await screen.findByRole('tabpanel', { name: 'Ràng buộc nhóm' });
-    expect((await within(team).findByRole('alert')).textContent).toContain('Chưa tạo được session cho tới khi sửa file này.');
+    expect((await within(team).findByRole('alert')).textContent).toContain('Chưa tạo được session cho tới khi sửa file này trên origin');
   });
 
   it('AC-12-26 (UI): engine từ chối lúc lưu → báo đúng lý do, ô vẫn tắt', async () => {

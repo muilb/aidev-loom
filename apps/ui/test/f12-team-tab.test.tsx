@@ -74,14 +74,15 @@ describe('Tab Ràng buộc nhóm (T-12-28)', () => {
 
   it('T-12-81: project.yaml hỏng → nói đúng file, đúng bản và phải làm gì, không kết luận là không có ràng buộc; lỗi của file khác không hiện ở đây', async () => {
     const broken = (source: 'team' | 'local', file: string, reason: 'invalid' | 'unsupported_major' | 'team_ref_missing') => ({ source, file, reason, message: 'chi tiết của engine' });
-    const env = await open({ team: { teamConfigSha: SHA }, problems: [broken('team', '.aidev/project.yaml', 'invalid'), broken('team', '.aidev/project.yaml', 'invalid'), broken('local', '.aidev/project.yml', 'unsupported_major'), broken('team', '.aidev/policy.yaml', 'invalid')] });
+    const env = await open({ team: { teamConfigSha: SHA }, problems: [broken('team', '.aidev/project.yaml', 'invalid'), broken('team', '.aidev/project.yaml', 'invalid'), broken('local', '.aidev/project.yaml', 'invalid'), broken('local', '.aidev/project.yml', 'unsupported_major'), broken('team', '.aidev/policy.yaml', 'invalid')] });
     expect(within(env.panel).getAllByRole('alert').map((a) => a.textContent)).toEqual([
-      '.aidev/project.yaml (bản nhóm) sai định dạng nên app chưa biết nhóm quy định gì. Chưa tạo được session cho tới khi sửa file này.',
+      '.aidev/project.yaml (bản nhóm) sai định dạng nên app chưa biết nhóm quy định gì. Chưa tạo được session cho tới khi sửa file này trên origin rồi bấm Fetch lại ở tab Tổng quan.',
+      '.aidev/project.yaml (bản trên máy) sai định dạng nên app chưa biết nhóm quy định gì. Chưa tạo được session cho tới khi sửa file này rồi commit vào branch base.',
       '.aidev/project.yml (bản trên máy) cần bản aidev mới hơn. Chưa tạo được session cho tới khi cập nhật aidev.',
     ]);
     expect(within(env.panel).queryByText('Không có ràng buộc nào đang áp.')).toBeNull();
     await act(() => env.i18n.changeLanguage('ja'));
-    expect(within(env.panel).getAllByRole('alert')[0]?.textContent).toBe('.aidev/project.yaml（チーム版）の形式が正しくないため、チームの規定を確認できません。修正するまでセッションを作成できません。');
+    expect(within(env.panel).getAllByRole('alert')[0]?.textContent).toBe('.aidev/project.yaml（チーム版）の形式が正しくないため、チームの規定を確認できません。origin でこのファイルを修正し、「概要」タブで fetch し直すまでセッションを作成できません。');
     cleanup();
     // Mất branch base trên origin không phải lỗi của file: chỉ có câu "chưa biết nhóm quy định gì" của tab.
     const gone = await open({ problems: [broken('team', '.aidev/project.yaml', 'team_ref_missing')] });

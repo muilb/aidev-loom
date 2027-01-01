@@ -13,7 +13,7 @@ export function ConfigFileNotes({ config, file }: { config: ConfigFiles | undefi
     <>
       {configFileProblems(config, file).map(({ source, path, reason }) => (
         <p key={source + reason} className="pj-error" role="alert">
-          {t(`projects.team.problem.${reason}`, { file: path, where: t(`projects.team.problem.where.${source}`) })}
+          {reason === 'invalid' ? t(`projects.team.problem.invalid.${source}`, { file: path }) : t('projects.team.problem.unsupported_major', { file: path, where: t(`projects.team.problem.where.${source}`) })}
         </p>
       ))}
       {doubled.map(({ path, ignored, team }) => (
