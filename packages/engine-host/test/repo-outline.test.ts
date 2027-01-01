@@ -111,7 +111,7 @@ it('đọc nhiều file: engine được làm việc khác sau mỗi file', asyn
   const port: RepoPort = {
     commands: () => [],
     open: () => Promise.resolve({
-      sha: 'a'.repeat(40), paths: () => Promise.resolve(picked), files: () => Promise.resolve(picked.map((p) => ({ path: p, bytes: 1 }))),
+      sha: 'a'.repeat(40), paths: () => Promise.resolve(picked), files: () => Promise.resolve(picked.map((p) => ({ path: p, bytes: 1, oid: p }))),
       read: () => {
         const tick = () => {
           order.push('khác');
