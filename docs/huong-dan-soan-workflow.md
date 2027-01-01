@@ -55,7 +55,7 @@ Muốn giữ cả hai bản thì bấm **Mở thành workflow mới**.
 | **Theo bản sửa, bước “…” không đạt thì workflow vẫn chạy tiếp.** | Bước trượt cũng không dừng workflow |
 | **File workflow đã đổi từ lúc bạn nhờ AI…** | Bản của AI có thể làm mất phần bạn vừa sửa |
 
-Nhắc không phải là lỗi: đúng ý bạn thì cứ nhận. Không đúng ý thì quay lại chat, nói rõ bước cần giữ rồi bấm **Soạn workflow** lần nữa. Nếu bản sửa có thể tạo PR mà chưa chắc đã kiểm tra hoặc có người duyệt, app coi là lỗi và chưa cho nhận.
+Nhắc không phải là lỗi: đúng ý bạn thì cứ nhận. Không đúng ý thì quay lại chat, nói rõ bước cần giữ rồi bấm **Soạn workflow** lần nữa. Nếu bản sửa làm cho PR có thể được tạo trước khi chắc đã kiểm tra hoặc có người duyệt, mà bản đang lưu không như vậy, app coi là lỗi và chưa cho nhận.
 
 ## 5. Muốn sửa tay
 
