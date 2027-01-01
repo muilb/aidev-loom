@@ -100,8 +100,8 @@ export function ProjectJev({ project, config }: { project: Project; config: UseQ
   const to = profile && { host: JEV_HOSTS[profile], profile: t(`jev.profile.${profile}`) };
   return (
     <fieldset className="pj-plain" aria-label={t('projects.agent.jev.title')} disabled={locked || update.isPending}>
-      {team && (
-        <TeamLocked team={team} item="decisions">
+      {config.data && (
+        <TeamLocked config={config.data} item="decisions">
           {decisions.mode === 'on' && t('projects.security.lockedUnscopedIgnored')}
         </TeamLocked>
       )}

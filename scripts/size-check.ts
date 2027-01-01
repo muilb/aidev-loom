@@ -46,6 +46,8 @@ export const PACKAGE_LOC_BUDGETS: Readonly<Record<string, number>> = {
   // ADR-014 §2, §4: bốn package dịch vụ mới, khung do T-06-44 tạo.
   'packages/services/decisions': 900,
   'packages/services/audit': 1000,
+  // Tách từ `service-audit` (ADR-042).
+  'packages/services/data-cleanup': 700,
   'packages/services/review': 400,
   'packages/services/findings': 800,
   // ADR-028: workflow của người dùng (F05).
