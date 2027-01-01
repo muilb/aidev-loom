@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { PrUrlSchema } from '../board/card.ts';
 import { CursorSchema, IdSchema, limitSchema, pageSchema } from '../common.ts';
 import { MEMORY_NOTE_LIMITS, MEMORY_NOTE_STATES, MemoryLessonEditSchema, MemoryNoteContentSchema, MemoryNoteSchema } from '../memory-notes.ts';
+import { PR_FALLBACK_REASONS } from '../workspace.ts';
 import { endpoint } from './endpoint.ts';
 import { CommitShaSchema } from './trust.ts';
 
@@ -43,8 +44,8 @@ const LessonsPreviewInputSchema = z.strictObject({
   return new Set(ids).size === ids.length;
 }, { message: 'duplicate_note', path: ['lessons'] });
 
-/** Vì sao một bài học chưa vào bản xem trước: thiếu ô, chưa có nguồn nào, nguồn gõ thêm không phải link PR hay đường dẫn trong repo, thân quá 2 KB (`bytes`: cỡ hiện tại), mục đích không còn trong kho. */
-export const MEMORY_LESSON_PROBLEMS = ['missing_what', 'missing_why', 'missing_next', 'missing_summary', 'missing_source', 'bad_source', 'body_too_large', 'target_missing', 'id_taken'] as const;
+/** Vì sao một bài học chưa vào bản xem trước: thiếu ô, chưa có nguồn nào, nguồn gõ thêm không phải link PR hay đường dẫn trong repo, thân quá 2 KB (`bytes`: cỡ hiện tại), mục đích không còn trong kho hay bị hai bài học cùng đổi, `id` trùng hay sai dạng, còn chữ giống khoá, file dựng ra app không đọc được. */
+export const MEMORY_LESSON_PROBLEMS = ['missing_title', 'missing_what', 'missing_why', 'missing_next', 'missing_summary', 'missing_source', 'bad_source', 'body_too_large', 'target_missing', 'target_conflict', 'id_taken', 'bad_id', 'secret', 'invalid'] as const;
 
 /** Trần số file của một bản xem trước: 100 bài học thay 100 mục cũ, còn lại là các trang mục lục. Bằng trần `entryIds` của event `memory_committed`. */
 const LESSON_FILES = 500;
@@ -71,8 +72,14 @@ export const MemoryLessonsPreviewOutputSchema = z.strictObject({
   cuts: z.array(z.strictObject({ noteId: IdSchema, field: z.enum(['tags', 'paths', 'sources']), count: z.number().int().positive() })).max(3 * MEMORY_NOTE_LIMITS.lessons).optional(),
 }).refine((o) => (o.batchId === null) === (o.contentHash === null) && (o.batchId === null) === (o.files.length === 0), { message: 'batch_without_files', path: ['batchId'] });
 
-/** `prUrl` null = không có remote hay chưa tạo được PR: commit vẫn ở `branch` (R39). */
-export const MemoryLessonsPrOutputSchema = z.strictObject({ branch: z.string().min(1).max(250), commitSha: CommitShaSchema, prUrl: PrUrlSchema.nullable() });
+/**
+ * `prUrl` null = không có remote hay chưa tạo được PR: commit vẫn ở `branch` (R39). Đã đẩy mà chưa có PR: `compareUrl` là trang mở PR của host,
+ * `fallbackReason` là lý do lệnh tạo PR không ra link (F10 R6c, R6d). Gọi lại với cùng `batchId` thì làm tiếp phần còn thiếu, không tạo commit mới.
+ */
+export const MemoryLessonsPrOutputSchema = z.strictObject({
+  branch: z.string().min(1).max(250), commitSha: CommitShaSchema, prUrl: PrUrlSchema.nullable(),
+  compareUrl: PrUrlSchema.optional(), fallbackReason: z.enum(PR_FALLBACK_REASONS).optional(),
+});
 
 /** "Nhờ AI gom nhóm" (R38, R41): mỗi nhóm là các ghi nhớ trùng nhau và chữ gộp gợi ý. Không đổi ghi nhớ nào. */
 export const MemoryLessonsGroupOutputSchema = z.strictObject({

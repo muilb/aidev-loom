@@ -31,7 +31,7 @@ type Request = PinnedWorktree & CreatePrPortRequest;
 const failureOf = ({ reason, stderrTail, missingEnv }: Extract<PrCommandResult, { status: 'failed' }>): Failure =>
   ({ fallbackReason: reason, ...(stderrTail === undefined ? {} : { commandStderrTail: stderrTail }), ...(missingEnv === undefined ? {} : { missingEnv }) });
 
-const webOf = (origin: OriginAddress): string | null => webUrlOf(origin.fetch[0] ?? '');
+export const webOf = (origin: OriginAddress): string | null => webUrlOf(origin.fetch[0] ?? '');
 const hostOf = (url: string | null): string | null => (url === null ? null : new URL(url).hostname);
 
 /** Chạy lệnh ở đúng chỗ của nó, hoặc lý do không chạy. */
@@ -49,18 +49,27 @@ async function runAt(d: Required<PrCommandDeps>, r: Request, { create, env = [] 
   return d.cleanCopy({ path: r.path, gitDir: r.gitDir, branch, baseBranch, origin, sha: pinConfigSha(pin), signal }, run);
 }
 
-async function runCreate(d: Required<PrCommandDeps>, r: Request, declared: Declared): Promise<{ url: string } | Failure> {
-  if (!d.trust.isTrusted(r.session.snapshotHash, prCommand(declared.create, r.prFile, declared.env ?? []))) return { fallbackReason: 'untrusted_command' };
+export interface DeclaredRun {
+  /** Đúng lệnh người dùng đã tin cậy (INV-21). */
+  trusted: boolean;
+  origin(): Promise<OriginAddress | null>;
+  run(origin: OriginAddress): Promise<PrCommandResult | Failure>;
+  signal: AbortSignal;
+}
+
+/** Lệnh tạo PR project khai → link PR ở đúng máy chủ của `origin`, hoặc lý do không có. */
+export async function runDeclared({ trusted, origin: read, run, signal }: DeclaredRun): Promise<{ url: string } | Failure> {
+  if (!trusted) return { fallbackReason: 'untrusted_command' };
   let host: string | null;
   let done: PrCommandResult | Failure;
   try {
     // Đọc trước khi chạy: lệnh có thể đổi remote.
-    const origin = await d.origin(r);
+    const origin = await read();
     if (origin === null) return { fallbackReason: 'command_failed' };
     host = hostOf(webOf(origin));
-    done = await runAt(d, r, declared, origin);
+    done = await run(origin);
   } catch {
-    r.signal.throwIfAborted();
+    signal.throwIfAborted();
     return { fallbackReason: 'command_failed' };
   }
   if (!('status' in done)) return done;
@@ -68,9 +77,15 @@ async function runCreate(d: Required<PrCommandDeps>, r: Request, declared: Decla
   if (done.status === 'created') return hostOf(done.url) === host ? { url: done.url } : { fallbackReason: 'command_no_url' };
   if (done.status === 'failed') return failureOf(done);
   // Session đang dừng: không phải lỗi của lệnh nên không rơi về link.
-  r.signal.throwIfAborted();
+  signal.throwIfAborted();
   throw new Error('Lệnh tạo PR bị dừng');
 }
+
+const runCreate = (d: Required<PrCommandDeps>, r: Request, declared: Declared): ReturnType<typeof runDeclared> =>
+  runDeclared({
+    trusted: d.trust.isTrusted(r.session.snapshotHash, prCommand(declared.create, r.prFile, declared.env ?? [])),
+    origin: () => d.origin(r), run: (origin) => runAt(d, r, declared, origin), signal: r.signal,
+  });
 
 /** Port git của session có thêm lệnh tạo PR của project; project không khai `pr.create` → như cũ. */
 export function withPrCommand(port: SessionGitPort, d: PrCommandDeps): SessionGitPort {

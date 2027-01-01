@@ -3,6 +3,8 @@ import { ApiFailure, apiError, type MemoryNote, type MemoryNoteContent } from '@
 import { type KernelRouter, readSessionRow } from '@aidev/kernel';
 import { cleanContent } from './clean.ts';
 import { repoPath } from './files/paths.ts';
+import type { LessonGit } from './lesson-git.ts';
+import { registerLessonHandlers } from './lessons.ts';
 import { createNoteStore } from './store.ts';
 
 const notFound = (what: string): never => {
@@ -21,8 +23,16 @@ function userContent(c: MemoryNoteContent): MemoryNoteContent {
 
 const PURGE_EVERY_MS = 24 * 3_600_000;
 
-/** `every`: hẹn lặp, trả hàm dừng; vắng → chỉ dọn lúc mở app. Trả hàm dừng. */
-export function registerMemoryNoteHandlers(router: KernelRouter, { every, onError }: { every?: ((fn: () => void, ms: number) => () => void) | undefined; onError?: ((err: unknown) => void) | undefined } = {}): () => void {
+export interface NoteHandlerDeps {
+  /** Hẹn lặp, trả hàm dừng; vắng → chỉ dọn lúc mở app. */
+  every?: ((fn: () => void, ms: number) => () => void) | undefined;
+  onError?: ((err: unknown) => void) | undefined;
+  /** Vắng → lệnh xem trước và tạo PR bài học trả `unsupported`. */
+  git?: LessonGit | undefined;
+}
+
+/** Trả hàm dừng. */
+export function registerMemoryNoteHandlers(router: KernelRouter, { every, onError, git }: NoteHandlerDeps = {}): () => void {
   const { services } = router;
   const store = createNoteStore(services);
   const need = (projectId: string, id: string): MemoryNote => store.get(projectId, id) ?? notFound(`ghi nhớ ${id}`);
@@ -55,10 +65,13 @@ export function registerMemoryNoteHandlers(router: KernelRouter, { every, onErro
   router.handle('memory.note.drop', decide('dropped'));
   router.handle('memory.note.restore', decide('open'));
 
+  const lessons = git && registerLessonHandlers(router, store, git);
+
   // Dọn hỏng thì để lần sau, không được chặn app mở.
   const purge = () => {
     try {
       store.purge();
+      lessons?.purge();
     } catch (err) {
       onError?.(err);
     }

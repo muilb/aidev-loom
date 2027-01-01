@@ -50,6 +50,7 @@ import { cleanupPort } from './cleanup.ts';
 import { registerDiskUsageHandler } from './disk-usage.ts';
 import { type EngineGit, treeKillState } from './runtime.ts';
 import { previewPorts, projectPlugin } from './preview.ts';
+import { lessonGit } from './memory-lessons.ts';
 import { gitMemoryPorts } from './memory-tree.ts';
 import { registerMemoryWithEval } from './memory-eval.ts';
 import { engineCatalog } from './project-workflows.ts';
@@ -185,10 +186,15 @@ function trustRegistrars({ git, catalog, userTrust, onError }: RegistrarDeps): H
 /** Mục lục của repo cho "Soạn workflow" (F05 R13, T-05-49); vắng git → `unsupported`. */
 const outlineRegistrars = ({ git }: RegistrarDeps): HandlerRegistrar[] => (git ? [(r) => registerRepoOutlineHandlers(r, repoOutlinePort({ git: git.git, db: r.services.db }))] : []);
 
-/** Ghi nhớ tạm (F15 R35, T-15-36): chỉ dọn định kỳ khi có chỗ đăng ký việc dừng. */
-const notesRegistrar = ({ onClose, onError }: RegistrarDeps): HandlerRegistrar => (r) => {
-  const stop = registerMemoryNoteHandlers(r, { every: onClose && repeat, onError });
-  onClose?.(stop);
+/** Ghi nhớ tạm (F15 R35, T-15-36): chỉ dọn định kỳ khi có chỗ đăng ký việc dừng. PR bài học (R39, T-15-37) cần git và `<AIDEV_HOME>`. */
+const notesRegistrar = ({ git, ghLogin, diagnostics, onClose, onError }: RegistrarDeps, appVersion: string | undefined): HandlerRegistrar => (r) => {
+  const closing = new AbortController();
+  const home = diagnostics?.home?.root;
+  const lessons = git?.workspace && home
+    ? lessonGit(r.services, { git, workspace: git.workspace, config: gitConfigReader(git, onError ?? (() => {})), ghLogin, aidevHome: home, appVersion, neverPassEnv: () => diagnostics.secretEnvKeys ?? [], signal: closing.signal })
+    : undefined;
+  const stop = registerMemoryNoteHandlers(r, { every: onClose && repeat, onError, git: lessons });
+  onClose?.(() => (closing.abort(), stop()));
 };
 
 /** Máy có biến khai ở `pr.env` chưa (F10 R6e); khoá của app thì luôn là chưa, vì lệnh không bao giờ nhận. */
@@ -266,7 +272,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     // Hàng / thẻ "Cần bạn" (T-09-07, T-09-13): chỉ đọc DB. `session.steps` / `memoryUsage` / `audit.list` / `usage.report` /
     // `session.checks` đăng ký cùng `tree`; `session.diff` cũng vậy khi có git.
     registerApprovalViewHandlers,
-    memory, notesRegistrar(deps),
+    memory, notesRegistrar(deps, appVersion),
     roles,
     ...(deps.decisions ? [deps.decisions] : []),
     ...(deps.guardTest ? [deps.guardTest] : []),

@@ -66,6 +66,10 @@ export function isOwnBranch(branch: string, user: string): boolean {
   return m !== null && m[1] === user;
 }
 
+/** Branch của PR bài học (F15 R39): không thuộc session nào, nên có dạng riêng. */
+export const MEMORY_BRANCH_RE = /^aidev\/([a-z0-9](?:[a-z0-9-]{0,18}[a-z0-9])?)\/memory-([1-9][0-9]{0,8})$/;
+export const isOwnMemoryBranch = (branch: string, user: string): boolean => MEMORY_BRANCH_RE.exec(branch)?.[1] === user;
+
 // ───────────────────────── `sessions.workspace_json` (F10 §6) ─────────────────────────
 
 /** `baseRef`: `origin/<baseBranch>` (mặc định, sau fetch) hoặc `<baseBranch>` (base local, R1). */
