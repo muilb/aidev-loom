@@ -221,7 +221,7 @@ Bước `agent` trượt vì `fail_when` (Phase 3): tab Kiểm tra liệt kê fi
 - AC-06-57: Khuôn có `ref`, agent báo lại lỗi cũ bằng câu khác kèm đúng id → không tạo finding mới, finding cũ vẫn `open`; hai lần liền như vậy → `failed: stuck`. `ref` trỏ tới id không có hoặc đã bỏ qua → xử lý theo chữ, kết quả của bước không hỏng.
 - AC-06-58: `changes: round`, bước sửa chỉ sửa một trong ba lỗi, agent báo lại hai lỗi kia → step `failed`, đúng một finding thành `resolved`.
 - AC-06-59: Danh sách dài hơn 20 KB → cắt từ mục nhẹ nhất, prompt ghi số mục không hiện; agent không báo lại mục nào → mục đã hiện thành `resolved`, mục bị cắt vẫn mở. Bước không có `fail_when` → prompt giống hệt trước khi có R20.
-- AC-06-60 (R21): `summary: session` → prompt có tên từng bước và kết quả, file đã đổi, check, finding, trong khung dữ liệu, không có code, không quá trần; không gọi AI. Không đọc được git → bước vẫn chạy, tóm tắt ghi rõ. Session làm thẻ và bước có `notes` → không có finding và lý do lúc duyệt. Không khai `summary` → prompt giống hệt trước.
+- AC-06-60 (R21): `summary: session` → prompt có tên từng bước và kết quả, file đã đổi, check, finding, tiêu đề bài học đã có về file đã đổi, trong khung dữ liệu, không có code, không quá trần; không gọi AI. Không đọc được git → bước vẫn chạy, tóm tắt ghi rõ. Session làm thẻ và bước có `notes` → không có finding và lý do lúc duyệt. Không khai `summary` → prompt giống hệt trước.
 
 ## 8. Câu hỏi mở
 - (Để sau, Owner 2026-12-23) Agent theo từng bước thay vì theo vai trò: mỗi bước dùng đúng `agent` của nó. Cần đổi snapshot (theo bước), luật `diversity`, `continue_session` và dự phòng `onUnavailable` (đều đang theo vai trò); kernel phải dời code trước (ADR-014 §3). Xem xét lại nếu vai trò tuỳ chỉnh không đủ.
