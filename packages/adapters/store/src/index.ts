@@ -13,6 +13,8 @@ export {
   SchemaMetaError, SchemaTooNewError, SqliteTooOldError, assertMigrations, compareVersions, migrate, schemaVersion,
 } from './migrate.ts';
 export type { MigrateResult, Migration } from './migrate.ts';
+export { copyBeforeUpgrade } from './upgrade-copy.ts';
+export type { UpgradeCopyOptions } from './upgrade-copy.ts';
 export { MIGRATIONS } from './migrations/index.ts';
 
 /** Version schema mà bản app này hiểu. */

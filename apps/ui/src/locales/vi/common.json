@@ -39,6 +39,7 @@
   },
   "boot": {
     "waiting": "Đang mở aidev…",
+    "copying": "Đang chép dữ liệu cũ trước khi cập nhật. Lần mở này lâu hơn bình thường, đừng tắt aidev.",
     "slow": "Engine chưa trả lời, aidev vẫn đang chờ.",
     "failed": "Không kết nối được với engine."
   }
