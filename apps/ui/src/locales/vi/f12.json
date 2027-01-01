@@ -649,7 +649,8 @@
         "pr_open": "PR đang mở",
         "pr_unknown": "không đọc được trạng thái PR",
         "session_active": "session chưa kết thúc",
-        "too_recent": "session kết thúc chưa đủ số ngày"
+        "too_recent": "session kết thúc chưa đủ số ngày",
+        "base_branch": "đang là branch base của project"
       }
     },
     "openWindow": "Mở project trong cửa sổ mới"

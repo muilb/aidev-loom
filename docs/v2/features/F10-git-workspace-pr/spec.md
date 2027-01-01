@@ -124,7 +124,9 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
   - Không bao giờ force push (R5, R7 giữ nguyên).
 - R9. **Dọn dẹp**: session kết thúc giữ worktree; màn Projects › Repo lớn có "Dọn worktree của session đã kết thúc > N ngày" (F12 R3d) (hỏi xác nhận, không xoá branch đã push). Màn này cũng liệt kê thư mục worktree tạo dở (còn dấu "đang tạo") của session đã kết thúc hoặc không còn trong dữ liệu, ghi rõ "tạo dở". Gỡ theo cùng phép kiểm như R1: có file lạ hay commit mới thì không gỡ và nói lý do. Bấm gỡ chỉ gỡ đúng các mục đã hiện trong hộp xác nhận; mục nào đã đổi từ lúc hiện thì để nguyên và báo.
   - **Dọn branch trên remote** (host ngoài GitHub: app chưa đọc được trạng thái PR nên không liệt kê để xoá, §8): liệt kê `aidev/<user>/*` của chính dev có PR đã merge/đóng (qua `gh`) hoặc không có PR và session kết thúc > N ngày → dev chọn rồi xoá (hỏi xác nhận). Không bao giờ liệt kê hay xoá branch ngoài namespace của mình.
-    - Branch của PR bài học (`aidev/<user>/memory-<số>`) chỉ liệt kê khi PR **đã gộp** và remote còn đúng commit cuối của PR đó. PR mở, đã đóng hay chưa có PR thì để nguyên.
+    - PR đã gộp chỉ tính khi remote còn **đúng commit cuối của PR đó**, với mọi loại branch. Ai đẩy thêm commit sau khi gộp thì phần mới chưa vào đâu, nên branch không hiện và không xoá được, kể cả khi session đã kết thúc quá N ngày.
+    - Branch của PR bài học (`aidev/<user>/memory-<số>`) chỉ liệt kê khi PR **đã gộp**. PR mở, đã đóng hay chưa có PR thì để nguyên.
+    - Branch đang là **branch base của project** thì không hiện và không xoá được, dù tên đúng dạng và PR đã gộp.
     - Branch trên máy thì app không xoá, cả của session lẫn của bài học.
 - R10. Đường dẫn: dùng `realpath.native` (Windows 8.3), hỗ trợ khoảng trắng/Unicode (bài học PoC).
 

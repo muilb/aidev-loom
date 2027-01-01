@@ -115,7 +115,7 @@ describe('API dọn dẹp (F10 R9, Q-F10-2)', () => {
   });
 
   it('mã lỗi xoá branch: branch_moved, pr_open, pr_unknown, session_active, too_recent — nằm vừa output', () => {
-    expect([...REMOTE_BRANCH_DELETE_ERRORS]).toEqual(['branch_moved', 'pr_open', 'pr_unknown', 'session_active', 'too_recent']);
+    expect([...REMOTE_BRANCH_DELETE_ERRORS]).toEqual(['branch_moved', 'pr_open', 'pr_unknown', 'session_active', 'too_recent', 'base_branch']);
     const failed = REMOTE_BRANCH_DELETE_ERRORS.map((error, i) => ({ branch: `aidev/mui/${i + 1}-x`, error }));
     expect(ProjectDeleteRemoteBranchesOutputSchema.safeParse({ deleted: [], failed }).success).toBe(true);
     // Port nhận sha mong đợi tuỳ chọn: lời gọi cũ (không có expectedShas) vẫn đúng kiểu.

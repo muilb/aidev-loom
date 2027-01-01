@@ -279,8 +279,9 @@ export interface RemoteBranch {
  * là lý do git trả về (vd `push_rejected`). `branch_moved`: branch trên remote không còn ở sha mong đợi (đã tiến sau
  * khi liệt kê) → không xoá. `pr_open` / `pr_unknown`: PR đang mở / không đọc được trạng thái PR. `session_active`: branch
  * của session chưa kết thúc. `too_recent`: không có PR mà session kết thúc chưa đủ N ngày (hoặc không biết session).
+ * `base_branch`: là branch base của project.
  */
-export const REMOTE_BRANCH_DELETE_ERRORS = ['branch_moved', 'pr_open', 'pr_unknown', 'session_active', 'too_recent'] as const;
+export const REMOTE_BRANCH_DELETE_ERRORS = ['branch_moved', 'pr_open', 'pr_unknown', 'session_active', 'too_recent', 'base_branch'] as const;
 export type RemoteBranchDeleteError = (typeof REMOTE_BRANCH_DELETE_ERRORS)[number];
 
 /** Kết quả xoá branch trên remote theo từng branch (R9); branch đã không còn trên remote tính là đã xoá. */

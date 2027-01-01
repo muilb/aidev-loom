@@ -2,7 +2,7 @@
 // branch `aidev/<user>/*` trên remote của chính dev. Không bao giờ liệt kê / xoá ngoài namespace, kể cả khi gọi trực tiếp.
 import fs from 'node:fs';
 import {
-  BranchUserSchema, isOwnCleanupBranch, isOwnMemoryBranch, ownBranchPrefix, type AbortSignalLike, type GitWorkspacePort, type RemoteBranch, type RemoteBranchDeleteError,
+  BranchUserSchema, isOwnCleanupBranch, ownBranchPrefix, type AbortSignalLike, type GitWorkspacePort, type RemoteBranch, type RemoteBranchDeleteError,
   type RemoteBranchDeleteResult,
 } from '@aidev/contracts';
 import { pathKey } from '@aidev/adapter-process';
@@ -59,11 +59,12 @@ export async function removeWorktree(c: PushCtx, req: { repo: string; path: stri
 }
 
 type PrState = RemoteBranch['pr'];
-const RANK: Record<string, number> = { open: 3, merged: 2, closed: 1 };
+/** Nhiều PR cùng branch: lấy trạng thái đứng trên. `unknown` trên `closed`: còn một PR đã gộp không khớp commit thì chưa chắc xoá được. */
+const RANK: Record<string, number> = { open: 4, merged: 3, unknown: 2, closed: 1 };
 
 /**
- * Trạng thái PR theo branch (PR từ chính repo, không tính fork); `gh` lỗi → null. Branch bài học chỉ mang số, máy khác của cùng dev có thể
- * dùng lại tên sau khi branch cũ bị xoá: PR đã gộp chỉ tính khi commit cuối của PR đúng là commit đang ở remote (`shas`).
+ * Trạng thái PR theo branch (PR từ chính repo, không tính fork); `gh` lỗi → null. PR đã gộp chỉ tính khi commit cuối của PR đúng là commit
+ * đang ở remote (`shas`): đẩy thêm sau khi gộp, hay máy khác dùng lại tên branch, thì phần mới chưa vào đâu → `unknown`, không xoá được.
  */
 async function prStates(gh: GhClient, cwd: string, user: string, shas: ReadonlyMap<string, string>): Promise<{ states: Map<string, PrState>; complete: boolean } | null> {
   const args = ['pr', 'list', '--state', 'all', '--limit', String(PR_LIST_LIMIT), '--json', 'headRefName,headRefOid,state,isCrossRepository'];
@@ -80,8 +81,8 @@ async function prStates(gh: GhClient, cwd: string, user: string, shas: ReadonlyM
   for (const row of rows as { headRefName?: unknown; headRefOid?: unknown; state?: unknown; isCrossRepository?: unknown }[]) {
     if (row.isCrossRepository === true || typeof row.headRefName !== 'string' || typeof row.state !== 'string') continue;
     if (!isOwnCleanupBranch(row.headRefName, user)) continue;
-    const s = row.state.toLowerCase();
-    if (s === 'merged' && isOwnMemoryBranch(row.headRefName, user) && row.headRefOid !== shas.get(row.headRefName)) continue;
+    const state = row.state.toLowerCase();
+    const s = state === 'merged' && row.headRefOid !== shas.get(row.headRefName) ? 'unknown' : state;
     const rank = RANK[s];
     if (rank === undefined) continue;
     const prev = states.get(row.headRefName);
