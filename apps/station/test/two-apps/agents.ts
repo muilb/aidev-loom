@@ -84,6 +84,8 @@ export interface DeskOptions {
   board?: { level?: 0 | 1; maxSessions?: number; dailyTokens?: number };
   /** Dùng `provider-claude` thật với SDK giả này, thay cho agent giả. */
   claude?: ProviderOptions['claude'];
+  /** Link của PR bài học; trả null là đẩy được nhưng chưa có PR. Vắng: luôn là `PR_URL`. */
+  lessonPr?: () => string | null;
 }
 
 /** Trạm có một project, An (không chạy agent) đã mở sprint. */
@@ -96,7 +98,7 @@ export async function team() {
   await a.run('sprint.open', { sprint: { name: 'Sprint 1', goal: '', startsOn: '2026-01-05', endsOn: '2026-01-16' } });
 
   /** Một máy của Bình (hoặc `name`): agent chạy được, project đã tin cậy và ghép với trạm. Gọi hai lần cùng tên là hai máy của cùng một người. */
-  async function desk({ agent = () => ({}), files = {}, remote = true, name = 'Bình', board = {}, claude }: DeskOptions = {}): Promise<Seat> {
+  async function desk({ agent = () => ({}), files = {}, remote = true, name = 'Bình', board = {}, claude, lessonPr = () => PR_URL }: DeskOptions = {}): Promise<Seat> {
     const turns: Turn[] = [];
     const fakeScript: Script = (input) => {
       const turn = { step: runningAgentStep(app.engine().services.db, input.cwd)?.stepId ?? '?', prompt: input.prompt, cwd: input.cwd };
@@ -112,7 +114,7 @@ export async function team() {
     const real = defaultEngineGit(tempPath('git'), (e) => errors.push(e));
     if (!real) throw new Error(`không có git: ${errors.map(String).join('; ')}`);
     // PR bài học đi qua `workspace`, vốn giữ `gh` thật của máy: thay đúng bước đó.
-    const workspace = { ...real.workspace, createPr: () => Promise.resolve({ kind: 'pr' as const, url: PR_URL }) } as NonNullable<EngineGit['workspace']>;
+    const workspace = { ...real.workspace, createPr: () => { const url = lessonPr(); return Promise.resolve(url === null ? { kind: 'compare' as const } : { kind: 'pr' as const, url }); } } as NonNullable<EngineGit['workspace']>;
     const app: App = openApp(name, { engine: { providers, git: { ...real, gh: fakeGh(), workspace }, workflowsDir: builtInWorkflowsDir(common) } });
     const chain = [claude ? { provider: 'claude', model: 'haiku' } : { provider: 'fake', model: 'fake-large' }];
     await app.command('settings.update', { board: { level: 0, ...board }, agents: { roles: { planner: { chain }, implementer: { chain } } } });
