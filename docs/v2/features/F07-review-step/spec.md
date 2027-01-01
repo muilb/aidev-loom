@@ -1,5 +1,5 @@
 # F07 — Step `review` (review chéo)
-Trạng thái: approved (Owner duyệt 2026-12-09; §2 (session bắt đầu từ một PR, F10 R17), chờ Owner duyệt khi gộp PR; R5, R9 hỏi Jev từng câu, tối đa 10 câu mỗi vòng: Owner chọn 2026-12-30, [plan Q-F07-3](plan.md); lúc hiện nhãn theo Q-F07-4; budget khi các reviewer chạy cùng lúc ở R5: Owner chấp nhận 2026-12-31 (T-07-21); câu chữ và câu về giới hạn thời gian ở R5 chờ Owner duyệt khi merge PR; R3, AC-07-18 (thử lại ở phiên mới khi không biết mã phiên), chờ Owner duyệt khi merge PR; R1e, AC-07-21 đến AC-07-24 (không có thay đổi để review, T-07-33), chờ Owner duyệt khi merge PR)   Phase: 3   Liên quan: F06, F08, F14, F15, 02 §3.5, §3.8, §5, §5b, §10.3, ADR-003, ADR-010, spike S3, S10
+Trạng thái: approved (Owner duyệt 2026-12-09; §2 (session bắt đầu từ một PR, F10 R17), chờ Owner duyệt khi gộp PR; R5, R9 hỏi Jev từng câu, tối đa 10 câu mỗi vòng: Owner chọn 2026-12-30, [plan Q-F07-3](plan.md); lúc hiện nhãn theo Q-F07-4; budget khi các reviewer chạy cùng lúc ở R5: Owner chấp nhận 2026-12-31 (T-07-21); câu chữ và câu về giới hạn thời gian ở R5 chờ Owner duyệt khi merge PR; R3, AC-07-18 (thử lại ở phiên mới khi không biết mã phiên), chờ Owner duyệt khi merge PR; R1e, AC-07-21 đến AC-07-24 (không có thay đổi để review, T-07-33), chờ Owner duyệt khi merge PR; R3b, AC-07-25 đến AC-07-30 và 02 §2.3, §3.7, §4, §5 (review không cho ra kết quả thì chạy lại chính bước review, T-07-34): Owner đồng ý 2027-01-01)   Phase: 3   Liên quan: F06, F08, F14, F15, 02 §3.5, §3.8, §5, §5b, §10.3, ADR-003, ADR-010, spike S3, S10
 
 ## 1. Mục tiêu
 Một agent khác (mặc định model/vendor khác implementer) đối chiếu thay đổi với **yêu cầu, plan và spec/AC** của session, đọc diff và trả verdict có cấu trúc; findings quay về implementer.
@@ -72,6 +72,16 @@ on_fail: { goto: code, max_attempts: 3, feedback: findings }
   - Thử lại **1 lần**, kèm tối đa 5 lỗi validate: tiếp phiên reviewer cũ khi biết mã phiên, không thì mở phiên mới với nguyên đề bài; vẫn lỗi → step `failed: review_invalid` (không tính lượt sửa).
   - Vendor từ chối schema (Codex 400 `invalid_json_schema`) → `config_error`, không thử lại.
   - Codex `stream disconnected` trong lượt có schema → `transient`, thử lại tối đa 1 lần.
+- R3b. **Không cho ra kết quả vì lý do bên ngoài**: lượt của reviewer hết giờ, mất mạng, hoặc tiến trình AI chết. Bước có `on_fail.goto` → chạy lại chính bước `review`, không chạy lại bước đích.
+  - Tiến trình AI chết = tiến trình thoát khi lượt đã bắt đầu (đã nhận tin đầu tiên của AI) mà chưa có kết quả, kể cả thoát mã 0. Không khởi động được → `config_error`, dừng như cũ, kể cả khi `on_fail: continue`. App phân biệt bằng tin đầu tiên của lượt, không bằng câu báo lỗi: hai trường hợp có thể cùng câu và cùng mã thoát.
+  - Mất mạng (`transient`) ở bước review thử lại **1 lần** trong bước, cho mọi provider; vẫn lỗi mới tính một lượt.
+  - Mỗi lần chạy lại tính một lượt vào `max_attempts`, chung với các lần quay về sửa; khởi động lại app không đếm lại (INV-18). Dải bước hiện số lượt đã dùng ở bước đích như mọi lần quay lại. Hết lượt → dừng như `stop`; session chạy tiếp được từ bước review.
+  - Áp dụng cả khi còn vấn đề mở từ vòng trước: agent vừa sửa mà chưa ai xem lại. Vấn đề cũ giữ nguyên trạng thái, và reviewer nhận lại như lần trước.
+  - Lần không có kết quả không tính khi xét kẹt (R6): so với lần review gần nhất có kết quả.
+  - Lịch sử bước ghi lần chạy lại với lý do `retry_transient` (02 §2.3) và step run gây ra nó.
+  - Không áp dụng khi: kết quả sai khuôn (R3), người dùng dừng, lỗi đăng nhập hay bị chặn quyền, hết hạn mức, hết budget, vượt số vòng, vendor từ chối schema. Các trường hợp này giữ như cũ.
+  - `on_fail` là `stop` hay `continue`, hoặc không khai → không tự chạy lại. Với `continue`: hết giờ hay mất mạng thì session đi tiếp như cũ, lần review đó vẫn ghi là trượt và không có kết quả, không ghi đạt, và vấn đề cũ vẫn mở; tiến trình AI chết thì **dừng** như cũ, vì chưa ai review.
+  - Bước `agent` tự soát bằng `fail_when` (F06 R18) mà lượt của nó đứt vì các lý do trên thì cũng theo luật này; riêng mất mạng thì thử lại trong bước như mọi bước `agent` (02 §5).
 - R4. `verdict: fail` không có finding → thêm finding `major` "reviewer fail không nêu lý do".
 
 ### 4.3 Nhiều reviewer và vòng đời finding
@@ -125,6 +135,12 @@ Tab Kiểm tra (F03): mỗi reviewer một thẻ: provider/model, verdict, bản
 - AC-07-22: Như trên với `on_fail: { goto: code, max_attempts: 3, feedback: findings }` → quay lại `code` đúng một lần, prompt của `code` có câu "Lần trước không để lại thay đổi nào" và các vấn đề còn mở của bước review; review lần hai vẫn không có thay đổi → session dừng, không quay lại nữa. Lần hai có thay đổi → review như thường. Giữa hai lần có một lần reviewer lỗi không ra kết quả, hoặc tắt app rồi mở lại → vẫn chỉ quay lại một lần.
 - AC-07-23: Như trên với `on_fail: continue` → bước sau chạy tiếp, bước review vẫn hiện là trượt, kèm câu ở AC-07-21. Cùng workflow đó mà review có nêu lỗi vượt ngưỡng → bước sau cũng chạy tiếp.
 - AC-07-24: Workflow thiếu `git.commit` trước `review`, bước `code` có sửa file → bước `failed: dirty_tree`, không có lượt AI nào; màn hình ghi "Có thay đổi chưa commit nên chưa review được"; prompt của `code` ở lần quay lại có câu "Lần trước có thay đổi chưa commit nên chưa review được", không có câu "không để lại thay đổi nào".
+- AC-07-25: `on_fail: { goto: code, max_attempts: 3 }`, reviewer hết giờ ở lần đầu, đạt ở lần sau → bước `code` chỉ chạy một lần, bước `review` chạy hai lần, session `succeeded`; lần chạy lại ghi lý do `retry_transient`, bộ đếm là 1/3.
+- AC-07-26: Vòng 1 báo F1, agent sửa, vòng 2 reviewer hết giờ → chạy lại `review`, không chạy lại `code`; prompt của reviewer vẫn có F1. Lần chạy lại báo đúng F1 → `failed: stuck`.
+- AC-07-27: `max_attempts: 2`, reviewer hết giờ ba lần liền → session `failed`, bước `code` chỉ chạy một lần; bấm Chạy tiếp → chạy từ bước `review`.
+- AC-07-28: Bước `review` với `on_fail: stop` hoặc `on_fail: continue`, reviewer hết giờ → không tự chạy lại; session dừng hoặc đi tiếp như cũ, lần review đó ghi là trượt chứ không ghi đạt. Tiến trình AI chết giữa lượt → dừng, kể cả với `on_fail: continue`.
+- AC-07-29: Tiến trình AI thoát sau tin đầu tiên của lượt mà chưa có kết quả → chạy lại `review`. Thoát trước tin đầu tiên, dù cùng câu báo lỗi và cùng mã thoát → `failed: config_error`, session dừng, kể cả khi `on_fail: continue`.
+- AC-07-30: Bước `agent` có `fail_when` và `on_fail.goto` hết giờ hoặc tiến trình AI chết → chạy lại chính bước đó, không chạy bước đích; finding cũ vẫn mở.
 
 ## 8. Câu hỏi mở
 - (Đã chốt, 01 §3.3) Không có Codex → reviewer resolve sang model Claude khác `family` với implementer (ví dụ implementer `opus`, reviewer `sonnet`). Hai reviewer trong cùng bước cũng phải khác model nhau.
