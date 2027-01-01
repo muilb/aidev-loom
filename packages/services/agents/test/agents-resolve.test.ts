@@ -273,6 +273,27 @@ describe('service-agents — agent.testModel (AC-12-33 phía engine)', () => {
     expect(deleted).toHaveLength(1);
   });
 
+  it('F06 R17, AC-06-27: lượt thử đã mở phiên rồi lỗi, ném hay quá giờ → vẫn xoá đúng file phiên đó', async () => {
+    const { claude } = setup();
+    const deleted: string[] = [];
+    claude.sessionFilesSize = () => Promise.resolve({ bytes: 9 });
+    claude.deleteSessionFiles = (ids) => (deleted.push(...ids), Promise.resolve({ deleted: 1 }));
+    const run = async () => (await testModel(env.services as never, { provider: 'claude', model: 'opus' }, 10)).error?.code;
+    claude.script = [{ type: 'provider_session', sdkSessionId: 'phien-loi' }, { type: 'error', code: 'model_unavailable', message: 'x', retryable: false }];
+    expect(await run()).toBe('model_unavailable');
+    claude.run = async function* () {
+      yield { type: 'provider_session', sdkSessionId: 'phien-nem' };
+      throw new Error('boom');
+    };
+    expect(await run()).toBe('internal');
+    claude.run = async function* (input) {
+      yield { type: 'provider_session', sdkSessionId: 'phien-qua-gio' };
+      await new Promise<void>((_, rej) => input.signal.addEventListener('abort', () => rej(new Error('aborted'))));
+    };
+    expect(await run()).toBe('timeout');
+    await expect.poll(() => deleted).toEqual(['phien-loi', 'phien-nem', 'phien-qua-gio']);
+  });
+
   it('AC-06-18, 02 §7.3: thử model theo phạm vi đọc cấp app — worktree → không gọi provider không ép được phạm vi, nêu lý do; unrestricted → gọi', async () => {
     const { codex } = setup();
     codex.script = [{ type: 'done', sdkSessionId: 's', finalText: 'OK' }];

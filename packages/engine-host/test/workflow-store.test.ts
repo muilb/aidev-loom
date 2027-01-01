@@ -195,6 +195,11 @@ describe('engine-host: lưu và xoá workflow của người dùng (T-05-22)', (
     fs.rmSync(path.join(out, 'mot.yaml'));
     expect((await run(out)).error).toMatchObject({ code: 'conflict', reason: 'export_file_exists', details: { file: 'prompts/a.md' } });
     expect(fs.existsSync(path.join(out, 'mot.yaml'))).toBe(false);
+    // AC-05-36: cùng tên khác đuôi cũng là đã có.
+    const yml = tempHome();
+    fs.writeFileSync(path.join(yml, 'mot.yml'), 'cu');
+    expect((await run(yml)).error).toMatchObject({ code: 'conflict', reason: 'export_file_exists', details: { file: 'mot.yml' } });
+    expect(fs.readdirSync(yml)).toEqual(['mot.yml']);
     const other = tempHome();
     expect(await run(other, 'demo', 'built-in')).toMatchObject({ ok: true });
     expect(fs.readFileSync(path.join(other, 'demo.yaml'), 'utf8')).toBe(flow('demo', 'Gốc'));

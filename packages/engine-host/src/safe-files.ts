@@ -53,6 +53,8 @@ export interface FileWrite {
 export interface WriteOptions {
   /** File đã có mà giống hệt cũng tính là đã có. */
   fresh?: boolean;
+  /** Đã có một file trong này thì không ghi gì (`exists`). */
+  avoid?: readonly string[];
 }
 
 /** Tạo `dest` từ `tmp`, không bao giờ đè; ổ không có hard link thì chép. */
@@ -77,7 +79,9 @@ const quiet = (fn: () => void): void => {
  * Ghi theo thứ tự của `items`. File đã có, khác nội dung và không được thay (`exists`), hay khác `opened` (`changed`) → trả tên file đó, không ghi gì;
  * giống hệt thì bỏ qua.
  */
-export function writeFiles(root: string, items: readonly FileWrite[], { fresh = false }: WriteOptions = {}): WriteClash | null {
+export function writeFiles(root: string, items: readonly FileWrite[], { fresh = false, avoid = [] }: WriteOptions = {}): WriteClash | null {
+  const there = avoid.find((p) => statOf(pathInside(root, p)));
+  if (there !== undefined) return { exists: there };
   const todo: (FileWrite & { dest: string; old: Buffer | null })[] = [];
   for (const item of items) {
     const dest = pathInside(root, item.path);
