@@ -219,3 +219,13 @@ it('T-07-10, NFR-06: app đóng khi reviewer sau đang chạy → mở lại, se
   expect(last).toBe(again);
   expect(x.findings().map((f) => [f.message, f.state])).toEqual([['thiếu kiểm số âm', 'open']]);
 });
+
+it('AC-06-26, F06 R16: SDK nén giữa bước → bước viết code và reviewer giữ đúng đề bài, vấn đề đang mở, và file đã đổi ngay trong lượt', T, async () => {
+  const s = await scenario({ files: () => ({}), workflows: flow({ diversity: 'none' }), agent: (t) => (t.step === 'code' ? { 'mới.ts': `export const b = ${t.attempt};\n` } : undefined), say: (t) => (t.step === 'soat' ? (t.attempt === 1 ? fail(finding({})) : PASS) : undefined) });
+  const x = await s.create('soat');
+  expect(await x.settled(), s.errors.join('; ')).toBe('succeeded');
+  const [first = '', , second = '', review = ''] = await Promise.all(s.turns.map((t) => t.keep?.()));
+  expect(s.turns.map((t) => t.step)).toEqual(['code', 'soat', 'code', 'soat']);
+  expect(first).not.toContain('thiếu kiểm số âm');
+  for (const text of [second, review]) for (const part of ['sửa', 'a.ts:1 [major] thiếu kiểm số âm', 'mới.ts']) expect(text).toContain(part);
+});
