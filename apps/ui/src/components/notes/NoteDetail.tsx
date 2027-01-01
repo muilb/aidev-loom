@@ -117,7 +117,7 @@ function Detail({ item, merged = [], onUnmerge, targets = [], onMerge, pick, onR
   useEffect(() => {
     // Ô sửa vừa mở hay vừa đóng: nút vừa bấm đã mất (NFR-09). Con trỏ đã ở chỗ khác thì không kéo về.
     const now = edit !== undefined;
-    if (was.current !== now && document.activeElement === document.body) (now ? box.current?.querySelector<HTMLElement>('[name="title"]') : button.current)?.focus();
+    if (was.current !== now && document.activeElement === document.body) (now ? box.current?.querySelector<HTMLElement>('[name="title"]') : (button.current ?? box.current))?.focus();
     was.current = now;
   }, [edit]);
   /** Nút biến mất sau khi bấm: đưa con trỏ về khung trước. */

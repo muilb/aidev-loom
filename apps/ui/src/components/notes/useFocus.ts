@@ -15,18 +15,23 @@ export function useFocusStep(step: string, box: Box): void {
 
 /**
  * Trả hàm đưa con trỏ vào khung chi tiết (`.nt-detail`) ở lần vẽ tới. Có `id` thì chờ tới lúc khung hiện đúng ghi nhớ đó (`shown`): ghi nhớ vừa
- * thêm vào danh sách muộn hơn một nhịp, đưa con trỏ sớm thì nó nằm ở khung sắp mất.
+ * thêm vào danh sách muộn hơn một nhịp, đưa con trỏ sớm thì nó nằm ở khung sắp mất. `part`: tên ô trong khung, đặt con trỏ ở cuối chữ; không có ô đó
+ * thì con trỏ vào khung.
  */
-export function useFocusPane(box: Box, shown: string | null): (id?: string) => void {
-  const want = useRef<{ id: string | undefined } | null>(null);
+export function useFocusPane(box: Box, shown: string | null): (id?: string, part?: string) => void {
+  const want = useRef<{ id: string | undefined; part: string | undefined } | null>(null);
   const [, again] = useState(0);
   useEffect(() => {
     if (!want.current || (want.current.id ?? shown) !== shown) return;
+    const { part } = want.current;
     want.current = null;
-    box.current?.querySelector<HTMLElement>('.nt-detail')?.focus();
+    const pane = box.current?.querySelector<HTMLElement>('.nt-detail');
+    const field = part === undefined ? null : pane?.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[name="${part}"]`);
+    (field ?? pane)?.focus();
+    field?.setSelectionRange(field.value.length, field.value.length);
   });
-  return (id) => {
-    want.current = { id };
+  return (id, part) => {
+    want.current = { id, part };
     again((n) => n + 1);
   };
 }

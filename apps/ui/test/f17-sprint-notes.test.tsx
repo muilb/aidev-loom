@@ -126,6 +126,7 @@ it('R52: ô "Thêm ghi nhớ", bấm Lưu rồi gõ tiếp → chữ gõ tiếp 
   await answer();
   await screen.findByRole('article', { name: 'Tự thêm' });
   expect(field('Tiêu đề').value).toBe('Tự thêm rồi gõ tiếp');
+  await waitFor(() => expect(document.activeElement).toBe(field('Tiêu đề')));
   await user.click(button('Lưu'));
   await screen.findByRole('article', { name: 'Tự thêm rồi gõ tiếp' });
   expect([sent('board.note.add').length, sent('board.note.save')]).toEqual([1, [expect.objectContaining({ expectedRev: 1, content: expect.objectContaining({ title: 'Tự thêm rồi gõ tiếp' }) })]]);
@@ -208,6 +209,19 @@ it('R51: ghi nhớ đã chốt thì không sửa và không "Muốn giữ" đư�
   expect([field('Vì sao').value, button('Lưu').disabled]).toEqual(['Vì của tôi', true]);
   await user.click(button('Huỷ'));
   expect(screen.queryByRole('button', { name: 'Sửa' })).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole('article', { name: 'Sửa ở server trước' }));
+});
+
+it('NFR-09: "Thêm ghi nhớ" → con trỏ vào ô Tiêu đề; Huỷ → về nút; lưu xong → vào ghi nhớ vừa thêm', async () => {
+  const { user } = await openNotes();
+  await user.click(button('Thêm ghi nhớ'));
+  expect(document.activeElement).toBe(field('Tiêu đề'));
+  await user.click(button('Huỷ'));
+  expect(document.activeElement).toBe(button('Thêm ghi nhớ'));
+  await user.keyboard('{Enter}');
+  await user.keyboard('Tự thêm{Enter}');
+  const added = await screen.findByRole('article', { name: 'Tự thêm' });
+  await waitFor(() => expect(document.activeElement).toBe(added));
 });
 
 it('lỗi "Muốn giữ" chỉ hiện ở đúng ghi nhớ gửi hỏng', async () => {

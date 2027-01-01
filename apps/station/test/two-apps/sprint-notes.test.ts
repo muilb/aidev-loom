@@ -26,7 +26,10 @@ it('AC-17-67, R52: hai người cùng sửa → người lưu sau bị từ ch�
 
   await send(b, 'save', { noteId: made.id, expectedRev: 1, content: content('một', 'Bình') });
   const late = { projectId: a.projectId, noteId: made.id, expectedRev: 1, content: content('một', 'An') };
+  const told = vi.spyOn(a.app.engine().router, 'publish');
   expect(await a.app.refused('command', 'board.note.save', late)).toBe('note_changed');
+  // Bị từ chối nghĩa là màn đang xem bản cũ: phải báo đổi để màn đọc lại.
+  expect(told.mock.calls).toContainEqual(['board', [{ type: 'notes', projectId: a.projectId }]]);
   expect((await read(a))?.notes.map((n) => [n.rev, n.content.why])).toEqual([[2, 'Bình']]);
   await send(a, 'save', { noteId: made.id, expectedRev: 2, content: content('một', 'An') });
   expect((await read(b))?.notes.map((n) => [n.rev, n.content.why, n.wantedBy.length])).toEqual([[3, 'An', 1]]);
