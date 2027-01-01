@@ -170,3 +170,16 @@ describe('service-project — cổng tạo session theo project (T-12-18)', () =
     expect(errorOf(await gate.check({ projectId: '01J00000000000000000000000', entry: entry(wf(AGENT)), writes: false, pin: null }))).toMatchObject({ code: 'not_found' });
   });
 });
+
+it('T-12-77, INV-21: đồng đội đổi nhiều lệnh, event quá 8 KB → tạo session vẫn trả trust_required kèm diff đủ', async () => {
+  const { gate, cfg, a, trust } = await setup();
+  await trust(a);
+  const checks = Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`goi-${i}`, { run: `pnpm --filter ./packages/module-${i} ${'x'.repeat(200)}` }]));
+  cfg.set(A, { '.aidev/checks.yaml': { schema: 'aidev/checks@1', checks } }, 'b'.repeat(40));
+  const err = errorOf(await gate.check({ projectId: a.project.id, entry: entry(wf(AGENT)), writes: false, pin: null }));
+  expect(err).toMatchObject({ code: 'trust_required' });
+  expect(err?.trust?.added).toHaveLength(50);
+  const events = env.events.filter((e) => e.type === 'trust_required');
+  expect(events).toHaveLength(1);
+  expect((events[0]?.payload as { omitted?: number }).omitted).toBeGreaterThan(0);
+});
