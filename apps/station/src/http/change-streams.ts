@@ -1,7 +1,8 @@
 // Đẩy thay đổi cho app đang nghe (plan F17 §5.1): Server-Sent Events, mỗi thay đổi một dòng `data:`, 20 giây một nhịp để biết còn nối.
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Db } from '@aidev/adapter-store';
-import { type ChangedItem, readChangedSince, recordContactChanges, toStationChange } from '@aidev/station-board';
+import { STATION_NOTES_LINE } from '@aidev/contracts';
+import { type ChangedItem, readChangedSince, purgeNotes, recordContactChanges, toStationChange } from '@aidev/station-board';
 import { authenticate } from '../access/auth.ts';
 import { HttpRefusal } from './replies.ts';
 
@@ -67,6 +68,13 @@ export class ChangeStreams {
     for (const stream of this.#streams) this.#guard(() => this.#send(stream));
   }
 
+  /** Báo app đang nghe project này tải lại ghi nhớ (F17 R52). App đang nghẽn thì bỏ qua: nó sẽ bị cắt và nối lại. */
+  notesChanged(projectId: string): void {
+    for (const stream of this.#streams) {
+      if (stream.projectId === projectId && stream.fullSince === null && this.#allowed(stream)) stream.res.write(`${STATION_NOTES_LINE}\n\n`);
+    }
+  }
+
   /** Một nhịp: ghi nhận các máy còn nối, rồi báo máy nào vừa mất liên lạc. Cũng là lúc nhận ra thay đổi do dòng lệnh ghi. */
   beat(): void {
     for (const stream of this.#streams) {
@@ -75,6 +83,7 @@ export class ChangeStreams {
       else if (this.#clock() - stream.fullSince > STALLED_MS) stream.res.destroy();
     }
     this.#guard(() => recordContactChanges(this.#db, this.#clock()));
+    this.#guard(() => purgeNotes(this.#db, this.#clock()));
     this.push();
   }
 

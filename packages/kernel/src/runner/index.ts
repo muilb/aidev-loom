@@ -19,6 +19,7 @@ export type { AbortWhy, Runner, RunnerDeps } from './runner.ts';
 export { failedInFull, gotoStep } from './flow.ts';
 export { ReviewConflict, runReviewWrite } from './findings.ts';
 export type { FindingScope, FindingsPort, ReviewWrite } from './findings.ts';
+export type { NotesAt, NotesPort } from './notes.ts';
 export { PROMPT_FILE_MAX_BYTES, PROMPT_FILES_TOTAL_MAX_BYTES, SNAPSHOT_GUARDS_MAX, readSnapshot } from './snapshot.ts';
 export type { ResolvedRole, Snapshot } from './snapshot.ts';
 export { chatState, EMPTY_CHAT, isJudge, judgeNote, latestStepRun } from './step-runs.ts';

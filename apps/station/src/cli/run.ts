@@ -8,7 +8,7 @@ import { EngineLockedError, acquireEngineLock } from '@aidev/adapter-store';
 import { redactSecrets, STATION_PATHS } from '@aidev/contracts';
 import { createInvite, listDevices, revokeDevice } from '@aidev/station-board';
 import { NotABackupError, restoreBackup } from '../backup/restore.ts';
-import { listBackups, startDailyBackup, writeBackup } from '../backup/snapshot.ts';
+import { listBackups, startDailyBackup, type UpgradeReport, writeBackup } from '../backup/snapshot.ts';
 import { ChangeStreams } from '../http/change-streams.ts';
 import { stationRoutes } from '../http/routes.ts';
 import { createStationServer } from '../http/server.ts';
@@ -37,6 +37,7 @@ const messageOf = (e: unknown): string => redactSecrets(e instanceof Error ? e.m
 const when = (at: number): string => new Date(at).toLocaleString('sv-SE').slice(0, 16);
 const identity = ({ config, cert }: StationHome): string[] => [TEXT.address(stationUrl(config.host, config.port)), TEXT.fingerprint(cert.fingerprint)];
 class UsageError extends Error {}
+const upgradeTo = (io: CliIo): UpgradeReport => (r) => ('file' in r ? io.print(TEXT.upgradeCopied(r.file)) : io.printError(TEXT.upgradeNotCopied(explain(r.error))));
 
 function explain(e: unknown): string {
   if (e instanceof SetupError) return TEXT.problems[e.problem];
@@ -138,7 +139,7 @@ function restore(dir: string, target: string | undefined, io: CliIo): Promise<nu
   // Tên trong danh sách, hoặc đường dẫn tới một file ở chỗ khác.
   const source = listBackups(backupDir).includes(target) ? path.join(backupDir, target) : path.resolve(target);
   return whileLocked(dir, () => {
-    const { previous, toInviteAgain } = restoreBackup(dir, source, Date.now());
+    const { previous, toInviteAgain } = restoreBackup(dir, source, Date.now(), upgradeTo(io));
     io.print(TEXT.restored);
     if (previous !== null) io.print(TEXT.previousKept(previous));
     if (toInviteAgain === null) io.print(TEXT.accessUnknown);
@@ -175,9 +176,9 @@ async function dispatch(args: readonly string[], io: CliIo): Promise<number> {
     io.print(TEXT.renewNote);
     return 0;
   }
+  const startIo = values.log === undefined || command !== 'start' ? io : loggedTo(path.resolve(values.log), io);
   const run = {
     start: async (home: StationHome) => {
-      const startIo = values.log === undefined ? io : loggedTo(path.resolve(values.log), io);
       // Báo ở đây để lý do không chạy được cũng vào file log.
       return whileLocked(dir, () => start(dir, home, startIo)).catch((e: unknown) => (startIo.printError(explain(e)), 1));
     },
@@ -192,7 +193,7 @@ async function dispatch(args: readonly string[], io: CliIo): Promise<number> {
     cert: target !== 'show' ? undefined : (home: StationHome) => (identity(home).forEach((line) => io.print(line)), 0),
   }[command ?? ''];
   if (!run) throw new UsageError();
-  const home = openHome(dir, Date.now());
+  const home = openHome(dir, Date.now(), upgradeTo(startIo));
   try {
     return await run(home);
   } finally {

@@ -53,7 +53,7 @@ export const commitStep = (id = 'commit') => ({ id, uses: 'git.commit', with: { 
 export const checkStep = (checks: string[], extra: object = {}) => ({ id: 'test', uses: 'check', with: { checks }, ...extra });
 export const PR_STEP = { id: 'pr', uses: 'git.pr' };
 
-const workflow = (id: string, steps: readonly object[]) => JSON.stringify({ schema: 'aidev/workflow@1', id, title: id, workspace: 'worktree', input: { request: 'required' }, steps });
+const workflow = (id: string, steps: readonly object[], params?: object) => JSON.stringify({ schema: 'aidev/workflow@1', id, title: id, workspace: 'worktree', input: { request: 'required' }, ...(params ? { params } : {}), steps });
 
 export interface Turn { step: string; attempt: number; prompt: string; cwd: string; model: string; /** Chỉ dẫn hệ thống app thêm cho lượt. */ system: string; /** Số ảnh đính kèm lượt nhận. */ images: number; /** Phiên SDK mà lượt tiếp tục. */ resume?: string | undefined; /** Nội dung cần giữ khi SDK nén (F06 R16). */ keep?: (() => Promise<string>) | undefined }
 /** Lượt agent: ghi file vào worktree. */
@@ -70,6 +70,8 @@ export interface ScenarioOptions {
   files: (root: string) => Files;
   /** Vắng = workflow built-in của repo (`workflows/`). */
   workflows?: Record<string, readonly object[]>;
+  /** `params` của mọi workflow ở trên. */
+  params?: object;
   /** File prompt hay tiêu chí cạnh workflow. */
   prompts?: Files;
   agent: Agent;
@@ -128,7 +130,7 @@ export async function scenario(o: ScenarioOptions) {
   const { repo, bare } = buildRepo(root, o.files(root), o.remote === true);
   const home = path.join(root, 'home');
   const wfDir = path.join(root, 'wf');
-  put(wfDir, Object.fromEntries(Object.entries(o.workflows ?? {}).map(([id, steps]) => [`${id}.yaml`, workflow(id, steps)])));
+  put(wfDir, Object.fromEntries(Object.entries(o.workflows ?? {}).map(([id, steps]) => [`${id}.yaml`, workflow(id, steps, o.params)])));
   put(wfDir, o.prompts ?? {});
   const errors: string[] = [];
   const onError = (e: unknown) => void errors.push(e instanceof Error ? e.message : String(e));

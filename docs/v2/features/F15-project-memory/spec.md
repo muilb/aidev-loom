@@ -1,5 +1,5 @@
 # F15 — Memory dự án
-Trạng thái: approved (Owner duyệt 2026-12-09; §5 dòng Memory theo step run thay vì theo lượt (review #254), Owner chốt 2026-12-18; R3 phiên bản và trần của nguồn episode, R4 cột của memory cá nhân, Owner chốt 2026-12-22; R21 cảnh báo bỏ qua mục đã bỏ, `supersedes` là liên kết, lỗi chỉ làm fail khi PR chạm kho memory, AC-15-28, AC-15-29 theo 01 §6.5, Owner chốt 2026-12-23; R55 danh sách mục ở sidebar, Owner chốt 2026-12-28 (issue #447), chờ Owner duyệt câu chữ khi merge PR; §6 thêm query `memory.config` (F12 R3b, T-12-33), Owner đồng ý mở PR contracts 2026-12-24, duyệt khi merge PR; R18, R55 nút "Lọc", dòng lỗi kho, Owner chốt 2026-12-28 (issue #447, #690), chờ Owner duyệt câu chữ khi merge PR; §4.5, R12, R14, R56, AC-15-17 … AC-15-38 ghi nhớ tạm và bài học thay cách đề xuất theo session, Owner chốt 2027-01-01, bốn điều ở đầu §4.5 (ADR-043))   Phase: 2 (contract, lấy ra, đo), 3 (ghi vào, Jev, nguồn wiki, màn Memory đủ)   Liên quan: ADR-011, 02 §3.10, §4, §8, §10.1, §14, §15 (INV-20), F06, F07, F09, F10, F12, F13, F14
+Trạng thái: approved (Owner duyệt 2026-12-09; §5 dòng Memory theo step run thay vì theo lượt (review #254), Owner chốt 2026-12-18; R3 phiên bản và trần của nguồn episode, R4 cột của memory cá nhân, Owner chốt 2026-12-22; R21 cảnh báo bỏ qua mục đã bỏ, `supersedes` là liên kết, lỗi chỉ làm fail khi PR chạm kho memory, AC-15-28, AC-15-29 theo 01 §6.5, Owner chốt 2026-12-23; R55 danh sách mục ở sidebar, Owner chốt 2026-12-28 (issue #447), chờ Owner duyệt câu chữ khi merge PR; §6 thêm query `memory.config` (F12 R3b, T-12-33), Owner đồng ý mở PR contracts 2026-12-24, duyệt khi merge PR; R18, R55 nút "Lọc", dòng lỗi kho, Owner chốt 2026-12-28 (issue #447, #690), chờ Owner duyệt câu chữ khi merge PR; §4.5, R12, R14, R56, AC-15-17 … AC-15-38 ghi nhớ tạm và bài học thay cách đề xuất theo session, Owner chốt 2027-01-01, bốn điều ở đầu §4.5 (ADR-043); R39 và AC-15-42 nguồn của ghi nhớ gõ tay, Duet chọn 2027-01-01, chờ Owner duyệt khi merge PR)   Phase: 2 (contract, lấy ra, đo), 3 (ghi vào, Jev, nguồn wiki, màn Memory đủ)   Liên quan: ADR-011, 02 §3.10, §4, §8, §10.1, §14, §15 (INV-20), F06, F07, F09, F10, F12, F13, F14
 
 ## 1. Mục tiêu
 Cho agent dùng **tri thức tích luỹ của dự án** (quy ước, quyết định, bẫy đã gặp, cách làm theo module, nghiệp vụ, lịch sử các lần sửa trước) một cách **chính xác**, kể cả với dự án lớn:
@@ -238,8 +238,9 @@ refresh dùng chung, các request khác chờ promise đó… Xem [[auth-moc]].
     2. bước có `profile: none`;
     3. bước có `memory: off`;
     4. bước không có `changes`, không có `continue_session`, không có `skills` hay `project_instructions`;
-    5. prompt không có khối finding: không được nhảy tới từ `on_fail.feedback`, và `summary: session` đã bỏ finding cùng lý do lúc duyệt (F06 R21);
+    5. prompt không có finding và không có lời người duyệt: bước không được nhảy tới từ `on_fail.feedback`, không nhận lời "Yêu cầu sửa", và `summary: session` đã bỏ finding cùng lý do lúc duyệt (F06 R21);
     6. prompt không lấy `steps.<id>.output` của bước nào.
+  - Xét theo **đúng những gì đã vào prompt ở lần chạy đó**, không xét lại theo workflow hay trạng thái lúc gửi. App ghi kết quả ngay lúc bước chạy, nên session gắn vào thẻ sau khi bước đã chạy vẫn xét đúng.
   - Ghi nhớ R35 của session làm thẻ cũng tự gửi, vì chỉ có tên bước, mã lý do và số đếm. Khoá nào thêm vào bước `agent` sau này mà đưa dữ liệu vào prompt thì mặc định **không** tự gửi, cho tới khi được ghi vào danh sách này.
   - Mọi trường hợp khác ở lại máy. Người dùng đọc rồi bấm **"Đưa lên trạm"** cho từng ghi nhớ.
 - R38. **Chọn bài học**: có trạm thì chọn khi đóng sprint (F17 R52). Không có trạm hay không có sprint → tab "Ghi nhớ tạm" ở màn Memory có cùng danh sách và nút **"Chọn bài học"**, dùng lúc nào cũng được; một người quyết.
@@ -247,8 +248,8 @@ refresh dùng chung, các request khác chờ promise đó… Xem [[auth-moc]].
   - Ghi nhớ thiếu "vì sao" hay "lần sau làm gì" vẫn chọn được và sprint vẫn đóng được, nhưng chưa vào PR cho tới khi điền đủ.
   - **"Nhờ AI gom nhóm"** chỉ chạy khi bấm (ngoại lệ ở R41): gợi ý các ghi nhớ trùng nhau và chữ gộp. Gợi ý hiện cạnh bản gốc, người dùng nhận từng cái.
 - R39. **Xem trước rồi mới tạo PR bài học**:
-  1. Bấm **"Xem trước"** → app dựng **đúng nội dung từng file** sẽ ghi, gồm cả dòng thêm vào trang mục lục. Ký tự không nhìn thấy hiện thành dấu có mã; file có ký tự như vậy mặc định không chọn (như F17 R10b). Ở đây sửa được `id`, `type`, `summary`, và đổi thành cập nhật, thay thế hay đánh dấu bỏ một mục đã có.
-     - **"Tạo PR sau"** giữ cả phần đã sửa ở màn này: `id`, `type`, `summary` và hành động của từng bài học được lưu cùng ghi nhớ (ở trạm, hoặc ở máy này khi không có trạm). Người khác mở lên thấy đúng các giá trị đó, nhưng vẫn phải xem trước lại trên máy mình rồi mới tạo PR.
+  1. Bấm **"Xem trước"** → app dựng **đúng nội dung từng file** sẽ ghi, gồm cả dòng thêm vào trang mục lục. Ký tự không nhìn thấy hiện thành dấu có mã; file có ký tự như vậy mặc định không chọn (như F17 R10b). Ở đây sửa được `id`, `type`, `summary`, thêm được một nguồn, và đổi thành cập nhật, thay thế hay đánh dấu bỏ một mục đã có.
+     - **"Tạo PR sau"** giữ cả phần đã sửa ở màn này: `id`, `type`, `summary`, nguồn đã thêm và hành động của từng bài học được lưu cùng ghi nhớ (ở trạm, hoặc ở máy này khi không có trạm). Người khác mở lên thấy đúng các giá trị đó, nhưng vẫn phải xem trước lại trên máy mình rồi mới tạo PR.
   2. Bấm **"Tạo PR"** → app khoá đúng bản đã xem bằng mã băm của mọi file. Ghi nhớ nguồn đã bị sửa, hoặc kho ở base đã đổi file liên quan, từ lúc xem trước → không tạo, mời xem lại.
   3. Engine của máy người bấm tạo worktree từ `origin/<baseBranch>` vừa fetch, branch `aidev/<user>/memory-<seq>`, **một commit** chỉ chạm `.aidev/memory/**`, chạy policy (R40) rồi đẩy và tạo PR theo F10 R5–R6c. Không có remote → giữ commit trên branch đó và nói tên branch. Branch của session và thư mục project đang mở không bị đụng.
 
@@ -259,10 +260,10 @@ refresh dùng chung, các request khác chờ promise đó… Xem [[auth-moc]].
   | Phần | Ai đặt, đặt thế nào |
   |---|---|
   | `id` | App gợi ý từ tiêu đề bỏ dấu; tiêu đề không có chữ Latin (tiếng Nhật) → `lesson-<ngày>-<số>`. Trùng thì thêm số |
-  | `type` | App gợi ý: thất bại → `pitfall`, thành công → `howto`. Người dùng đổi được |
+  | `type` | App gợi ý: thất bại → `pitfall`, thành công → `howto`; cập nhật một mục đã có thì giữ loại cũ. Người dùng đổi được |
   | `summary` | App gợi ý từ "Lần sau làm gì", một dòng ≤ 200 ký tự. Người dùng sửa được, bắt buộc có |
-  | `tags` | Tag của ghi nhớ, thêm `outcome/success` hoặc `outcome/failure`. Tag bắt đầu bằng `outcome` là của app: AI hay người gõ vào thì bỏ |
-  | `sources` | Session, PR, commit do engine điền |
+  | `tags` | Tag của ghi nhớ, thêm `outcome/success` hoặc `outcome/failure`. Tag bắt đầu bằng `outcome` là của app: AI hay người gõ vào thì bỏ. Cập nhật một mục đã đủ 10 tag → màn xem trước nói bỏ bao nhiêu tag cũ |
+  | `sources` | Session, PR, commit do engine điền. Ghi nhớ gõ tay không có các thứ đó: lấy đường dẫn trong repo của ghi nhớ làm `doc`. Không có cả đường dẫn → người chốt thêm **link PR của repo này** (chỉ ghi số PR) hoặc **đường dẫn trong repo** ở màn xem trước; chưa thêm thì bài học đó chưa vào PR và màn nói rõ bài nào còn thiếu. Link gõ vào chỉ là chữ, app không mở và không tải |
   | Thân | Ba đoạn "Chuyện gì", "Vì sao", "Lần sau làm gì", dòng mâu thuẫn nếu có, rồi dòng cuối: `Chốt: <tên hiển thị>, <ngày>. Lấy từ: <thẻ>, <sprint>` |
 
   - **Người chốt** do trạm điền (máy này điền khi không có trạm), không phải email. Người khác bấm tạo PR thay thì vẫn ghi người chốt.
@@ -392,8 +393,8 @@ Thử truy xuất:
   - `workflow_snapshots.memory_tree_hash` → `memory_versions_json`.
 - `kernel`: `MemoryUnit`, `MemorySource`, `MemoryIndex`, `RetrievalStrategy`, `Packer`, `Consolidator`, `MemoryEval`, registry chiến lược; `MemoryService.select(stepCtx)`, phần ghi nhớ và bài học ở package dịch vụ riêng (ADR-043); step type nhận kết quả qua `ctx.memory` (02 §4).
 - Query: `memory.list({projectId, filter, cursor})`, `memory.get({projectId, id})`, `memory.usage({projectId, entryId?, range})`, `memory.notes({projectId, sessionId?, state?, cursor})`, `memory.tryRetrieve({projectId, request, files, level?, strategies?})`, `memory.metrics({projectId, range})`, `memory.lint({projectId})`, `memory.config({projectId})` (cấu hình R14 đã gộp ở commit cấu hình: mặc định ← `.aidev/memory.yaml` ← ghi đè `settings.memory` của project trên máy; kèm cỡ file lõi M0 R1 cho cảnh báo > 8 KB, không trả nội dung; ràng buộc nhóm R36 đọc ở `project.config`; F12 R3b, T-12-33).
-- Command: `memory.note.save / drop / restore / toStation`, `memory.lessons.preview({projectId, lessons})` → `{batchId, files, contentHash}` (lưu một batch `draft` trên máy này; batch `draft` quá 24 giờ thì xoá), `memory.lessons.createPr({projectId, batchId, contentHash})` (lệch → `conflict`), `memory.lessons.group({projectId, noteIds})` ("Nhờ AI gom nhóm"), `memory.personal.save / remove`, `memory.dataset.add({stepRunId, expected, stale?})`, `memory.eval.run({projectId, strategies, levels?})`.
-- Event (F13): `memory_noted {sessionId, count, by: agent|engine|user}`, `memory_lessons_chosen {noteIds, dropped}`, `memory_committed {sha, entryIds}`, `memory_consolidate_skipped {sessionId, reason}`.
+- Command: `memory.note.save / drop / restore / toStation` (sửa và đưa lên trạm gửi kèm số bản `rev` đang thấy, có bản mới hơn → `conflict`), `memory.lessons.preview({projectId, sprintId?, lessons})` → `{batchId, baseSha, files, contentHash, problems}` (`sprintId`: lấy ghi nhớ của sprint đó trên trạm; `problems`: bài học chưa dựng được và vì sao; lưu một batch `draft` trên máy này; batch `draft` quá 24 giờ thì xoá), `memory.lessons.createPr({projectId, batchId, contentHash})` (lệch → `conflict`), `memory.lessons.group({projectId, sprintId?, noteIds})` ("Nhờ AI gom nhóm"), `memory.personal.save / remove`, `memory.dataset.add({stepRunId, expected, stale?})`, `memory.eval.run({projectId, strategies, levels?})`.
+- Event (F13): `memory_noted {count, by: agent|engine|user, extra?, stepRunId?}` (`extra`: số bị bỏ vì session đã đủ 3), `memory_lessons_chosen {batchId?, chosen, dropped}`, `memory_committed {sha, entryIds, batchId?}`, `memory_consolidate_skipped {reason, stepRunId?}` (`reason`: `team`, `project`, `from_pr`, `budget`, `no_project`); chỉ có mã và số đếm, session nằm ở cột của event.
 - CLI: `aidev-cli memory lint`, `aidev-cli memory eval`.
 
 ## 7. Tiêu chí chấp nhận
@@ -440,6 +441,7 @@ Thử truy xuất:
 - AC-15-39 (INV-20): Xem trước xong, có người sửa ghi nhớ nguồn, hoặc base có thay đổi ở trang mục lục liên quan → "Tạo PR" bị từ chối và mời xem lại. Chữ có ký tự đổi hướng → màn xem trước hiện dấu có mã, file đó mặc định không chọn.
 - AC-15-40: PR đã tạo, rồi bước ghi nhớ hết hạn mức, mất đăng nhập, chạm budget hoặc AI dừng → session vẫn xong, không có ghi nhớ loại `failure`. Cùng các lỗi đó ở bước trước khi có PR → session `failed`, có đúng một ghi nhớ `failure` chỉ gồm tên bước, mã lý do và số lần quay lại, 0 token.
 - AC-15-41: Bài học tiếng Nhật, kho chưa có trang mục lục → `id` hợp lệ, PR có thêm `lesson-moc`, lint R21 không lỗi, và bản app trước khi có tính năng này đọc được cả hai mục. Thân quá 2 KB → chưa xem trước được, chữ không bị cắt. AI ghi đường dẫn `../x`, đường dẫn tuyệt đối hoặc file không có → bị bỏ.
+- AC-15-42 (R15, R39): Ghi nhớ gõ tay có đường dẫn trong repo → mục có `doc` là đường dẫn đó. Không có đường dẫn nào → chưa xem trước được, báo đúng bài học còn thiếu nguồn, bài học khác vẫn dựng. Người chốt thêm link PR của repo này hoặc đường dẫn có trong repo → tạo được, file chỉ có số PR hay đường dẫn, không có request nào tới link đó; chữ khác → báo sai, không tự bỏ qua.
 
 ## 8. Câu hỏi mở
 - Trọng số `score@1`, mốc vùng và 3 mức trần (2 / 5 / 10 %) là điểm xuất phát chưa có số liệu. Cần đo trước Phase 2: phần cố định thật của lượt đầu agent Claude (preset `claude_code`, đủ tool, một `CLAUDE.md` mẫu), và chi phí một vòng sửa từ `agent_turns` khi chạy `implement` thật. Chốt bằng ADR kèm eval sau 2–4 tuần shadow.

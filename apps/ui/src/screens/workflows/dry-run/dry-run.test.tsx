@@ -189,6 +189,15 @@ describe('Bản của tôi (F05 R7)', () => {
     expect(t.engine.calls.some((c) => c.name === 'workflow.save')).toBe(false);
   });
 
+  it('T-15-31: bước phụ (on_fail: ignore) trượt → đi tiếp, chạy tới hết', async () => {
+    const t = await open();
+    await type(() => yamlOf(agent('viet', '    on_fail: ignore\n') + agent('sau')));
+    await choose(t.user, 'Bước viet trượt mấy lần', 'trượt 1 lần đầu');
+    await t.user.click(await runButton());
+    await ended(/Chạy tới hết/);
+    expect(path()).toBe('viet✕ sau✓');
+  });
+
   it('F05 R7, T-05-37: tham số theo chữ đang gõ, đúng kiểu; giá trị sai engine báo ở đúng ô, nhập lại là chạy', async () => {
     const t = await open();
     await runButton();

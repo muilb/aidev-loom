@@ -99,6 +99,8 @@ export interface FirstMessageParts {
   prompt: string;
   /** Lỗi còn mở của chính bước (F06 R20, `openFindings`), đã đóng khung; đứng sau đề bài. */
   open?: { readonly block: string; readonly shown: readonly Finding[] };
+  /** Tóm tắt session (F06 R21, `summaryBlock`), đã đóng khung. */
+  summary?: string;
   /** Phần code vừa đổi (F06 R19, `stepChanges`), đứng cuối. */
   changes?: string;
 }
@@ -124,6 +126,7 @@ export function firstMessage(p: FirstMessageParts): string {
   if (p.unfinished) parts.push(p.unfinished);
   parts.push(p.prompt);
   if (p.open) parts.push(p.open.block);
+  if (p.summary) parts.push(p.summary);
   if (p.changes) parts.push(p.changes);
   return parts.join('\n\n');
 }

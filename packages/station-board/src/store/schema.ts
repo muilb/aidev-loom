@@ -70,4 +70,30 @@ CREATE TRIGGER changes_no_replace BEFORE INSERT ON changes
   BEGIN SELECT RAISE(ABORT, 'history_is_append_only'); END;
 `;
 
-export const STATION_MIGRATIONS: readonly Migration[] = [{ version: 1, name: '001_station', sql: TABLES + HISTORY }];
+/** Ghi nhớ của sprint (R50–R52). Lịch sử của ghi nhớ ở bảng riêng và mất cùng ghi nhớ; `changes` không bao giờ xoá được. */
+const NOTES = `
+ALTER TABLE sprints ADD COLUMN closed_at INTEGER;
+ALTER TABLE sprints ADD COLUMN notes_refused INTEGER NOT NULL DEFAULT 0;
+UPDATE sprints SET closed_at = COALESCE((SELECT MAX(at) FROM changes WHERE changes.sprint_id = sprints.id AND action = 'sprint.close'), created_at) WHERE state = 'closed';
+CREATE TABLE notes (
+  id TEXT PRIMARY KEY, sprint_id TEXT NOT NULL REFERENCES sprints (id), card_id TEXT REFERENCES cards (id), origin TEXT NOT NULL,
+  content_json TEXT NOT NULL, stop_json TEXT, commit_sha TEXT, pr_url TEXT, member_id TEXT NOT NULL REFERENCES members (id),
+  device_id TEXT NOT NULL REFERENCES devices (id), rev INTEGER NOT NULL, edited INTEGER NOT NULL, late INTEGER NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('open', 'chosen', 'dropped')), lesson_json TEXT, merged_into TEXT, decided_by TEXT REFERENCES members (id),
+  decided_at INTEGER, lesson_pr_url TEXT, making_json TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX notes_sprint ON notes (sprint_id, created_at);
+CREATE INDEX notes_card ON notes (card_id);
+CREATE TABLE note_wants (
+  note_id TEXT NOT NULL REFERENCES notes (id) ON DELETE CASCADE, member_id TEXT NOT NULL REFERENCES members (id), at INTEGER NOT NULL, PRIMARY KEY (note_id, member_id)
+) STRICT;
+CREATE TABLE note_changes (
+  id INTEGER PRIMARY KEY, note_id TEXT NOT NULL REFERENCES notes (id) ON DELETE CASCADE, at INTEGER NOT NULL, member_id TEXT NOT NULL REFERENCES members (id),
+  device_id TEXT NOT NULL REFERENCES devices (id), action TEXT NOT NULL, fields_json TEXT NOT NULL
+) STRICT;
+CREATE INDEX note_changes_note ON note_changes (note_id);
+`;
+
+export const STATION_MIGRATIONS: readonly Migration[] = [
+  { version: 1, name: '001_station', sql: TABLES + HISTORY }, { version: 2, name: '002_notes', sql: NOTES },
+];

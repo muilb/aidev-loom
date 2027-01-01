@@ -30,7 +30,7 @@ import { createEngineRuntime, type EngineGit } from './runtime.ts';
 import type { SnapshotServices } from './snapshots.ts';
 import { builtInWorkflowsDir, yamlWorkflowSource } from './workflows.ts';
 import { workspacePrecheckPort } from './workspace-precheck.ts';
-import { attachMemory } from './memory-tree.ts';
+import { attachProjectMemory } from './memory-notes.ts';
 import { engineCatalog } from './project-workflows.ts';
 import { userWorkflowTrust } from './user-workflow-trust.ts';
 import { watchedUserWorkflows } from './user-workflows-watch.ts';
@@ -43,6 +43,7 @@ import { sessionWorktreePort } from './worktrees.ts';
 import { selfTestPort } from './self-test.ts';
 import type { StationKeyPort } from './station-key.ts';
 import { ANCHORS_FILE, handlerRegistrars } from './registrars.ts';
+import { summaryGateway } from './session-summary.ts';
 
 export { ANCHORS_FILE, HANDLER_REGISTRARS, handlerRegistrars, registerAppHandlers, type RegistrarDeps } from './registrars.ts';
 
@@ -231,9 +232,9 @@ export function startEngine(opts: EngineOptions): Engine {
     const sessionGit = git?.workspace && wired && checks ? withPrCommand(sessionGitPort({ git: git.git, mutex: git.mutex, gh: git.gh, appVersion }), { trust: wired.trust, cleanSession: checks.cleanSession, origin: (at) => sessionOrigin(git.git, at), startPin: (id) => startPin(db, id), cleanCopy: prCleanCopy(git.git, opts.aidevHome), neverPassEnv: () => diagnostics.secretEnvKeys ?? [] }) : undefined;
     const sessionConfig = wired && checks ? checks.withPrepare(wired) : wired;
     const projectAgents = projectAgentConfig(services, { config, appVersion, onError });
-    const runtime = withWorkflowRoleCheck(createEngineRuntime({ services, home: opts.aidevHome, providers, onError, projectGate, worktrees, sessionGit, sessionConfig, projectAgents, readScope: effectiveReadScope(services, config), ...ports }), services, projectAgents);
+    const runtime = withWorkflowRoleCheck(createEngineRuntime({ services, home: opts.aidevHome, providers, onError, projectGate, worktrees, sessionGit, sessionConfig, projectAgents, readScope: effectiveReadScope(services, config), summary: (at) => summaryGateway({ db, git: git?.git, onError }, at), ...ports }), services, projectAgents);
     decisions.attach(runtime);
-    if (git) attachMemory(runtime, { git: git.git, db, aidevHome: opts.aidevHome, onError });
+    attachProjectMemory(runtime, { services, git: git?.git, aidevHome: opts.aidevHome, onError });
     runtime.review = opts.review ?? withDecideOutput(createReviewPort({ services, decisions: decisions.recorder }), services.db);
     // `.aidev/roles.yaml` đổi `base` của vai trò cấp app → `session.create` lỗi `validation_failed` (AC-12-21, T-12-19).
     if (config) runtime.agents = withProjectRoleCheck(runtime.agents, services, projectRolesReader(services, { config }));
