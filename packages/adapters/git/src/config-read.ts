@@ -8,6 +8,8 @@ import { decodeUtf8 } from './tree-hash.ts';
 import { pathOidAt } from './tree-read.ts';
 
 export const AIDEV_DIR = '.aidev';
+/** File cấu hình của nhóm mà app đọc; cùng tên đuôi `.yml` thì không đọc, chỉ biết là có (T-05-67). */
+const CONFIG_NAMES = ['checks', 'guards', 'policy', 'project', 'roles'] as const;
 /** File cấu hình có lệnh chạy trên máy (check `run` / `setup`, guard `run`, `pr.create`). */
 export const TRUST_FILES = ['.aidev/checks.yaml', '.aidev/guards.yaml', '.aidev/project.yaml'] as const;
 /** Workflow project (F05 R3): `.aidev/workflows/*.yaml`, chỉ file nằm trực tiếp trong thư mục. */
@@ -106,6 +108,12 @@ export async function readConfigTree(git: GitClient, root: string, ref: string):
   const sha = await configCommitOf(git, root, ref);
   if (!sha) return null;
   const files = await listFilesAt(git, root, sha, AIDEV_DIR);
+  // Hỏi thẳng từng file cấu hình: `files` bị cắt ở 500 file, và `.aidev/memory/` đứng trước `project`, `roles`.
+  const listed = new Set(files);
+  for (const path of CONFIG_NAMES.flatMap((n) => [`${AIDEV_DIR}/${n}.yaml`, `${AIDEV_DIR}/${n}.yml`])) {
+    const e = listed.has(path) ? null : await entryAt(git, root, sha, path);
+    if (e && isBlob(e)) files.push(path);
+  }
   // Đọc theo đường dẫn, không dựa vào `files` (bị cắt ở 500 file).
   const trust: FileEntry[] = [];
   for (const path of TRUST_FILES) {

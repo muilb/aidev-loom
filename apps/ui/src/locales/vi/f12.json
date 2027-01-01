@@ -271,6 +271,10 @@
       },
       "uncommitted": "Chưa commit.",
       "uncommittedHint": "{{file}} có thay đổi chưa commit; các thay đổi đó chưa có hiệu lực. Commit vào branch base để áp dụng.",
+      "wrongExtension": {
+        "rename": "{{wrong}} không có hiệu lực vì app chỉ đọc {{file}}. Đổi tên file thành {{file}} rồi commit vào branch base.",
+        "both": "{{wrong}} không có hiệu lực vì app chỉ đọc {{file}}. Chuyển phần còn cần sang {{file}}, xoá {{wrong}} rồi commit vào branch base."
+      },
       "guards": {
         "title": "Guard của project",
         "hint": "Chỉ xem. Khai trong {{file}}; bản ở máy chỉ thêm được guard, không bỏ được guard của nhóm.",

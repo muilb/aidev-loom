@@ -46,6 +46,7 @@ Số rule giữ nguyên (không đánh lại) vì F01, F10, F16 tham chiếu t�
   - Phase 3: file hướng dẫn của mọi vai trò mà workflow dùng (R6d) cũng nằm trong tập này, loại `role`. Màn tin cậy hiện toàn văn, kèm tên vai trò và các bước dùng nó.
   - Phase 3: workflow `source: user` mà bản trên đĩa khác lần app lưu gần nhất cũng phải xem và xác nhận một lần ở màn này (F05 R2b).
 - R3. Chi tiết project: tên hiển thị, branch base mặc định (mặc định: branch mặc định của remote; session dùng `origin/<branch>`, F10 R1), biến env cho phép truyền vào check/agent (chỉ tên biến, không lưu giá trị), override agent theo role (tab Agent), tab Checks (self-test F08), tab Workflows (F05, chỉ đọc).
+  - App chỉ đọc `project.yaml`, `checks.yaml`, `guards.yaml`, `policy.yaml`, `roles.yaml` trong `.aidev/`. Có file cùng tên đuôi `.yml` ở commit cấu hình hay chưa commit → tab dùng file đó và hộp Session mới báo file `.yml` không có hiệu lực và cách sửa. Chỉ báo, không chặn tạo session.
 - R3b. Tab Memory của project (F15): bật/tắt memory; mức mặc định (`lean` / `standard` / `deep`), chiến lược `active` / `shadow`, consolidator, holdout (ghi đè `.aidev/memory.yaml`, F15 R14); nguồn `wiki` trên máy (F15 R6); chi phí memory 30 ngày (F15 R49); mở màn Memory. Cảnh báo khi `CLAUDE.md` / `AGENTS.md` > 8 KB (F15 R1). Ghi đè lưu trên máy ở khoá `memory` của cài đặt project (`project.update.settings.memory`, merge-patch: khoá `null` = bỏ ghi đè đó, `memory: null` = bỏ hết; vắng = theo `.aidev/memory.yaml`); cấu hình đã gộp và cỡ hai file lõi ở commit cấu hình đọc qua `memory.config({projectId})` (F15 §6).
 - R3c. **Danh tính trong nhóm**: hiện namespace `<user>` (đổi được, slug ≤ 20 ký tự) và danh tính git đang dùng cho commit (chỉ xem; sửa bằng `git config`). Thiếu danh tính → cảnh báo đỏ.
 - R3d. **Repo lớn**: `sparse` (danh sách thư mục cone mode, F10 R1d); dung lượng worktree của project và thư mục cache dùng chung (F08 R1b); thời gian tạo worktree gần nhất; nút "Dọn worktree" và "Dọn branch trên remote" (F10 R9, chỉ namespace của mình).
@@ -236,6 +237,7 @@ Nhóm **Chung** của Settings (ngôn ngữ, theme, nhãn icon, hành vi đóng 
 - AC-12-51 (INV-04): Sửa file hướng dẫn khi session đang chạy, rồi dừng và chạy tiếp → session vẫn dùng nội dung cũ.
 - AC-12-52: File có `{{session.title}}` và dòng bắt đầu bằng `/plan` → agent nhận nguyên văn, không thay chữ, không chạy lệnh.
 - AC-12-53: Vai trò không khai `instructions` → prompt và snapshot giống hệt trước khi có mục này.
+- AC-12-54 (R3): Repo chỉ có `.aidev/guards.yml` → tab Bảo mật báo file này không có hiệu lực, cần đổi tên thành `guards.yaml`; có cả hai đuôi → báo chuyển phần còn cần sang `guards.yaml` rồi xoá `guards.yml`. `project`, `checks`, `policy`, `roles` cũng vậy ở tab của chúng. Hộp Session mới báo đủ mọi file như vậy, và vẫn tạo được session.
 
 ## 8. Câu hỏi mở
 - (Để sau) Mức cô lập theo từng project: phase 5, khi có mức B/C.

@@ -5,6 +5,7 @@ import type { ProjectConfigOutput } from '@aidev/contracts';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { GUARDS_FILE, POLICY_FILE, fileState } from './security-model.ts';
+import { WrongExtension } from './WrongExtension.tsx';
 
 /** Cảnh báo file `.aidev/` có thay đổi chưa commit (AC-12-13); dùng chung với tab Ràng buộc nhóm. */
 export function Uncommitted({ files, path }: { files: ProjectConfigOutput['files']; path: string }) {
@@ -79,12 +80,14 @@ export function ProjectRules({ config: { guards, files } }: { config: ProjectCon
         <h3 id={`${id}-guards`}>{t('projects.security.guards.title')}</h3>
         <p className="pj-hint">{t('projects.security.guards.hint', { file: GUARDS_FILE })}</p>
         <Uncommitted files={files} path={GUARDS_FILE} />
+        <WrongExtension files={files} path={GUARDS_FILE} />
         <ProjectGuardList guards={guards} />
       </section>
       <section className="sh-card" aria-labelledby={`${id}-policy`}>
         <h3 id={`${id}-policy`}>{t('projects.security.policy.title')}</h3>
         <p>{t(`projects.security.policy.${fileState(files, POLICY_FILE) === 'absent' ? 'absent' : 'present'}`, { file: POLICY_FILE })}</p>
         <Uncommitted files={files} path={POLICY_FILE} />
+        <WrongExtension files={files} path={POLICY_FILE} />
         <p className="pj-hint">{t('projects.security.policy.hint')}</p>
       </section>
     </>

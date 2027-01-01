@@ -22,6 +22,7 @@ import type { BackgroundCreate } from './pending.ts';
 import { ParamsForm, rawParams, useParamValues, validParams, visibleParamErrors } from './params.tsx';
 import { PreviewPanel } from './PreviewPanel.tsx';
 import { RequestAttachmentArea } from './RequestAttachmentArea.tsx';
+import { WrongExtensions } from '../../screens/projects/WrongExtension.tsx';
 import { WorkflowTrustPanel, type WorkflowTrustTarget } from '../../screens/workflows/trust/WorkflowTrustPanel.tsx';
 import './new-session.css';
 
@@ -140,6 +141,7 @@ function NewSessionForm({ projectId: projectProp, projectLocked, workflowId: wor
       <div className="ns-body">
         <div className="ns-col">
           <ProjectSelect id={`${ids}-project`} value={d.projectId} projects={d.projectItems} locked={projectLocked} onChange={d.setProjectId} />
+          {d.projectId !== null && <WrongExtensions projectId={d.projectId} />}
           {mode !== 'none' && (
             <RequestAttachmentArea request={attachments} chatFiles={chatFiles} tokensLeft={budget.value?.tokens ?? preview.data?.budget.tokens}>
               <RequestField id={`${ids}-request`} mode={mode} label={wf?.input.label} value={request} onChange={setRequest} isChat={isChat} error={requestError} history={history} projectId={d.projectId} onSubmit={submit} />

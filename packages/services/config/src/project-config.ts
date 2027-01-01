@@ -7,10 +7,13 @@ import {
   ApiFailure, apiError, type ConfigFileError, GuardDefSchema, type GuardDef, type ProjectConfigOutput, type RoleDefinition,
   type PrConfig, ROLES_YAML_MAX, RolesYamlSchema, checkSchemaVersion, resolvePrHost, rolesFromYaml,
 } from '@aidev/contracts';
-import { type ConfigDoc, type ConfigGitPort, configRef, GUARDS_YAML } from '@aidev/service-config-trust';
-import { type TeamConfigProblem, type TeamProjectRef, readTeamConstraints, readTeamDoc } from './team.ts';
+import { type ConfigDoc, type ConfigGitPort, configRef, CHECKS_YAML, GUARDS_YAML } from '@aidev/service-config-trust';
+import { POLICY_YAML } from './checks-policy.ts';
+import { PROJECT_YAML, type TeamConfigProblem, type TeamProjectRef, readTeamConstraints, readTeamDoc } from './team.ts';
 
 export const ROLES_YAML = '.aidev/roles.yaml';
+/** File cấu hình, kèm bản đuôi `.yml` không có hiệu lực (F12 R3): luôn đứng đầu `files`, không bị cắt ở `MAX_FILES`. */
+const CONFIG_FILES = new Set([PROJECT_YAML, CHECKS_YAML, GUARDS_YAML, POLICY_YAML, ROLES_YAML].flatMap((p) => [p, p.replace(/\.yaml$/, '.yml')]));
 const MAX_ERRORS = 100;
 const MAX_FILES = 100;
 
@@ -146,7 +149,8 @@ async function configFiles(git: ConfigGitPort, project: TeamProjectRef): Promise
   const committed = snap?.files ?? [];
   const pending = snap ? ((await git.uncommitted(project.path, snap.configSha, '.aidev')) ?? []) : [];
   const keep = (p: string) => !p.startsWith('.aidev/memory/') && p.length <= 260;
-  const paths = [...new Set([...committed, ...pending])].filter(keep).sort();
+  const all = [...new Set([...committed, ...pending])].filter(keep).sort();
+  const paths = [...all.filter((p) => CONFIG_FILES.has(p)), ...all.filter((p) => !CONFIG_FILES.has(p))];
   const dirty = new Set(pending);
   return paths.slice(0, MAX_FILES).map((path) => ({ path, uncommitted: dirty.has(path) }));
 }

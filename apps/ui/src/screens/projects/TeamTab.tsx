@@ -6,6 +6,7 @@ import { toApiError } from '../../engine/transport.ts';
 import { useProjectConfig } from './hooks.ts';
 import { Uncommitted } from './ProjectRules.tsx';
 import { PROJECT_FILE } from './security-model.ts';
+import { WrongExtension } from './WrongExtension.tsx';
 
 type Item = keyof TeamConstraints['source'];
 
@@ -48,6 +49,7 @@ function Constraints({ project, config }: { project: Project; config: ProjectCon
         </p>
       )}
       <Uncommitted files={config.files} path={PROJECT_FILE} />
+      <WrongExtension files={config.files} path={PROJECT_FILE} />
       {items.length === 0 ? (
         !teamUnknown && <p>{t('projects.team.empty')}</p>
       ) : (

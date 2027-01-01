@@ -22,7 +22,7 @@ async function changedFiles(git: GitClient, root: string, sha: string, dir: stri
   return staged.some((p) => twice.has(p)) ? names(sha) : [...staged, ...edited];
 }
 
-/** Đường dẫn `/` từ gốc repo, sắp xếp, tối đa 500. `sha` lạ / không phải repo → null. */
+/** Đường dẫn `/` từ gốc repo, sắp xếp, tối đa 500 (quá thì giữ file nông trước: `.aidev/project.yml` trước `.aidev/memory/…`). `sha` lạ / không phải repo → null. */
 export async function uncommittedFiles(git: GitClient, root: string, sha: string, dir: string): Promise<string[] | null> {
   if (sha.startsWith('-') || dir.startsWith('-')) return null;
   const [changed, others] = await Promise.all([
@@ -31,5 +31,6 @@ export async function uncommittedFiles(git: GitClient, root: string, sha: string
   ]);
   if (changed === null || others.exitCode !== 0) return null;
   const all = new Set([...changed, ...others.stdout.split('\0')].filter((p) => p !== ''));
-  return [...all].sort().slice(0, MAX_FILES);
+  const depth = (p: string) => p.split('/').length;
+  return [...all].sort().sort((a, b) => depth(a) - depth(b)).slice(0, MAX_FILES).sort();
 }

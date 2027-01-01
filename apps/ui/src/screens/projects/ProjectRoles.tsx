@@ -7,6 +7,7 @@ import { visibleName } from '../sessions/common/visibleText.ts';
 import { Uncommitted } from './ProjectRules.tsx';
 import { ROLES_FILE } from './roles-model.ts';
 import { fileState } from './security-model.ts';
+import { WrongExtension } from './WrongExtension.tsx';
 
 function RoleRow({ role }: { role: RoleListItem }) {
   const { t, i18n } = useTranslation('f12');
@@ -63,6 +64,7 @@ export function ProjectRoles({ list, files }: { list: RolesListOutput; files: Pr
   return (
     <>
       <Uncommitted files={uncommitted ? [{ path: ROLES_FILE, uncommitted }] : []} path={ROLES_FILE} />
+      <WrongExtension files={files} path={ROLES_FILE} />
       {items.length === 0 ? (
         <p>{t('projects.agent.roles.empty')}</p>
       ) : (

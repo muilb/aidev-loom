@@ -13,6 +13,7 @@ import { blockReason, type BlockInput } from '../src/dialogs/new-session/model.t
 import { EngineProvider } from '../src/engine/EngineProvider.tsx';
 import { createQueryClient } from '../src/engine/query-client.ts';
 import { createI18n } from '../src/i18n/i18n.ts';
+import { createFakeProjectConfig, type FakeConfigSeed } from '../src/screens/projects/fake-config.ts';
 import { FAKE_PROJECT_IDS, createFakeProjects, defaultFakeProjects, fakeProject } from '../src/screens/projects/fake.ts';
 import { createFakeAgents } from '../src/screens/settings/fake-agents.ts';
 import { createFakeSettings } from '../src/screens/settings/fake.ts';
@@ -27,6 +28,7 @@ const WEB = FAKE_PROJECT_IDS.webShop;
 interface Opts extends FakeNewSessionOptions {
   project?: Partial<Project>;
   projectId?: string | null;
+  config?: FakeConfigSeed;
   workflowId?: string;
   createError?: ApiError;
 }
@@ -35,7 +37,7 @@ async function open(opts: Opts = {}) {
   const items = defaultFakeProjects().map((p) => (p.id === WEB ? fakeProject({ ...p, ...opts.project }) : p));
   const projects = createFakeProjects(items);
   const ns = createFakeNewSession({ workflows: [FAKE_CHAT_WORKFLOW, FAKE_IMPLEMENT_WORKFLOW], ...opts });
-  const handlers = { ...createFakeSettings().handlers, ...projects.handlers, ...ns.handlers };
+  const handlers = { ...createFakeSettings().handlers, ...projects.handlers, ...createFakeProjectConfig(opts.config).handlers, ...ns.handlers };
   if (opts.createError) {
     const err = opts.createError;
     handlers['session.create'] = () => {
@@ -65,6 +67,27 @@ const start = () => screen.getByRole('button', { name: /Bắt đầu/ });
 const enabled = () => waitFor(() => expect(start().getAttribute('aria-disabled')).toBe('false'));
 const disabled = () => expect(start().getAttribute('aria-disabled')).toBe('true');
 const baseBox = () => within(screen.getByRole('group', { name: 'Base' }));
+
+describe('File cấu hình đuôi .yml ở hộp Session mới (T-05-67)', () => {
+  it('AC-12-54: báo đủ mọi file `.yml` không có hiệu lực, vẫn tạo được session', async () => {
+    const names = ['checks.yml', 'guards.yml', 'policy.yml', 'project.yml', 'roles.yml', 'checks.yaml'];
+    const env = await open({ config: { files: names.map((n) => ({ path: `.aidev/${n}`, uncommitted: false })) } });
+    const found = () => screen.getAllByRole('note').map((n) => n.textContent ?? '').filter((x) => x.includes('không có hiệu lực vì app chỉ đọc'));
+    await waitFor(() => expect(found()).toHaveLength(5));
+    expect(found().map((x) => x.split(' ')[0])).toEqual(['.aidev/project.yml', '.aidev/checks.yml', '.aidev/guards.yml', '.aidev/policy.yml', '.aidev/roles.yml']);
+    expect(found()[1]).toContain('xoá .aidev/checks.yml');
+    await enabled();
+    await env.user.click(start());
+    await waitFor(() => expect(env.calls('session.create')).toHaveLength(1));
+  });
+
+  it('không có file `.yml` → không báo', async () => {
+    const env = await open({ config: { files: [{ path: '.aidev/guards.yaml', uncommitted: false }] } });
+    await waitFor(() => expect(env.calls('project.config')).toHaveLength(1));
+    await enabled();
+    expect(screen.queryByText(/app chỉ đọc/)).toBeNull();
+  });
+});
 
 describe('Base trong Xem trước (F02 R6, R7)', () => {
   it('AC-02-12 (UI): mặc định hiện `origin/main @ <sha>` + tuổi lần fetch, không gửi `base`', async () => {

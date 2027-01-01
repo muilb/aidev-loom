@@ -15,9 +15,11 @@ import { ChecksDraft } from './checks-draft/ChecksDraft.tsx';
 import { CacheSettings, CheckOptions } from './checks-draft/CheckSettings.tsx';
 import { RunResults, StopRun } from './checks-draft/RunParts.tsx';
 import { NextSteps } from './checks-draft/SaveSteps.tsx';
+import { useProjectConfig } from './hooks.ts';
 import type { ProjectTab } from './model.ts';
+import { CHECKS_FILE } from './security-model.ts';
+import { WrongExtension } from './WrongExtension.tsx';
 
-const CHECKS_FILE = '.aidev/checks.yaml';
 const short = (sha: string) => sha.slice(0, 7);
 
 function CheckTable({ checks }: { checks: readonly CheckDef[] }) {
@@ -142,6 +144,7 @@ export function ChecksTab({ project, onTabChange }: { project: Project; onTabCha
   const { t } = useTranslation('f12');
   const engine = useEngine();
   const input = { projectId: project.id };
+  const { data: config } = useProjectConfig(project.id);
   const [saved, setSaved] = useState(false);
   // `checks.yaml` đổi ngoài app (commit mới, Fetch lại) → đọc lại mỗi lần mở tab.
   const q = useQuery({ queryKey: ['project.checks', input], queryFn: () => engine.call('project.checks', input), staleTime: 0 });
@@ -160,6 +163,7 @@ export function ChecksTab({ project, onTabChange }: { project: Project; onTabCha
   return (
     <div className="pj-cards">
       <SelfTestCard project={project} checks={data.checks} configSha={data.configSha} onTabChange={onTabChange}>
+        <WrongExtension files={config?.files} path={CHECKS_FILE} />
         {data.problem !== null && (
           <div className="pj-warn" role="note">
             <p>{t(`projects.checks.problem.${data.problem}`, { file: CHECKS_FILE })}</p>
