@@ -3,7 +3,10 @@ import type { ApiErrorCode, ApiInput, CommandName, Project } from '@aidev/contra
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect } from 'react';
 import { useEngine } from '../../engine/EngineProvider.tsx';
+import { reread } from '../../engine/reread.ts';
 import { toApiError } from '../../engine/transport.ts';
+import { useScreenId, useShell } from '../../shell/context.tsx';
+import { useCoalescedTopic } from '../../shell/status/useCoalescedTopic.ts';
 import { useScreenReturn } from '../../shell/useScreenReturn.ts';
 import { type DiskUsageLoad, type DiskUsageView, diskUsagePollMs, diskUsageView } from './disk-usage-model.ts';
 
@@ -37,7 +40,6 @@ const PROJECT_KEYS = ['projects.list', 'projects.health', 'session.tree'] as con
 /** Đọc từ cấu hình project: màn tin cậy, ràng buộc nhóm, vai trò và agent được chọn (F12 R7), cấu hình memory (R3b). */
 const CONFIG_KEYS = ['project.trustInfo', 'project.config', 'roles.list', 'agents.resolve', 'memory.config'] as const;
 
-/**
 /**
  * Lệnh thêm hay tin cậy project xong khi danh sách project đã mới, phần còn lại đọc lại sau: `agents.resolve` có thể phải mở tiến trình của agent
  * để đọc danh sách model, mất hàng chục giây ở máy chậm (T-05-63).
@@ -140,6 +142,22 @@ export function useFreshProject(project: Project): { project: Project; health: H
     project: item === undefined ? project : { ...project, health: item.health, trust: item.trust },
     health: { reading: q.isFetching, readAt: item === undefined ? null : q.dataUpdatedAt, errorCode: q.isError ? toApiError(q.error).code : null },
   };
+}
+
+/** Tin về session tới dồn dập khi session đang chạy: đọc lại danh sách project không quá một lần mỗi chừng này. */
+export const LIST_REREAD_MS = 3_000;
+
+/**
+ * Engine hỏi branch mặc định của remote ngầm phía sau, sau khi tạo session (F12 R3, T-12-69), và không báo riêng khi có câu trả lời. Nên chỉ
+ * với project còn chờ, và chỉ khi màn đang hiện: đọc lại danh sách lúc mở hay quay lại, và mỗi khi session của project này có tin mới.
+ */
+export function useLateBaseNotice({ id, baseUnconfirmed }: Project): void {
+  const qc = useQueryClient();
+  const waiting = useShell().activeScreen === useScreenId() && baseUnconfirmed === true;
+  const news = useCoalescedTopic('sessions', 0, (n: number, e) => (waiting && e.projectId === id ? n + 1 : n), LIST_REREAD_MS);
+  useEffect(() => {
+    if (waiting) void reread(qc, ['projects.list', {}]);
+  }, [qc, id, news, waiting]);
 }
 
 /**

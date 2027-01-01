@@ -14,7 +14,7 @@ const orNull = <T>(schema: { safeParse(v: unknown): { success: true; data: T } |
  * Địa chỉ remote và tên quá dài thì cắt chứ không bỏ: bỏ thì màn hình báo sai là repo không có remote, hay thiếu danh tính. Tên branch thì bỏ,
  * vì cắt ra tên của một branch khác. `settings` đã được đọc từng khoá theo khuôn của nó.
  */
-export const fitProject = (p: Project): Project => ({
+export const fitProject = ({ suggestedBase, ...p }: Project): Project => ({
   ...p,
   name: orNull(name, cut(p.name, 200)) ?? p.id,
   createdAt: orNull(createdAt, p.createdAt) ?? 0,
@@ -22,4 +22,5 @@ export const fitProject = (p: Project): Project => ({
   baseBranch: orNull(baseBranch, p.baseBranch),
   lastFetchAt: orNull(lastFetchAt, p.lastFetchAt),
   identity: orNull(identity, p.identity && { ...p.identity, name: cut(p.identity.name, 200) }),
+  ...(orNull(baseBranch, suggestedBase) === null ? {} : { suggestedBase }),
 });

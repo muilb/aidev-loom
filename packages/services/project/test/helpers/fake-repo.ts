@@ -8,6 +8,8 @@ export interface FakeRepo extends RepoInspector {
   repos: Map<string, OkInspection>;
   fetchOk: boolean;
   fetches: { root: string; branch: string }[];
+  /** Số lần hỏi lại branch mặc định của `origin`. */
+  asked: number;
   add(root: string, over?: Partial<OkInspection>): OkInspection;
 }
 
@@ -17,6 +19,7 @@ export function fakeRepo(): FakeRepo {
     repos,
     fetchOk: true,
     fetches: [],
+    asked: 0,
     add(root, over = {}) {
       const r: OkInspection = {
         kind: 'ok', root: path.resolve(root), hasCommit: true, identity: { name: 'Dev', email: 'dev@example.invalid' },
@@ -39,6 +42,11 @@ export function fakeRepo(): FakeRepo {
     },
     async remote(root) {
       return repos.get(path.resolve(root).toLowerCase())?.remote ?? null;
+    },
+    async remoteDefault(root) {
+      fake.asked++;
+      const r = repos.get(path.resolve(root).toLowerCase());
+      return { reachable: r?.remoteReachable ?? false, branch: r?.remoteReachable ? r.remoteDefaultBranch : null };
     },
     async identity(root): Promise<GitIdentity | null> {
       return repos.get(path.resolve(root).toLowerCase())?.identity ?? null;
