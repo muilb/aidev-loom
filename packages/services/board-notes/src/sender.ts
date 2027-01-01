@@ -44,7 +44,7 @@ const WATCHED = new Set(['memory_noted', 'board_card_claimed']);
 const toInput = (n: MemoryNote, to: { cardId: string | null; sprintId: string }): StationNoteCommandInput<'note.add'> =>
   ({ noteId: n.id, ...to, origin: n.origin, content: n.content, stop: n.stop, commit: n.source.commit, prUrl: n.source.prUrl });
 
-export function createNoteSender(services: Pick<KernelRouter['services'], 'db' | 'now' | 'bus'>, ports: NotePorts) {
+export function createNoteSender(services: Pick<KernelRouter['services'], 'db' | 'now' | 'bus' | 'events'>, ports: NotePorts) {
   const { notes } = ports;
   /** Giữa lúc xếp hàng và lúc gửi có thể lâu: project đã bỏ ghép, ghi nhớ đã chốt hay bỏ, hoặc project đã tắt ghi nhớ (chỉ chặn phần tự gửi). */
   async function allowed(noteId: string): Promise<boolean> {
@@ -56,7 +56,11 @@ export function createNoteSender(services: Pick<KernelRouter['services'], 'db' |
   }
   const outbox = createNoteOutbox(services, {
     allowed, send: ports.send, onChange: ports.onChange,
-    onSent: (id) => notes.sent(id),
+    onSent(id) {
+      const actor = notes.autoSend(id) === 'ok' ? 'system' : 'user';
+      notes.sent(id);
+      services.events.transact((emit) => emit({ type: 'board_notes_sent', actor, payload: { count: 1 } }));
+    },
     onRefused: (id, code) => notes.refused(id, REFUSED.has(code) ? code : 'refused'),
   });
   const sessionOf = (n: MemoryNote): NoteSession => (n.source.sessionId === null ? NO_SESSION : ports.session(n.source.sessionId));

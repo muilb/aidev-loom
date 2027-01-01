@@ -131,6 +131,7 @@ it('F13 R1: các event audit có trong danh sách đóng và không nhận nội
     board_station_changed: { change: 'cert_confirmed', fingerprint: HASH },
     board_drafts_sent: { projectId: c.projectId, source: { kind: 'file', hash: HASH }, items: [[0, id(30)]] },
     board_draft_created: { ...c, source: { kind: 'chat', sessionId: id(20), stepRunId: id(21), turn: 2 }, index: 0, commandId: id(30), number: 21 },
+    board_notes_sent: { count: 1 },
     board_lessons_chosen: { sprintId: id(40), chosen: 2, dropped: 1 },
   };
   expect(Object.keys(BOARD_EVENT_PAYLOAD_SCHEMAS).sort()).toEqual(Object.keys(valid).sort());

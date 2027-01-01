@@ -116,7 +116,7 @@ describe('lệnh, query và event (§6)', () => {
 
   it('event chỉ có mã và số đếm; hai event của cách cũ không còn', () => {
     const valid = (type: string, payload: unknown) => domainEventPayloadSchema(type as Parameters<typeof domainEventPayloadSchema>[0])?.safeParse(payload).success;
-    expect([valid('memory_noted', { count: 2, by: 'agent' }), valid('memory_lessons_chosen', { chosen: 1, dropped: 2 }), valid('memory_committed', { sha: 'c'.repeat(40), entryIds: ['auth'], batchId: ID })]).toEqual([true, true, true]);
+    expect([valid('memory_noted', { count: 2, by: 'agent', sawLessons: true }), valid('memory_lessons_chosen', { chosen: 1, dropped: 2 }), valid('memory_committed', { sha: 'c'.repeat(40), entryIds: ['auth'], batchId: ID })]).toEqual([true, true, true]);
     expect([valid('memory_noted', { count: 1, by: 'agent', title: 'x' }), valid('memory_lessons_chosen', { chosen: 1, dropped: 0, titles: ['x'] })]).toEqual([false, false]);
     expect(DOMAIN_EVENT_TYPES.filter((t) => t.startsWith('memory_'))).toEqual(['memory_noted', 'memory_lessons_chosen', 'memory_committed', 'memory_consolidate_skipped']);
   });

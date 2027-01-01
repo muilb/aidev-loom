@@ -26,7 +26,7 @@ function setup(o: { notes?: [MemoryNote, string | null][]; session?: NoteSession
     input_json TEXT NOT NULL, created_at INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0, last_error TEXT);`);
   const all = new Map((o.notes ?? []).map(([n, auto]) => [n.id, { n, auto }]));
   const sent: StationNoteCommandInput<'note.add'>[] = [];
-  const sender = createNoteSender({ db, now: () => Date.now(), bus: router.services.bus }, {
+  const sender = createNoteSender({ db, now: () => Date.now(), bus: router.services.bus, events: router.services.events }, {
     notes: {
       find: (x) => all.get(x)?.n ?? (x === id(1) ? made(1) : undefined),
       sendable: (onStation) => [...all.values()].filter(({ n, auto }) => auto === 'ok' && n.onStation === onStation).map(({ n }) => n),
@@ -45,7 +45,8 @@ function setup(o: { notes?: [MemoryNote, string | null][]; session?: NoteSession
     if (old) old.n.source.prUrl = PR;
   };
   const set = (n: number, over: Partial<MemoryNote>) => void Object.assign(all.get(id(n))?.n ?? {}, over);
-  return { sender, sent, emit, link, set, o, hold: (n: number) => sender.hold(all.get(id(n))?.n ?? made(n)), run: () => vi.advanceTimersByTimeAsync(0) };
+  const events = () => db.prepare("SELECT actor, payload_json AS p FROM events WHERE type = 'board_notes_sent' ORDER BY id").all<{ actor: string; p: string }>().map((e) => [e.actor, JSON.parse(e.p)]);
+  return { sender, sent, events, emit, link, set, o, hold: (n: number) => sender.hold(all.get(id(n))?.n ?? made(n)), run: () => vi.advanceTimersByTimeAsync(0) };
 }
 
 it('AC-17-64: mở app thì gửi nốt ghi nhớ đủ điều kiện; đang chờ thì nói đang chờ, lên rồi thì không nói gì', async () => {
@@ -53,7 +54,7 @@ it('AC-17-64: mở app thì gửi nốt ghi nhớ đủ điều kiện; đang ch
   expect([t.hold(1), t.hold(2)]).toEqual(['queued', 'repo']);
   await t.run();
   expect(t.sent.map((n) => [n.noteId, n.sprintId, n.cardId])).toEqual([[id(1), SPRINT, CARD]]);
-  expect([t.hold(1), t.hold(2)]).toEqual([undefined, 'repo']);
+  expect([t.hold(1), t.hold(2), t.events()]).toEqual([undefined, 'repo', [['system', { count: 1 }]]]);
 });
 
 it.each<[string | null, string]>([
