@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { type Db, openDb } from '@aidev/adapter-store';
 import { listDevices, openStationStore, renewEpoch } from '@aidev/station-board';
-import { requireHome, stationDbFile } from '../setup/home.ts';
-import { stampOf } from './snapshot.ts';
+import { readBackupDir, requireHome, stationDbFile } from '../setup/home.ts';
+import { openWithCopy, stampOf, type UpgradeReport } from './snapshot.ts';
 
 export class NotABackupError extends Error {
   constructor(file: string, cause?: unknown) {
@@ -49,7 +49,7 @@ export interface Restored {
 }
 
 /** Trạm phải đang dừng; bên gọi giữ khoá của trạm. */
-export function restoreBackup(dir: string, source: string, now: number): Restored {
+export function restoreBackup(dir: string, source: string, now: number, onUpgrade: UpgradeReport = () => undefined): Restored {
   requireHome(dir);
   const live = stationDbFile(dir);
   const next = `${live}.restoring`;
@@ -68,7 +68,7 @@ export function restoreBackup(dir: string, source: string, now: number): Restore
   const restored = openStationStore(next, now);
   let toInviteAgain: string[] | null = null;
   try {
-    const current = fs.existsSync(live) ? openStationStore(live, now) : undefined;
+    const current = fs.existsSync(live) ? openWithCopy(live, readBackupDir(dir), now, onUpgrade) : undefined;
     try {
       toInviteAgain = current ? carryAccess(current, restored) : null;
     } finally {

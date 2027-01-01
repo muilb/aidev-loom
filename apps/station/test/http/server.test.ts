@@ -63,7 +63,7 @@ it('AC-17-20: đọc được dấu nhận dạng bằng một kết nối khôn
 
   const { status, json } = await call(port, { path: '/v1/hello', headers: {} });
   expect(status).toBe(200);
-  expect(StationHelloSchema.parse(json)).toEqual({ protocol: STATION_PROTOCOL, name: 'Trạm thử', version: '1.2.3' });
+  expect(StationHelloSchema.parse(json)).toEqual({ protocol: STATION_PROTOCOL, name: 'Trạm thử', version: '1.2.3', features: ['notes'] });
 });
 
 it('AC-17-20: ghim chứng chỉ khác → bị từ chối lúc bắt tay, trạm không nhận được yêu cầu nào', async () => {

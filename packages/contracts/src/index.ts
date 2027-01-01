@@ -98,6 +98,7 @@ export * from './board/suggest.ts';
 export * from './board/suggest-message.ts';
 export * from './board/station-view.ts';
 export * from './board/station-api.ts';
+export * from './board/station-notes.ts';
 export * from './board/settings.ts';
 export * from './board/repo-url.ts';
 export * from './board/events.ts';

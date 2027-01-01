@@ -32,7 +32,10 @@ export const STATION_PATHS = {
 } as const;
 
 /** `hello` không kín: trạm bản mới có thêm trường thì app cũ vẫn đọc được phiên bản để nói rõ bên nào cần cập nhật (R33). */
-export const StationHelloSchema = z.object({ protocol: z.number().int().positive(), name: StationNameSchema, version: z.string().min(1).max(64) });
+export const StationHelloSchema = z.object({ protocol: z.number().int().positive(), name: StationNameSchema, version: z.string().min(1).max(64),
+  /** Phần trạm có thêm mà không đổi phiên bản kết nối (`STATION_NOTES_FEATURE`). Vắng = trạm cũ. */
+  features: z.array(z.string().max(40)).max(50).optional(),
+});
 export type StationHello = z.infer<typeof StationHelloSchema>;
 /** Bên cần cập nhật khi lệch phiên bản; `null` = khớp. */
 export function outdatedSide(stationProtocol: number, appProtocol: number = STATION_PROTOCOL): 'app' | 'station' | null {
