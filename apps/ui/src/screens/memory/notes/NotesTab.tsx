@@ -1,7 +1,7 @@
 // Tab "Ghi nhớ tạm" của màn Memory (F15 R37, R38, R56; T-15-39): ghi nhớ của máy này theo trạng thái, "Đưa lên trạm", và "Chọn bài học" không cần
 // trạm hay sprint.
 import { MEMORY_NOTE_LIMITS, MEMORY_NOTE_STATES, type MemoryNote } from '@aidev/contracts';
-import { useEffect, useId, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { useEffect, useId, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import { useTranslation } from 'react-i18next';
 import { choose, draftToFill, NEW_NOTE, mergedNotes, mergeInto, mergeTargets, pickState, review, startPick, unmerge, type LessonEdits, type Pick, type PickNote } from '../../../components/notes/lesson-pick.ts';
 import { GroupAsk, GroupList } from '../../../components/notes/GroupNotes.tsx';
@@ -110,6 +110,13 @@ function useTabDrafts(projectId: string, commands: ReturnType<typeof useNoteComm
   });
 }
 
+/** Mở ghi nhớ vừa thêm. Đang gõ tiếp thì con trỏ ở nguyên ô; đã sang chỗ khác thì không kéo về. */
+const showAdded = (box: RefObject<HTMLDivElement | null>, setOpenId: Dispatch<SetStateAction<string | null>>, focusDetail: ReturnType<typeof useFocusPane>) => (id: string) => {
+  const part = typingIn(box.current);
+  setOpenId((old) => (old === NEW_NOTE ? id : old));
+  if (part !== null) focusDetail(id, part);
+};
+
 /** Ghi nhớ tải thêm hay vừa có sau lúc mở màn: lấy bản đầu tiên thấy được làm mốc. */
 function useSeen(notes: readonly MemoryNote[] | undefined, setPick: Dispatch<SetStateAction<Pick | null>>) {
   useEffect(() => {
@@ -140,11 +147,7 @@ export function NotesTab({ projectId }: { projectId: string }) {
   const state = pick && pickState(pick, notes, edits);
   const focusDetail = useFocusPane(box, openId === GROUPS ? GROUPS : item ? item.note.id : null);
   useFocusStep(step.at, box);
-  const added = (id: string) => {
-    const part = typingIn(box.current); // đang gõ tiếp thì con trỏ ở nguyên ô; đã sang chỗ khác thì không kéo về
-    setOpenId((old) => (old === NEW_NOTE ? id : old));
-    if (part !== null) focusDetail(id, part);
-  };
+  const added = showAdded(box, setOpenId, focusDetail);
   const editing = useTabDrafts(projectId, commands, setPick, added);
   const adding = openId === NEW_NOTE && filter === 'open' && !choosing ? editing.drafts[NEW_NOTE] : undefined;
   /** Đang gõ dở thì mở lại đúng chỗ đó. */
