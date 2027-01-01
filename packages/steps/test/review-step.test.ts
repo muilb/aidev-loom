@@ -154,6 +154,24 @@ describe('bước review (T-07-09)', () => {
     expect(quota.fallbacks).toEqual(['soat#2']);
   });
 
+  it('AC-07-29: hết giờ, mất mạng, tiến trình AI chết giữa lượt → chạy lại được chính bước review; không khởi động được → `config_error`, dù cùng câu lỗi', async () => {
+    const say = 'Claude Code process exited with code 1';
+    const lost: AgentTurnResult = { ok: false, code: 'internal', message: say, agent: null };
+    const at = async (...results: AgentTurnResult[]) => {
+      const r = await setup({ results }).run();
+      return r.status === 'failed' ? [r.reason, r.cutOff ?? false] : [r.status];
+    };
+    expect(await at(err('timeout'))).toEqual(['step_failed', 'timeout']);
+    expect(await at(err('transient'), err('transient'))).toEqual(['step_failed', 'network']);
+    expect(await at({ ...lost, died: true })).toEqual(['step_failed', 'died']);
+    expect(await at(lost)).toEqual(['config_error', false]);
+    expect(await at(err('aborted'))).toEqual(['step_failed', false]);
+    expect(await at(err('auth'))).toEqual(['provider_auth', false]);
+    expect(await at(err('budget_exceeded'))).toEqual(['budget_exceeded', false]);
+    expect(await at(err('max_turns'))).toEqual(['max_turns', false]);
+    expect(await at(err('schema'), err('schema'))).toEqual(['review_invalid', false]);
+  });
+
   it('AC-07-16: cảnh báo ngữ cảnh ghi ở lượt đầu của reviewer đầu, có trần; output ghi ngữ cảnh đã dùng', async () => {
     const files = (dropped: string[]) => ({ files: () => Promise.resolve({ files: [{ path: 'config/a.yaml', text: 'a', chars: 1 }], dropped }) });
     const config = { reviewers: [{}, {}], context: [{ files: ['config/**'] }] };

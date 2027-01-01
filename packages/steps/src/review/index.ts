@@ -4,9 +4,9 @@ import {
   REDACTED, redactSecrets, REVIEW_LIMITS, REVIEWER_REPLY_JSON_SCHEMA, ReviewerReplySchema, ReviewStepWithSchema, reviewerKey,
   type AgentChoice, type JSONSchema, type ReviewerReply, type ReviewStepOutput, type ReviewStepWith, type StepRunReason,
 } from '@aidev/contracts';
-import type { AgentTurnRequest, StepContext, StepResult, StepType } from '@aidev/kernel';
+import type { AgentTurnRequest, AgentTurnResult, StepContext, StepResult, StepType } from '@aidev/kernel';
 import { compactNote } from '../agent/compact.ts';
-import { runTurnWithRetry } from '../agent/errors.ts';
+import { cutOffOf, runTurnWithRetry } from '../agent/errors.ts';
 import { AGENT_DEFAULTS, failReason } from '../agent/index.ts';
 import { checkOutput, clipIssues, retryRequest } from '../agent/output.ts';
 import { systemAppendFor } from '../agent/prompt.ts';
@@ -69,6 +69,14 @@ async function prepare(ctx: Ctx): Promise<{ checkedSha: string; prompt: string; 
   return { checkedSha, prompt, context: context.entries, notes: context.warnings, keep, asksLeft: left };
 }
 
+/** Lượt không cho ra kết quả: lý do bên ngoài → chạy lại được chính bước review (R3b); `internal` khác = không khởi động được hoặc vendor từ chối schema. */
+function noReply(role: string, res: Extract<AgentTurnResult, { ok: false }>): Failed {
+  const message = `${role}: ${res.message}`;
+  const cutOff = cutOffOf(res);
+  if (cutOff) return { ...failed('step_failed', message), cutOff };
+  return failed(res.code === 'internal' ? 'config_error' : failReason(res.code), message);
+}
+
 /**
  * Lượt của một reviewer (R3): kết quả sai khuôn → thử lại một lần, tiếp phiên vừa xong khi biết; vẫn sai → `review_invalid`. `internal` ở
  * lượt có schema = vendor từ chối schema → `config_error`, không thử lại.
@@ -77,7 +85,7 @@ async function askReviewer(ctx: Ctx, req: AgentTurnRequest): Promise<Answer | Fa
   let attempt = req;
   for (let i = 0; ; i++) {
     const res = await runTurnWithRetry(ctx, attempt, undefined, true);
-    if (!res.ok && res.code !== 'schema') return failed(res.code === 'internal' ? 'config_error' : failReason(res.code), `${req.role}: ${res.message}`);
+    if (!res.ok && res.code !== 'schema') return noReply(req.role, res);
     const check = res.ok ? checkOutput(ReviewerReplySchema, { ...res, structured: fitReply(res.structured) }) : { ok: false as const, issues: [`(gốc): ${res.message}`] };
     if (res.ok && check.ok) return { reply: check.structured as ReviewerReply, agent: res.agent };
     const issues = check.ok ? [] : check.issues;

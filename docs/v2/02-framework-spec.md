@@ -71,7 +71,7 @@ Mỗi step run ghi **vì sao nó chạy** (`cause`):
 - `goto`: do `on_fail.goto` từ một bước trượt;
 - `request_changes`: người bấm "Yêu cầu sửa";
 - `resume`;
-- `retry_transient`: lỗi tạm thời.
+- `retry_transient`: lỗi tạm thời; gồm bước `review`, hoặc bước có `fail_when`, chạy lại vì lần trước không cho ra kết quả (§3.7).
 
 Kèm `cause_step_run_id` = step run gây ra lần chạy này. **Vòng** (`iteration`) của session bắt đầu từ 1 và tăng mỗi lần có `goto` lùi hoặc `request_changes`. Mọi step run chạy sau đó mang số vòng mới. UI nhóm lịch sử theo vòng (F03 R12).
 
@@ -244,6 +244,7 @@ Ngữ pháp tối thiểu: `<đường.dẫn>` (truthy) | `not <đường.dẫn>
 - `on_fail.goto` chỉ được nhảy **lùi** tới bước trước đó (không tạo vòng tiến).
 - `max_attempts` là số lần goto tối đa của cặp (bước fail, đích), **không tính lần chạy đầu**: `max_attempts: 3` → bước đích chạy lại tối đa 3 lần (tổng 4 lần); lần trượt thứ 4 hết lượt.
 - Bộ đếm `max_attempts` theo cặp (bước fail, đích), lưu ở bảng `loop_counters` và tăng **cùng transaction** với quyết định goto. Resume, crash hay restart không bao giờ reset bộ đếm (INV-18). Hết lượt → xử lý như `stop`.
+- **Bước soát không cho ra kết quả** (hết giờ, mất mạng, tiến trình AI chết; bước `review`, hoặc bước `agent` có `fail_when`): bước báo `cutOff`, `on_fail.goto` không nhảy lùi mà chạy lại chính bước đó, vẫn cùng vòng. Mỗi lần chạy lại tính một lượt vào bộ đếm của cặp (bước fail, đích). Tiến trình AI chết thì `continue` xử lý như `stop`. Chi tiết: F07 R3b.
 - `feedback: findings` → các finding đang `open`/`reopened` mà bước fail báo ra được đưa vào prompt của bước đích (step `agent` đọc `ctx.feedback`).
   - Danh sách finding đã đưa ghi vào `step_run_feedback`.
   - Finding đang `dismissed` (người bỏ qua) không được đưa vào feedback. Chỉ khi người mở lại (`finding.reopen`, F09 R12) nó mới về `reopened` và được đưa như finding đang mở (§10.3).
@@ -339,7 +340,7 @@ interface StepContext<C> {
 
 type StepResult<O> =
   | { status: 'passed'; output: O; findings?: Finding[]; coveredSources?: FindingSource[] }
-  | { status: 'failed'; reason: string; findings: Finding[]; output?: Partial<O>; coveredSources?: FindingSource[] }
+  | { status: 'failed'; reason: string; findings: Finding[]; output?: Partial<O>; coveredSources?: FindingSource[]; cutOff?: 'timeout' | 'network' | 'died' }  // cutOff: không có kết quả vì lý do bên ngoài (§3.7)
   | { status: 'waiting'; waitFor: 'approval' | 'input' | 'children'; token: string };
 ```
 
@@ -394,7 +395,7 @@ type AgentEvent =
   | { type: 'plugins_loaded'; plugins: { name: string; path?: string }[]; skills: string[]; truncated?: true } // F06 R2b, chỉ ghi transcript
   | { type: 'provider_session'; sdkSessionId: string } // F06 R17: phát khi hãng báo đã mở phiên, chỉ ghi transcript
   | { type: 'done'; sdkSessionId: string; finalText: string; structured?: unknown }
-  | { type: 'error'; code: AgentErrorCode; message: string; retryable: boolean; retryAfterMs?: number };
+  | { type: 'error'; code: AgentErrorCode; message: string; retryable: boolean; retryAfterMs?: number; died?: true };  // died: tiến trình AI thoát khi lượt đã bắt đầu mà chưa có kết quả (F07 R3b)
 ```
 `AbortSignalLike` là kiểu cấu trúc (`aborted`, `reason`, đăng ký listener) định nghĩa trong `contracts`, vì `contracts` không kéo type của DOM hay Node; provider cụ thể vẫn nhận `AbortSignal` thật *(ADR-009)*.
 
@@ -408,7 +409,7 @@ Quy tắc (mang từ PoC):
   - Kernel tính tổng của lượt = `session_total` − mốc của phiên (mốc = `session_total` của lượt trước cùng `sdkSessionId`; phiên mới = 0), thay cho tổng tạm của các `call`, rồi lưu mốc mới. Provider không giữ trạng thái giữa các lượt. Tổng âm → lỗi `internal`, không làm tròn về 0.
   - `costUsd` (tuỳ chọn): chi phí do vendor báo. Ở `session_total` cũng là số cộng dồn của phiên (Claude: `modelUsage[model].costUSD`, đo thật 2026-12-09) và được trừ mốc giống token. Provider không báo được (Codex) thì bỏ trống. Chi phí chỉ để hiển thị; budget tính theo token (§14.2).
   - Lượt lỗi không có `session_total` → kernel giữ tổng các `call`. Provider nào cũng phải phát ít nhất một `usage` mỗi lượt. Test contract kiểm việc cộng dồn khi resume bằng fixture của từng provider.
-- `error.code` ∈ `auth | quota | rate_limited | model_unavailable | transient | aborted | timeout | max_turns | schema | session_not_found | internal` (`max_turns`: vượt `limits.maxTurns`, không thử lại → step `failed: max_turns`). `transient` → kernel tự thử lại tối đa 2 lần có backoff; các mã khác (trừ `rate_limited`, `session_not_found`) → bước `failed`.
+- `error.code` ∈ `auth | quota | rate_limited | model_unavailable | transient | aborted | timeout | max_turns | schema | session_not_found | internal` (`max_turns`: vượt `limits.maxTurns`, không thử lại → step `failed: max_turns`). `transient` → kernel tự thử lại tối đa 2 lần có backoff (bước `review`: 1 lần, F07 R3b); các mã khác (trừ `rate_limited`, `session_not_found`) → bước `failed`.
 - `session_not_found` (`retryable: false`): `resumeSessionId` không còn ở phía provider.
   - Provider **chỉ** trả mã này khi SDK / CLI báo rõ phiên không tồn tại. Lỗi không rõ nguyên nhân vẫn là `internal`: map nhầm sẽ làm kernel lặng lẽ mở phiên mới và mất ngữ cảnh. `provider-testkit` có case cho cả hai chiều.
   - Kernel không fail bước: chat → phiên mới kèm trích đoạn, event `chat_context_reset` (F04 R3); bước workflow `continue_session` → phiên mới kèm gói bàn giao, event `agent_handoff` reason `session_not_found` (F06 R15).

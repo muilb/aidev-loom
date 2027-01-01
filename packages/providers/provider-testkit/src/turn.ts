@@ -109,6 +109,7 @@ export function assertTurnInvariants(events: readonly AgentEvent[], secret?: str
     if (e.type === 'tool_call') calls.add(e.id);
     if (e.type === 'tool_result' || e.type === 'tool_blocked') assert.ok(calls.has(e.id), `${e.type} ${e.id} không có tool_call trước`);
     if (e.type === 'error') assert.equal(e.retryable, RETRYABLE_ERROR_CODES.includes(e.code), `retryable sai cho ${e.code}`);
+    if (e.type === 'error' && e.died) assert.ok(e.code === 'internal' && opened !== undefined, '`died` chỉ đi với `internal` của lượt đã mở phiên');
     if (e.type === 'done') assert.ok(e.sdkSessionId.length > 0, 'done thiếu sdkSessionId');
     if (e.type === 'done' && opened !== undefined) assert.equal(e.sdkSessionId, opened, 'done khác phiên đã báo ở provider_session');
   }
