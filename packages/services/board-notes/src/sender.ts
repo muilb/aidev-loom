@@ -7,6 +7,7 @@ import { createNoteOutbox, type NoteOutboxHooks } from './outbox.ts';
 
 /** Ghi nhớ trên máy; `service-memory-notes` giữ bảng, `engine-host` nối. */
 export interface SendableNotes {
+  find(noteId: string): MemoryNote | undefined;
   /** Được tự gửi, xét riêng ghi nhớ và prompt của bước. */
   sendable(onStation: boolean, sessionId?: string): MemoryNote[];
   /** `ok`, mã lý do, hoặc null = không biết. */
@@ -20,6 +21,8 @@ export interface NotePorts {
   session(sessionId: string): NoteSession;
   /** Project đang ghép với trạm và máy đã tham gia. */
   linked(projectId: string): boolean;
+  /** Project còn bật ghi nhớ tạm và nhóm không cấm; không đọc được thì ném. */
+  enabled(projectId: string): Promise<boolean>;
   /** Nơi nhận khi người dùng bấm: sprint của thẻ đó, không có thì sprint đang mở. null = không có sprint nào. */
   place(projectId: string, cardId: string | null): { cardId: string | null; sprintId: string } | null;
   onChange(): void;
@@ -33,7 +36,7 @@ const PROMPT: Readonly<Record<string, MemoryNoteHold>> = {
   memory: 'memory', memoryBlock: 'memory',
   profile: 'repo', skills: 'repo', project_instructions: 'repo', command: 'repo', changes: 'repo',
   summary: 'feedback', feedback: 'feedback', humanFeedback: 'feedback', open: 'feedback',
-  attachments: 'attachments', edited: 'edited', limit_reached: 'limit_reached', too_old: 'too_old', refused: 'refused',
+  attachments: 'attachments', edited: 'edited', disabled: 'disabled', limit_reached: 'limit_reached', too_old: 'too_old', refused: 'refused',
 };
 const NO_SESSION: NoteSession = { claim: null, fromPr: false };
 const WATCHED = new Set(['memory_noted', 'board_card_claimed']);
@@ -41,11 +44,23 @@ const WATCHED = new Set(['memory_noted', 'board_card_claimed']);
 const toInput = (n: MemoryNote, to: { cardId: string | null; sprintId: string }): StationNoteCommandInput<'note.add'> =>
   ({ noteId: n.id, ...to, origin: n.origin, content: n.content, stop: n.stop, commit: n.source.commit, prUrl: n.source.prUrl });
 
-export function createNoteSender(services: Pick<KernelRouter['services'], 'db' | 'now' | 'bus'>, ports: NotePorts) {
+export function createNoteSender(services: Pick<KernelRouter['services'], 'db' | 'now' | 'bus' | 'events'>, ports: NotePorts) {
   const { notes } = ports;
+  /** Giữa lúc xếp hàng và lúc gửi có thể lâu: project đã bỏ ghép, ghi nhớ đã chốt hay bỏ, hoặc project đã tắt ghi nhớ (chỉ chặn phần tự gửi). */
+  async function allowed(noteId: string, byUser: boolean): Promise<boolean> {
+    const n = notes.find(noteId);
+    if (!n || n.state !== 'open' || !ports.linked(n.projectId)) return false;
+    if (byUser || (await ports.enabled(n.projectId))) return true;
+    notes.refused(noteId, 'disabled');
+    return false;
+  }
   const outbox = createNoteOutbox(services, {
-    send: ports.send, onChange: ports.onChange,
-    onSent: (id) => notes.sent(id),
+    allowed, send: ports.send, onChange: ports.onChange,
+    onSent(id, byUser) {
+      const sessionId = notes.find(id)?.source.sessionId ?? null;
+      notes.sent(id);
+      services.events.transact((emit) => emit({ type: 'board_notes_sent', actor: byUser ? 'user' : 'system', ...(sessionId === null ? {} : { sessionId }), payload: { count: 1 } }));
+    },
     onRefused: (id, code) => notes.refused(id, REFUSED.has(code) ? code : 'refused'),
   });
   const sessionOf = (n: MemoryNote): NoteSession => (n.source.sessionId === null ? NO_SESSION : ports.session(n.source.sessionId));
@@ -92,7 +107,7 @@ export function createNoteSender(services: Pick<KernelRouter['services'], 'db' |
       const { claim } = sessionOf(note);
       const to = claim?.sprintId ? { cardId: claim.cardId, sprintId: claim.sprintId } : ports.place(note.projectId, note.source.cardId);
       if (to === null) throw boardFail('conflict', 'no_open_sprint');
-      outbox.enqueue(toInput(note, to));
+      outbox.enqueue(toInput(note, to), true);
     },
     hold(note: MemoryNote): MemoryNoteHold | undefined {
       if (note.onStation || note.state !== 'open' || !ports.linked(note.projectId)) return undefined;

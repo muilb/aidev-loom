@@ -22,25 +22,29 @@ const PARALLEL = 8;
 const SAFE_PATH = /^(?!\/)(?!.*(?:^|\/)\.{0,2}(?:\/|$))[^\\\0\r\n]+$/;
 
 /**
- * Mỗi đường dẫn ghi được ở commit `sha`: mọi thư mục cha là thư mục thật, chính nó là file thường hoặc chưa có. So không phân biệt hoa thường, vì
- * trên Windows và macOS `.Aidev` với `.aidev` là một.
+ * Mỗi đường dẫn ghi được ở commit `sha`: mọi thư mục cha là thư mục thật, chính nó là file thường hoặc chưa có. So từng cấp không phân biệt hoa
+ * thường, vì trên Windows và macOS `.Aidev` với `.aidev` là một: thư mục cha chỉ khác chữ hoa cũng bị từ chối.
  */
 export async function assertTreePaths(git: GitClient, repo: string, sha: string, paths: readonly string[]): Promise<void> {
-  const { tree } = await provenCommit(git, repo, sha);
-  const at = new Map<string, { path: string; ok: boolean }>();
-  for (const f of await filesUnder(git, repo, { path: '', mode: TREE_MODE, oid: tree })) {
-    const p = f.path.slice(1);
-    at.set(p.toLowerCase(), { path: p, ok: isRegular(f) });
-  }
+  /** Từng cấp của các đường dẫn sẽ ghi, theo chữ thường. */
+  const levels = new Map<string, { exact: string; file: boolean }>();
   for (const p of paths) {
     if (!SAFE_PATH.test(p)) throw new WorkspaceError('git_failed', `Đường dẫn không hợp lệ: ${p}`);
-    const parts = p.split('/');
-    const parents = parts.slice(1).map((_, i) => at.get(parts.slice(0, i + 1).join('/').toLowerCase()));
-    const own = at.get(p.toLowerCase());
-    const bad = parents.find((x) => x !== undefined) ?? (own && (!own.ok || own.path !== p) ? own : undefined);
-    if (bad) throw new WorkspaceError('git_failed', `Không ghi được "${p}": trong repo, "${bad.path}" là liên kết, submodule, hoặc file khác trùng tên`);
+    for (const exact of prefixes(p)) levels.set(exact.toLowerCase(), { exact, file: exact === p });
+  }
+  const { tree } = await provenCommit(git, repo, sha);
+  for (const f of await filesUnder(git, repo, { path: '', mode: TREE_MODE, oid: tree })) {
+    const own = f.path.slice(1);
+    for (const at of prefixes(own)) {
+      const level = levels.get(at.toLowerCase());
+      if (!level) break;
+      const same = at === own ? level.file && isRegular(f) : !level.file;
+      if (at !== level.exact || !same) throw new WorkspaceError('git_failed', `Không ghi được "${level.exact}": trong repo, "${at}" là liên kết, submodule, hoặc trùng tên`);
+    }
   }
 }
+/** `a/b/c` → `a`, `a/b`, `a/b/c`. */
+const prefixes = (p: string): string[] => p.split('/').map((_, i, parts) => parts.slice(0, i + 1).join('/'));
 
 /** Trả sha của commit mới, cha là `baseSha`, chỉ đổi đúng các file đã cho. Không ký, không hook. */
 export async function commitFiles({ git, write }: PushCtx, req: TreeCommitRequest): Promise<string> {

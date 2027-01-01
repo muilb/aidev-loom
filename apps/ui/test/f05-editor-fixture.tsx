@@ -3,7 +3,7 @@ import { ApiFailure, apiError, type ApiInput, type AppSettings } from '@aidev/co
 import { EditorView } from '@codemirror/view';
 import { act, screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { expect } from 'vitest';
+import { beforeAll, expect } from 'vitest';
 import { createFakeEngine, type FakeHandlers } from '../src/dev/fake-engine.ts';
 import { createFakeNewSession, FAKE_CHAT_WORKFLOW } from '../src/dialogs/new-session/fake.ts';
 import { createFakeProjects, defaultFakeProjects, FAKE_PROJECT_IDS } from '../src/screens/projects/fake.ts';
@@ -11,7 +11,9 @@ import { createFakeSettings, defaultFakeSettings } from '../src/screens/settings
 import type { WorkflowText } from '../src/screens/workflows/editor/yaml-text.ts';
 import { createFakeWorkflows, type FakeWorkflowsOptions } from '../src/screens/workflows/fake.ts';
 import { yamlOf } from '../src/screens/workflows/fake-mine.ts';
-import { installDomStubs, renderShellApp } from './shell/helpers.tsx';
+import { installDomStubs, preloadEditor, renderShellApp } from './shell/helpers.tsx';
+
+beforeAll(preloadEditor, 20_000);
 
 export function stubEditorDom() {
   installDomStubs();

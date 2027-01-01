@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 const WHY = {
   queued: 'queued', station_old: 'stationOld', limit_reached: 'full', too_old: 'closed', refused: 'refused',
   typed: 'written', edited: 'written', no_card: 'noSprint', no_sprint: 'noSprint',
-  from_pr: 'read', memory: 'read', repo: 'read', output: 'read', feedback: 'read', attachments: 'read', unknown: 'unknown',
+  from_pr: 'read', memory: 'read', repo: 'read', output: 'read', feedback: 'read', attachments: 'read', disabled: 'off', unknown: 'unknown',
 } as const satisfies Record<MemoryNoteHold, string>;
 
 /** Đang chờ gửi thì bấm nữa cũng vậy; sprint đóng quá lâu thì gửi lại vẫn bị từ chối. */
@@ -15,7 +15,7 @@ const WAITING: ReadonlySet<MemoryNoteHold> = new Set(['queued', 'station_old', '
 export function StationLine({ note, busy, onSend }: { note: MemoryNote; busy: boolean; onSend(): void }) {
   const { t } = useTranslation('f15');
   if (note.onStation) return <p className="mm-station sh-hint">{t('notes.station.sent')}</p>;
-  if (note.hold === undefined) return null;
+  if (note.hold === undefined || note.state !== 'open') return null;
   return (
     <p className="mm-station">
       <span className="sh-hint">{t(`notes.station.why.${WHY[note.hold]}`)}</span>

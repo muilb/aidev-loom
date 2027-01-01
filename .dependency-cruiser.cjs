@@ -49,6 +49,8 @@ const SERVICE_DEPS = {
   'memory-retrieval': [],
   // ADR-043 §7: ghi nhớ tạm và bài học; đọc kho bằng bộ đọc của `memory`, gói đó không import ngược lại.
   'memory-notes': ['memory', 'memory-retrieval'],
+  // Gợi ý ở màn chọn bài học, tách từ `memory-notes`; gói đó không import ngược lại. Gọi AI qua cổng do engine-host nối.
+  'memory-assist': ['memory-notes'],
   // ADR-019 §2: cổng tạo session, tin cậy, provider đi qua port do engine-host nối.
   board: ['station-link', 'board-claims', 'board-notes', 'board-take', 'board-plan', 'board-drafts'],
   // ADR-024: phần máy tự lấy thẻ tách từ `board`; chỉ đọc trạng thái nối và cách phân loại lỗi.

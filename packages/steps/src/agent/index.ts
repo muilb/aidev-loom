@@ -32,6 +32,8 @@ export interface AgentStepOutput {
   changes?: StepChanges['range'];
   /** Bước có trả ghi nhớ: `ok` = app được tự gửi lên trạm, còn lại là thứ đã vào prompt làm ghi nhớ phải ở lại máy (F15 R37). */
   notesAutoSend?: NotesAutoSend;
+  /** Bước có trả ghi nhớ, và prompt có tiêu đề bài học của repo (F06 R21). */
+  notesSawLessons?: true;
 }
 
 export const AGENT_DEFAULTS = { timeoutMin: 60, resumable: true, writes: false, maxTurns: 50 } as const;
@@ -111,7 +113,7 @@ export async function runAgentStep(ctx: StepContext<AgentStepConfig>): Promise<S
   };
   const result = schema ? await runWithSchema(ctx, req, schema, before, open) : await runPlain(ctx, req, before);
   // Chỉ lượt đã xong mới có output, nên lần lỗi giữa chừng không dời mốc của `round`.
-  return withOutput(result, { ...(changes ? { changes: changes.range } : {}), ...autoSendField(ctx, parts, summary?.clean ?? true, message.slashCommand !== undefined) });
+  return withOutput(result, { ...(changes ? { changes: changes.range } : {}), ...autoSendField(ctx, parts, summary, message.slashCommand !== undefined) });
 }
 
 /** Ghi thêm vào output của lượt đã xong, kể cả lượt bị chấm chưa đạt. */

@@ -11,7 +11,8 @@ const finding = { severity: 'major', file: 'a.ts', line: 1, message: 'lỗi', st
 
 type Over = Partial<StepContext<AgentStepConfig>>;
 /** `seen`: điều đã ghi vào output của lần chạy. */
-async function seen(keys: Partial<AgentStepConfig> = {}, over: Over = {}, summary: Partial<SessionSummary> = {}): Promise<unknown> {
+const seen = async (...at: Parameters<typeof output>) => (await output(...at)).notesAutoSend;
+async function output(keys: Partial<AgentStepConfig> = {}, over: Over = {}, summary: Partial<SessionSummary> = {}): Promise<{ notesAutoSend?: unknown; notesSawLessons?: unknown }> {
   const config = { ...OK, ...keys } as AgentStepConfig;
   const step: AgentStep = { id: 'ghi', uses: 'agent', with: config };
   const calls: AgentTurnRequest[] = [];
@@ -28,12 +29,13 @@ async function seen(keys: Partial<AgentStepConfig> = {}, over: Over = {}, summar
   };
   const r = await agentStep.run(ctx);
   expect([r.status, calls.length]).toEqual(['passed', 1]);
-  return r.status === 'passed' ? (r.output as { notesAutoSend?: unknown }).notesAutoSend : null;
+  return r.status === 'passed' ? (r.output as object) : {};
 }
 
 it('AC-17-64: bước chỉ thấy đề bài thì được tự gửi; bước không trả ghi nhớ thì không ghi gì', async () => {
   expect(await seen()).toBe('ok');
   expect(await seen({ prompt: '{{ params.a }} {{project.name}} {{steps.code.status}}' })).toBe('ok');
+  expect(await seen({ prompt: '{{\n\tparams.a\n}}' })).toBe('ok');
   expect(await seen({ summary: 'off', changes: 'off', skills: 'off', continue_session: false, project_instructions: false })).toBe('ok');
   expect(await seen({ notes: false })).toBeUndefined();
 });
@@ -42,6 +44,7 @@ it.each<[string, Partial<AgentStepConfig>]>([
   ['profile', { profile: 'read-only' }], ['memory', { memory: undefined }], ['memory', { memory: { level: 'lean' } }],
   ['continue_session', { continue_session: true }], ['skills', { skills: ['x'] }], ['project_instructions', { project_instructions: true }],
   ['output', { prompt: 'xem {{steps.review.output.finalText}}' }], ['output', { prompt: '{{ steps.code.output }}' }],
+  ['output', { prompt: 'xem {{\n  steps.review.output.finalText\n}}' }], ['output', { prompt: 'xem {{\tsteps.review.output\t}}' }], ['output', { prompt: '{{ params.a }} {{ steps.review.output || 1 }}' }],
   ['command', { prompt: '/ghi lại' }],
   ['khoa_moi', { khoa_moi: true } as never],
 ])('AC-17-64: %s → không tự gửi', async (why, keys) => expect(await seen(keys)).toBe(why));
@@ -49,6 +52,7 @@ it.each<[string, Partial<AgentStepConfig>]>([
 it('AC-17-64: prompt lấy từ file và chữ trong khuôn trả lời cũng được xét', async () => {
   const notes = { type: 'array', items: { type: 'object', properties: { outcome: { type: 'string', enum: ['success', 'failure'] }, title: { type: 'string' }, what: { type: 'string' } }, required: ['outcome', 'title', 'what'], additionalProperties: false } };
   expect(await seen({}, { promptText: 'theo {{steps.review.output}}' })).toBe('output');
+  expect(await seen({}, { promptText: 'theo {{\r\n\tsteps.review.output\r\n}}' })).toBe('output');
   expect(await seen({ output_schema: { type: 'object', description: '{{steps.review.output}}', properties: { notes }, required: ['notes'], additionalProperties: false } } as never)).toBe('output');
 });
 
@@ -66,4 +70,12 @@ it('AC-17-64: tóm tắt xét theo chữ thật đã vào prompt, không theo vi
   expect(await seen({ summary }, {}, { findings: [finding] })).toBe('summary');
   expect(await seen({ summary }, {}, { changeRequests: ['x'] })).toBe('summary');
   expect(await seen({ summary }, {}, { ...said, onCard: true })).toBe('ok');
+});
+
+it('R37: prompt có tiêu đề bài học của repo thì vẫn tự gửi, và bước ghi lại điều đó', async () => {
+  const lessons = ['Token hết hạn'];
+  expect(await output({ summary: 'session' }, {}, { lessons })).toMatchObject({ notesAutoSend: 'ok', notesSawLessons: true });
+  expect((await output({ summary: 'session' })).notesSawLessons).toBeUndefined();
+  expect((await output({}, {}, { lessons })).notesSawLessons).toBeUndefined();
+  expect((await output({ summary: 'session', notes: false }, {}, { lessons })).notesSawLessons).toBeUndefined();
 });

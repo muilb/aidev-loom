@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LessonPreview, LessonSummary } from './LessonPreview.tsx';
 import { editOf, notReady, openRow, pickState, sendableEdit, type LessonEdits, type Pick, type PickNote } from './lesson-pick.ts';
+import type { NoteEditing } from './NoteForm.tsx';
 import { toApiError } from '../../engine/transport.ts';
 import { useEntries, usePreview, type Batch } from './usePreview.ts';
 
@@ -19,6 +20,8 @@ export interface PreviewStepProps {
   pick: Pick;
   edits: LessonEdits;
   onEdits(next: LessonEdits): void;
+  /** Chữ đang gõ dở ở các ghi nhớ; bản xem trước chỉ dùng chữ đã lưu. */
+  drafts: NoteEditing['drafts'];
   /** Vắng = chữ của ghi nhớ không sửa được nữa. */
   onEditNote?: ((noteId: string) => void) | undefined;
   onBack(): void;
@@ -51,7 +54,7 @@ function useSendable(edits: LessonEdits) {
   return { sendable: new Map(last.current), bad };
 }
 
-export function PreviewStep({ projectId, sprintId, notes, pick, edits, onEdits, onEditNote, onBack, later, create, explain, again, locked = false }: PreviewStepProps) {
+export function PreviewStep({ projectId, sprintId, notes, pick, edits, onEdits, drafts, onEditNote, onBack, later, create, explain, again, locked = false }: PreviewStepProps) {
   const { t } = useTranslation('f15');
   const entries = useEntries(projectId);
   const { sendable, bad } = useSendable(edits);
@@ -81,21 +84,25 @@ export function PreviewStep({ projectId, sprintId, notes, pick, edits, onEdits, 
     }
   };
   const shared = p.preview && { preview: p.preview, notes, pick, taken: p.taken, edits: shownEdits };
+  const some = p.preview && (p.preview.files.length > 0 || notReady(pick, notes, p.preview, shownEdits).length > 0);
+  const unsaved = notes.filter(({ note }) => used.has(note.id) && drafts[note.id]?.content).length;
   const blocked = locked || working !== null || bad.length > 0;
   return (
     <div ref={box} className="nt-step" tabIndex={-1} role="group" aria-label={t('notes.previewTitle')}>
-      {shared ? (
+      {shared && some ? (
         <LessonPreview {...shared} openId={openRow(shared.preview, notReady(pick, notes, shared.preview, shownEdits), open)} onOpen={setOpen} onTake={p.take} onEditNote={onEditNote} onEdit={(id, e) => onEdits(new Map(edits).set(id, e))} entries={entries} />
       ) : (
-        <div className="nt-wait">{!p.error && <p role="status">{t('notes.make.building')}</p>}</div>
+        <div className="nt-wait">{!p.error && !p.nothing && <p role="status">{t('notes.make.building')}</p>}</div>
       )}
       <footer className="nt-foot">
         {p.error && <p className="sh-error-line" role="alert">{t('notes.make.previewFailed', { code: toApiError(p.error).code })} <button type="button" className="sh-btn" onClick={p.again}>{t('list.retry')}</button></p>}
         {error !== null && <p className="sh-error-line" role="alert">{error}</p>}
+        {p.nothing && <p role="status">{t('notes.make.nothing')}</p>}
+        {unsaved > 0 && <p className="sh-warn-line" role="status">{t('notes.make.unsaved', { count: unsaved })}</p>}
         {state.changed.length > 0 && <p className="sh-warn-line" role="status">{t('notes.make.noteChanged')}</p>}
         <div className="nt-foot-row">
           <button type="button" className="sh-btn" disabled={working !== null} onClick={onBack}>{t('notes.back')}</button>
-          {shared && <LessonSummary {...shared} />}
+          {shared && some && <LessonSummary {...shared} />}
           {shared && p.busy && <span className="sh-hint" role="status">{t('notes.make.building')}</span>}
           {later && <button type="button" className="sh-btn" disabled={blocked} onClick={() => void run('later', later)}>{later.label}</button>}
           <button type="button" className="sh-btn sh-btn-primary" disabled={blocked || p.batch === null || state.changed.length > 0} onClick={() => void run('pr', create)}>{working === 'pr' ? t('notes.make.creating') : create.label}</button>

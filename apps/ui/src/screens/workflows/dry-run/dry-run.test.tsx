@@ -5,7 +5,7 @@ import { EditorView } from '@codemirror/view';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { installDomStubs, renderShellApp } from '../../../../test/shell/helpers.tsx';
+import { installDomStubs, preloadEditor, renderShellApp } from '../../../../test/shell/helpers.tsx';
 import { createFakeEngine, type FakeHandlers } from '../../../dev/fake-engine.ts';
 import { createFakeNewSession, FAKE_CHAT_WORKFLOW } from '../../../dialogs/new-session/fake.ts';
 import { createFakeProjects, defaultFakeProjects, FAKE_PROJECT_IDS } from '../../projects/fake.ts';
@@ -18,6 +18,7 @@ const DECIDE = '  - id: loai\n    uses: decide\n    with: { state: x, question: 
 const yamlOf = (steps: string, params = '') => `schema: aidev/workflow@1\nid: cua-toi\ntitle: Của tôi\n${params}steps:\n${steps}`;
 const TWO_WAYS = yamlOf(DECIDE + agent('viet', '    when: steps.loai.output.label == docs\n') + agent('sua', '    when: steps.loai.output.label == code\n'), PARAMS);
 
+beforeAll(preloadEditor, 20_000);
 beforeAll(() => {
   installDomStubs();
   Range.prototype.getClientRects = () => [] as unknown as DOMRectList;

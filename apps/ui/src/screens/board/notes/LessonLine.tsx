@@ -15,7 +15,7 @@ export function LessonLine({ sprint: { notes, closedAt }, disabled, onLessons }:
   if (!canChoose && waiting.length === 0 && links.length === 0) return null;
   return (
     <div className="bd-lesson-line">
-      {waiting.length > 0 && <span>{t(taken ? 'notes.making' : 'notes.decided', { count: waiting.length })}</span>}
+      {waiting.length > 0 && <span>{t(taken ? 'notes.making' : 'notes.toPr', { count: waiting.length })}</span>}
       {waiting.length > 0 && <button type="button" className="sh-btn sh-btn-primary" disabled={disabled || taken} onClick={() => onLessons('pr')}>{t('close.makePr')}</button>}
       {links.length > 0 && <span>{t('notes.lessonPr')} {links.map((url) => <PrLink key={url} url={url} />)}</span>}
       {canChoose && <button type="button" className="sh-btn" disabled={disabled} onClick={() => onLessons('choose')}>{t('close.choose')}</button>}

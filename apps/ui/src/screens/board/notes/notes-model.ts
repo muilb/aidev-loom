@@ -22,9 +22,11 @@ export const toNote = (n: StationNote, projectId: string): MemoryNote => ({
 
 /** `gone`: chữ thay cho người đã rời nhóm. */
 export function toRows(notes: readonly StationNote[], board: BoardSnapshot, projectId: string, gone: string): PickNote[] {
-  const nameOf = (id: string) => board.members.find((m) => m.id === id)?.name ?? gone;
+  const names = new Map(board.members.map((m) => [m.id, m.name]));
+  const cards = new Map(board.cards.map((c) => [c.card.id, c.card]));
+  const nameOf = (id: string) => names.get(id) ?? gone;
   return notes.map((n) => {
-    const card = board.cards.find((c) => c.card.id === n.cardId)?.card;
+    const card = n.cardId === null ? undefined : cards.get(n.cardId);
     return { note: toNote(n, projectId), wanted: n.wantedBy.map(nameOf), late: n.late, from: [...(card ? [`${board.project.key}-${card.number} ${card.title}`] : []), nameOf(n.memberId)] };
   });
 }

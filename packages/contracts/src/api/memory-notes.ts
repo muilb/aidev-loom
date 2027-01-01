@@ -89,6 +89,13 @@ export const MemoryLessonsGroupOutputSchema = z.strictObject({
   /** AI đã trả lời. */
   agent: AgentRefSchema.pick({ provider: true, model: true }),
 });
+/**
+ * `agent`: AI mà màn hình đã nói với người dùng (`agents.resolve`, vai trò `assistant`). Lúc chạy mà thành AI khác thì không gửi gì, trả
+ * `conflict`. Chỉ gửi loại, tiêu đề và ba ô chữ của từng ghi nhớ.
+ */
+const LessonsGroupInputSchema = z.strictObject({
+  projectId: IdSchema, sprintId: IdSchema.optional(), noteIds: noteIds(2, MEMORY_NOTE_LIMITS.lessons), agent: AgentRefSchema.pick({ provider: true, model: true }),
+});
 
 export const memoryNoteQueries = {
   'memory.notes': endpoint(MemoryNotesInputSchema, pageSchema(MemoryNoteSchema, MEMORY_NOTE_LIMITS.page)),
@@ -103,7 +110,7 @@ export const memoryNoteCommands = {
   'memory.lessons.preview': endpoint(LessonsPreviewInputSchema, MemoryLessonsPreviewOutputSchema),
   /** Dựng lại mọi file rồi so với `contentHash`; lệch → `conflict`, mời xem lại (R39). */
   'memory.lessons.createPr': endpoint(z.strictObject({ projectId: IdSchema, batchId: IdSchema, contentHash: hex64 }), MemoryLessonsPrOutputSchema),
-  'memory.lessons.group': endpoint(z.strictObject({ projectId: IdSchema, sprintId: IdSchema.optional(), noteIds: noteIds(2, MEMORY_NOTE_LIMITS.lessons), agent: AgentRefSchema.pick({ provider: true, model: true }) }), MemoryLessonsGroupOutputSchema),
-  /** Dừng lượt gom nhóm của project; `stopped` false = không có lượt nào đang chạy. */
+  'memory.lessons.group': endpoint(LessonsGroupInputSchema, MemoryLessonsGroupOutputSchema),
+  /** Dừng lượt gom nhóm đang chạy của project: lệnh `group` đang chờ trả `conflict`, lý do `stopped`. `stopped: false` = không có lượt nào. */
   'memory.lessons.groupStop': endpoint(z.strictObject({ projectId: IdSchema }), z.strictObject({ stopped: z.boolean() })),
 } as const;

@@ -23,6 +23,7 @@ export function createFakeBoard(opts: FakeBoardOptions = {}) {
     lessonPr: notes.lessonPr,
     /** Thành viên khác vừa sửa ghi nhớ của sprint (AC-17-67). */
     editNoteElsewhere: notes.editElsewhere,
+    decideNoteElsewhere: notes.decideElsewhere,
     /** Thành viên khác vừa sửa thẻ ở trạm: tăng số bản và báo màn hình (AC-17-29). */
     editElsewhere: (projectId: string, cardId: string, patch: Partial<Card>) => void w.write(projectId, cardId, null, 'card.update', patch, { memberId: FAKE_MEMBERS.binh }),
   };

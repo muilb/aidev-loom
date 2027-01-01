@@ -12,6 +12,11 @@ export const TOKENS: Record<string, string> = {
   glpat: j('gl', 'pat-', 'A1b2C3d4_-'.repeat(3)),
   xoxb: j('xo', 'xb-', '1234567890-abcdefghij'),
   AKIA: j('AK', 'IA', 'ABCDEFGH12345678'),
+  stripe: j('sk', '_live_', 'A1b2C3d4'.repeat(3)),
+  whsec: j('wh', 'sec_', 'A1b2C3d4'.repeat(4)),
+  npm: j('np', 'm_', 'A1b2C3d4'.repeat(4), 'x9Y8'),
+  google: j('AI', 'za', 'A1b2C3d4'.repeat(4), '_-z'),
+  gocspx: j('GOC', 'SPX-', 'A1b2C3d4'.repeat(3), '_-z9'),
   aidst: j('aid', 'st_', '0a1b2c3d'.repeat(8)),
   JWT: j('ey', 'JhbGciOiJIUzI1NiJ9', '.', 'eyJzdWIiOiIxMjM0In0', '.', 'sigABCdef123'),
 };

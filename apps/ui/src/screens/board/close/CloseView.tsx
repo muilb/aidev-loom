@@ -88,7 +88,7 @@ function PreviewPart({ projectId, sprintId, v }: { projectId: string; sprintId: 
     <>
       <Problems v={v} />
       <PreviewStep
-        projectId={projectId} sprintId={sprintId} notes={v.rows} pick={v.pick} edits={v.edits} onEdits={v.setEdits} again={v.again} explain={v.explain} locked={v.blocked}
+        projectId={projectId} sprintId={sprintId} notes={v.rows} pick={v.pick} edits={v.edits} onEdits={v.setEdits} drafts={v.editing.drafts} again={v.again} explain={v.explain} locked={v.blocked}
         onBack={v.back} onEditNote={v.held ? undefined : v.editNote}
         later={v.held ? undefined : { label: t(closes ? 'close.prLater' : 'close.decideLater'), run: (now) => v.decide(now, false) }}
         create={{ label: t(v.held ? 'close.makePr' : closes ? 'close.pr' : 'close.decidePr'), run: (now) => v.decide(now, true) }}

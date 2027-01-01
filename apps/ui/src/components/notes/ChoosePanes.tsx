@@ -7,6 +7,7 @@ import { choose, mergedNotes, mergeInto, mergeTargets, review, unmerge, type Pic
 import { NoteDetail } from './NoteDetail.tsx';
 import type { NoteEditing } from './NoteForm.tsx';
 import { NoteList } from './NoteList.tsx';
+import { useFocusPane } from './useFocus.ts';
 import type { useNoteGroups } from './useNoteGroups.ts';
 
 /** Khung bên phải đang hiện các gợi ý gom nhóm thay vì một ghi nhớ. */
@@ -40,9 +41,9 @@ export interface ChoosePanesProps {
 export function ChoosePanes({ notes, pick, setPick, openId, onOpen, editing, ai, actions, more }: ChoosePanesProps) {
   const { t } = useTranslation('f15');
   const box = useRef<HTMLDivElement>(null);
-  const focusDetail = () => void requestAnimationFrame(() => box.current?.querySelector<HTMLElement>('.nt-detail')?.focus());
   const item = notes.find((n) => n.note.id === openId);
-  const open = (id: string | null) => (onOpen(id), focusDetail());
+  const focusDetail = useFocusPane(box, openId === GROUPS ? GROUPS : item ? item.note.id : null);
+  const open = (id: string | null) => (onOpen(id), focusDetail(id ?? undefined));
   return (
     <div ref={box} className="nt-panes">
       <div>
@@ -51,7 +52,7 @@ export function ChoosePanes({ notes, pick, setPick, openId, onOpen, editing, ai,
         <GroupAsk api={ai.api} notes={ai.sendable} found={ai.groups.length} gone={ai.gone} onShow={() => open(GROUPS)} />
       </div>
       {openId === GROUPS && ai.groups.length > 0 ? (
-        <GroupList {...ai} notes={notes} onAccept={ai.accept} onUndo={(g) => ai.undo(g).then(focusDetail)} onSkip={(g) => (ai.skip(g), focusDetail())} />
+        <GroupList {...ai} notes={notes} onAccept={ai.accept} onUndo={(g) => ai.undo(g).then(() => focusDetail())} onSkip={(g) => (ai.skip(g), focusDetail())} />
       ) : item ? (
         <NoteDetail
           item={item}

@@ -24,11 +24,12 @@ function setup() {
   // Như migration 019, 020; package dịch vụ không import adapters/store, ở đó có test với DB thật.
   db.exec(`PRAGMA foreign_keys = ON; CREATE TABLE memory_notes (id TEXT PRIMARY KEY);
     CREATE TABLE board_note_outbox (seq INTEGER PRIMARY KEY AUTOINCREMENT, command_id TEXT NOT NULL UNIQUE, note_id TEXT NOT NULL REFERENCES memory_notes(id) ON DELETE CASCADE,
-      input_json TEXT NOT NULL, created_at INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0, last_error TEXT);`);
+      input_json TEXT NOT NULL, by_user INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0, last_error TEXT);`);
   const local = (n: number) => db.prepare('INSERT INTO memory_notes (id) VALUES (?)').run(id(n));
-  const s = { seen: new Set<string>(), notes: new Map<string, string>(), calls: [] as string[], old: false, fail: {} as Record<string, unknown>, refuse: null as 'limit_reached' | null, lost: false, sent: [] as string[], refused: [] as string[], changes: 0 };
+  const s = { seen: new Set<string>(), notes: new Map<string, string>(), calls: [] as string[], old: false, fail: {} as Record<string, unknown>, allowed: true as boolean | null, hold: null as Promise<void> | null, refuse: null as 'limit_reached' | null, lost: false, sent: [] as string[], refused: [] as string[], changes: 0 };
   const start = (): NoteOutbox => {
     const o = createNoteOutbox({ db, now: () => Date.now() }, {
+      allowed: async () => (await s.hold, s.allowed ?? Promise.reject(new Error('chưa đọc được'))),
       send(commandId: string, command: OutgoingNote): Promise<StationNoteReply | null> {
         const { noteId, content: c } = command.input as Input;
         s.calls.push(c.what);
@@ -122,6 +123,44 @@ it('bỏ ghi nhớ trước khi gửi → không gửi; xoá hẳn ở máy thì
   t.db.prepare('DELETE FROM memory_notes WHERE id = ?').run(id(2));
   await t.run();
   expect([t.s.calls, t.rows()]).toEqual([[], 0]);
+});
+
+it('R37: bỏ hay sửa ghi nhớ sau một lần gửi hỏng → bản cũ không bao giờ lên trạm; gửi lại thì chỉ bản mới đi', async () => {
+  const t = setup();
+  t.local(1);
+  t.s.fail['*'] = boardFail('conflict', 'station_offline');
+  t.box.enqueue(note(1, 'cũ'));
+  await t.run();
+  t.box.enqueue(note(1, 'cũ hơn nữa'));
+  t.box.forget(id(1));
+  expect(t.rows()).toBe(0);
+  t.s.fail = {};
+  t.box.enqueue(note(1, 'mới'));
+  await t.run(60_000);
+  expect([t.s.calls, [...t.s.notes.values()]]).toEqual([['cũ', 'mới'], ['mới']]);
+});
+
+it('hỏi lại ngay trước khi gửi: không còn được gửi → bỏ khỏi hàng; chưa biết → chưa gửi, lát nữa hỏi lại; bị huỷ hay đổi chữ trong lúc hỏi thì theo bản mới nhất', async () => {
+  const t = setup();
+  for (const n of [1, 2, 3]) t.local(n);
+  t.s.allowed = false;
+  t.box.enqueue(note(1, 'a'));
+  await t.run();
+  expect([t.s.calls, t.rows(), t.s.refused]).toEqual([[], 0, []]);
+  t.s.allowed = null;
+  t.box.enqueue(note(2, 'b'));
+  await t.run();
+  expect([t.s.calls, t.rows()]).toEqual([[], 1]);
+  t.s.allowed = true;
+  let go = (): void => undefined;
+  t.s.hold = new Promise((r) => (go = r));
+  await t.run(3_600_000);
+  t.box.enqueue(note(2, 'b2'));
+  t.box.enqueue(note(3, 'c'));
+  t.box.forget(id(3));
+  go();
+  await t.run();
+  expect([t.s.calls, t.rows()]).toEqual([['b2'], 0]);
 });
 
 it('INV-23: khoá được che trước khi ghi xuống đĩa; trường ngoài §6 thì không vào hàng chờ', () => {

@@ -9,6 +9,8 @@ import { createLessonsPr, MadeStep, type Made } from '../../../components/notes/
 import { NoteDetail } from '../../../components/notes/NoteDetail.tsx';
 import { NoteList } from '../../../components/notes/NoteList.tsx';
 import { PreviewStep, unsavedEdits } from '../../../components/notes/PreviewStep.tsx';
+import { typingIn, useFocusPane, useFocusStep } from '../../../components/notes/useFocus.ts';
+import type { NoteEditing } from '../../../components/notes/NoteForm.tsx';
 import { useNoteDrafts } from '../../../components/notes/useNoteDrafts.ts';
 import { useNoteGroups } from '../../../components/notes/useNoteGroups.ts';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
@@ -30,8 +32,8 @@ function States({ value, onChange }: { value: MemoryNote['state']; onChange(next
   );
 }
 
-/** Nút riêng của màn này trong khung chi tiết. */
-function Actions({ note, commands, onDone }: { note: MemoryNote; commands: ReturnType<typeof useNoteCommands>; onDone(): void }) {
+/** Nút riêng của màn này trong khung chi tiết. `onGone`: ghi nhớ vừa được chọn hay bỏ ở nơi khác. Nó rời danh sách đang mở cùng khung này, nên câu báo nằm ở màn. */
+function Actions({ note, commands, onDone, onGone }: { note: MemoryNote; commands: ReturnType<typeof useNoteCommands>; onDone(): void; onGone(): void }) {
   const { t } = useTranslation('f15');
   const { navigate } = useShell();
   const [error, setError] = useState<string | null>(null);
@@ -44,7 +46,8 @@ function Actions({ note, commands, onDone }: { note: MemoryNote; commands: Retur
       await work();
     } catch (err) {
       const { code, reason } = toApiError(err);
-      setError(reason === 'no_open_sprint' ? t('notes.station.noOpenSprint') : t('notes.actionFailed', { code }));
+      if (reason === 'not_open') onGone();
+      else setError(reason === 'no_open_sprint' ? t('notes.station.noOpenSprint') : t('notes.actionFailed', { code }));
     } finally {
       setBusy(false);
     }
@@ -106,81 +109,118 @@ function useTabDrafts(projectId: string, commands: ReturnType<typeof useNoteComm
   });
 }
 
+interface TabPreviewProps {
+  projectId: string;
+  notes: readonly PickNote[];
+  pick: Pick;
+  setPick: Dispatch<SetStateAction<Pick | null>>;
+  edits: LessonEdits;
+  onEdits(next: LessonEdits): void;
+  commands: ReturnType<typeof useNoteCommands>;
+  editing: NoteEditing;
+  onBack(): void;
+  onEditNote(noteId: string): void;
+  /** Đã lưu phần sửa để tạo PR sau. */
+  onKept(): void;
+  onMade(made: Made): void;
+}
+
+/** Bước xem trước của tab này: "Tạo PR sau" lưu phần sửa cùng ghi nhớ, "Tạo PR" chốt đúng bản đang hiện. */
+function TabPreview({ projectId, notes, pick, setPick, edits, onEdits, commands, editing, onBack, onEditNote, onKept, onMade }: TabPreviewProps) {
+  const { t } = useTranslation('f15');
+  const engine = useEngine();
+  return (
+    <PreviewStep
+      projectId={projectId} notes={notes} pick={pick} edits={edits} onEdits={onEdits} drafts={editing.drafts} again={commands.again} onBack={onBack}
+      onEditNote={(id) => {
+        const note = notes.find((n) => n.note.id === id)?.note;
+        if (note) editing.onDraft(id, draftToFill(note, editing.drafts[id]));
+        onEditNote(id);
+      }}
+      later={{ label: t('notes.make.later'), run: async ({ sendable }) => {
+        for (const { note, lesson } of unsavedEdits(notes, sendable)) {
+          const saved = await commands.save(note.id, note.content, note.rev, lesson);
+          setPick((old) => old && review(old, saved)); // chính mình vừa lưu nên không phải đọc lại
+        }
+        onKept();
+      } }}
+      create={{ label: t('notes.make.create'), run: async ({ batch }) => {
+        if (!batch) return;
+        const made = await createLessonsPr(engine, projectId, batch);
+        void commands.again();
+        onMade(made);
+      } }}
+    />
+  );
+}
+
 type Step = { at: 'view' } | { at: 'choose' } | { at: 'preview' } | { at: 'made'; made: Made };
 
 export function NotesTab({ projectId }: { projectId: string }) {
   const { t } = useTranslation('f15');
-  const engine = useEngine();
   const [filter, setFilter] = useState<MemoryNote['state']>('open');
   const [step, setStep] = useState<Step>({ at: 'view' });
   const [pick, setPick] = useState<Pick | null>(null);
   const [edits, setEdits] = useState<LessonEdits>(NO_EDITS);
   const [openId, setOpenId] = useState<string | null>(null);
-  const [kept, setKept] = useState(false);
+  const [told, setTold] = useState<'kept' | 'gone' | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const q = useNotes(projectId, filter);
   const notes: readonly PickNote[] = (q.data ?? []).map((note) => ({ note }));
   const commands = useNoteCommands(projectId);
-  const focusDetail = () => requestAnimationFrame(() => box.current?.querySelector<HTMLElement>('.nt-detail')?.focus());
-  const editing = useTabDrafts(projectId, commands, setPick, (id) => (setOpenId(id), focusDetail()));
   const ai = useNoteGroups({ projectId, notes, pick, setPick, save: commands.save });
   const choosing = step.at === 'choose' && pick !== null;
   const item = notes.find((n) => n.note.id === openId);
-  const adding = openId === NEW_NOTE && filter === 'open' && !choosing ? editing.drafts[NEW_NOTE] : undefined;
   const state = pick && pickState(pick, notes, edits);
+  const focusDetail = useFocusPane(box, item ? item.note.id : null);
+  useFocusStep(step.at, box);
+  const added = (id: string) => {
+    const part = typingIn(box.current); // đang gõ tiếp thì con trỏ ở nguyên ô; đã sang chỗ khác thì không kéo về
+    setOpenId((old) => (old === NEW_NOTE ? id : old));
+    if (part !== null) focusDetail(id, part);
+  };
+  const editing = useTabDrafts(projectId, commands, setPick, added);
+  const adding = openId === NEW_NOTE && filter === 'open' && !choosing ? editing.drafts[NEW_NOTE] : undefined;
   /** Đang gõ dở thì mở lại đúng chỗ đó. */
-  const add = () => (editing.drafts[NEW_NOTE] ?? editing.onDraft(NEW_NOTE, { rev: 1, content: null }), setOpenId(NEW_NOTE), setKept(false));
+  const add = () => (editing.drafts[NEW_NOTE] ?? editing.onDraft(NEW_NOTE, { rev: 1, content: null }), setOpenId(NEW_NOTE), setTold(null));
   const close = () => (ai.api.clear(), setStep({ at: 'view' }), setPick(null), setEdits(NO_EDITS));
   useSeen(q.data, setPick);
+  const show = (id: string | null) => (setOpenId(id), id !== null && setTold(null));
+  const left = () => (setOpenId(null), focusDetail()); // ghi nhớ vừa rời danh sách
 
   if (step.at === 'made') return <MadeStep projectId={projectId} made={step.made} onMade={(made) => setStep({ at: 'made', made })} onDone={close} />;
   if (step.at === 'preview' && pick) {
     return (
-      <PreviewStep
-        projectId={projectId} notes={notes} pick={pick} edits={edits} onEdits={setEdits} again={commands.again}
-        onBack={() => setStep({ at: 'choose' })}
-        onEditNote={(id) => {
-          const note = notes.find((n) => n.note.id === id)?.note;
-          if (note) editing.onDraft(id, draftToFill(note, editing.drafts[id]));
-          setOpenId(id);
-          setStep({ at: 'choose' });
-        }}
-        later={{ label: t('notes.make.later'), run: async ({ sendable }) => {
-          for (const { note, lesson } of unsavedEdits(notes, sendable)) await commands.save(note.id, note.content, note.rev, lesson);
-          close();
-          setKept(true);
-        } }}
-        create={{ label: t('notes.make.create'), run: async ({ batch }) => {
-          if (!batch) return;
-          const made = await createLessonsPr(engine, projectId, batch);
-          void commands.again();
-          setStep({ at: 'made', made });
-        } }}
+      <TabPreview
+        projectId={projectId} notes={notes} pick={pick} setPick={setPick} edits={edits} onEdits={setEdits} commands={commands} editing={editing}
+        onBack={() => setStep({ at: 'choose' })} onEditNote={(id) => (setOpenId(id), setStep({ at: 'choose' }))}
+        onKept={() => (close(), setTold('kept'))} onMade={(made) => setStep({ at: 'made', made })}
       />
     );
   }
   const more = q.hasNextPage && <button type="button" className="sh-btn" aria-disabled={q.isFetchingNextPage} onClick={() => !q.isFetchingNextPage && void q.fetchNextPage()}>{t('list.loadMore')}</button>;
   return (
-    <div ref={box} className="nt-step">
+    <div ref={box} className="nt-step" tabIndex={-1} role="group" aria-label={t(choosing ? 'notes.start' : 'notes.tab.notes')}>
       <div className="nt-foot-row">
-        {choosing ? <h2 className="nt-step-title">{t('notes.start')}</h2> : <States value={filter} onChange={(s) => (setFilter(s), setOpenId(null), setKept(false))} />}
-        {!choosing && filter === 'open' && <OpenButtons some={notes.length > 0} onAdd={add} onStart={() => (setPick(startPick(notes)), setStep({ at: 'choose' }), setKept(false))} />}
+        {choosing ? <h2 className="nt-step-title">{t('notes.start')}</h2> : <States value={filter} onChange={(s) => (setFilter(s), setOpenId(null), setTold(null))} />}
+        {!choosing && filter === 'open' && <OpenButtons some={notes.length > 0} onAdd={add} onStart={() => (setPick(startPick(notes)), setStep({ at: 'choose' }), setTold(null))} />}
       </div>
       {!choosing && filter === 'dropped' && <p className="mm-hint">{t('notes.dropHint', { days: MEMORY_NOTE_LIMITS.droppedDays })}</p>}
-      {kept && <p role="status">{t('notes.make.kept')}</p>} <ListState q={q} state={filter} />
+      {told && <p role={told === 'gone' ? 'alert' : 'status'}>{t(told === 'gone' ? 'notes.station.notOpen' : 'notes.make.kept')}</p>}
+      <ListState q={q} state={filter} />
       {choosing && notes.length > 0 ? (
         <ChoosePanes
-          notes={notes} pick={pick} setPick={setPick} openId={openId} onOpen={setOpenId} editing={editing} ai={ai} more={more}
-          actions={({ note }, done) => <Actions key={note.id} note={note} commands={commands} onDone={done} />}
+          notes={notes} pick={pick} setPick={setPick} openId={openId} onOpen={show} editing={editing} ai={ai} more={more}
+          actions={({ note }, done) => <Actions key={note.id} note={note} commands={commands} onDone={done} onGone={() => (setTold('gone'), done())} />}
         />
       ) : (notes.length > 0 || adding) && (
         <div className="nt-panes">
           <div>
-            <NoteList notes={notes} openId={openId} onOpen={setOpenId} />
+            <NoteList notes={notes} openId={openId} onOpen={show} />
             {more}
           </div>
           {adding ? <NewNote projectId={projectId} draft={adding} editing={editing} /> : item ? (
-            <NoteDetail item={item} editing={item.note.state === 'open' ? editing : undefined} actions={<Actions key={item.note.id} note={item.note} commands={commands} onDone={() => (setOpenId(null), focusDetail())} />} />
+            <NoteDetail item={item} editing={item.note.state === 'open' ? editing : undefined} actions={<Actions key={item.note.id} note={item.note} commands={commands} onDone={left} onGone={() => (setTold('gone'), left())} />} />
           ) : <p className="nt-detail mm-hint" tabIndex={-1}>{t('notes.pick')}</p>}
         </div>
       )}

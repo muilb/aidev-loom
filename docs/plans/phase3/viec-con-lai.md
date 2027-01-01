@@ -2,7 +2,7 @@
 
 Rà ngày 2027-01-01, theo `int/p3-board` sau #1255. Nguồn là bảng việc của từng phần (`docs/v2/features/*/tasks.md`); việc nào xong thì sửa bảng đó trước, rồi bỏ dòng ở đây.
 
-**Đang làm, có PR mở:** T-15-37 (#1266), T-15-38 (#1263), T-17-100 (#1269). Vừa vào `int`: T-15-35 (#1260), T-15-36 (#1262), T-17-99 (#1261), phần engine của T-02-17 (#1265), T-15-32 (#1257), T-15-33 (#1259), T-03-41 (#1241, #1256), T-03-43 (#1253), T-10-52 (#1248), T-15-31 (#1251), T-15-34 (#1258), đặc tả T-02-17 (#1252).
+**Đang làm, có PR mở:** T-15-39 (#1278), T-15-37 (#1266), T-17-100 (#1269), T-15-40 (#1272). Vừa vào `int`: T-15-38 (#1263), T-15-42 (#1273), T-02-18 (#1268), T-15-35 (#1260), T-15-36 (#1262, #1270, #1271), T-17-99 (#1261), phần engine của T-02-17 (#1265), T-15-32 (#1257), T-15-33 (#1259), T-03-41 (#1241, #1256), T-03-43 (#1253), T-10-52 (#1248), T-15-31 (#1251), T-15-34 (#1258), đặc tả T-02-17 (#1252).
 
 **Owner đã chốt ngày 2027-01-01:**
 
@@ -31,13 +31,11 @@ Mỗi task một PR. T-15-31 (#1251) và T-15-34 (#1258) đã vào `int`. Thứ 
 
 | Đợt | Task | Một việc | Cần trước | Máy |
 |---|---|---|---|---|
-| 5 | T-15-39 | Tab "Ghi nhớ tạm" ở màn Memory | T-15-37, T-15-38 | Cloud 3 |
-| 5 | T-17-101 | "Ghi nhớ (n)" trong sprint, kèm lệnh của app để đọc và sửa ghi nhớ trên trạm | T-15-38, T-17-100 | Cloud 1 |
-| 6 | T-15-40 | "Nhờ AI gom nhóm" và ba gợi ý của Jev | T-15-39 | Cloud 2 |
+| 6 | T-17-103 | Bài học từ ghi nhớ trên trạm: xem trước, tạo PR, gom nhóm | T-15-37, T-17-100 | Cloud 2 |
 | 6 | T-15-43 | Thêm ghi nhớ bằng tay khi không có trạm | T-15-39 | Cloud 3 |
-| 6 | T-15-44 | Nút "Nhờ AI gom nhóm" ở màn chọn bài học | T-15-40, T-15-43 | Cloud 3 |
 | 6 | T-15-41 | Bật sẵn bước ghi nhớ trong workflow của app, E2E | T-15-39 | Cloud 1 |
-| 6 | T-17-102 | Đóng sprint ba phần, E2E hai app một trạm | T-15-37, T-17-101 | Cloud 3 |
+| 6 | T-15-44 | Nút "Nhờ AI gom nhóm" ở màn chọn bài học | T-15-40, T-15-43 | Cloud 3 |
+| 6 | T-17-102 | Đóng sprint ba phần, E2E hai app một trạm | T-17-101, T-17-103 | Cloud 3 |
 
 **Gói `station-board` sắp đầy:** sau T-17-99 còn khoảng 14 dòng là tới trần 1 200. Việc nào của trạm sau đó phải tách gói trước. Gói `kernel` cũng gần đầy: 7 390 trên 8 000 dòng sau T-15-36.
 
@@ -45,7 +43,7 @@ Mỗi task một PR. T-15-31 (#1251) và T-15-34 (#1258) đã vào `int`. Thứ 
 
 | Việc | Câu cần hỏi | Mức | Độ lớn |
 |---|---|---|---|
-| Hai điểm hỏi Jev về memory ngoài phần ghi nhớ: `memory.relevant`, `memory.still_valid`, và ngân sách riêng của nhóm này (AC-14-17, AC-14-19, AC-15-13) | Chưa có dòng việc và chưa có test. T-15-40 chỉ làm ba gợi ý ở màn chọn bài học. Làm nốt ở Phase 3, hay dời? | 2 | vừa |
+| Hai điểm hỏi Jev về memory ngoài phần ghi nhớ: `memory.relevant`, `memory.still_valid`, và ngân sách riêng của nhóm này (AC-14-17, AC-14-19, AC-15-13) | Chưa có dòng việc và chưa có test. Ba gợi ý ở màn chọn bài học (`memory.worth_keeping`, `memory.same`, `memory.conflicts`; AC-14-18, AC-15-14, AC-15-36) cũng chưa nối, chờ đo ngưỡng. Làm nốt ở Phase 3, hay dời? | 2 | vừa |
 | T-06-51: mỗi bước dùng `agent` của chính nó | Có cho hai bước cùng vai trò dùng hai agent khác nhau không? Phải sửa 02 §3.8 và §7.2 | 2 | lớn |
 | T-08-15: trần số dòng đổi với file nhị phân | Ảnh từ khoảng 500 KB có thể vượt trần và cần người duyệt. Giữ như đã chọn, hay cho file nhị phân một trần riêng? | 2 | nhỏ |
 | T-16-57: rút gọn bản build của app và trạm (#921) | PR giữ nháp tới hết sprint. Gộp được chưa? | 2 | nhỏ |

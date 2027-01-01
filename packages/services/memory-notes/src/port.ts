@@ -87,7 +87,7 @@ export function createNotesPort({ services: { db }, store, files, onError }: Not
       return null;
     });
     const ready = await Promise.all(notes.map(async (n) => ({ ...n, paths: n.paths.length > 0 ? await usableNotePaths(n.paths, at?.files ?? []) : [] })));
-    const autoSend = (output as { notesAutoSend?: string } | null)?.notesAutoSend;
+    const { notesAutoSend: autoSend, notesSawLessons } = (output ?? {}) as { notesAutoSend?: string; notesSawLessons?: boolean };
     return (emit) => {
       // Transaction lồng (SAVEPOINT): ghi dở thì chỉ bỏ phần ghi nhớ, không bỏ kết quả của bước.
       const count = orElse(null, () => db.tx(() => {
@@ -100,7 +100,7 @@ export function createNotesPort({ services: { db }, store, files, onError }: Not
       if (notes.length === 0) return;
       if (count === null) return notSaved(row.id, stepRunId, 'save_failed')(emit);
       const extra = notes.length - count;
-      emit({ type: 'memory_noted', actor: 'system', sessionId: row.id, payload: { count, by: 'agent', stepRunId, ...(extra > 0 ? { extra } : {}) } });
+      emit({ type: 'memory_noted', actor: 'system', sessionId: row.id, payload: { count, by: 'agent', stepRunId, ...(extra > 0 ? { extra } : {}), ...(notesSawLessons === true ? { sawLessons: true } : {}) } });
     };
   };
   return {

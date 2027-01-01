@@ -51,6 +51,17 @@ describe('lưu ghi nhớ của bước (R34, R36)', () => {
     expect(s.x.events('memory_noted')).toEqual([expect.objectContaining({ count: 1, by: 'agent' })]);
   });
 
+  it('R37: prompt của bước có tiêu đề bài học của repo thì nhật ký ghi `sawLessons`; không có thì không ghi', OPTS, async () => {
+    const muc = (id: string, type: string, body: string) => ({ [`.aidev/memory/${id}.md`]: ['---', `id: ${id}`, `type: ${type}`, `title: ${id}`, `summary: ${id}`, 'paths: [src/**]', 'sources: [{ doc: a.ts }]', '---', body, ''].join('\n') });
+    const baiHoc = { ...muc('auth', 'pitfall', 'chuyện'), ...muc('muc-luc', 'moc', '- [[auth]] — nhớ khoá') };
+    for (const [files, saw] of [[baiHoc, { sawLessons: true }], [{}, {}]] as const) {
+      const buoc = ghi();
+      const s = await run([agentStep(), commitStep(), { ...buoc, with: { ...buoc.with, summary: 'session' } }], (t) => (t.step === 'ghi-nho' ? [NOTE('a')] : undefined), { files: () => files });
+      expect(await s.x.settled(), s.errors.join('; ')).toBe('succeeded');
+      expect(s.x.events('memory_noted')).toEqual([{ count: 1, by: 'agent', stepRunId: expect.any(String) as string, ...saw }]);
+    }
+  });
+
   it('AC-15-23: khuôn tự viết cũng được lưu; hai bước cùng trả 2 thì giữ 3 và ghi lại số bị bỏ; token nằm ở phần memory của session', OPTS, async () => {
     const s = await run([agentStep(), commitStep(), tuViet, ghi()], (t) => (t.step === 'code' ? undefined : [1, 2].map((n) => NOTE(`${t.step} ${n}`, t.step === 'tu-viet' ? { source: '' } : {}))));
     expect(await s.x.settled(), s.errors.join('; ')).toBe('succeeded');
@@ -205,6 +216,12 @@ it('thêm, sửa, bỏ, lấy lại: bản cũ hơn thì báo, chữ người g�
   const drop = (id: string | undefined) => s.call<{ note: MemoryNote }>('command', 'memory.note.drop', { projectId, noteId: id });
   expect((await drop(noteId)).note).toMatchObject({ state: 'dropped', decidedAt: expect.any(Number) as number });
   expect((await save({ noteId, rev: 2, content })).error).toMatchObject({ reason: 'state' });
+  // R37: chỉ ghi nhớ đang mở mới đưa lên trạm được. Đang mở thì đi tới bước hỏi trạm (máy này chưa nối).
+  const toStation = async () => (await s.send('command', 'memory.note.toStation', { projectId, noteId, rev: 2 })).error?.reason;
+  const state = (to: string) => s.db.prepare('UPDATE memory_notes SET state = ? WHERE id = ?').run(to, noteId);
+  const reasons = [await toStation()];
+  for (const to of ['chosen', 'open', 'dropped']) reasons.push((state(to), await toStation()));
+  expect(reasons).toEqual(['not_open', 'not_open', 'not_joined', 'not_open']);
   expect((await s.call<{ note: MemoryNote }>('command', 'memory.note.restore', { projectId, noteId })).note).toMatchObject({ state: 'open', decidedAt: null, lesson: { summary: 'Nhớ gọi X' } });
 
   const page = await s.call<{ items: MemoryNote[]; nextCursor: string }>('query', 'memory.notes', { projectId, limit: 1 });
@@ -212,9 +229,13 @@ it('thêm, sửa, bỏ, lấy lại: bản cũ hơn thì báo, chữ người g�
   const rest = await s.call<{ items: MemoryNote[]; nextCursor: null }>('query', 'memory.notes', { projectId, limit: 1, cursor: page.nextCursor });
   expect([rest.items[0]?.content.title, rest.nextCursor]).toEqual(['của AI', null]);
 
+  // R39: không ai chọn và không ai bỏ thì giữ mãi, dù đã cũ.
+  const old = (await s.call<{ note: MemoryNote }>('command', 'memory.note.save', { projectId, content: { ...content, title: 'chưa ai chọn' } })).note.id;
+  s.db.prepare('UPDATE memory_notes SET created_at = created_at - ? WHERE id = ?').run(31 * 86_400_000, old);
+
   await drop(noteId);
   await drop(rest.items[0]?.id);
   s.db.prepare('UPDATE memory_notes SET decided_at = decided_at - ? WHERE id = ?').run(31 * 86_400_000, noteId);
   s.reopen(s.x.id);
-  expect((await s.list()).map((n) => [n.content.title, n.state])).toEqual([['của AI', 'dropped']]);
+  expect((await s.list()).map((n) => [n.content.title, n.state])).toEqual([['của AI', 'dropped'], ['chưa ai chọn', 'open']]);
 });

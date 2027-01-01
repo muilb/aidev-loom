@@ -131,6 +131,7 @@ it('đếm đúng file vào PR, nói rõ còn bao nhiêu ghi nhớ chưa vào v�
   const user = userEvent.setup();
   show(<Place />);
   expect(screen.getByRole('region', { name: 'File sẽ vào PR (2)' })).toBeTruthy();
+  expect(within(screen.getByRole('region', { name: 'File sẽ vào PR (2)' })).getByText(/không ký và không chạy hook của repo/)).toBeTruthy();
   expect(screen.getByRole('status').textContent).toBe('2 file sẽ vào PR · 2 ghi nhớ chưa vào đượcGhi nhớ chưa vào PR vẫn còn trong danh sách sau khi tạo PR.');
   await user.click(screen.getByRole('checkbox', { name: 'Đưa vào PR: bai-d' }));
   expect(screen.getByRole('region', { name: 'File sẽ vào PR (3)' })).toBeTruthy();

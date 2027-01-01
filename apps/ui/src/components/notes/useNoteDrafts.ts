@@ -7,24 +7,23 @@ import type { NoteEditing } from './NoteForm.tsx';
 
 const NONE: Readonly<Record<string, NoteDraft>> = {};
 
-/** `key`: khoá trong kho nháp, riêng cho mỗi màn và project. `save` trả ghi nhớ sau khi lưu; `noteId` là `NEW_NOTE` thì là ghi nhớ vừa thêm. */
+/**
+ * `key`: khoá trong kho nháp, riêng cho mỗi màn và project. `save` trả ghi nhớ sau khi lưu. Ghi nhớ mới thì mã trả về khác mã của ô đang thêm: chữ gõ
+ * tiếp trong lúc lưu chuyển sang ghi nhớ vừa tạo, để lưu lần nữa là sửa nó chứ không thêm cái thứ hai.
+ */
 export function useNoteDrafts(key: string, save: (noteId: string, content: MemoryNoteContent, sent: NoteDraft) => Promise<MemoryNote>): NoteEditing {
   const all = useDraft(key, NONE);
-  const put = (id: string, next: (old: NoteDraft | undefined) => NoteDraft | null) =>
+  const put = (id: string, next: (old: NoteDraft | undefined) => NoteDraft | null, to = id) =>
     all.set(({ [id]: old, ...rest }) => {
       const draft = next(old);
-      return draft ? { ...rest, [id]: draft } : rest;
+      return draft ? { ...rest, [to]: draft } : rest;
     });
   return {
     drafts: all.value,
     onDraft: (id, draft) => put(id, () => draft),
     onSave: async (id, sent, content) => {
       const note = await save(id, content, sent);
-      // Chữ gõ tiếp trong lúc thêm đi theo ghi nhớ vừa có mã.
-      all.set(({ [id]: now, ...rest }) => {
-        const left = afterSave(now, sent, note);
-        return left ? { ...rest, [note.id]: left } : rest;
-      });
+      put(id, (now) => afterSave(now, sent, note), note.id);
     },
   };
 }
