@@ -465,6 +465,14 @@ describe('service-memory — nguồn personal (T-15-04, F15 R4)', () => {
     expect(await version()).toBe(NO_STORE_VERSION);
   });
 
+  it('bộ che nằm trong version của cả hai nguồn: đổi `redact.ts` thì tăng `FORMAT` của chúng rồi cập nhật hai giá trị này', async () => {
+    const own = personal();
+    own.add('1', 'p1', { body: 'a' });
+    const ended = setup();
+    ended.add('S1');
+    expect([await own.version(), await ended.version()]).toEqual(['aef7c47682e3311ed54592080667b6c0', 'S1.deb5742d3230dd94805bd82a14871ed5']);
+  });
+
   it('có trần số mục, giữ mục mới nhất', async () => {
     const { add, load } = personal();
     for (let i = 0; i <= PERSONAL_MAX; i++) add(String(i).padStart(4, '0'), 'p1');

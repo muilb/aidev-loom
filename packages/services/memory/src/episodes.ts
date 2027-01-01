@@ -16,7 +16,7 @@ export const EPISODE_LIMITS = {
 } as const;
 
 /** Tăng khi đổi cách tóm tắt hay bộ che secret: index đã lưu (R9) theo version cũ không được dùng lại. */
-const FORMAT = 3;
+const FORMAT = 4;
 /** Số session dựng giữa hai lần nhường event loop. */
 const BATCH = 20;
 const L = EPISODE_LIMITS;
