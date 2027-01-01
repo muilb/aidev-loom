@@ -66,7 +66,9 @@ it('mỗi commit memory thuộc đúng một kiểu: session kèm phiếu, hoặ
   add('lo1', null, null, 'b1');
   expect(readers(db)).toEqual(before);
   add('se1', 's1', 'a1', null);
-  for (const [i, v] of ([['s1', 'a1', 'b1'], ['s1', null, 'b1'], [null, 'a1', 'b1'], ['s1', null, null], [null, 'a1', null], [null, null, null]] as const).entries()) {
+  type Owner = [session: string | null, approval: string | null, batch: string | null];
+  const wrong: Owner[] = [['s1', 'a1', 'b1'], ['s1', null, 'b1'], [null, 'a1', 'b1'], ['s1', null, null], [null, 'a1', null], [null, null, null]];
+  for (const [i, v] of wrong.entries()) {
     expect(() => add(`x${i}`, ...v), JSON.stringify(v)).toThrow(/CHECK/);
   }
   expect(() => add('x9', null, null, 'khong-co')).toThrow(/FOREIGN KEY/);
