@@ -94,8 +94,34 @@ Số migration không trùng với `main` (đang dừng ở 012).
 
 ## 6. Chờ Owner
 
-- **Sáu ADR mới còn ghi `proposed`, "Owner duyệt khi gộp":** ADR-033, 034, 035, 037, 040, 041. Cả sáu là tách hoặc thêm gói.
-- **Đặc tả ghi "chờ Owner duyệt khi merge PR":** F05 R3 và AC-05-36 (T-05-66), 02 §3.9 và F12 R2, AC-12-54, 55 (T-05-67), và F06 R20 (T-06-65, dòng này đã có ở `main`). Các dòng đó vẫn ghi như vậy dù PR đã gộp vào `int`; Owner đã đồng ý dòng nào thì sửa chữ dòng đó trước khi vào `main`.
+Phần này viết để đưa thẳng cho Owner. Tính lại ở `int` `d1fd89226`.
+
+**Bảy quyết định về cách chia code** (ADR còn ghi `proposed`). Cả bảy đều **không đổi gì người dùng thấy**, và code trên `int` **đã làm theo**.
+
+| ADR | Quyết điều gì |
+|---|---|
+| 033 | Phần tạo nhiều thẻ một lượt từ danh sách nháp nằm riêng một chỗ, không trộn vào phần bảng việc. |
+| 034 | Phần kiểm "lệnh này đã được tin cậy chưa" nằm riêng, để dễ soát. Luật tin cậy giữ nguyên. |
+| 035 | Phần chỉ đọc dữ liệu cho màn session nằm riêng. Vì chỉ đọc nên vẫn được review ở **mức 1** như chỗ cũ, dù phần tách mới thường là mức 2. Một file về che đường dẫn và khoá được nâng lên mức 2. Có test báo đỏ nếu phần này bắt đầu ghi dữ liệu. |
+| 037 | Phần nhập bộ workflow từ thư mục nằm riêng, và dùng chung luật kiểm với lúc bấm Lưu. |
+| 040 | Khi nhờ AI soạn workflow, app lập danh sách file của repo cho AI xem. Chỉ gồm file đã commit, bỏ file có tên nhạy cảm. |
+| 041 | Phần chọn điểm bắt đầu của code khi tạo session nằm riêng. |
+| 042 | Phần dọn dữ liệu cũ nằm riêng, tách khỏi phần nhật ký. |
+
+Trong bảy dòng, chỉ **035** có thêm một ý cần cân nhắc: phần đó được review nhẹ hơn các phần tách khác.
+
+**Ba chỗ trong đặc tả còn chờ Owner:**
+
+| Chỗ | Quyết điều gì | Code trên `int` |
+|---|---|---|
+| F05 R3, AC-05-36 | File workflow của project nhận cả đuôi `.yml`, không chỉ `.yaml`. Có cả hai file cùng tên thì dùng `.yaml` và báo rõ. | Đã làm |
+| F07 R3b (câu về màn session), AC-07-31 | AI review không chấm được vì hết giờ, mất mạng hay bị tắt thì màn hình ghi "chưa chấm được" và lý do, không ghi là code bị chấm trượt. | Đã làm |
+| F06 R20 (đã có ở `main`) | Bước AI tự soát chạy lại thì được xem các lỗi chính nó đã báo lần trước, để không bỏ sót. | Đã làm |
+
+- Phần `.yml` cho file cấu hình (T-05-67) Owner đã duyệt ngày 2027-01-01, không còn chờ.
+- Ngoài ba chỗ trên, `main` đã có sẵn hơn một trăm câu ghi "chờ Owner duyệt khi merge PR" từ các PR đặc tả đã gộp. Chúng không thuộc lần đưa này. Có thể sửa chữ một lượt trong một PR tài liệu riêng nếu Owner xác nhận gộp nghĩa là đã duyệt.
+- PR đang mở sẽ thêm chỗ chờ Owner: F16 R32 (#1247, chép dữ liệu cũ trước khi nâng).
+
 - **Chưa thử với dịch vụ thật:** `gh` thật với PR thật (T-10-42, T-10-66), và phần đo đính kèm với Claude thật (T-18-13).
 
 ## 7. Đề nghị thứ tự
