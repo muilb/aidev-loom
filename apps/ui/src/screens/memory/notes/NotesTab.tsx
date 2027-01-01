@@ -1,11 +1,12 @@
 // Tab "Ghi nhớ tạm" của màn Memory (F15 R37, R38, R56; T-15-39): ghi nhớ của máy này theo trạng thái, "Đưa lên trạm", và "Chọn bài học" không cần
 // trạm hay sprint.
 import { MEMORY_NOTE_LIMITS, MEMORY_NOTE_STATES, type MemoryNote } from '@aidev/contracts';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { useTranslation } from 'react-i18next';
 import { choose, draftToFill, mergedNotes, mergeInto, mergeTargets, pickState, review, startPick, unmerge, type LessonEdits, type Pick, type PickNote } from '../../../components/notes/lesson-pick.ts';
 import { NoteDetail } from '../../../components/notes/NoteDetail.tsx';
 import { NoteList } from '../../../components/notes/NoteList.tsx';
+import { useFocusPane, useFocusStep } from '../../../components/notes/useFocus.ts';
 import { useNoteDrafts } from '../../../components/notes/useNoteDrafts.ts';
 import { toApiError } from '../../../engine/transport.ts';
 import { useShell } from '../../../shell/context.tsx';
@@ -27,7 +28,8 @@ function States({ value, onChange }: { value: MemoryNote['state']; onChange(next
 }
 
 /** Nút riêng của màn này trong khung chi tiết. */
-function Actions({ note, commands, onDone }: { note: MemoryNote; commands: ReturnType<typeof useNoteCommands>; onDone(): void }) {
+/** `onGone`: ghi nhớ vừa được chọn hay bỏ ở nơi khác. Nó rời danh sách đang mở cùng khung này, nên câu báo nằm ở màn. */
+function Actions({ note, commands, onDone, onGone }: { note: MemoryNote; commands: ReturnType<typeof useNoteCommands>; onDone(): void; onGone(): void }) {
   const { t } = useTranslation('f15');
   const { navigate } = useShell();
   const [error, setError] = useState<string | null>(null);
@@ -40,7 +42,8 @@ function Actions({ note, commands, onDone }: { note: MemoryNote; commands: Retur
       await work();
     } catch (err) {
       const { code, reason } = toApiError(err);
-      setError(reason === 'no_open_sprint' ? t('notes.station.noOpenSprint') : t('notes.actionFailed', { code }));
+      if (reason === 'not_open') onGone();
+      else setError(reason === 'no_open_sprint' ? t('notes.station.noOpenSprint') : t('notes.actionFailed', { code }));
     } finally {
       setBusy(false);
     }
@@ -78,6 +81,16 @@ function ChooseFoot({ state, onStop, onPreview }: { state: ReturnType<typeof pic
   );
 }
 
+/** Ghi nhớ tải thêm hay vừa có sau lúc mở màn: lấy bản đầu tiên thấy được làm mốc. */
+function useSeen(notes: readonly MemoryNote[] | undefined, setPick: Dispatch<SetStateAction<Pick | null>>) {
+  useEffect(() => {
+    setPick((old) => {
+      const fresh = old ? (notes ?? []).filter((n) => !old.seen.has(n.id)) : [];
+      return old && fresh.length > 0 ? { ...old, seen: new Map([...old.seen, ...fresh.map((n) => [n.id, n.rev] as const)]) } : old;
+    });
+  }, [notes, setPick]);
+}
+
 type Step = { at: 'view' } | { at: 'choose' } | { at: 'preview' } | { at: 'made'; made: Made };
 
 export function NotesTab({ projectId }: { projectId: string }) {
@@ -87,7 +100,7 @@ export function NotesTab({ projectId }: { projectId: string }) {
   const [pick, setPick] = useState<Pick | null>(null);
   const [edits, setEdits] = useState<LessonEdits>(NO_EDITS);
   const [openId, setOpenId] = useState<string | null>(null);
-  const [kept, setKept] = useState(false);
+  const [told, setTold] = useState<'kept' | 'gone' | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const q = useNotes(projectId, filter);
   const notes: readonly PickNote[] = (q.data ?? []).map((note) => ({ note }));
@@ -100,15 +113,10 @@ export function NotesTab({ projectId }: { projectId: string }) {
   const choosing = step.at === 'choose' && pick !== null;
   const item = notes.find((n) => n.note.id === openId);
   const state = pick && pickState(pick, notes, edits);
-  const focusDetail = () => requestAnimationFrame(() => box.current?.querySelector<HTMLElement>('.nt-detail')?.focus());
+  const focusDetail = useFocusPane(box, item ? item.note.id : null);
+  useFocusStep(step.at, box);
   const close = () => (setStep({ at: 'view' }), setPick(null), setEdits(NO_EDITS));
-  // Ghi nhớ tải thêm hay vừa có sau lúc mở màn: lấy bản đầu tiên thấy được làm mốc.
-  useEffect(() => {
-    setPick((old) => {
-      const fresh = old ? (q.data ?? []).filter((n) => !old.seen.has(n.id)) : [];
-      return old && fresh.length > 0 ? { ...old, seen: new Map([...old.seen, ...fresh.map((n) => [n.id, n.rev] as const)]) } : old;
-    });
-  }, [q.data]);
+  useSeen(q.data, setPick);
 
   if (step.at === 'made') return <MadeStep projectId={projectId} made={step.made} onMade={(made) => setStep({ at: 'made', made })} onDone={close} />;
   if (step.at === 'preview' && pick) {
@@ -122,35 +130,35 @@ export function NotesTab({ projectId }: { projectId: string }) {
           setOpenId(id);
           setStep({ at: 'choose' });
         }}
-        onLater={() => (close(), setKept(true))}
+        onLater={() => (close(), setTold('kept'))}
         onMade={(made) => { void commands.again(); setStep({ at: 'made', made }); }}
       />
     );
   }
   return (
-    <div ref={box} className="mm-step">
+    <div ref={box} className="mm-step" tabIndex={-1} role="group" aria-label={t(choosing ? 'notes.start' : 'notes.tab.notes')}>
       <div className="mm-foot-row">
-        {choosing ? <h2 className="mm-step-title">{t('notes.start')}</h2> : <States value={filter} onChange={(s) => (setFilter(s), setOpenId(null), setKept(false))} />}
-        {!choosing && filter === 'open' && notes.length > 0 && <button type="button" className="sh-btn" onClick={() => (setPick(startPick(notes)), setStep({ at: 'choose' }), setKept(false))}>{t('notes.start')}</button>}
+        {choosing ? <h2 className="mm-step-title">{t('notes.start')}</h2> : <States value={filter} onChange={(s) => (setFilter(s), setOpenId(null), setTold(null))} />}
+        {!choosing && filter === 'open' && notes.length > 0 && <button type="button" className="sh-btn" onClick={() => (setPick(startPick(notes)), setStep({ at: 'choose' }), setTold(null))}>{t('notes.start')}</button>}
       </div>
       {!choosing && filter === 'dropped' && <p className="mm-hint">{t('notes.dropHint', { days: MEMORY_NOTE_LIMITS.droppedDays })}</p>}
-      {kept && <p role="status">{t('notes.make.kept')}</p>}
+      {told && <p role={told === 'gone' ? 'alert' : 'status'}>{t(told === 'gone' ? 'notes.station.notOpen' : 'notes.make.kept')}</p>}
       <ListState q={q} state={filter} />
       {notes.length > 0 && (
         <div className="nt-panes">
           <div>
-            <NoteList notes={notes} openId={openId} onOpen={setOpenId} {...(choosing ? { pick, onChoose: (id, on) => setPick(choose(pick, id, on)) } : {})} />
+            <NoteList notes={notes} openId={openId} onOpen={(id) => (setOpenId(id), setTold(null))} {...(choosing ? { pick, onChoose: (id, on) => setPick(choose(pick, id, on)) } : {})} />
             {q.hasNextPage && <button type="button" className="sh-btn" aria-disabled={q.isFetchingNextPage} onClick={() => !q.isFetchingNextPage && void q.fetchNextPage()}>{t('list.loadMore')}</button>}
           </div>
           {item ? (
             <NoteDetail
               item={item}
               editing={item.note.state === 'open' ? editing : undefined}
-              actions={<Actions key={item.note.id} note={item.note} commands={commands} onDone={() => (setOpenId(null), focusDetail())} />}
+              actions={<Actions key={item.note.id} note={item.note} commands={commands} onDone={() => (setOpenId(null), focusDetail())} onGone={() => (setTold('gone'), setOpenId(null), focusDetail())} />}
               {...(choosing ? {
                 pick, merged: mergedNotes(pick, notes, item.note.id), targets: mergeTargets(pick, notes, item.note.id),
                 onUnmerge: (id: string) => setPick(unmerge(pick, id)), onReviewed: (n: MemoryNote) => setPick(review(pick, n)),
-                onMerge: (to: string) => (setPick(mergeInto(pick, notes, item.note.id, to)), setOpenId(to), focusDetail()),
+                onMerge: (to: string) => (setPick(mergeInto(pick, notes, item.note.id, to)), setOpenId(to), focusDetail(to)),
               } : {})}
             />
           ) : <p className="nt-detail mm-hint" tabIndex={-1}>{t('notes.pick')}</p>}

@@ -101,6 +101,46 @@ it('R37: "Đưa lên trạm" gửi đúng bản đã đọc rồi chuyển sang 
   expect(again.sent('memory.note.toStation')).toEqual([1, 2].map(() => ({ projectId: FAKE_PROJECT_IDS.webShop, noteId: id(1), rev: 3 })));
 });
 
+it('R37: ghi nhớ đã chọn hay đã bỏ không có nút "Đưa lên trạm"; vừa đổi ở nơi khác thì nói ra và đọc lại danh sách', async () => {
+  const t = await open({ notes: [note(1, { hold: 'edited' }), note(2, { hold: 'edited' }), note(3, { state: 'chosen', hold: 'edited' }), note(4, { state: 'dropped', hold: 'edited' })] });
+  for (const [show, title] of [['Đã thành bài học', 'Bài 3'], ['Đã bỏ', 'Bài 4']] as const) {
+    await t.user.click(screen.getByRole('radio', { name: show }));
+    await t.user.click(await t.row(title));
+    expect(screen.queryByRole('button', { name: 'Đưa lên trạm' })).toBeNull();
+  }
+  await t.user.click(screen.getByRole('radio', { name: 'Chưa chọn' }));
+  for (const [n, to] of [[1, 'chosen'], [2, 'dropped']] as const) {
+    await t.user.click(await t.row(`Bài ${n}`));
+    expect(screen.queryByRole('alert')).toBeNull();
+    t.fake.put({ ...t.at(n), state: to });
+    await t.user.click(button('Đưa lên trạm'));
+    expect((await screen.findByRole('alert')).textContent).toBe('Ghi nhớ này vừa thành bài học hoặc vừa bị bỏ, nên không đưa lên trạm nữa.');
+    await waitFor(() => expect(screen.queryByRole('button', { name: new RegExp(`^Bài ${n}`) })).toBeNull());
+    expect(t.at(n).state).toBe(to);
+  }
+});
+
+it('NFR-09: đổi bước thì con trỏ vào khung của bước vừa mở, không rơi về đầu trang', async () => {
+  const t = await open({ notes: [note(1)] });
+  expect(document.activeElement).toBe(button('Ghi nhớ tạm')); // vừa mở màn thì để nguyên
+  const at = (name: string) => waitFor(() => expect(document.activeElement).toBe(screen.getByRole('group', { name })));
+  await t.pickAll();
+  await at('Chọn bài học');
+  await t.user.click(button('Thôi chọn'));
+  await at('Ghi nhớ tạm');
+  await t.preview('Bài 1');
+  await at('Xem trước bài học');
+  await t.user.click(button('Quay lại'));
+  await at('Chọn bài học');
+  await t.user.click(button('Xem trước'));
+  await t.user.click(await screen.findByRole('button', { name: 'Tạo PR sau' }));
+  await at('Ghi nhớ tạm');
+  await t.preview('Bài 1');
+  await t.user.click(button('Tạo PR'));
+  await t.user.click(await screen.findByRole('button', { name: 'Xong' }));
+  await at('Ghi nhớ tạm');
+});
+
 it('R38: chữ đang sửa và lựa chọn còn nguyên khi qua tab kia rồi quay lại', async () => {
   const t = await open({ notes: [note(1), note(2)] });
   await t.pickAll('Bài 2');

@@ -205,6 +205,12 @@ it('thêm, sửa, bỏ, lấy lại: bản cũ hơn thì báo, chữ người g�
   const drop = (id: string | undefined) => s.call<{ note: MemoryNote }>('command', 'memory.note.drop', { projectId, noteId: id });
   expect((await drop(noteId)).note).toMatchObject({ state: 'dropped', decidedAt: expect.any(Number) as number });
   expect((await save({ noteId, rev: 2, content })).error).toMatchObject({ reason: 'state' });
+  // R37: chỉ ghi nhớ đang mở mới đưa lên trạm được. Đang mở thì đi tới bước hỏi trạm (máy này chưa nối).
+  const toStation = async () => (await s.send('command', 'memory.note.toStation', { projectId, noteId, rev: 2 })).error?.reason;
+  const state = (to: string) => s.db.prepare('UPDATE memory_notes SET state = ? WHERE id = ?').run(to, noteId);
+  const reasons = [await toStation()];
+  for (const to of ['chosen', 'open', 'dropped']) reasons.push((state(to), await toStation()));
+  expect(reasons).toEqual(['not_open', 'not_open', 'not_joined', 'not_open']);
   expect((await s.call<{ note: MemoryNote }>('command', 'memory.note.restore', { projectId, noteId })).note).toMatchObject({ state: 'open', decidedAt: null, lesson: { summary: 'Nhớ gọi X' } });
 
   const page = await s.call<{ items: MemoryNote[]; nextCursor: string }>('query', 'memory.notes', { projectId, limit: 1 });
