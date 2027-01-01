@@ -60,7 +60,7 @@ describe('engine-host/review-source (T-07-06)', () => {
   it('AC-07-14: file và diff đọc ở checkedSha; sửa chưa commit và file mới trong worktree không lọt vào', async () => {
     write(t.wt, { 'docs/plan.md': 'đang sửa dở\n', 'docs/moi.md': 'chưa commit\n', 'src/a.ts': 'export const a = 99;\n' });
     const s = t.source();
-    expect(await s.target()).toEqual({ checkedSha: head, baseSha: t.base, round: null });
+    expect(await s.target()).toEqual({ checkedSha: head, baseSha: t.base, changed: true, round: null });
     expect(await s.files(head, ['docs/plan.md', './docs\\moi.md'], 1000)).toEqual({ files: [{ path: 'docs/plan.md', text: 'bản đã commit\n', chars: 14 }], dropped: [] });
     const { text, truncated } = await s.diff(t.base, head, 200_000);
     expect(text).toContain('+export const a = 2;');
@@ -98,7 +98,7 @@ describe('engine-host/review-source (T-07-06)', () => {
     t.run('t1', 'test', 1, now);
     t.run('r3', 'review', 3, null);
     const target = await t.source('r3').target();
-    expect(target).toEqual({ checkedSha: now, baseSha: t.base, round: { from: head, to: now } });
+    expect(target).toEqual({ checkedSha: now, baseSha: t.base, changed: true, round: { from: head, to: now } });
     const { text } = await t.source('r3').diff(head, now, 60_000);
     expect(text).toMatch(/b\.ts[\s\S]*c\.ts/);
     expect(text).not.toContain('src/a.ts');

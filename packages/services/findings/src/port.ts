@@ -15,7 +15,7 @@ export function createFindingsPort(d: FindingsDeps): FindingsPort {
   const now = d.now ?? Date.now;
   return {
     applyFindings: (sr, reported, scope) => findingsWrite(sr, reported, scope, now),
-    selectFeedback: (from, stepRunId) => feedbackWrite(from, stepRunId),
+    selectFeedback: (from, stepRunId, wholeStep) => feedbackWrite(from, stepRunId, wholeStep),
     stuck: (sr) => isStuck(d.db, sr),
     accepted: (sr, reported) => isAccepted(d.db, sr, reported),
     feedback: (stepRunId) => readFeedback(d.db, stepRunId),

@@ -17,7 +17,7 @@ import { headRecorder } from './heads.ts';
 import { openStepRun, renderConfig, renderCriteria, sessionReason, settleStep, skipStep, templateRoot, whenHolds } from './flow.ts';
 import { ReviewConflict } from './findings.ts';
 import { readSnapshot, type Snapshot } from './snapshot.ts';
-import { chatState, closeCancelledRuns, finishStepRun, gotoOrigin, latestStepRun, readStepRun, writeChatState, type StepRunRow } from './step-runs.ts';
+import { chatState, closeCancelledRuns, finishStepRun, fromEmptyReview, gotoOrigin, latestStepRun, readStepRun, writeChatState, type StepRunRow } from './step-runs.ts';
 import type { StepContext, StepResult } from './step-type.ts';
 import { TemplateError } from './template.ts';
 import { isAgentStep } from '@aidev/contracts';
@@ -105,7 +105,8 @@ function buildContext(
   const project = row.projectId ? (rt.projects.get(row.projectId) ?? null) : null;
   // Session có worktree (F10 R1): agent chạy và guard tính phạm vi trong worktree, không phải thư mục project của dev.
   const agentProject = project && ws ? { ...project, path: ws.path } : project;
-  const origin = rt.findings ? gotoOrigin(services.db, sr) : null;
+  const origin = gotoOrigin(services.db, sr);
+  const nothingToReview = fromEmptyReview(services.db, snap.workflow.steps, origin);
   const feedback = origin ? rt.findings?.feedback(origin) : undefined;
   if (project && agentProject) {
     a.guards ??= createSessionGuards({
@@ -131,6 +132,7 @@ function buildContext(
     ...(humanFeedback ? { humanFeedback } : {}),
     promptText: snap.prompts[(step.with as { prompt_file?: string } | undefined)?.prompt_file ?? ''],
     config, step, project, stepRunId: sr.id, attempt: sr.attempt, iteration: sr.iteration, cause: sr.cause ?? 'start',
+    ...(nothingToReview ? { nothingToReview } : {}),
     ...(feedback?.length ? { feedback } : {}),
     ...(attached ? { attachments: attached.step } : {}),
     ...resumeNoteOf(services, row.id, step),
