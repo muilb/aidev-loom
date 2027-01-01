@@ -1,6 +1,7 @@
 // T-15-31: `on_fail: ignore` trong một workflow người dùng tự viết, trên engine thật + git thật, provider giả.
+import type { StepView } from '@aidev/contracts';
 import { describe, expect, it } from 'vitest';
-import { type Agent, agentStep, checkStep, checksYaml, commitStep, type Reply, scenario, type Turn } from './check-scenario.ts';
+import { type Agent, agentStep, checkStep, checksYaml, commitStep, git, type Reply, scenario, type Turn } from './check-scenario.ts';
 
 /** Bước phụ: viết một đoạn tóm tắt cho người đọc, hỏng thì thôi. */
 const tomTat = { id: 'tom-tat', uses: 'agent', with: { role: 'planner', profile: 'none', memory: 'off', prompt: 'tóm tắt' }, on_fail: 'ignore' };
@@ -39,14 +40,67 @@ describe('on_fail: ignore trong workflow tự viết', { timeout: 120_000 }, () 
     expect(x.states('commit')).toEqual([]);
   });
 
-  it('app đóng lúc bước phụ đang chạy → session dừng như mọi bước, Tiếp tục thì chạy lại bước đó', async () => {
-    const s = await start([agentStep(), commitStep(), tomTat], (t) => (t.attempt === 1 ? { text: '', hang: true } : { text: 'xong' }), true);
+  it('app đóng lúc bước phụ đang chạy mà còn bước chính → session dừng như mọi bước, Tiếp tục thì chạy lại bước đó', async () => {
+    const s = await start([agentStep(), tomTat, commitStep()], (t) => (t.attempt === 1 ? { text: '', hang: true } : { text: 'xong' }), true);
     const { id } = await s.create('rieng');
     await expect.poll(() => s.turns.filter((t) => t.step === 'tom-tat').length, { timeout: 60_000 }).toBe(1);
     const x = s.reopen(id);
     expect(x.session()).toEqual({ state: 'failed', reason: 'interrupted', resumable: 1 });
     await s.call('command', 'session.resume', { sessionId: id });
     expect(await x.settled(), s.errors.join('; ')).toBe('succeeded');
-    expect(x.states('tom-tat')).toEqual(['1:failed:interrupted', '2:passed']);
+    expect([x.states('tom-tat'), x.states('commit')]).toEqual([['1:failed:interrupted', '2:passed'], ['1:passed']]);
+  });
+
+  /** Chạy tới khi bước phụ đang đứng giữa chừng. */
+  async function hanging(steps: readonly object[]) {
+    const s = await start(steps, () => ({ text: '', hang: true }), true);
+    const made = await s.create('rieng');
+    await expect.poll(() => s.turns.filter((t) => t.step === 'tom-tat').length, { timeout: 60_000 }).toBe(1);
+    const cutShort = async () => (await s.call<{ items: StepView[] }>('query', 'session.steps', { sessionId: made.id })).items.flatMap((v) => (v.cutShort ? [v.stepId] : []));
+    return { ...s, made, cutShort };
+  }
+
+  it('T-15-45: app đóng lúc bước phụ đang chạy, mọi bước chính đã xong → session xong, không gọi AI lại; dải bước nói bước nào chưa chạy', async () => {
+    const s = await hanging([agentStep(), commitStep(), tomTat, { ...tomTat, id: 'them' }]);
+    const x = s.reopen(s.made.id);
+    expect(await x.settled(), s.errors.join('; ')).toBe('succeeded');
+    expect(x.session()).toMatchObject({ resumable: 0 });
+    expect([x.states('commit'), x.states('tom-tat'), x.states('them')]).toEqual([['1:passed'], ['1:failed:interrupted'], []]);
+    expect(await s.cutShort()).toEqual(['tom-tat', 'them']);
+    expect(x.events('session_state').at(-1)).toEqual({ from: 'running', to: 'succeeded', cause: 'recover' });
+    expect(s.turns.map((t) => t.step)).toEqual(['code', 'tom-tat']);
+  });
+
+  it('T-15-45, INV-21: bước phụ đã đổi cấu hình git rồi app mới đóng → vẫn so và khôi phục, session dừng để người xem', async () => {
+    const s = await hanging([agentStep(), commitStep(), tomTat]);
+    git(s.repo, 'config', 'core.hooksPath', 'hook-la');
+    const x = s.reopen(s.made.id);
+    expect(await x.settled(), s.errors.join('; ')).toBe('failed:workspace_error');
+    expect(x.states('tom-tat')).toEqual(['1:failed:workspace_error']);
+    expect(() => git(s.repo, 'config', '--local', 'core.hooksPath')).toThrow();
+    expect(await s.cutShort()).toEqual([]);
+  });
+
+  it('T-15-45: app đóng tiếp trước khi kịp kết thúc session → lần mở sau vẫn xong, lượt AI chỉ tính một lần', async () => {
+    const s = await hanging([agentStep(), commitStep(), tomTat]);
+    s.reopen(s.made.id);
+    const x = s.reopen(s.made.id);
+    expect(await x.settled(), s.errors.join('; ')).toBe('succeeded');
+    expect(x.states('tom-tat')).toEqual(['1:failed:interrupted']);
+    expect(x.events('agent_turn')).toHaveLength(2);
+  });
+
+  it('T-15-45: app đóng đúng lúc bước chính vừa xong, bước phụ chưa kịp mở → session xong, không có lần chạy nào của bước phụ', async () => {
+    const s = await hanging([agentStep(), commitStep(), tomTat]);
+    s.db.exec("DELETE FROM step_runs WHERE step_id = 'tom-tat'");
+    const x = s.reopen(s.made.id);
+    expect(await x.settled(), s.errors.join('; ')).toBe('succeeded');
+    expect(x.states('tom-tat')).toEqual([]);
+    expect(await s.cutShort()).toEqual(['tom-tat']);
+  });
+
+  it('T-15-45: workflow chỉ có bước phụ → bị ngắt như thường, vì chưa có gì xong', async () => {
+    const s = await hanging([tomTat]);
+    expect(s.reopen(s.made.id).session()).toEqual({ state: 'failed', reason: 'interrupted', resumable: 1 });
   });
 });

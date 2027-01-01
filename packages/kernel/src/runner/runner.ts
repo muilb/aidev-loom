@@ -11,6 +11,7 @@ import type { KernelRuntime } from '../session/runtime.ts';
 import { transition, transitionIn } from '../session/transition.ts';
 import { createAgentGateway, realCwd } from './agent-gateway.ts';
 import { stepAttachments } from './attachments.ts';
+import { finishCutShort } from './cut-short.ts';
 import { createGitConfigGuard, settleGitConfigFailure, type GitConfigFailure, type GitConfigGuard } from './git-config-guard.ts';
 import { createGitGateway } from './git-gateway.ts';
 import { headRecorder } from './heads.ts';
@@ -44,6 +45,8 @@ export interface RunnerDeps {
 export interface Runner {
   /** Bắt đầu chạy session vừa vào `running` (scheduler gọi). */
   start(sessionId: string): void;
+  /** Kết thúc session mà app đóng giữa bước phụ, mọi bước chính đã xong (`recover()` gọi; lease đã thuộc engine này). */
+  finish(sessionId: string): void;
   /**
    * Đánh dấu tạm dừng (F03 R1, F16 R18): session chuyển `paused` ở ranh giới bước kế tiếp (bước đang chạy không bị
    * huỷ). Gọi lại khi đang chờ → giữ lý do mới nhất. `false` nếu session không chạy ở engine này.
@@ -335,22 +338,24 @@ export function createRunner(deps: RunnerDeps): Runner {
       onError(e);
     }
   };
+  const launch = (id: string, work: (a: Active) => Promise<void>) => {
+    if (active.has(id)) return;
+    const a: Active = { ac: new AbortController(), why: null, pause: null, guards: null };
+    active.set(id, a);
+    const p = work(a)
+      .catch((err: unknown) => crash(id, a, err))
+      .finally(() => {
+        clearTimeout(a.deadline);
+        if (a.deadline) closeCancelled(id, false);
+        a.guards?.close();
+        active.delete(id);
+        inflight.delete(p);
+      });
+    inflight.add(p);
+  };
   return {
-    start(id) {
-      if (active.has(id)) return;
-      const a: Active = { ac: new AbortController(), why: null, pause: null, guards: null };
-      active.set(id, a);
-      const p = runSession(deps, id, a)
-        .catch((err: unknown) => crash(id, a, err))
-        .finally(() => {
-          clearTimeout(a.deadline);
-          if (a.deadline) closeCancelled(id, false);
-          a.guards?.close();
-          active.delete(id);
-          inflight.delete(p);
-        });
-      inflight.add(p);
-    },
+    start: (id) => launch(id, (a) => runSession(deps, id, a)),
+    finish: (id) => launch(id, (a) => finishCutShort(deps, id, () => a.why !== null)),
     pause(id, reason) {
       const a = active.get(id);
       if (!a) return false;

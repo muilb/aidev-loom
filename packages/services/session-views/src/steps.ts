@@ -65,6 +65,9 @@ function notesOf(db: Db, sessionId: string): Map<string, NonNullable<StepView['n
   return out;
 }
 
+/** Session đã xong mà bước phụ bị ngắt, hoặc chưa tới lượt: app đóng sau khi mọi bước chính đã xong (02 §3.7). Bước của session đã xong luôn có step run, trừ trường hợp này. */
+const isCutShort = (state: string, run: RunRow | undefined): boolean => state === 'succeeded' && (run === undefined || run.reason === 'interrupted');
+
 function viewOf(db: Db, step: WorkflowStep, run: RunRow | undefined, loop: Loop | undefined, notes: StepView['notes']): StepView {
   const ended = run?.startedAt != null && run.endedAt != null;
   return {
@@ -92,7 +95,12 @@ export function sessionSteps(services: KernelServices, sessionId: string): ApiOu
   const runs = new Map(db.prepare(LATEST_SQL).all<RunRow>(sessionId).map((r) => [r.stepId, r]));
   const loops = loopsOf(steps, db.prepare(COUNTERS_SQL).all<{ f: string; t: string; count: number }>(sessionId));
   const notes = notesOf(db, sessionId);
-  return { items: steps.map((s) => viewOf(db, s, runs.get(s.id), loops.get(s.id), notes.get(runs.get(s.id)?.id ?? ''))) };
+  return {
+    items: steps.map((s) => {
+      const run = runs.get(s.id);
+      return { ...viewOf(db, s, run, loops.get(s.id), notes.get(run?.id ?? '')), ...(s.on_fail === 'ignore' && isCutShort(row.state, run) ? { cutShort: true as const } : {}) };
+    }),
+  };
 }
 
 /** Đăng ký query `session.steps` (F03 R2): chỉ cần DB. */

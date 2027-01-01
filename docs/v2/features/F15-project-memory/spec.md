@@ -223,7 +223,7 @@ refresh dùng chung, các request khác chờ promise đó… Xem [[auth-moc]].
     | một workflow | xoá bước, hoặc đặt mặc định của `params.ghiNho` là `false` |
     | một project | `consolidate: off` trong `.aidev/memory.yaml` (R14) |
     | cả nhóm | `restrict.memory_proposals: deny` (02 §12.1); không ai bật lại được trên máy mình |
-  - **Hỏng thì sao**: `on_fail: ignore` đỡ cả hết hạn mức, mất đăng nhập, chạm budget và AI dừng. PR đã tạo thì session vẫn xong; bước hiện lý do, không có ghi nhớ, và R35 không ghi gì.
+  - **Hỏng thì sao**: `on_fail: ignore` đỡ cả hết hạn mức, mất đăng nhập, chạm budget và AI dừng. PR đã tạo thì session vẫn xong; bước hiện lý do, không có ghi nhớ, và R35 không ghi gì. App đóng đúng lúc bước này chạy thì cũng vậy: session xong, tab Hội thoại nói bước chưa chạy xong (02 §3.7).
 - R35. **Ghi nhớ từ lần thất bại**: session kết thúc `failed` khi **chưa tạo PR** → engine tự tạo **một** ghi nhớ loại `failure`, không gọi AI, gồm: tên bước dừng, mã lý do (`stateReason` hoặc `reason` của bước) và số lần quay lại. App đổi mã thành chữ lúc hiện. "Vì sao" và "Lần sau làm gì" để trống cho người điền.
   - Chỉ tạo khi workflow có bước ghi nhớ đang bật. Chạy tiếp mà xong thì ghi nhớ này tự bỏ, trừ khi đã có người sửa. Giới hạn đã biết: bản đã lên trạm thì ở lại trạm, nhóm bỏ nó lúc đóng sprint. Session bị người dùng huỷ thì không tạo.
   - Người dùng cũng tự thêm được ghi nhớ bằng tay, từ một session hoặc một thẻ.

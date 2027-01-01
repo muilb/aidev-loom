@@ -43,6 +43,7 @@
       }
     },
     "noAgent": "Bước {{step}} bị bỏ qua vì chưa có agent cho vai trò {{role}}.",
+    "cutShort": "Bước {{step}} chưa chạy xong vì app đã đóng. Các bước chính đã xong nên session vẫn hoàn tất.",
     "notes": {
       "off": "Bước {{step}} bị bỏ qua, không lưu ghi nhớ tạm: {{why}}.",
       "offAgain": "Bước {{step}} chạy lại thì bị bỏ qua, không lưu thêm ghi nhớ tạm: {{why}}.",
