@@ -38,7 +38,7 @@ export const SessionIterationSchema = z.strictObject({
   feedback: z.array(IterationFeedbackSchema).max(ITERATION_FEEDBACK_MAX),
   /** `head_before` đầu tiên và `head_after` cuối cùng của vòng, dùng cho `session.diff`. Null khi vòng chưa có commit mới. */
   commits: z.strictObject({ from: CommitShaSchema, to: CommitShaSchema }).nullable(),
-  /** Trong vòng đã có bước kiểm chạy xong: `check`, `review`, hoặc bước có `fail_when`. Hết giờ, mất mạng, lỗi môi trường là chưa xong. */
+  /** Mọi bước kiểm đã bắt đầu trong vòng (`check`, `review`, bước có `fail_when`; ít nhất một) đều có một lần chạy xong. Hết giờ, mất mạng, lỗi môi trường là chưa xong. */
   checked: z.boolean(),
   /**
    * Lúc vòng kết thúc (vòng mới nhất: lúc đọc); việc xảy ra về sau không đổi số của vòng cũ. `found`: thấy lần đầu ở vòng này. `resolved`,

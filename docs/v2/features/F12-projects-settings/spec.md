@@ -144,7 +144,7 @@ Số rule giữ nguyên (không đánh lại) vì F01, F10, F16 tham chiếu t�
 - R19. Theo project (màn Projects › tab Agent):
   - `decisions: on | off` (mặc định **off**). Bật → hộp xác nhận nêu rõ *dữ liệu gửi đi* (mô tả task, diff, finding, đã che secret) và *host nhận* (theo profile).
   - `decisions.shadow`: Jev vẫn được hỏi và ghi lại, nhưng mọi quyết định đi theo `on_uncertain`.
-  - "Gợi ý workflow bằng Jev" trong hộp thoại Session mới (F02 R10), mặc định tắt.
+  - "Gợi ý workflow bằng Jev" trong hộp thoại Session mới (F02 R10), mặc định tắt. Chỉ có tác dụng khi project bật Jev và không ở chế độ chỉ ghi lại; ở chế độ đó chú thích ghi "Đang chỉ ghi lại nên không gợi ý." / 「記録のみのため、提案は行いません。」. Lưu ở khoá mới `suggestWorkflow`; lựa chọn đã lưu từ bản trước coi là tắt (F02 R10e). Tắt riêng được mà không tắt Jev, ở đây hoặc ngay trong hộp Session mới (F02 R10e). Câu chú thích nói rõ: yêu cầu được gửi khi ngừng gõ, trước khi bấm Bắt đầu, và không gửi khi đang chọn Chat.
 - R20. **"Thử câu hỏi"**: ô state + chọn loại câu hỏi + phương án → gửi thật (hỏi xác nhận vì tốn token).
   - Hiển thị xác suất từng phương án, quyết định theo ngưỡng đang đặt, model thực tế, độ trễ, token.
   - Có mẫu sẵn cho từng điểm built-in.

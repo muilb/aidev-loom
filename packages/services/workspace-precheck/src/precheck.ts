@@ -26,6 +26,8 @@ export interface PinnedBase {
   fetchedAt?: number;
   /** Fetch lần này lỗi, dùng `origin/<b>` đã có (R1c). */
   stale: boolean;
+  /** Băm địa chỉ `origin` lúc này (R6e); vắng khi repo không có `origin`. */
+  originHash?: string;
 }
 
 /** Lỗi chốt base: chưa từng fetch được `origin/<b>` (R1c), không có branch local, tên branch sai. */
@@ -105,8 +107,8 @@ export async function pinBase(
       : { lastFetchAt: resolved.fetchedAt ?? now, fetchedBase: baseBranch, fetchFailedAt: null };
     services.db.tx(() => store.patch(row.id, () => patch));
   }
-  const { baseSha, baseRef, fetchedAt, stale } = resolved;
-  return { blocked: null, pin: { baseSha, baseBranch, baseRef, ...(fetchedAt !== undefined ? { fetchedAt } : {}), ...(stale ? { fetchStale: true as const } : {}), projectBase } };
+  const { baseSha, baseRef, fetchedAt, stale, originHash } = resolved;
+  return { blocked: null, pin: { baseSha, baseBranch, baseRef, ...(fetchedAt !== undefined ? { fetchedAt } : {}), ...(stale ? { fetchStale: true as const } : {}), projectBase, ...(originHash !== undefined ? { originHash } : {}) } };
 }
 
 /** Đọc namespace; không phụ thuộc commit base nên bên gọi chạy cùng lúc với {@link pinBase}, để hỏi `origin` không cộng thêm thời gian chờ. */

@@ -1,0 +1,19 @@
+{
+  "name": "@aidev/service-memory-notes",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Ghi nhớ tạm và bài học của memory dự án (F15 §4.5, ADR-043): từ ghi nhớ thành file của kho.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@aidev/contracts": "workspace:*",
+    "@aidev/service-memory": "workspace:*",
+    "@aidev/service-memory-retrieval": "workspace:*",
+    "yaml": "2.8.1"
+  }
+}
