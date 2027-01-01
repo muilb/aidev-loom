@@ -245,4 +245,15 @@ describe('service-project — projects.health (F12 R22, F01 R3b)', () => {
     expect((await env.call('projects.list', {})).items).toEqual([]);
     expect((await env.call('projects.health', {})).items).toEqual([]);
   });
+
+  it('địa chỉ remote đã lưu được đưa về dạng gọn lúc đọc, lần lưu kế tiếp ghi dạng đó (INV-12)', async () => {
+    const a = await setup();
+    const saved = () => env.db.prepare('SELECT settings_json AS s FROM projects WHERE id = ?').get<{ s: string }>(a.id)?.s ?? '';
+    const old = JSON.stringify({ ...(JSON.parse(saved()) as object), remote: 'https://an:p@ss/w0rd@example.com/r.git?token=t0k' });
+    env.db.prepare('UPDATE projects SET settings_json = ? WHERE id = ?').run(old, a.id);
+    expect((await env.call('projects.list', {})).items[0]?.project.remote).toBe('https://example.com/r.git');
+    await env.call('project.update', { projectId: a.id, name: 'tên mới' });
+    expect(JSON.parse(saved())).toMatchObject({ remote: 'https://example.com/r.git' });
+    expect(saved()).not.toMatch(/ss\/w0rd|t0k/);
+  });
 });
