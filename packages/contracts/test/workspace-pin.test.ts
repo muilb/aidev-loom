@@ -172,6 +172,8 @@ describe('trần số khoá và kết quả so (`GitConfigEnforceResultSchema`, 
       expect(one({ kind: 'changed', key, restored: false }), `changed ${key} false`).toBe(true);
     }
     // Khoá bí mật mới thêm gỡ được (không cần giá trị cũ); khoá thường đổi / xoá khôi phục được.
+    expect(one({ kind: 'changed', key: 'remote.origin.url', restored: true, fromMemory: true })).toBe(true);
+    expect(one({ kind: 'changed', key: 'remote.origin.url', scope: 'global', restored: true, fromMemory: true })).toBe(false);
     expect(one({ kind: 'added', key: 'credential.helper', restored: true })).toBe(true);
     expect(one({ kind: 'changed', key: 'core.sshcommand', restored: true })).toBe(true);
     expect(one({ kind: 'removed', key: 'filter.x.clean', restored: true })).toBe(true);

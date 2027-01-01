@@ -14,7 +14,8 @@ import { finishStepRun, type StepRunRow } from '../runner/step-runs.ts';
 import type { KernelServices } from '../services.ts';
 import { requireSessionRow, type SessionRow } from './repo.ts';
 import { pinOf } from './pr-start.ts';
-import type { KernelRuntime, SessionWorktreePort } from './runtime.ts';
+import type { KernelRuntime } from './runtime.ts';
+import type { SessionWorktreePort } from './worktree-port.ts';
 import { transitionIn } from './transition.ts';
 
 function assertResumable(row: SessionRow): void {
