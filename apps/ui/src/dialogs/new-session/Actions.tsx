@@ -21,7 +21,7 @@ export interface ActionsProps {
 }
 
 export function Actions({ id, blocked, blockedText, isChat, serverError, budgetCap, declared, onCancel, onOpenSecurity, onOpenTrust, onOpenChecks, onOpenWorkflowTrust }: ActionsProps) {
-  const { t } = useTranslation('f02');
+  const { t } = useTranslation(['f02', 'f10']);
   const explained = isExplained(blocked);
   const server = serverError ? serverBlock(serverError) : undefined;
   // Engine từ chối vì đúng lý do nút Bắt đầu đang nêu → không nói hai lần.
@@ -34,7 +34,7 @@ export function Actions({ id, blocked, blockedText, isChat, serverError, budgetC
       )}
       {explained && (
         <p id={id} className="ns-hint ns-blocked">
-          {t(`blocked.${blocked}`, blockedText)}
+          {blocked === 'card' || blocked === 'cardGone' ? t(`f10:reason.${blocked}`) : t(`blocked.${blocked}`, blockedText)}
         </p>
       )}
       {onOpenTrust && (isTrustBlock(blocked) || isTrustBlock(server)) && (

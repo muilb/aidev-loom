@@ -7,7 +7,7 @@ import { createDefaultGit, type GhClient, RepoMutex } from '@aidev/adapter-git';
 import { createProcessRunner } from '@aidev/adapter-process';
 import { type ApiError, type AuditKeyring, type SessionBase, type WorkflowPreview, type WorkflowTrustInfo, workflowTrustFiles, type WorkspacePin } from '@aidev/contracts';
 import { createProviderRegistry, readSnapshot } from '@aidev/kernel';
-import { createFakeProvider, type FakeStep } from '@aidev/provider-fake';
+import { createFakeProvider, fakeManifest, type FakeStep } from '@aidev/provider-fake';
 import { afterEach, expect } from 'vitest';
 import { echoScript, type Engine, startEngine } from '../src/index.ts';
 import { tempHome } from './helpers.ts';
@@ -80,15 +80,21 @@ interface AgentRun {
   script?: Script;
   /** Hãng giả thứ hai `du-phong`, cùng model. */
   second?: Script;
+  /** Hãng giả `khong-pr`, chưa khai `prSource` như Codex hiện nay (01 §3.3). */
+  withoutPr?: Script;
 }
 
-function start(home: string, on: boolean | undefined, hook: Ctl, errors: string[], { workflows = {}, script = echoScript, second }: AgentRun) {
+function start(home: string, on: boolean | undefined, hook: Ctl, errors: string[], { workflows = {}, script = echoScript, second, withoutPr }: AgentRun) {
   const onError = (e: unknown) => void errors.push(e instanceof Error ? e.message : String(e));
   const workflowsDir = path.join(home, 'wf');
   put(workflowsDir, { 'demo.yaml': flow('demo', 'Gốc'), 'xem.yaml': flow('xem', 'Gốc xem', { none: true }), 'chat.yaml': 'schema: aidev/workflow@1\nid: chat\ntitle: Chat\nsteps:\n  - { id: chat, uses: agent, loop: input, with: { role: assistant, profile: chat, prompt: x } }\n', ...workflows });
   const providers = createProviderRegistry();
   providers.register(createFakeProvider({ script }));
   if (second) providers.register(createFakeProvider({ id: 'du-phong', script: second }));
+  if (withoutPr) {
+    const { prSource: _, ...capabilities } = fakeManifest().capabilities;
+    providers.register(createFakeProvider({ id: 'khong-pr', manifest: { capabilities }, script: withoutPr }));
+  }
   const engine = startEngine({
     aidevHome: home, keyring: RING, providers, git: { ...engineGit(home, hook), gh: hook.gh ?? null }, workflowsDir, onError, ...(on === undefined ? {} : { projectInSessions: on }),
   });
@@ -168,7 +174,7 @@ export async function boot(files: Files = FIX, o: AgentRun & { remote?: false; o
   const cancel = (sessionId: string) => ok('command', 'session.cancel', { sessionId });
   /** Lỗi của phần chọn workflow (lượt chạy trong worktree không thuộc test này). */
   const workflowErrors = () => errors.filter((m) => m.includes('workflow '));
-  return { repo, first, push, workflowErrors, errors, hook, projectId, send, ok, create, blocked, snapshot, trust, preview, seen, restart, cancel, state: (id: string) => db().prepare('SELECT state FROM sessions WHERE id = ?').get<{ state: string }>(id)?.state, engine: () => engine };
+  return { home, repo, first, push, workflowErrors, errors, hook, projectId, send, ok, create, blocked, snapshot, trust, preview, seen, restart, cancel, state: (id: string) => db().prepare('SELECT state FROM sessions WHERE id = ?').get<{ state: string }>(id)?.state, engine: () => engine };
 }
 
 export const LOCAL: SessionBase = { kind: 'local', branch: 'main' };

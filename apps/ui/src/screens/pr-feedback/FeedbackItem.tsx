@@ -22,7 +22,7 @@ export function FeedbackItem({ entry, code, late, onPick }: FeedbackItemProps) {
   const { item, given } = entry;
   const { at } = item;
   const review = item.reviewState === 'commented' ? undefined : item.reviewState;
-  const tags = [late && 'late', given === null && isNewFeedback(entry) && 'new', item.bot && 'bot', item.prAuthor && 'prAuthor', review, given && (given.changed ? 'givenChanged' : 'given'), item.resolved && 'resolved', at?.outdated && 'outdated'];
+  const tags = [late && 'late', given === null && isNewFeedback(entry) && 'new', item.bot && 'bot', item.ai && 'ai', item.prAuthor && 'prAuthor', review, given && (given.changed ? 'givenChanged' : 'given'), item.resolved && 'resolved', at?.outdated && 'outdated'];
   return (
     <li className="sh-card">
       <label className="sh-line">

@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createPluginStore, defaultEngineGit, echoScript, type Engine, type EngineGit, PLUGIN_LIMITS, type PluginSlot, pluginSnapshotSlot, sessionPluginOpener, startEngine,
 } from '../src/index.ts';
+import { pluginPreview } from '../src/plugin-snapshot.ts';
 import { tempHome } from './helpers.ts';
 
 const engines: Engine[] = [];
@@ -58,6 +59,13 @@ function craftedCommit(repo: string, tree: Tree): string {
   return git(repo, ['commit-tree', '-m', 'x', build(tree)]);
 }
 
+/** Commit dựng tay đứng ở branch base, vì skill đọc ở đó. */
+function craftedBase(repo: string, tree: Tree): { configAt: string } {
+  const configAt = craftedCommit(repo, tree);
+  git(repo, ['update-ref', 'refs/heads/main', configAt]);
+  return { configAt };
+}
+
 function listFiles(dir: string, prefix = ''): string[] {
   return fs.readdirSync(path.join(dir, prefix), { withFileTypes: true })
     .flatMap((e) => (e.isDirectory() ? listFiles(dir, `${prefix}${e.name}/`) : [`${prefix}${e.name}`])).sort();
@@ -74,14 +82,12 @@ function engineGit(home: string): EngineGit {
   return g;
 }
 
-function setup(repo: string) {
+function setup(repo: string, team: { remote: string | null; lastFetchAt: number | null } = { remote: null, lastFetchAt: null }) {
   const home = tempHome();
   const errors: unknown[] = [];
   const store = createPluginStore(home);
-  const slot = pluginSnapshotSlot({
-    git: engineGit(home).git, store, onError: (e) => errors.push(e),
-    project: (id) => (id === 'p' ? { path: repo, remote: null, baseBranch: 'main', lastFetchAt: null } : undefined),
-  });
+  const deps = { git: engineGit(home).git, project: (id: string) => (id === 'p' ? { path: repo, baseBranch: 'main', ...team } : undefined) };
+  const slot = pluginSnapshotSlot({ ...deps, store, onError: (e) => errors.push(e) });
   const build = async (o: { configAt?: string; workflow?: Workflow; projectId?: string | null } = {}) =>
     (await slot.build({
       projectId: o.projectId === undefined ? 'p' : o.projectId, entry: { workflow: o.workflow ?? flow(), source: 'built-in', hash: '' },
@@ -92,7 +98,7 @@ function setup(repo: string) {
     if (!s || !('hash' in s)) throw new Error(`không có plugin: ${JSON.stringify(s)} ${String(errors[0])}`);
     return s;
   };
-  return { home, root: path.join(home, 'plugins'), errors, store, build, ok };
+  return { home, root: path.join(home, 'plugins'), errors, store, build, ok, preview: pluginPreview(deps) };
 }
 const dirs = (root: string) => (fs.existsSync(root) ? fs.readdirSync(root).sort() : []);
 
@@ -151,19 +157,70 @@ describe('engine-host — plugin snapshot của session (T-06-26, F06 R2b)', () 
     expect(errors).toEqual([]);
   }, 60_000);
 
-  it('đọc đúng commit đã chốt (configAt), không phải base hiện tại; session không project / repo không có gì để chép → khe trống, không tạo thư mục', async () => {
-    const repo = newRepo({ '.claude/skills/a/SKILL.md': 'cũ' });
+  it('T-07-31: lệnh đọc đúng commit đã chốt (configAt), skill đọc ở branch base; session không project / repo không có gì để chép → khe trống, không tạo thư mục', async () => {
+    const repo = newRepo({ '.claude/skills/a/SKILL.md': 'skill cũ', '.claude/commands/c.md': 'lệnh cũ' });
     const old = git(repo, ['rev-parse', 'HEAD']);
-    commit(repo, { '.claude/skills/a/SKILL.md': 'mới' });
+    commit(repo, { '.claude/skills/a/SKILL.md': 'skill mới', '.claude/commands/c.md': 'lệnh mới' });
+    const workflow = flow({ prompt: '/c' });
     const s = setup(repo);
-    const read = async (hash: string) => fs.readFileSync(path.join((await s.store.open(hash))?.path ?? '', 'skills/a/SKILL.md'), 'utf8');
-    const pinned = await s.ok({ configAt: old });
-    expect([pinned.configSha, await read(pinned.hash), await read((await s.ok()).hash)]).toEqual([old, 'cũ', 'mới']);
+    const read = async (slot: Awaited<ReturnType<typeof s.ok>>) => {
+      const dir = (await s.store.open(slot.commands?.[0]?.[1] ?? ''))?.path ?? '';
+      return ['skills/a/SKILL.md', 'commands/c.md'].map((rel) => fs.readFileSync(path.join(dir, rel), 'utf8'));
+    };
+    const pinned = await s.ok({ configAt: old, workflow });
+    expect([pinned.configSha, await read(pinned), await read(await s.ok({ workflow }))]).toEqual([old, ['skill mới', 'lệnh cũ'], ['skill mới', 'lệnh mới']]);
 
     const none = setup(newRepo({ '.claude/settings.json': '{}' }));
     expect(await none.build()).toBeNull();
     expect(await none.build({ projectId: null })).toBeNull();
     expect(dirs(none.root)).toEqual([]);
+  }, 60_000);
+
+  it('T-07-30: bước cần quy tắc của nhóm mà không đọc được CLAUDE.md ở branch base → báo lỗi, không tạo thiếu; bước không cần, hay repo không có file → như thường', async () => {
+    const repo = newRepo({ '.claude/skills/a/SKILL.md': 'x', 'CLAUDE.md': 'của máy này' });
+    const at = { configAt: git(repo, ['rev-parse', 'HEAD']) };
+    const need = { ...at, workflow: flow({ project_instructions: true }) };
+    const refused = { error: { code: 'validation_failed', reason: 'team_rules_unreadable', message: expect.stringContaining('refs/remotes/origin/main') } };
+    // Đã fetch mà `origin/main` không còn ở máy.
+    const lost = setup(repo, { remote: 'https://example.com/r.git', lastFetchAt: 1 });
+    await expect(lost.build(need)).rejects.toMatchObject(refused);
+    await expect(lost.build({ workflow: need.workflow })).rejects.toMatchObject(refused);
+    await expect(lost.preview({ projectId: 'p', sha: at.configAt, team: ['CLAUDE.md'] })).rejects.toMatchObject(refused);
+    expect(await lost.preview({ projectId: 'p', sha: at.configAt })).toMatchObject({ skills: [] });
+    await expect(lost.build({ ...at, workflow: flow({ skills: 'all' }) })).rejects.toMatchObject(refused);
+    expect(await lost.build(at)).toBeNull();
+    // Có file nhưng bị bỏ khi làm sạch.
+    git(repo, ['update-index', '--add', '--cacheinfo', `120000,${git(repo, ['hash-object', '-w', '--stdin'], 'khac.md')},CLAUDE.md`]);
+    git(repo, ['commit', '-q', '-m', 'link']);
+    await expect(setup(repo).build(need)).rejects.toMatchObject({ error: { reason: 'team_rules_unreadable', message: expect.stringContaining('symlink') } });
+    // Chỉ cần skill thì file CLAUDE.md hỏng không chặn.
+    expect(await setup(repo).ok({ workflow: flow({ skills: 'all' }) })).toMatchObject({ files: 1 });
+    expect(await setup(newRepo({})).build({ workflow: flow({ project_instructions: true }) })).toBeNull();
+  }, 60_000);
+
+  it('T-07-32: CLAUDE.md là liên kết tới file trong repo → đọc file đó ở cùng commit, làm sạch như thường; ra ngoài repo, tên nhạy cảm, hay liên kết tới liên kết → vẫn chặn', async () => {
+    const repo = newRepo({ 'AGENTS.md': 'Quy tắc !`whoami`\n', 'docs/.env': 'KHOA=1' });
+    const link = (name: string, to: string) => {
+      git(repo, ['update-index', '--add', '--cacheinfo', `120000,${git(repo, ['hash-object', '-w', '--stdin'], to)},${name}`]);
+      git(repo, ['commit', '-q', '-m', `${name} tới ${to}`]);
+    };
+    const need = { workflow: flow({ project_instructions: true }) };
+    link('CLAUDE.md', 'AGENTS.md');
+    const s = setup(repo);
+    const slot = await s.ok(need);
+    expect(slot.changes).toEqual([{ file: 'CLAUDE.md', line: 1, kind: 'shell_disabled' }]);
+    expect((await s.store.open(slot.hash))?.projectInstructions).toBe(`Quy tắc ${SHELL_DISABLED}\n`);
+    link('LINK.md', 'AGENTS.md');
+    for (const to of ['../ngoai.md', 'docs/.env', 'LINK.md', 'khong-co.md']) {
+      link('CLAUDE.md', to);
+      await expect(setup(repo).build(need), to).rejects.toMatchObject({ error: { reason: 'team_rules_unreadable', message: expect.stringContaining('symlink') } });
+    }
+  }, 60_000);
+
+  it('T-07-32: project không có remote mà branch base đã đổi tên → báo lỗi, không chạy thiếu quy tắc', async () => {
+    const repo = newRepo({ 'CLAUDE.md': 'x' });
+    git(repo, ['branch', '-m', 'main', 'chinh']);
+    await expect(setup(repo).build({ workflow: flow({ project_instructions: true }) })).rejects.toMatchObject({ error: { reason: 'team_rules_unreadable', message: expect.stringContaining('refs/heads/main') } });
   }, 60_000);
 
   it('tên lạ trong tree dựng tay (`..`, `\\`, `:`, tên thiết bị, dấu chấm cuối, tên 8.3) → bỏ và ghi manifest, không file nào ra ngoài thư mục đích', async () => {
@@ -174,7 +231,7 @@ describe('engine-host — plugin snapshot của session (T-06-26, F06 R2b)', () 
     };
     const n = 13 + 1; // `..` có hai file
     const s = setup(repo);
-    const slot = await s.ok({ configAt: craftedCommit(repo, { '.claude': { skills: { ...bad, 'nulls.md': 'ok', 'tot.md': 'ok', 'v1.2.md': 'ok' } } }) });
+    const slot = await s.ok(craftedBase(repo, { '.claude': { skills: { ...bad, 'nulls.md': 'ok', 'tot.md': 'ok', 'v1.2.md': 'ok' } } }));
     expect(slot).toMatchObject({ files: 3, changeCount: n });
     expect(slot.changes.every((c) => c.kind === 'file_dropped' && c.detail === 'tên không an toàn')).toBe(true);
     expect(listFiles(s.home).filter((f) => !f.startsWith('git-empty-hooks'))).toEqual(
@@ -185,9 +242,9 @@ describe('engine-host — plugin snapshot của session (T-06-26, F06 R2b)', () 
   it('khác nhau chỉ ở chữ hoa (file, thư mục, file trùng tên thư mục, trùng hẳn) → giữ mục đầu, bỏ mục sau, không ghi đè', async () => {
     const repo = newRepo({});
     const s = setup(repo);
-    const slot = await s.ok({ configAt: craftedCommit(repo, { '.claude': { skills: {
+    const slot = await s.ok(craftedBase(repo, { '.claude': { skills: {
       'A.md': 'đầu', 'a.md': 'sau', Review: { 'SKILL.md': 'một' }, review: { 'run.sh': 'hai' }, Tool: 'file', tool: { 'x.md': 'ba' },
-    } } }) });
+    } } }));
     expect(slot.changes.map((c) => [c.file, c.detail])).toEqual(
       ['a.md', 'review/run.sh', 'tool/x.md'].map((f) => [`.claude/skills/${f}`, 'trùng tên khi không phân biệt hoa thường']),
     );

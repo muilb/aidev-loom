@@ -57,8 +57,8 @@ export const PrSourceSchema = PrOpenItemSchema.omit({ updatedAt: true }).extend(
   /** Số commit và file PR đổi, để người dùng biết cỡ của PR. */
   commits: count,
   changedFiles: count,
-  /** Các file PR đổi, không quá `PR_SOURCE_LIMITS.files` mục đầu. */
-  files: z.array(z.string().min(1).max(PR_SOURCE_LIMITS.path)).max(PR_SOURCE_LIMITS.files),
+  /** Các file PR đổi, không quá `PR_SOURCE_LIMITS.files` mục đầu. `flagged` (file cần xem kỹ) tính trên tên gốc, trước khi che và cắt. */
+  files: z.array(z.strictObject({ path: z.string().min(1).max(PR_SOURCE_LIMITS.path), flagged: z.boolean() })).max(PR_SOURCE_LIMITS.files),
   /** PR có submodule, có file LFS: worktree không tải hai thứ này (R18), nên màn chọn phải báo. */
   submodules: z.boolean(),
   lfs: z.boolean(),

@@ -138,7 +138,7 @@ describe('service-project — cổng tạo session theo project (T-12-18)', () =
     const me = { name: 'Dev', email: 'dev@example.invalid' };
     const reads: string[] = [];
     let next: () => Promise<typeof me | null> = async () => me;
-    const gate = createProjectGate(env.services, { config: cfg.port, appVersion: '2.1.0', repo: { identity: (root) => (reads.push(root), next()) } });
+    const gate = createProjectGate(env.services, { config: cfg.port, appVersion: '2.1.0', repo: { remote: () => Promise.resolve(null), identity: (root) => (reads.push(root), next()) } });
     const check = async (writes: boolean) => errorOf(await gate.check({ projectId: a.project.id, entry: entry(wf(AGENT)), writes, pin: null }));
     expect(await check(true)).toBeNull();
     expect(reads).toEqual([A]);

@@ -26,15 +26,15 @@ function setup({ block = blockOf('sua-loi'), windowKind = 'main' as ShellApi['wi
   const store = createDraftStore();
   const shell = { windowKind, setExtra: vi.fn(), navigate: vi.fn() };
   const onClose = vi.fn();
-  const { unmount } = renderWithEngine(
-    <ShellContext value={shell as unknown as ShellApi}>
+  const at = (activeScreen: ShellApi['activeScreen']) => (
+    <ShellContext value={{ ...shell, activeScreen } as unknown as ShellApi}>
       <DraftContext value={store}>
         <WorkflowDraftView projectId={PROJECT} block={block} from={FROM} canSend ask={ask} onClose={onClose} />
       </DraftContext>
-    </ShellContext>,
-    { engine },
+    </ShellContext>
   );
-  return { engine, store, shell, onClose, ask, unmount };
+  const { unmount, rerender } = renderWithEngine(at('sessions'), { engine });
+  return { engine, store, shell, onClose, ask, unmount, goTo: (s: ShellApi['activeScreen']) => rerender(at(s)) };
 }
 const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });
 const checked = () => screen.findByText(/^Chạy tới hết workflow/);
@@ -68,19 +68,22 @@ describe('mở bản nháp của AI trong ô soạn', () => {
     expect([myDrafts(t.store).length, t.onClose.mock.calls.length, button('Mở trong ô soạn').disabled]).toEqual([0, 0, false]);
   });
 
-  it('AC-05-23: rời màn xem khi engine chưa trả lời thì thôi: không tạo bản nháp, không nhảy sang Workflows', async () => {
+  // Sang màn khác thì khung chỉ ẩn màn chat, bản xem nháp vẫn còn đó.
+  it.each([['đóng', false], ['T-05-65: sang Settings', true]])('AC-05-23: rời màn xem khi engine chưa trả lời thì thôi: không tạo bản nháp, không nhảy sang Workflows (%s)', async (_, hidden) => {
     let answer: () => unknown = () => undefined;
     const real = createFakeWorkflows().handlers['workflow.list'];
     const t = setup({ over: { 'workflow.list': (i: Parameters<typeof real>[0]) => new Promise((done) => (answer = () => done(real(i)))) } });
     await checked();
     fireEvent.click(button('Mở trong ô soạn'));
     await waitFor(() => expect(t.engine.calls.some((c) => c.name === 'workflow.list')).toBe(true));
-    t.unmount();
+    if (hidden) t.goTo('settings');
+    else t.unmount();
     await act(async () => {
       answer();
       await new Promise((r) => setTimeout(r, 20));
     });
     expect([myDrafts(t.store).length, t.shell.navigate.mock.calls.length, t.onClose.mock.calls.length]).toEqual([0, 0, 0]);
+    if (hidden) expect(button('Mở trong ô soạn').disabled).toBe(false);
   });
 
   it('F16 R12: ở cửa sổ riêng của session thì nhờ cửa sổ làm việc mở, chỉ gửi chỗ của khối; ở đây không giữ bản nháp nào', async () => {

@@ -27,12 +27,15 @@ export function filterWorkflows(workflows: readonly WorkflowSummary[], filter: s
   return q === '' ? workflows : workflows.filter((w) => `${w.title} ${w.description ?? ''} ${w.id}`.toLowerCase().includes(q));
 }
 
+/** Bắt đầu từ PR (F10 R17–R20): chưa chọn PR, đang đọc, không đọc được PR hay thẻ, chữ của thẻ vượt trần, chưa đồng ý chạy `check`. */
+export type PrBlock = 'prMissing' | 'prReading' | 'prUnreadable' | 'card' | 'cardGone' | 'prTooLong' | 'prFiles' | 'prChecks';
+
 /** Đính kèm đang đọc; có ô không nhận được hay vượt trần; model được chọn không nhận ảnh (F18 R4, R7, R11). */
 export type AttachmentBlock = 'attachmentsReading' | 'attachments' | 'imageUnsupported';
 
-/** Lý do nút Bắt đầu bị vô hiệu (khoá `f02:blocked.<lý do>`); `loading`, `creating` không hiện chữ. */
+/** Lý do nút Bắt đầu bị vô hiệu (khoá `f02:blocked.<lý do>`; lý do ở thẻ: `f10:reason.<lý do>`); `loading`, `creating`, `prReading` không hiện chữ. */
 export type BlockReason =
-  | 'loading' | 'noWorkflow' | 'base' | 'trustRequired' | 'untrusted' | 'workflowUntrusted' | 'workflowUnconfirmed' | 'requiresUnmet' | 'needsProject' | 'identityMissing' | 'invalid' | 'budget' | 'agentUnresolved' | 'creating' | AttachmentBlock;
+  | 'loading' | 'noWorkflow' | 'base' | 'trustRequired' | 'untrusted' | 'workflowUntrusted' | 'workflowUnconfirmed' | 'requiresUnmet' | 'needsProject' | 'identityMissing' | 'invalid' | 'budget' | 'agentUnresolved' | 'creating' | AttachmentBlock | PrBlock;
 
 export interface BlockInput {
   loading: boolean;
@@ -50,10 +53,14 @@ export interface BlockInput {
   /** Budget trong Xem trước hợp lệ, không vượt trần (R6b). */
   budgetOk: boolean;
   attachments: AttachmentBlock | null;
+  /** Vắng = không bắt đầu từ PR. */
+  pr?: PrBlock | null;
   previewPending: boolean;
   unresolved: readonly AgentResolution[];
   creating: boolean;
 }
+
+const PR_BLOCKS: readonly PrBlock[] = ['prMissing', 'prReading', 'prUnreadable', 'card', 'cardGone', 'prTooLong', 'prFiles', 'prChecks'];
 
 /** F02 R5, R6, R6b, R7: lý do đầu tiên theo thứ tự của `session.create` (`SESSION_CREATE_BLOCK_REASONS`); null = bắt đầu được. */
 export function blockReason(s: BlockInput): BlockReason | null {
@@ -61,6 +68,7 @@ export function blockReason(s: BlockInput): BlockReason | null {
   const trust = s.project?.trust.state;
   const rules: ReadonlyArray<[BlockReason, boolean]> = [
     ['loading', s.loading],
+    ...PR_BLOCKS.map((r): [BlockReason, boolean] => [r, s.pr === r]),
     ['noWorkflow', s.workflow === undefined],
     ['base', !s.baseOk],
     ['trustRequired', health?.trustRequired === true || trust === 'needs_retrust'],
@@ -109,6 +117,6 @@ export const isChecksMissing = (e: Pick<ApiError, 'fieldErrors'> | null): boolea
 export const isTrustBlock = (r: BlockReason | null | undefined): boolean => r === 'trustRequired' || r === 'untrusted';
 
 /** Lý do có câu giải thích cho người dùng. */
-export function isExplained(r: BlockReason | null): r is Exclude<BlockReason, 'loading' | 'creating'> {
-  return r !== null && r !== 'loading' && r !== 'creating';
+export function isExplained(r: BlockReason | null): r is Exclude<BlockReason, 'loading' | 'creating' | 'prReading'> {
+  return r !== null && r !== 'loading' && r !== 'creating' && r !== 'prReading';
 }

@@ -17,11 +17,11 @@ const card = (extra: Partial<NonNullable<PrSource['card']>> = {}): NonNullable<P
 });
 const source = (extra: Partial<PrSource> = {}): PrSource => PrSourceSchema.parse({
   prUrl: url, number: 12, title: 'Kiểm email', author: 'an', bot: false, draft: false, fork: false, description: 'Thêm phép kiểm.', headSha: 'a'.repeat(40), targetBranch: 'main',
-  commits: 2, changedFiles: 3, files: ['src/a.ts'], submodules: false, lfs: false, feedback: [], hasOlder: false, skipped: 0, card: null, ...extra,
+  commits: 2, changedFiles: 3, files: [{ path: 'src/a.ts', flagged: false }], submodules: false, lfs: false, feedback: [], hasOlder: false, skipped: 0, card: null, ...extra,
 });
 
 it('R20, R8b: danh sách file đủ hay chưa; quá trần thì khuôn không nhận', () => {
-  const files = (n: number) => Array.from({ length: n }, (_, i) => `src/${i}.ts`);
+  const files = (n: number) => Array.from({ length: n }, (_, i) => ({ path: `src/${i}.ts`, flagged: false }));
   expect([[1000, 1000], [1000, 1001], [0, 0], [0, 1]].map(([n = 0, changedFiles = 0]) => prFilesComplete(source({ files: files(n), changedFiles })))).toEqual([true, false, true, false]);
   expect(PrSourceSchema.safeParse({ ...source(), files: files(PR_SOURCE_LIMITS.files + 1), changedFiles: 1001 }).success).toBe(false);
 });

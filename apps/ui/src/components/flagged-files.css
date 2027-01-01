@@ -1,0 +1,11 @@
+/* Có thể tới hàng nghìn file: cuộn trong khung. */
+.flagged-files {
+  display: grid;
+  gap: 2px;
+  max-height: 180px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  overflow-wrap: anywhere;
+}

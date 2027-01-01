@@ -84,6 +84,7 @@ Từ dùng trong spec này:
 - R21. Chỉ thành viên khác người phụ trách mới bấm được "Xác nhận xong" hoặc "Cần sửa". Trạm kiểm, không chỉ ẩn nút. Đây là trạng thái của thẻ, không thay bước `approval` của session (F09) hay review PR trên GitHub.
 - R21b. **"Nhờ AI review"** (F10 R17–R24): thẻ ở "Chờ review" có link PR → mọi thành viên bấm được trên máy mình, kể cả người phụ trách. Bấm thì mở hộp Session mới với PR đó, workflow `review-pr`, và nội dung thẻ cùng bình luận trên thẻ để đối chiếu.
   - Đây là session riêng của người bấm: không giữ thẻ, không đổi cột, không báo gì lên trạm, không tính vào R13, không bị "Dừng hết" huỷ. Người bấm xem đúng chữ rồi mới bắt đầu, và trả bằng gói AI của mình.
+  - Chưa đọc được thẻ từ trạm, hoặc thẻ không còn "Chờ review" với PR đó → báo đúng lý do và chưa bắt đầu được. Người bấm chọn được "Chỉ dùng PR, bỏ nội dung thẻ" ngay trong hộp; chữ đã gõ còn nguyên, session không gắn với thẻ.
   - R16 giữ nguyên cho session làm thẻ: **chỉ session review này đọc bình luận**.
   - AI không thay người ở R21: "Xác nhận xong" và "Cần sửa" vẫn do người bấm.
 - R22. "Cần sửa" bắt buộc ghi lý do. Lý do được thêm vào yêu cầu, thẻ về "Sẵn sàng" và phải nhận lại (R11).

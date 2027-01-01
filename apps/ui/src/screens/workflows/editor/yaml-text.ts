@@ -12,7 +12,7 @@ export type TopField = 'id' | 'title' | 'description';
 interface Found {
   from: number;
   to: number;
-  /** null = viết theo cách không đọc nhanh được (khối `|`, nhiều dòng). */
+  /** null = viết theo cách không đọc nhanh được (khối `|`, nhiều đoạn, trỏ tới neo). */
   value: string | null;
 }
 
@@ -22,6 +22,17 @@ const LINE = /^[^\r\n]*/;
 const MORE = { block: /^(?:(?:\r?\n[ \t]*)*\r?\n[ \t]+[^\s][^\r\n]*)*/, plain: /^(?:(?:\r?\n[ \t]*)*\r?\n[ \t]+[^\s#][^\r\n]*)*/ };
 
 const sizeOf = (re: RegExp, text: string) => re.exec(text)?.[0].length ?? 0;
+/** Neo (`&ten`) và thẻ kiểu (`!!str`) đứng trước giá trị: không phải giá trị, thay giá trị thì giữ lại. */
+const PROPS = /^(?:[&!][^\s]*(?:[ \t]+|(?=\r?\n|$)))+/;
+/** Từ chỗ đang đứng xuống tới giá trị trong ngoặc viết ở dòng dưới (T-05-63). */
+const DOWN = /^(?:\r?\n[ \t]*)*\r?\n[ \t]+(?:[&!][^\s]*[ \t]+)*(?=["'])/;
+
+/** Các dòng của một đoạn nối bằng một dấu cách, như YAML; có dòng trống hay chú thích thì không đọc. */
+function folded(lines: string): string | null {
+  const parts = lines.split(/\r?\n/).map((l) => l.trim());
+  if (parts[0] === '') parts.shift();
+  return parts.some((p) => p === '' || p.startsWith('#')) ? null : parts.join(' ') || null;
+}
 
 function unquote(raw: string): string | null {
   if (raw.startsWith("'")) return raw.slice(1, -1).replaceAll("''", "'");
@@ -35,17 +46,22 @@ function unquote(raw: string): string | null {
 function find(yaml: string, key: TopField): Found | null {
   const m = new RegExp(`^(?:\\uFEFF)?(?:"${key}"|'${key}'|${key})[ \\t]*:(?:[ \\t]+|(?=\\r?$))`, 'm').exec(yaml);
   if (!m) return null;
-  const from = m.index + m[0].length;
+  const start = m.index + m[0].length;
+  const after = start + sizeOf(PROPS, yaml.slice(start));
+  const from = after + sizeOf(DOWN, yaml.slice(after));
   const rest = yaml.slice(from);
   const quoted = QUOTED.exec(rest)?.[0];
   if (quoted !== undefined) return { from, to: from + quoted.length, value: unquote(quoted) };
   const line = LINE.exec(rest)?.[0] ?? '';
-  if (/^[|>]/.test(line)) return { from, to: from + line.length + sizeOf(MORE.block, rest.slice(line.length)), value: null };
+  if (/^[|>]/.test(line)) {
+    const block = MORE.block.exec(rest.slice(line.length))?.[0] ?? '';
+    return { from, to: from + line.length + block.length, value: /^[|>]-[ \t]*$/.test(line) && (line.startsWith('>') || !/\n.*\n/.test(block)) ? folded(block) : null };
+  }
   const comment = line.search(/(?:^|[ \t])#/);
   const text = (comment < 0 ? line : line.slice(0, comment)).trimEnd();
   const more = comment < 0 ? sizeOf(MORE.plain, rest.slice(line.length)) : 0;
-  if (more > 0) return { from, to: from + line.length + more, value: null };
-  return { from, to: from + text.length, value: text === '' ? null : text };
+  const to = from + (more > 0 ? line.length + more : text.length);
+  return { from, to, value: text.startsWith('*') ? null : folded(yaml.slice(from, to)) };
 }
 
 /** Giá trị đang viết ở cấp ngoài cùng; không có, hay viết theo cách không đọc nhanh được → null. */

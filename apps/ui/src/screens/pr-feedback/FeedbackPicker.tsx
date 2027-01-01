@@ -97,7 +97,7 @@ function PickerForm({ session, view, feedback, picker: { picks, patch, pick, res
         <div className="pf-why" id={`${id}-blocked`} role="status">{reasons.map((r) => <p key={r} className="sh-warn-line">{r}</p>)}</div>
         {block?.reason === 'fix_running' && <button type="button" className="sh-btn" onClick={() => (onClose(), openSession(block.sessionId))}>{t('line.openRunning')}</button>}
         {block?.reason === 'card_in_review' && <button type="button" className="sh-btn" onClick={() => (onClose(), openBoardCard(shell, block.cardId, session.projectId))}>{t('picker.openCard')}</button>}
-        {failed && <p className="sh-error-line" role="alert">{failed.code === 'conflict' && failed.reason && i18n.exists(`f10:reason.${failed.reason}`) ? t(`reason.${failed.reason}`) : t('picker.failed', { code: failed.code })}</p>}
+        {failed && <p className="sh-error-line" role="alert">{failed.reason === 'team_rules_unreadable' ? t('f02:error.reason.team_rules_unreadable') : failed.code === 'conflict' && failed.reason && i18n.exists(`f10:reason.${failed.reason}`) ? t(`reason.${failed.reason}`) : t('picker.failed', { code: failed.code })}</p>}
         <Dialog.Close asChild><button type="button" className="sh-btn">{t('picker.close')}</button></Dialog.Close>
         <button type="submit" className="sh-btn sh-btn-primary" disabled={blocked} aria-describedby={`${id}-blocked`}>{t('picker.give')}</button>
       </div>

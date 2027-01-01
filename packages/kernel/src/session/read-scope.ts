@@ -4,7 +4,8 @@ import type { ProviderManifest, TeamRestrict } from '@aidev/contracts';
 import type { Snapshot } from '../runner/snapshot.ts';
 import type { KernelRuntime, ReadScopeInfo } from './runtime.ts';
 
-const STRICT: ReadScopeInfo = { readScope: 'worktree', readAllow: [] };
+/** Chỉ đọc trong thư mục của session, không có đường dẫn cho thêm. */
+export const STRICT: ReadScopeInfo = { readScope: 'worktree', readAllow: [] };
 
 type Scope = Pick<ReadScopeInfo, 'readScope' | 'allowUnscoped'>;
 type Reader = Pick<ProviderManifest, 'id' | 'capabilities'>;

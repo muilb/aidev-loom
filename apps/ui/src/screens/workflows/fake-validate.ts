@@ -115,6 +115,7 @@ export function fakeValidate(d: ApiParsedInput<'workflow.validate'>, o: FakeVali
   const grants = {
     edits: having((r) => r.profile === 'workspace-write'), prs: having((r) => r.uses === 'git.pr'), approvals: having((r) => r.uses === 'approval'),
     promptFiles: [...new Set(steps.flatMap((b) => valueOf(b, 'prompt_file')?.raw ?? []))],
+    checks: having((r) => r.uses === 'check' || r.uses === 'review'), commands: [], skills: [],
   };
   return {
     grants,
