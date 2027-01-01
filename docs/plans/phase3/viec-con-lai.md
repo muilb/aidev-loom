@@ -34,7 +34,6 @@ Mỗi task một PR. T-15-31 (#1251) và T-15-34 (#1258) đã vào `int`. Thứ 
 | 1 | T-15-32 | Tóm tắt session từ dữ liệu có sẵn (`summary: session`) | — | Cloud 2 |
 | 2 | T-15-33 | Khoá `notes`, khuôn một ghi nhớ, khai báo lệnh | T-15-31, T-15-32 | Cloud 1 |
 | 3 | T-15-36 | Lưu ghi nhớ, che khoá, xoá sau 30 ngày | T-15-33, T-15-34 | Cloud 1 |
-| 3 | T-15-38 | Ba phần màn hình dùng chung | T-15-33 | Cloud 3 |
 | 3 | T-17-99 | Trạm giữ ghi nhớ của sprint | T-15-33 | Cloud 2 |
 | 4 | T-15-37 | Xem trước và tạo PR bài học | T-15-35, T-15-36 | Cloud 1 |
 | 4 | T-17-100 | App gửi ghi nhớ lên trạm | T-15-36, T-17-99 | Cloud 2 |

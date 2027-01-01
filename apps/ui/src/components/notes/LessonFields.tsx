@@ -2,7 +2,8 @@
 import { MEMORY_ENTRY_LIMITS, MemoryEntryIdSchema, type MemoryLessonEdit } from '@aidev/contracts';
 import { useTranslation } from 'react-i18next';
 import { DialogField } from '../DialogField.tsx';
-import { looksLikeSource, needsSource, type LessonProblem, type PickNote } from './lesson-pick.ts';
+import { shown } from './note-text.ts';
+import { looksLikeSource, needsSource, withTarget, type LessonProblem, type PickNote } from './lesson-pick.ts';
 
 export interface LessonEditing {
   /** Chữ đang gõ; `sendableEdit` cho biết phần nào gửi được. */
@@ -19,15 +20,16 @@ const pickOf = <T extends string>(all: readonly T[], v: string): T | undefined =
 
 function Target({ edit, set, entries }: { edit: MemoryLessonEdit; set(e: MemoryLessonEdit): void; entries: LessonEditing['entries'] }) {
   const { t } = useTranslation('f15');
-  const { target, ...rest } = edit;
+  const { target } = edit;
+  const hint = target?.action === 'update' ? t('notes.action.updateHint') : target?.action === 'deprecate' ? t('notes.action.deprecateHint') : undefined;
   const first = entries[0];
   return (
     <div className="sh-dialog-pair">
-      <DialogField label={t('notes.action.label')} hint={target?.action === 'update' ? t('notes.action.updateHint') : undefined}>
+      <DialogField label={t('notes.action.label')} hint={hint}>
         {(c) => (
           <select {...c} value={target?.action ?? 'new'} disabled={first === undefined} onChange={(e) => {
             const action = pickOf(ACTIONS, e.target.value);
-            set(action && first ? { ...rest, target: { action, id: target?.id ?? first.id } } : rest);
+            set(withTarget(edit, action && first && { action, id: target?.id ?? first.id }));
           }}>
             <option value="new">{t('notes.action.new')}</option>
             {ACTIONS.map((a) => <option key={a} value={a}>{t(`notes.action.${a}`)}</option>)}
@@ -36,7 +38,7 @@ function Target({ edit, set, entries }: { edit: MemoryLessonEdit; set(e: MemoryL
       </DialogField>
       {target && (
         <DialogField label={t('notes.action.entry')}>
-          {(c) => <select {...c} value={target.id} onChange={(e) => set({ ...rest, target: { ...target, id: e.target.value } })}>{entries.map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}</select>}
+          {(c) => <select {...c} value={target.id} onChange={(e) => set(withTarget(edit, { ...target, id: e.target.value }))}>{entries.map((x) => <option key={x.id} value={x.id}>{shown(x.title)}</option>)}</select>}
         </DialogField>
       )}
     </div>
@@ -60,8 +62,9 @@ export function LessonFields({ item, file, codes, p }: { item: PickNote; file: s
   const set = (e: MemoryLessonEdit) => p.onEdit(note.id, e);
   const { type, ...others } = edit;
   const action = edit.target?.action;
-  // Cập nhật, đánh dấu bỏ: file là file của mục cũ. Cập nhật mà không chọn loại thì giữ loại cũ.
-  const named = action === 'update' || action === 'deprecate';
+  // Chỉ đánh dấu mục cũ thì bài học không được ghi: các ô khác không có tác dụng.
+  if (action === 'deprecate') return <div className="nt-form"><Target edit={edit} set={set} entries={p.entries} /></div>;
+  // Cập nhật: file là file của mục cũ, không chọn loại thì giữ loại cũ.
   const suggested = action === 'update' ? '' : note.content.outcome === 'failure' ? 'pitfall' : 'howto';
   const id = edit.id ?? (file === undefined ? '' : file.slice(file.lastIndexOf('/') + 1, -'.md'.length));
   const asks = needsSource(note) || edit.source !== undefined || codes.includes('missing_source');
@@ -70,7 +73,7 @@ export function LessonFields({ item, file, codes, p }: { item: PickNote; file: s
     <div className="nt-form">
       {asks && <SourceField value={edit.source ?? ''} refused={codes.includes('bad_source')} onChange={(source) => set({ ...edit, source })} />}
       <div className="sh-dialog-pair">
-        {!named && (
+        {action !== 'update' && (
           <DialogField label={t('notes.id')} error={id === '' || MemoryEntryIdSchema.safeParse(id).success ? undefined : t('notes.idBad')}>
             {(c) => <input {...c} value={id} placeholder={t('notes.idAuto')} onChange={(e) => set({ ...edit, id: e.target.value })} />}
           </DialogField>

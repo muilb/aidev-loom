@@ -39,32 +39,68 @@ export const missingParts = ({ content, stop, edited }: MemoryNote): LessonPart[
 /** Ghi nhớ vừa xuất hiện sau lúc mở màn thì chưa có bản nào để so. */
 export const justChanged = (pick: Pick, note: MemoryNote): boolean => note.rev > (pick.seen.get(note.id) ?? note.rev);
 
+/** Chọn riêng một ghi nhớ thì nó thôi nằm trong cái đã nhận nó: không gửi một ghi nhớ hai lần. */
 export function choose(pick: Pick, id: string, on: boolean): Pick {
   const chosen = new Set(pick.chosen);
-  if (on) chosen.add(id);
-  else chosen.delete(id);
-  return { ...pick, chosen };
+  if (!on) {
+    chosen.delete(id);
+    return { ...pick, chosen };
+  }
+  chosen.add(id);
+  return { ...pick, chosen, into: without(pick.into, id) };
+}
+
+function without(into: Pick['into'], id: string): Map<string, string> {
+  const next = new Map(into);
+  next.delete(id);
+  return next;
 }
 
 /** Người dùng đã đọc bản này, hoặc chính họ vừa lưu nó: cái đang chọn vẫn dùng được. */
 export const review = (pick: Pick, note: MemoryNote): Pick => ({ ...pick, seen: new Map(pick.seen).set(note.id, note.rev) });
 
-/** Gộp `id` vào `target`: cái nhận được chọn, và nhận luôn những cái đã gộp vào `id`. */
+/**
+ * Các ghi nhớ đang nằm trong `id`. Cái nhận bị bỏ chọn hay đã có người chốt thì không tính: chúng hiện lại ở danh sách như chưa gộp, chọn lại
+ * cái nhận thì gộp lại như cũ.
+ */
+export function mergedNotes(pick: Pick, notes: readonly PickNote[], id: string): PickNote[] {
+  const isOpen = (n: PickNote) => n.note.state === 'open';
+  if (!pick.chosen.has(id) || !notes.some((n) => n.note.id === id && isOpen(n))) return [];
+  return notes.filter((n) => isOpen(n) && pick.into.get(n.note.id) === id);
+}
+
+/** Id của mọi ghi nhớ đang nằm trong ghi nhớ khác. */
+export const mergedIds = (pick: Pick, notes: readonly PickNote[]): Set<string> => new Set([...new Set(pick.into.values())].flatMap((to) => mergedNotes(pick, notes, to).map((n) => n.note.id)));
+
+/** Các ghi nhớ có thể nhận `id`. */
+export function mergeTargets(pick: Pick, notes: readonly PickNote[], id: string): PickNote[] {
+  const inside = mergedIds(pick, notes);
+  return notes.filter(({ note }) => note.id !== id && note.state === 'open' && !inside.has(note.id));
+}
+
+/** Gộp `id` vào `target` (một trong `mergeTargets`): cái nhận được chọn, và nhận luôn những cái đã gộp vào `id`. */
 export function mergeInto(pick: Pick, id: string, target: string): Pick {
-  if (id === target || pick.into.has(target)) return pick;
-  const into = new Map([...pick.into].map(([from, to]) => [from, to === id ? target : to] as const)).set(id, target);
+  if (id === target) return pick;
+  const into = new Map([...without(pick.into, target)].map(([from, to]) => [from, to === id ? target : to] as const)).set(id, target);
   const chosen = new Set(pick.chosen).add(target);
   chosen.delete(id);
   return { ...pick, into, chosen };
 }
 
-export function unmerge(pick: Pick, id: string): Pick {
-  const into = new Map(pick.into);
-  into.delete(id);
-  return { ...pick, into };
-}
+export const unmerge = (pick: Pick, id: string): Pick => ({ ...pick, into: without(pick.into, id) });
 
-export const mergedInto = (pick: Pick, id: string): string[] => [...pick.into].filter(([, to]) => to === id).map(([from]) => from);
+/** Dòng này, hay một ghi nhớ đã gộp vào nó, vừa bị người khác sửa. */
+export const rowChanged = (pick: Pick, notes: readonly PickNote[], item: PickNote): boolean => [item, ...mergedNotes(pick, notes, item.note.id)].some((n) => justChanged(pick, n.note));
+
+/** Chữ đang gõ của một ghi nhớ, nơi gọi giữ theo `noteId`. `content` null: chưa gõ gì. `rev`: bản người dùng đang dựa vào. */
+export interface NoteDraft {
+  rev: number;
+  content: MemoryNoteContent | null;
+  /** Mở để điền chỗ thiếu: con trỏ vào ô trống đầu tiên. */
+  toMissing?: true;
+}
+/** "Sửa ghi nhớ này" ở màn xem trước: mở ô sửa, giữ chữ đang gõ dở nếu có. */
+export const draftToFill = (note: MemoryNote, old?: NoteDraft): NoteDraft => ({ rev: note.rev, content: null, ...old, toMissing: true });
 
 export interface PickState {
   /** Số ghi nhớ đã chọn, không tính cái đã gộp. */
@@ -78,23 +114,27 @@ export interface PickState {
   changed: string[];
   /** Các bài học sẽ đưa vào bản xem trước. */
   lessons: MemoryLesson[];
+  /** Quá trần một lần gửi: số bài học, và các ghi nhớ nhận quá nhiều cái gộp. */
+  over: { lessons: boolean; merged: string[] };
   canPreview: boolean;
 }
 
 export function pickState(pick: Pick, notes: readonly PickNote[]): PickState {
   const open = notes.map((n) => n.note).filter((n) => n.state === 'open');
   const chosen = open.filter((n) => pick.chosen.has(n.id));
-  const used = open.filter((n) => pick.chosen.has(n.id) || pick.into.has(n.id));
+  const inside = mergedIds(pick, notes);
+  const used = open.filter((n) => pick.chosen.has(n.id) || inside.has(n.id));
   const incomplete = chosen.filter((n) => missingParts(n).length > 0).map((n) => n.id);
   const changed = used.filter((n) => justChanged(pick, n)).map((n) => n.id);
   const lessons = chosen.filter((n) => !incomplete.includes(n.id)).map((n): MemoryLesson => {
-    const merged = mergedInto(pick, n.id);
+    const merged = mergedNotes(pick, notes, n.id).map((m) => m.note.id);
     return { noteId: n.id, ...(merged.length > 0 ? { merged } : {}), ...(n.lesson ? { edit: n.lesson } : {}) };
   });
+  const over = { lessons: lessons.length > MEMORY_NOTE_LIMITS.lessons, merged: lessons.filter((l) => (l.merged?.length ?? 0) > MEMORY_NOTE_LIMITS.merged).map((l) => l.noteId) };
   return {
-    chosen: chosen.length, left: open.length - used.length, incomplete, changed, lessons,
+    chosen: chosen.length, left: open.length - used.length, incomplete, changed, lessons, over,
     none: (['success', 'failure'] as const).filter((o) => !chosen.some((n) => n.content.outcome === o)),
-    canPreview: lessons.length > 0 && changed.length === 0,
+    canPreview: lessons.length > 0 && changed.length === 0 && !over.lessons && over.merged.length === 0,
   };
 }
 
@@ -131,8 +171,15 @@ export function looksLikeSource(text: string): boolean {
   return doc !== '' && doc.length <= 500 && !/^\/|^[a-z][a-z0-9+.-]*:|[\p{Cc}\p{Cf}]/iu.test(doc) && !doc.split('/').some((p) => p === '' || p === '.' || p === '..');
 }
 
+/** Đổi cách ghi. Cập nhật và đánh dấu bỏ thì file là file của mục cũ, nên bỏ tên file đang gõ: ô đó ẩn đi, tên sai còn lại sẽ chặn mọi sửa đổi sau. */
+export function withTarget({ target: _, id, ...rest }: MemoryLessonEdit, target: MemoryLessonEdit['target']): MemoryLessonEdit {
+  return { ...rest, ...(id !== undefined && (target === undefined || target.action === 'supersede') ? { id } : {}), ...(target ? { target } : {}) };
+}
+
 /** Phần sửa gửi được lên engine: ô xoá trống = để app gợi ý lại. Còn ô sai khuôn → null, giữ bản xem trước đang có. */
 export function sendableEdit({ id, source, ...rest }: MemoryLessonEdit): MemoryLessonEdit | null {
+  // Đánh dấu bỏ: bài học không được ghi, các ô khác không có tác dụng.
+  if (rest.target?.action === 'deprecate') return { target: rest.target };
   const edit = { ...rest, ...(id?.trim() ? { id: id.trim() } : {}), ...(source?.trim() ? { source: source.trim() } : {}) };
   return edit.source !== undefined && !looksLikeSource(edit.source) ? null : (MemoryLessonEditSchema.safeParse(edit).data ?? null);
 }
@@ -158,4 +205,29 @@ export const fixInNote = (codes: readonly LessonProblem[]): boolean => codes.som
 export function filesInPr(preview: LessonsPreview, taken: ReadonlySet<string>): LessonsPreview['files'] {
   const own = preview.files.filter((f) => f.noteIds[0] !== undefined && taken.has(f.noteIds[0]));
   return own.length === 0 ? [] : preview.files.filter((f) => own.includes(f) || f.noteIds.length === 0);
+}
+
+/** Đánh dấu sẵn ở màn xem trước: mọi bài học, trừ bài có file chứa ký tự ẩn (R39). */
+export function startTaken({ files }: LessonsPreview): Set<string> {
+  const ids = files.flatMap((f) => f.noteIds.slice(0, 1));
+  const hidden = new Set(files.filter((f) => f.hidden).map((f) => f.noteIds[0]));
+  return new Set(ids.filter((id) => !hidden.has(id)));
+}
+
+/** Một dòng file: `key` là mã của bài học ở file chính của nó, là đường dẫn ở mục cũ bị thay thế và trang mục lục. */
+export interface FileRow {
+  key: string;
+  file: LessonsPreview['files'][number];
+  /** Bài học mà dòng này mang ô đánh dấu; mỗi bài học một ô. */
+  noteId?: string;
+}
+/** Thay thế một mục thì bài học có hai file: file mới đứng trước, mục cũ ngay sau. */
+export function fileRows({ files }: LessonsPreview): FileRow[] {
+  const ids = [...new Set(files.flatMap((f) => f.noteIds.slice(0, 1)))];
+  const own = ids.flatMap((noteId) => {
+    const mine = files.filter((f) => f.noteIds[0] === noteId);
+    const main = mine.find((f) => f.change === 'added') ?? mine[0];
+    return [...mine].sort((a, b) => Number(b === main) - Number(a === main)).map((file): FileRow => (file === main ? { key: noteId, file, noteId } : { key: file.path, file }));
+  });
+  return [...own, ...files.filter((f) => f.noteIds.length === 0).map((file) => ({ key: file.path, file }))];
 }

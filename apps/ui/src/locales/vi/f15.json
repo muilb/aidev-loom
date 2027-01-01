@@ -108,13 +108,19 @@
     "changed": "Vừa đổi",
     "missing": "Thiếu: {{parts}}",
     "mergedCount": "Gộp {{count}}",
+    "mergedOver": "Gộp {{count}}, tối đa {{max}}",
+    "lessonsOver": "Đang chọn {{count}} bài học, tối đa {{max}}. Bỏ bớt thì mới xem trước được.",
     "empty": "Chưa điền. Điền đủ thì bài học mới vào PR.",
     "stopped": "Session dừng giữa chừng",
     "stoppedAt": "Dừng ở bước {{step}}",
     "stopWhy": "Lý do: {{why}}.",
     "stopWhyLoops": "Lý do: {{why}}. Đã quay lại bước trước {{count}} lần.",
     "from": "Lấy từ",
-    "byHand": "Người dùng tự thêm",
+    "origin": {
+      "agent": "Agent ghi trong session",
+      "engine": "App tự ghi khi session dừng",
+      "user": "Người dùng tự thêm"
+    },
     "edit": "Sửa",
     "merge": "Gộp vào ghi nhớ khác…",
     "mergedTitle": "Đã gộp vào đây",
@@ -158,7 +164,8 @@
       "supersede": "Thay thế mục đã có",
       "deprecate": "Đánh dấu bỏ mục đã có",
       "entry": "Mục đã có",
-      "updateHint": "Nội dung cũ của mục đó sẽ được thay toàn bộ bằng bài học này."
+      "updateHint": "Nội dung cũ của mục đó sẽ được thay toàn bộ bằng bài học này.",
+      "deprecateHint": "Chỉ đánh dấu bỏ mục đó. Bài học này không được ghi vào kho."
     },
     "source": {
       "label": "Nguồn",
