@@ -113,13 +113,14 @@ export function advance(services: KernelServices, emit: Emit, row: SessionRow, s
   return false;
 }
 
-/** `when` sai: step run `skipped` rồi sang bước kế (một transaction). */
-export function skipStep(services: KernelServices, row: SessionRow, snap: Snapshot, step: WorkflowStep): boolean {
+/** `when` sai, hoặc bước ghi nhớ không được chạy (`noNotes`: vì sao, F15 R36): step run `skipped` rồi sang bước kế (một transaction). */
+export function skipStep(services: KernelServices, row: SessionRow, snap: Snapshot, step: WorkflowStep, noNotes?: string): boolean {
   return services.events.transact((emit) => {
     const prev = latestStepRun(services.db, row.id, step.id);
     const sr = prev?.state === 'running'
       ? prev
       : startStepRun(services, emit, { sessionId: row.id, stepId: step.id, iteration: row.iteration, ...causeOf(row, prev) });
+    if (noNotes !== undefined) emit({ type: 'memory_consolidate_skipped', actor: 'system', sessionId: row.id, payload: { reason: noNotes, stepRunId: sr.id } });
     finishStepRun(services, emit, sr, 'skipped');
     return advance(services, emit, row, snap, step.id);
   });

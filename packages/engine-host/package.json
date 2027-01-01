@@ -34,6 +34,7 @@
     "@aidev/service-diagnostics": "workspace:*",
     "@aidev/service-findings": "workspace:*",
     "@aidev/service-memory": "workspace:*",
+    "@aidev/service-memory-notes": "workspace:*",
     "@aidev/service-memory-retrieval": "workspace:*",
     "@aidev/service-pr-feedback": "workspace:*",
     "@aidev/service-pr-fix": "workspace:*",
@@ -49,6 +50,7 @@
     "@aidev/service-workflow-dry-run": "workspace:*",
     "@aidev/service-workflow-kit": "workspace:*",
     "@aidev/service-workflow-library": "workspace:*",
+    "@aidev/service-workflow-suggest": "workspace:*",
     "@aidev/steps": "workspace:*",
     "yaml": "2.8.1"
   },

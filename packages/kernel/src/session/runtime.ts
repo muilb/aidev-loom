@@ -2,7 +2,7 @@
 // resolve agent (luồng B, F12 T-12-05), … Engine-host gắn một lần lúc khởi động bằng `attachRuntime(services, rt)`;
 // chưa gắn → module không đăng ký handler (engine chỉ có `ping`). Kernel chỉ biết interface (01 §3.1).
 import type {
-  AgentRef, AgentRole, AgentStep, ApiFailure, DecisionGateway, GitConfigEnforceResult, GitConfigSnapshot, FromPrInput, GuardDef, Id, Locale, MemoryUsageTotals, PrStart, RoleAssignment, RoleDefinition, ResolveSkipReason, SessionBase,
+  AgentRef, AgentRole, AgentStep, ApiFailure, DecisionGateway, FromPrInput, GuardDef, Id, Locale, MemoryUsageTotals, PrStart, RoleAssignment, RoleDefinition, ResolveSkipReason, SessionBase,
   StepGatewayAt, StepGateways, TeamConstraints,
   BudgetSettings, QueueReason, TrustCommand, Workflow, WorkflowSource, WorkspacePin,
 } from '@aidev/contracts';
@@ -10,10 +10,12 @@ import type { GuardHost, GuardScriptHost, GuardTrust, ShellInspector, SnapshotGu
 import type { ProviderRegistry } from '../provider-registry.ts';
 import type { AttachmentPort } from '../runner/attachment-port.ts';
 import type { FindingsPort } from '../runner/findings.ts';
+import type { NotesPort } from '../runner/notes.ts';
 import type { ReviewPort } from '../human/port.ts';
 import type { SessionGitPort } from '../runner/git-port.ts';
 import type { SessionPlugin, StepRegistry } from '../runner/step-type.ts';
 import type { KernelServices } from '../services.ts';
+import type { SessionWorktreePort } from './worktree-port.ts';
 
 export interface WorkflowEntry {
   workflow: Workflow;
@@ -215,6 +217,8 @@ export interface KernelRuntime {
   openPlugin?(slot: unknown, command?: string): Promise<SessionPlugin | null>;
   /** Vòng đời finding (02 §10.3, `service-review` cài — T-06-12); bỏ trống → `StepResult.findings` không ghi. */
   findings?: FindingsPort;
+  /** Ghi nhớ tạm của session (F15 R34–R36, `service-memory-notes` cài); bỏ trống → không lưu ghi nhớ. */
+  notes?: NotesPort;
   /**
    * Port người tham gia (F09, `service-review` cài — T-09-03): có → `ctx.human` của lõi (`kernel/human`), topic `approvals`.
    * Bỏ trống → `ctx.human` lấy từ `stepGateways`.
@@ -337,55 +341,6 @@ export type SessionBasePin = Omit<WorkspacePin, 'user' | 'lfs' | 'submodules' | 
 
 /** Bị chặn, hoặc qua kèm base đã chốt (null khi chưa nối tiền kiểm workspace). */
 export type ProjectGatePinned<P = SessionBasePin | null> = { blocked: ApiFailure } | { blocked: null; pin: P };
-
-/** Worktree vừa tạo (`<AIDEV_HOME>/worktrees/<sessionId>`, branch `aidev/<user>/<seq>-<slug>`, F10 R1). */
-export interface CreatedWorktree {
-  path: string;
-  branch: string;
-  headSha: string;
-  /** Gitdir đọc từ repo chính lúc tạo; mọi lệnh git sau trên worktree chạy với nó (`workspace-pin.ts`). */
-  gitDir: string;
-  durationMs: number;
-}
-
-/**
- * Port worktree của lõi (T-10-08). Lỗi có `code: 'config_error'` (vd. thiếu `git lfs`) → session `config_error`; lỗi khác
- * → `workspace_error`. `create` lỗi giữa chừng phải dọn phần vừa tạo để gọi lại được (`addWorktree` của adapter).
- */
-export interface SessionWorktreePort {
-  create(req: {
-    repo: string;
-    sessionId: string;
-    seq: number;
-    title: string;
-    workflowId: string;
-    pin: WorkspacePin;
-    signal: AbortSignal;
-  }): Promise<CreatedWorktree>;
-  /** HEAD của worktree, chạy git với `gitDir` đã ghim. */
-  readHead(req: { path: string; gitDir: string }): Promise<string>;
-  /**
-   * File đổi so với commit base đã chốt (`baseSha`, contracts `WorkspaceHandle.changedFiles`, Owner chốt 2026-12-18):
-   * gồm commit đã có trên branch và thay đổi chưa commit (đã theo dõi sửa / xoá + file mới chưa theo dõi), đường dẫn
-   * tương đối dấu `/`. Dùng cho bàn giao `continue_session` (F06 R15) và tóm tắt episode (F15 R3).
-   */
-  changedFiles(req: { path: string; gitDir: string; baseSha: string }): Promise<readonly string[]>;
-  /**
-   * Trạng thái nội dung của các file đổi so với `baseSha` (T-06-19): đường dẫn → SHA-256 nội dung hiện tại, `null` = đã
-   * xoá. `steps/agent` so trước / sau lượt để ra file đổi TRONG lượt (`filesChanged`, `no_changes`). Vắng → lõi chỉ so
-   * danh sách đường dẫn (không thấy file đã đổi từ trước bị sửa tiếp).
-   */
-  fileStates?(req: { path: string; gitDir: string; baseSha: string }): Promise<Readonly<Record<string, string | null>>>;
-  /**
-   * Chụp khoá cấu hình git nguy hiểm áp cho worktree ngay trước mỗi lượt agent (`PinnedGitWorkspacePort.captureConfig`).
-   * Vượt trần của ảnh chụp (hơn 512 khoá nguy hiểm trong một file…) hay `commondir` sai → ném, lượt agent không chạy.
-   */
-  captureConfig(req: { path: string; gitDir: string }): Promise<GitConfigSnapshot>;
-  /** Sau lượt agent: so với ảnh chụp, khôi phục config repo khi được, trả từng thay đổi (`changes` rỗng = không đổi). */
-  enforceConfig(req: { path: string; gitDir: string; snapshot: GitConfigSnapshot }): Promise<GitConfigEnforceResult>;
-  /** Trước bước chạy lệnh của project; hàm trả về gọi sau bước: null = địa chỉ `origin` không đổi, khác thì như `enforceConfig`. Vắng → không so. */
-  watchOrigin?(req: { path: string; gitDir: string }): Promise<() => Promise<GitConfigEnforceResult | null>>;
-}
 
 const runtimes = new WeakMap<KernelServices, KernelRuntime>();
 

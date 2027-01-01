@@ -331,7 +331,10 @@
     "heuristic": "誤検知の可能性",
     "review": {
       "reviewer": "レビュアー{{n}}：{{provider}} / {{model}}",
-      "verdict": { "pass": "合格", "fail": "不合格" },
+      "verdict": {
+        "pass": "合格",
+        "fail": "不合格"
+      },
       "noFindings": "指摘はありません。",
       "requirement": "要件",
       "openDiff": "{{where}} の差分を開く",
@@ -347,7 +350,14 @@
       "rerun": "前回判定できなかったための再実行です。",
       "no_changes": "レビューする変更がありません。",
       "dirty_tree": "コミットされていない変更があるため、レビューできません。",
-      "state": { "open": "未対応", "reopened": "再オープン", "marked_resolved": "Jev：対応済み", "resolved": "対応済み", "dismissed": "無視済み", "merged_into": "統合済み" },
+      "state": {
+        "open": "未対応",
+        "reopened": "再オープン",
+        "marked_resolved": "Jev：対応済み",
+        "resolved": "対応済み",
+        "dismissed": "無視済み",
+        "merged_into": "統合済み"
+      },
       "context": {
         "line": "コンテキスト：{{parts}}",
         "request": "依頼内容",
@@ -423,7 +433,8 @@
         "not_sent": "この判断では Jev に state を送信していません。",
         "missing": "送信した state のファイルがこのコンピューターにありません。",
         "unreadable": "送信した state のファイルを読み取れませんでした。",
-        "too_large": "送信した state のファイルが 100,000 文字を超えているため表示しません。"
+        "too_large": "送信した state のファイルが 100,000 文字を超えているため表示しません。",
+        "not_kept": "Jev に送信しましたが、内容はアプリに保存していません。"
       }
     }
   },

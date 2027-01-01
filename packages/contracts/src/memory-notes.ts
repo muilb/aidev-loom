@@ -57,6 +57,8 @@ export const MemoryLessonEditSchema = z.strictObject({
   type: MemoryEntryTypeSchema.exclude(['moc']).optional(),
   summary: z.string().trim().min(1).max(MEMORY_ENTRY_LIMITS.summaryChars).regex(/^[^\r\n]*$/, 'single_line').optional(),
   target: z.strictObject({ action: z.enum(['update', 'supersede', 'deprecate']), id: MemoryEntryIdSchema }).optional(),
+  /** Nguồn người chốt thêm: link PR hoặc đường dẫn trong repo. Chỉ là chữ, app không mở và không tải. */
+  source: z.string().trim().min(1).max(500).regex(/^[^\r\n]*$/, 'single_line').optional(),
 });
 export type MemoryLessonEdit = z.infer<typeof MemoryLessonEditSchema>;
 
@@ -108,6 +110,11 @@ export const MEMORY_NOTES_JSON_SCHEMA = {
     },
   },
 } as const;
+
+const words = z.array(z.string()).nullish().transform((v) => v ?? []);
+const maybe = z.string().nullish().transform((v) => v ?? '');
+/** Một mục `notes` AI trả về, trước khi app làm sạch. Khoá thừa bị bỏ, kể cả "nguồn" AI tự ghi (AC-15-21). Độ dài không xét: app tự cắt (R36). */
+export const MemoryAgentNoteSchema = z.object({ outcome: MemoryNoteOutcomeSchema, title: z.string(), what: z.string(), why: maybe, next: maybe, paths: words, tags: words });
 
 /**
  * Khoá `notes` của khuôn tự viết: `none` = không có; `usable` = đọc được thành ghi nhớ (R34); `other` = có nhưng khác khuôn, app không lưu.

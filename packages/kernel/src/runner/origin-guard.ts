@@ -1,6 +1,6 @@
 // So địa chỉ `origin` trước và sau lệnh check (F10 R2b, AC-10-72).
 // Chỉ tính khi địa chỉ thật sự đổi, vì công cụ của project có thể ghi khoá khác một cách bình thường. Không lưu gì vào DB.
-import type { SessionWorktreePort } from '../session/runtime.ts';
+import type { SessionWorktreePort } from '../session/worktree-port.ts';
 import { describeChanges, errMessage, type GitConfigFailure, shared } from './config-compare.ts';
 import type { StepGateways } from './step-type.ts';
 

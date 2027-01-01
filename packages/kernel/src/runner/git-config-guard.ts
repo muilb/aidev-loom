@@ -9,7 +9,7 @@ import {
 } from '@aidev/contracts';
 import type { Emit } from '@aidev/event-log';
 import type { KernelServices } from '../services.ts';
-import type { SessionWorktreePort } from '../session/runtime.ts';
+import type { SessionWorktreePort } from '../session/worktree-port.ts';
 import { transitionIn } from '../session/transition.ts';
 import { finishStepRun, readStepRun, type StepRunRow } from './step-runs.ts';
 import { describeChanges, errMessage, type GitConfigFailure, shared } from './config-compare.ts';

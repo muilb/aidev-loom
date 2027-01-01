@@ -2,7 +2,7 @@
 
 Rà ngày 2027-01-01, theo `int/p3-board` sau #1255. Nguồn là bảng việc của từng phần (`docs/v2/features/*/tasks.md`); việc nào xong thì sửa bảng đó trước, rồi bỏ dòng ở đây.
 
-**Đang làm, có PR mở:** T-15-32 (#1257), T-15-33 (#1259). Vừa vào `int`: T-03-41 (#1241, #1256), T-03-43 (#1253), T-10-52 (#1248), T-15-31 (#1251), T-15-34 (#1258), đặc tả T-02-17 (#1252).
+**Đang làm, có PR mở:** T-15-38 (#1263). Vừa vào `int`: T-15-35 (#1260), T-15-36 (#1262), T-17-99 (#1261), phần engine của T-02-17 (#1265), T-15-32 (#1257), T-15-33 (#1259), T-03-41 (#1241, #1256), T-03-43 (#1253), T-10-52 (#1248), T-15-31 (#1251), T-15-34 (#1258), đặc tả T-02-17 (#1252).
 
 **Owner đã chốt ngày 2027-01-01:**
 
@@ -23,7 +23,7 @@ Rà ngày 2027-01-01, theo `int/p3-board` sau #1255. Nguồn là bảng việc c
 
 | Việc | Người dùng được gì | Mức | Độ lớn |
 |---|---|---|---|
-| T-02-17, rồi T-02-18: gợi ý workflow bằng Jev ở hộp Session mới | Gõ yêu cầu xong thì có gợi ý nên chọn workflow nào. Chỉ project đã bật Jev và bật gợi ý mới thấy | 2 | vừa, hai PR |
+| T-02-17 (engine, có PR), rồi T-02-18: gợi ý workflow bằng Jev ở hộp Session mới | Gõ yêu cầu xong thì có gợi ý nên chọn workflow nào. Chỉ project đã bật Jev và bật gợi ý mới thấy | 2 | vừa, hai PR |
 
 ### 1b. Ghi nhớ tạm và bài học
 
@@ -31,12 +31,7 @@ Mỗi task một PR. T-15-31 (#1251) và T-15-34 (#1258) đã vào `int`. Thứ 
 
 | Đợt | Task | Một việc | Cần trước | Máy |
 |---|---|---|---|---|
-| 1 | T-15-32 | Tóm tắt session từ dữ liệu có sẵn (`summary: session`) | — | Cloud 2 |
-| 2 | T-15-33 | Khoá `notes`, khuôn một ghi nhớ, khai báo lệnh | T-15-31, T-15-32 | Cloud 1 |
-| 3 | T-15-35 | Đổi ghi nhớ thành file của kho | T-15-33 | Cloud 2 |
-| 3 | T-15-36 | Lưu ghi nhớ, che khoá, xoá sau 30 ngày | T-15-33, T-15-34 | Cloud 1 |
 | 3 | T-15-38 | Ba phần màn hình dùng chung | T-15-33 | Cloud 3 |
-| 3 | T-17-99 | Trạm giữ ghi nhớ của sprint | T-15-33 | Cloud 2 |
 | 4 | T-15-37 | Xem trước và tạo PR bài học | T-15-35, T-15-36 | Cloud 1 |
 | 4 | T-17-100 | App gửi ghi nhớ lên trạm | T-15-36, T-17-99 | Cloud 2 |
 | 5 | T-15-39 | Tab "Ghi nhớ tạm" ở màn Memory | T-15-37, T-15-38 | Cloud 3 |
@@ -45,7 +40,7 @@ Mỗi task một PR. T-15-31 (#1251) và T-15-34 (#1258) đã vào `int`. Thứ 
 | 6 | T-15-41 | Bật sẵn bước ghi nhớ trong workflow của app, E2E | T-15-39 | Cloud 1 |
 | 6 | T-17-102 | Đóng sprint ba phần, E2E hai app một trạm | T-15-37, T-17-101 | Cloud 3 |
 
-**Gói `station-board` sắp đầy:** sau T-17-99 còn khoảng 28 dòng là tới trần 1 200. Việc nào của trạm sau đó phải tách gói trước.
+**Gói `station-board` sắp đầy:** sau T-17-99 còn khoảng 14 dòng là tới trần 1 200. Việc nào của trạm sau đó phải tách gói trước. Gói `kernel` cũng gần đầy: 7 390 trên 8 000 dòng sau T-15-36.
 
 ## 2. Chờ Owner quyết
 

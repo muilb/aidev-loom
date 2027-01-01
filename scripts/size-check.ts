@@ -47,6 +47,8 @@ export const PACKAGE_LOC_BUDGETS: Readonly<Record<string, number>> = {
   'packages/services/memory-retrieval': 2400,
   // ADR-014 §2, §4: bốn package dịch vụ mới, khung do T-06-44 tạo.
   'packages/services/decisions': 900,
+  // ADR-045: gợi ý workflow bằng Jev khi chưa có session.
+  'packages/services/workflow-suggest': 300,
   'packages/services/audit': 1000,
   // Tách từ `service-audit` (ADR-042).
   'packages/services/data-cleanup': 700,
@@ -59,6 +61,8 @@ export const PACKAGE_LOC_BUDGETS: Readonly<Record<string, number>> = {
   'packages/services/workflow-kit': 300,
   // Mục lục của repo cho "Soạn workflow" (ADR-040).
   'packages/services/repo-outline': 400,
+  // ADR-043: ghi nhớ tạm và bài học.
+  'packages/services/memory-notes': 1400,
   'packages/services/config': 1200,
   // ADR-034: phần tin cậy lệnh (INV-21) tách từ `config`.
   'packages/services/config-trust': 600,

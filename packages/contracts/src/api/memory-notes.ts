@@ -43,8 +43,13 @@ const LessonsPreviewInputSchema = z.strictObject({
   return new Set(ids).size === ids.length;
 }, { message: 'duplicate_note', path: ['lessons'] });
 
-/** Vì sao một bài học chưa vào bản xem trước: thiếu ô, thân quá 2 KB (`bytes`: cỡ hiện tại), mục đích không còn trong kho. */
-export const MEMORY_LESSON_PROBLEMS = ['missing_what', 'missing_why', 'missing_next', 'missing_summary', 'body_too_large', 'target_missing', 'id_taken'] as const;
+/** Vì sao một bài học chưa vào bản xem trước: thiếu ô, chưa có nguồn nào, nguồn gõ thêm không phải link PR hay đường dẫn trong repo, thân quá 2 KB (`bytes`: cỡ hiện tại), mục đích không còn trong kho. */
+export const MEMORY_LESSON_PROBLEMS = ['missing_what', 'missing_why', 'missing_next', 'missing_summary', 'missing_source', 'bad_source', 'body_too_large', 'target_missing', 'id_taken'] as const;
+
+/** Trần số file của một bản xem trước: 100 bài học thay 100 mục cũ, còn lại là các trang mục lục. Bằng trần `entryIds` của event `memory_committed`. */
+const LESSON_FILES = 500;
+/** File trong kho, kể cả trong thư mục con; không có đoạn `.`, `..` hay `\`. */
+const LESSON_PATH = /^\.aidev\/memory\/(?!\.\.?\/)(?:[^/\\\p{Cc}]+\/(?!\.\.?\/))*[^/\\\p{Cc}]+\.md$/u;
 
 /**
  * Bản xem trước (R39): đúng chữ sẽ ghi vào từng file, kể cả trang mục lục (`noteIds` rỗng). `batchId` null = không bài học nào dựng được.
@@ -55,13 +60,15 @@ export const MemoryLessonsPreviewOutputSchema = z.strictObject({
   baseSha: CommitShaSchema,
   contentHash: hex64.nullable(),
   files: z.array(z.strictObject({
-    path: z.string().regex(/^\.aidev\/memory\/[a-z0-9][a-z0-9-]*\.md$/),
+    path: z.string().max(500).regex(LESSON_PATH),
     change: z.enum(['added', 'modified']),
     text: z.string(),
     noteIds: z.array(IdSchema).max(MEMORY_NOTE_LIMITS.merged + 1),
     hidden: z.boolean(),
-  })).max(2 * MEMORY_NOTE_LIMITS.lessons),
+  })).max(LESSON_FILES),
   problems: z.array(z.strictObject({ noteId: IdSchema, code: z.enum(MEMORY_LESSON_PROBLEMS), bytes: z.number().int().positive().optional() })).max(MEMORY_LESSON_PROBLEMS.length * MEMORY_NOTE_LIMITS.lessons),
+  /** Cập nhật một mục đã đầy: bỏ bao nhiêu giá trị cũ của ô nào. Bài học vẫn có trong bản xem trước. */
+  cuts: z.array(z.strictObject({ noteId: IdSchema, field: z.enum(['tags', 'paths', 'sources']), count: z.number().int().positive() })).max(3 * MEMORY_NOTE_LIMITS.lessons).optional(),
 }).refine((o) => (o.batchId === null) === (o.contentHash === null) && (o.batchId === null) === (o.files.length === 0), { message: 'batch_without_files', path: ['batchId'] });
 
 /** `prUrl` null = không có remote hay chưa tạo được PR: commit vẫn ở `branch` (R39). */

@@ -1,7 +1,18 @@
 // Mở kho dữ liệu của trạm: một file SQLite riêng, `synchronous = FULL` (plan F17 §9).
-import { openStore, type Db } from '@aidev/adapter-store';
+import { openDb, openStore, schemaVersion, type Db } from '@aidev/adapter-store';
 import { newId } from './ids.ts';
 import { STATION_MIGRATIONS } from './schema.ts';
+
+/** DB có dữ liệu của bản trạm cũ: gọi `copy` trước khi nâng. File trống, mới hơn hay không đọc được thì thôi, để lúc mở báo đúng lỗi. */
+export function beforeUpgrade(file: string, copy: (old: Db) => void): void {
+  const db = openDb(file);
+  try {
+    const version = schemaVersion(db);
+    if (version > 0 && version < STATION_MIGRATIONS.length) copy(db);
+  } finally {
+    db.close();
+  }
+}
 
 /** Mở (tạo nếu chưa có) DB của trạm; lần đầu cấp mã đợt dữ liệu, giữ nguyên cho tới khi khôi phục bản sao lưu (R32). */
 export function openStationStore(file: string, now: number = Date.now()): Db {

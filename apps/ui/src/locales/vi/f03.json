@@ -331,7 +331,10 @@
     "heuristic": "có thể sai",
     "review": {
       "reviewer": "Reviewer {{n}}: {{provider}} / {{model}}",
-      "verdict": { "pass": "đạt", "fail": "không đạt" },
+      "verdict": {
+        "pass": "đạt",
+        "fail": "không đạt"
+      },
       "noFindings": "Không có finding.",
       "requirement": "Yêu cầu",
       "openDiff": "Mở diff tại {{where}}",
@@ -347,7 +350,14 @@
       "rerun": "Chạy lại vì lần trước chưa chấm được.",
       "no_changes": "Không có thay đổi nào để review.",
       "dirty_tree": "Có thay đổi chưa commit nên chưa review được.",
-      "state": { "open": "đang mở", "reopened": "mở lại", "marked_resolved": "Jev: đã xử lý", "resolved": "đã xử lý", "dismissed": "đã bỏ qua", "merged_into": "đã gộp" },
+      "state": {
+        "open": "đang mở",
+        "reopened": "mở lại",
+        "marked_resolved": "Jev: đã xử lý",
+        "resolved": "đã xử lý",
+        "dismissed": "đã bỏ qua",
+        "merged_into": "đã gộp"
+      },
       "context": {
         "line": "Ngữ cảnh: {{parts}}",
         "request": "yêu cầu",
@@ -423,7 +433,8 @@
         "not_sent": "Lần này không gửi state tới Jev.",
         "missing": "File state đã gửi không còn trên máy.",
         "unreadable": "Không đọc được file state đã gửi.",
-        "too_large": "File state đã gửi dài hơn 100 000 ký tự nên không hiện."
+        "too_large": "File state đã gửi dài hơn 100 000 ký tự nên không hiện.",
+        "not_kept": "Đã gửi tới Jev, app không lưu nội dung."
       }
     }
   },
