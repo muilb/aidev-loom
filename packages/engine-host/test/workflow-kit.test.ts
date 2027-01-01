@@ -3,12 +3,13 @@ import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { type ApiError, type AuditKeyring, type WorkflowKitCheckOutput, WorkflowKitCheckOutputSchema, type WorkflowKitImportOutput, WorkflowKitImportOutputSchema, type WorkflowTrustInfo, workflowTrustFiles } from '@aidev/contracts';
+import { type ApiError, type ApiOutput, type AuditKeyring, type WorkflowKitCheckOutput, WorkflowKitCheckOutputSchema, type WorkflowKitImportOutput, WorkflowKitImportOutputSchema, type WorkflowTrustInfo, workflowTrustFiles } from '@aidev/contracts';
 import { createProviderRegistry } from '@aidev/kernel';
 import { createFakeProvider } from '@aidev/provider-fake';
 import { afterEach, describe, expect, it } from 'vitest';
 import { defaultEngineGit, echoScript, type Engine, startEngine } from '../src/index.ts';
 import { tempHome } from './helpers.ts';
+import { boot as bootProject, commit, DIR, put as write, git as gitIn } from './project-engine.ts';
 
 const RING: AuditKeyring = { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: randomBytes(32).toString('hex') }] };
 const HEAD = (id: string) => `# của nhóm\nschema: aidev/workflow@1\nid: ${id} # tên\ntitle: ${id}\nworkspace: none\nsteps:\n`;
@@ -231,4 +232,28 @@ describe('workflow.kitImport', () => {
     const r = await e.load(dir, [['a.yaml', 'a1'], ['b.yaml', 'b1']]);
     expect([r.imported.map((i) => i.id), r.skipped.map((s) => s.reason), e.files(), e.errors.length]).toEqual([['b1'], ['write_failed'], ['b1.yaml', 'prompts/x'], 1]);
   });
+});
+
+describe('kit đặt trong `.aidev/workflows/` của project', () => {
+  it('AC-05-29, INV-21: chưa commit, hay ở branch khác thì không thấy; ở branch base và đã Fetch thì thấy đủ; tin cậy từng cái mới tạo được session', async () => {
+    const e = await bootProject({});
+    const inDir = { [`${DIR}soat.yaml`]: flow('soat').replaceAll('role: reviewer', 'role: planner'), [`${DIR}don.yaml`]: flow('don').replaceAll('role: reviewer', 'role: planner'), [`${DIR}prompts/a.md`]: 'xem' };
+    const seen = async () => (await e.ok<ApiOutput<'workflow.list'>>('query', 'workflow.list', { projectId: e.projectId })).items.filter((w) => w.source === 'project').map((w) => w.id).sort();
+    const fetched = async () => (await e.ok('command', 'project.fetch', { projectId: e.projectId }), seen());
+
+    write(e.repo, inDir);
+    expect(await seen()).toEqual([]);
+    gitIn(e.repo, 'checkout', '-q', '-b', 'thu-kit');
+    commit(e.repo, inDir);
+    gitIn(e.repo, 'push', '-q', 'origin', 'thu-kit');
+    expect(await fetched()).toEqual([]);
+
+    e.push(inDir);
+    expect(await seen()).toEqual([]);
+    expect(await fetched()).toEqual(['don', 'soat']);
+    for (const id of ['soat', 'don']) expect((await e.blocked(id))?.code, id).toBe('trust_required');
+    await e.trust('soat');
+    expect((await e.blocked('don'))?.code).toBe('trust_required');
+    expect(e.snapshot(await e.create('soat'))).toMatchObject({ source: 'project', title: 'soat' });
+  }, 60_000);
 });

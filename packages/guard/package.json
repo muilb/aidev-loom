@@ -1,0 +1,16 @@
+{
+  "name": "@aidev/guard",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Quyết định agent được chạy tool nào, đọc đường dẫn nào (02 §7.3). Nằm dưới lõi, chỉ dựa vào contracts; nơi khác lấy qua `@aidev/kernel` (ADR-038).",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@aidev/contracts": "workspace:*"
+  }
+}

@@ -35,6 +35,8 @@ export interface ReplayOptions {
   models?: SdkModelInfo[];
   /** Gọi hook PreToolUse của provider cho từng tool_use (giả lập Claude Code gọi hook). */
   runHooks?: boolean;
+  /** Nhận kết quả hook PreCompact; SDK gọi hook ba lần cho một lần nén, trước khi phát `compact_boundary` (S1). */
+  onPreCompact?: (out: unknown) => void;
   /**
    * `getContextUsage().totalTokens` cuối lượt; `Error` = lời gọi lỗi; `'never'` = lời gọi không bao giờ được trả lời;
    * vắng = handle không có `getContextUsage` (fixture cũ). Như SDK 0.3.337 thật: query đã đóng → từ chối ngay
@@ -78,6 +80,7 @@ export function replayQuery(messages: readonly SDKMessage[], ro: ReplayOptions =
       try {
         for await (const m of replay(messages, { signal: stop.signal, hang: ro.hang ?? false })) {
           if (ro.runHooks) await runPreToolUse(m, options);
+          if (ro.onPreCompact && m.type === 'system' && m.subtype === 'compact_boundary') await runPreCompact(options, ro.onPreCompact);
           if (single && m.type === 'result') closeQuery();
           yield m;
         }
@@ -129,6 +132,14 @@ export function replayQuery(messages: readonly SDKMessage[], ro: ReplayOptions =
     lastPrompt: () => lastPrompt,
     inputEnded: () => inputEnded,
   };
+}
+
+async function runPreCompact(options: Options | undefined, say: (out: unknown) => void): Promise<void> {
+  for (let i = 0; i < 3; i++) {
+    for (const { hooks } of options?.hooks?.PreCompact ?? []) {
+      for (const hook of hooks) say(await hook({ hook_event_name: 'PreCompact', trigger: 'auto', custom_instructions: null, session_id: 's', transcript_path: '', cwd: '' } as never, undefined, { signal: new AbortController().signal }));
+    }
+  }
 }
 
 async function runPreToolUse(m: SDKMessage, options: Options | undefined): Promise<void> {

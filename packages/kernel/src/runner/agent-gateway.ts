@@ -8,7 +8,7 @@ import {
   type AgentRunInput, type TranscriptEntry, type TurnUsage, type UsageBaseline, type DomainEventPayloads,
 } from '@aidev/contracts';
 import { breachMessage } from '../budget/index.ts';
-import { createDenyRules, type SessionGuards } from '../guard/index.ts';
+import { createDenyRules, type SessionGuards } from '@aidev/guard';
 import type { KernelServices } from '../services.ts';
 import { pinOf, prSourceRefusal } from '../session/pr-start.ts';
 import { type Publish, requireSessionRow } from '../session/repo.ts';
@@ -176,6 +176,7 @@ function runInput(d: GatewayDeps, t: TurnRun, signal: AbortSignal): AgentRunInpu
     persistSession: req.continueSession || req.outputSchema !== undefined || req.persistSession === true,
     limits: { maxTurns: req.maxTurns, timeoutMin: req.timeoutMin },
     denyRules, signal, onPartialText: t.partial.onPartialText,
+    ...(req.compactNote ? { compactNote: req.compactNote } : {}),
     ...d.plugin?.input,
   };
 }

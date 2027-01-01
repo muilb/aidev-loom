@@ -1,9 +1,11 @@
 // Cắt phần thừa khỏi gói giao diện lúc `vite build` (T-16-36, trần ADR-015). Chỉ đổi cách đóng gói, không đổi hành vi:
 // dev server và test dùng nguyên mã nguồn. Không import Node builtin (như vite.config.ts): đọc tệp qua `this.fs`.
 import type { Plugin } from 'vite';
-import { buildResources, type LocaleModules, packResources } from './src/i18n/resources.ts';
+import { buildResources, type LocaleModules, splitResources } from './src/i18n/resources.ts';
 
 const BUNDLED_MODULE = /[\\/]src[\\/]i18n[\\/]bundled\.ts$/;
+/** Module ảo chứa chữ của một ngôn ngữ. */
+const TEXTS = 'aidev-strings-';
 const REMARK_GFM = /[\\/]remark-gfm[\\/]lib[\\/]index\.js$/;
 const GFM_STRINGIFY = 'gfmToMarkdown(settings)';
 const CONTRACTS = /[\\/]packages[\\/]contracts[\\/]src[\\/]/;
@@ -43,13 +45,16 @@ export function pureContracts(): Plugin {
   };
 }
 
-/** Thay `src/i18n/bundled.ts` bằng cây khoá dùng chung cho mọi ngôn ngữ (`packResources`) thay vì mỗi ngôn ngữ một bản khoá. */
-export function packLocales(): Plugin {
+/** Thay `src/i18n/bundled.ts`: cây khoá dùng chung nằm trong gói, chữ của mỗi ngôn ngữ là một tệp chỉ nạp khi cần (T-05-64). */
+export function splitLocales(): Plugin {
+  let texts: Record<string, string> = {};
   return {
-    name: 'aidev-pack-locales',
+    name: 'aidev-split-locales',
     apply: 'build',
     enforce: 'pre',
+    resolveId: (id) => (id.startsWith(TEXTS) ? `\0${id}` : null),
     async load(id) {
+      if (id.startsWith(`\0${TEXTS}`)) return `export default ${JSON.stringify(texts[id.slice(TEXTS.length + 1)])};`;
       if (!BUNDLED_MODULE.test(id)) return null;
       const root = id.replace(/\\/g, '/').replace(/\/i18n\/bundled\.ts$/, '/locales');
       const modules: LocaleModules = {};
@@ -61,9 +66,15 @@ export function packLocales(): Plugin {
           modules[path] = { default: JSON.parse(await this.fs.readFile(path, { encoding: 'utf8' })) as unknown };
         }
       }
+      const split = splitResources(buildResources(modules));
+      texts = split.texts;
+      const loaders = Object.keys(texts).map((lang) => `${lang}: () => import('${TEXTS}${lang}')`);
       return [
-        "import { unpackResources } from './resources.ts';",
-        `export const bundledResources = unpackResources(${JSON.stringify(packResources(buildResources(modules)))});`,
+        "import { joinStrings } from './resources.ts';",
+        `const texts = { ${loaders.join(', ')} };`,
+        `const keys = ${JSON.stringify(split.keys)};`,
+        'export const bundledResources = {};',
+        `export const loadStrings = async (lng) => joinStrings(keys, ${JSON.stringify(split.sep)}, (await texts[lng]()).default);`,
       ].join('\n');
     },
   };

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { createRepoInspector, type GhLoginReader } from '@aidev/adapter-git';
 import { API_VERSION } from '@aidev/contracts';
 import {
-  type HandlerRegistrar, type KernelRouter, registerBudgetHandlers, registerChatHandlers, registerGuardHandlers,
+  type HandlerRegistrar, type KernelRouter, registerBudgetHandlers, registerChatHandlers,
   registerRecoverHandlers, registerRunnerHandlers, registerSchedulerHandlers, registerSessionHandlers,
 } from '@aidev/kernel';
 import { type AgentServices, implementerChainCheck, type ProjectAgentConfig, registerAgentsHandlers, registerRolesHandlers } from '@aidev/service-agents';
@@ -176,6 +176,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
   const agentConfig = (r: KernelRouter) => projectAgentConfig(r.services, { config: git ? gitConfigReader(git, onError ?? (() => {})) : undefined, appVersion, onError });
   const project: HandlerRegistrar = git
     ? (r) => registerProjectHandlers(r, {
+      onError,
       checkRoles: implementerChainCheck(r.services, agentConfig(r)),
       repo: createRepoInspector({ git: git.git, mutex: git.mutex }),
       config: gitConfigReader(git, onError ?? (() => {})),
@@ -224,11 +225,11 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
   const roles: HandlerRegistrar = (r) =>
     registerRolesHandlers(r, rolesPorts(r.services, { config: git ? gitConfigReader(git, onError ?? (() => {})) : undefined, workflows, onError }));
   // `agents.resolve({projectId})` theo tầng project (T-12-20): ghi đè chuỗi, vai trò của project, `restrict.providers`.
-  const agents: HandlerRegistrar = (r) => registerAgentsHandlers(r, agentConfig(r), treeKillState);
+  const agents: HandlerRegistrar = (r) => registerAgentsHandlers(r, agentConfig(r), treeKillState, onError);
   return [
     registerAppHandlers,
     registerSessionHandlers, registerSchedulerHandlers, registerRunnerHandlers, registerBudgetHandlers,
-    registerRecoverHandlers, registerGuardHandlers, registerChatHandlers, registerChatListHandlers,
+    registerRecoverHandlers, registerChatHandlers, registerChatListHandlers,
     project, ...diskUsage, ...attachments, settings, agents, diag,
     tree, catalog, ...libraryRegistrars(deps, agentConfig, appVersion), ...trustRegistrars(deps), ...outlineRegistrars(deps), registerFindingsHandlers, registerReviewHandlers,
     // Hàng / thẻ "Cần bạn" (T-09-07, T-09-13): chỉ đọc DB. `session.steps` / `memoryUsage` / `audit.list` / `usage.report` /

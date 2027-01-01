@@ -8,8 +8,8 @@ import {
   type Db, type RoleAssignment, type RoleDefinition, type TeamConstraints, type TrustCommand,
   type Workflow, type WorkflowSource,
 } from '@aidev/contracts';
-import type { SnapshotGuard } from '../guard/index.ts';
-import { canonical } from '../events/index.ts';
+import type { SnapshotGuard } from '@aidev/guard';
+import { canonical } from '@aidev/event-log';
 import { withPolicySteps } from './policy-gate.ts';
 import type { ReadScopeInfo, ResolveSkip, SnapshotScope, SnapshotSlot, SnapshotSlotKey, SnapshotSources } from '../session/runtime.ts';
 

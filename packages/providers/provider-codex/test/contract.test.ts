@@ -165,6 +165,14 @@ describe('provider-codex — riêng', () => {
     expect(events.at(-1)).toMatchObject({ type: 'done', sdkSessionId: '01a258f3-6973-7882-be91-40f37b9a39ca' });
   });
 
+  it('AC-06-40: Codex không gọi onPartialText; dãy event y như khi không truyền', async () => {
+    const partials: unknown[] = [];
+    const listened = await runTurn(codex(loadFixture('resume', CWD)).provider, harness.input({ onPartialText: (p) => partials.push(p) }));
+    const plain = await runTurn(codex(loadFixture('resume', CWD)).provider, harness.input());
+    expect(listened.events.some((e) => e.type === 'text')).toBe(true);
+    expect([partials, listened.events]).toEqual([[], plain.events]);
+  });
+
   it('usage: turn.completed → đúng một session_total (cộng dồn thread); lượt lỗi → call bằng 0 (02 §5)', async () => {
     const ok = await runTurn(codex(loadFixture('resume', CWD)).provider, harness.input({ resumeSessionId: 'x' }));
     expect(ok.events.filter((e) => e.type === 'usage')).toEqual([{ type: 'usage', scope: 'session_total', input: 20442, output: 25, cacheRead: 10207, cacheWrite: 10229 }]);

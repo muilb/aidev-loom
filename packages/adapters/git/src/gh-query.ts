@@ -3,9 +3,6 @@ import type { AbortSignalLike, PrReadError, ProcessResult } from '@aidev/contrac
 import { type GhClient, ghOk } from './gh.ts';
 import { NETWORK_TIMEOUT_MS } from './git.ts';
 
-/** Link PR của GitHub: host, chủ, tên repo, số. */
-export const PR_LINK = /^https:\/\/([^/?#@]+)\/([\w.-]+)\/([\w.-]+)\/pull\/(\d{1,9})\/?$/;
-
 /** Lý do từ câu báo lỗi của `gh`. Hết lượt xét trước vì GitHub cũng trả 403. */
 function errorOf(r: ProcessResult): PrReadError {
   const text = `${r.stderr}\n${r.stdout}`;

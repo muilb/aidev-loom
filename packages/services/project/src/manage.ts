@@ -5,7 +5,7 @@ import { projectFail } from './register.ts';
 import { type ConfigGitPort, type ConfigHealth, configHealthOf, isBranchName, readTeamConstraints } from '@aidev/service-config';
 import type { RepoInspector } from './repo-port.ts';
 import { patchProjectSettings, settingsChangeEvents } from './settings.ts';
-import { healthOf, type ProjectRow, type ProjectStore, teamRefOf, toProject, trustOf, withBaseBranch } from './store.ts';
+import { healthOf, isUsable, type ProjectRow, type ProjectStore, teamRefOf, toProject, trustOf, withBaseBranch } from './store.ts';
 import { type TeamLock, assertTeamAllows } from './team-lock.ts';
 
 /** Số session đang chạy / chờ người của từng project (badge R22). Session lưu trữ không tính. */
@@ -20,13 +20,15 @@ export function requireActive(store: ProjectStore, projectId: string): ProjectRo
   return row;
 }
 
+const listable = (store: ProjectStore): ProjectRow[] => store.active().filter(isUsable).slice(0, 500);
+
 export function listProjects(services: Pick<KernelServices, 'db'>, store: ProjectStore): ApiOutput<'projects.list'> {
   const counts = new Map<string, { running: number; waiting: number }>();
   for (const c of services.db.prepare(COUNTS_SQL).all<{ projectId: string; running: number; waiting: number }>()) {
     counts.set(c.projectId, { running: Number(c.running), waiting: Number(c.waiting) });
   }
   return {
-    items: store.active().slice(0, 500).map((row) => ({ project: toProject(row), ...(counts.get(row.id) ?? { running: 0, waiting: 0 }) })),
+    items: listable(store).map((row) => ({ project: toProject(row), ...(counts.get(row.id) ?? { running: 0, waiting: 0 }) })),
   };
 }
 
@@ -123,7 +125,7 @@ export async function projectsHealth(
   deps: HealthDeps,
   projectId: string | undefined,
 ): Promise<ApiOutput<'projects.health'>> {
-  const rows = projectId === undefined ? store.active().slice(0, 500) : [requireActive(store, projectId)];
+  const rows = projectId === undefined ? listable(store) : [requireActive(store, projectId)];
   const one = async (row: ProjectRow): Promise<ApiOutput<'projects.health'>['items'][number]> => {
     const [identity, configHealth] = await Promise.all([freshIdentity(deps.repo, row), freshConfigHealth(deps, row)]);
     let current = row;

@@ -5,11 +5,16 @@
 
 /packages/contracts/                  @muilb
 /packages/kernel/                     @muilb
+# ADR-038: phần an toàn và phần ghi event tách từ lõi.
+/packages/event-log/                  @muilb
+/packages/guard/                      @muilb
 # ADR-013 §5, ADR-035: mọi package dịch vụ trừ /packages/services/views/ và /packages/services/session-views/ (mức 1); file chọn trường được che thì mức 2.
 /packages/services/session-views/src/git-config-failure.ts  @muilb
 /packages/services/settings/          @muilb
 /packages/services/project/           @muilb
 /packages/services/project-cleanup/   @muilb
+# ADR-041: chốt base và namespace lúc tạo session, tách từ `project`.
+/packages/services/workspace-precheck/  @muilb
 # ADR-029: phần của tab Checks tách từ `project` và `config`.
 /packages/services/project-checks/    @muilb
 # ADR-029: bộ dò của đề xuất `checks.yaml`.
