@@ -153,6 +153,26 @@ describe('kernel/budget — session workflow (T-06-14)', () => {
     expect(ch?.row(id).state).toBe('failed');
   });
 
+  it('T-15-31, INV-09: bước phụ (on_fail: ignore) vượt token giữa lượt → lượt bị dừng, session đi tiếp; bước agent sau không được gọi AI thêm', async () => {
+    const id = await start(workflow([agent('code'), agent('phu', { on_fail: 'ignore' }), agent('sau')], { tokens: 1000 }));
+    ch?.fake.push(() => reply('code', { total: { input: 300, output: 0 } }), chatty);
+    await ch?.settle();
+    expect(stepRuns(id)).toEqual([
+      { step: 'code', state: 'passed', reason: null },
+      { step: 'phu', state: 'failed', reason: 'budget_exceeded' },
+      { step: 'sau', state: 'failed', reason: 'budget_exceeded' },
+    ]);
+    expect(ch?.row(id)).toMatchObject({ state: 'failed', stateReason: 'budget_exceeded', resumable: 1 });
+    expect([ch?.fake.inputs.length, ch?.row(id).usage.tokens]).toEqual([2, 1100]);
+  });
+
+  it('T-15-31: bước phụ ở cuối vượt token giữa lượt → session vẫn xong', async () => {
+    const id = await start(workflow([agent('code'), agent('phu', { on_fail: 'ignore' })], { tokens: 1000 }));
+    ch?.fake.push(() => reply('code', { total: { input: 300, output: 0 } }), chatty);
+    await ch?.settle();
+    expect([ch?.row(id).state, stepRuns(id)?.[1]]).toEqual(['succeeded', { step: 'phu', state: 'failed', reason: 'budget_exceeded' }]);
+  });
+
   it('INV-09: phút chỉ tính thời gian trong lượt: chờ rate limit 30 phút giữa hai lượt không tính vào budget.minutes', async () => {
     const id = await start(workflow([agent('code')], { minutes: 10 }), retryingAgent(30));
     ch?.fake.push(lasting(2, RATE_LIMITED), lasting(1));

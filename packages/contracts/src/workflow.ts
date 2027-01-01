@@ -94,6 +94,8 @@ export const AgentStepWithSchema = z
     memory: StepMemorySchema.optional(),
     continue_session: z.boolean().optional(),
     output_schema: z.record(z.string(), z.unknown()).optional(),
+    /** Thêm khoá `notes` vào `output_schema` (F15 R34, `stepOutputSchema`). Khuôn tự viết có `notes` đúng dạng thì không cần. */
+    notes: z.boolean().optional(),
     skills: SkillsSchema.optional(),
     project_instructions: z.boolean().optional(),
     changes: StepChangesSchema.optional(),
@@ -165,6 +167,7 @@ export const WorkflowStepSchema = z
       for (const i of r.success ? [] : r.error.issues) ctx.addIssue({ code: 'custom', message: i.message, path: ['with', ...i.path], params: { fault: workflowFault(i, s.with ?? {}) } });
       // Quy tắc 11; phần `workspace` kiểm ở `workflowAgentIssues`.
       if (s.loop !== undefined && r.success && (r.data.changes ?? 'off') !== 'off') ctx.addIssue({ code: 'custom', message: 'changes_no_loop', path: ['with', 'changes'] });
+      if (s.loop !== undefined && r.success && r.data.notes === true) ctx.addIssue({ code: 'custom', message: 'notes_no_loop', path: ['with', 'notes'] });
     } else if (s.loop !== undefined) ctx.addIssue({ code: 'custom', message: 'loop_agent_only', path: ['loop'] });
     const ignored = s.on_fail === 'ignore' ? ignoreProblem(s) : null;
     if (ignored) ctx.addIssue({ code: 'custom', message: ignored, path: ['on_fail'] });

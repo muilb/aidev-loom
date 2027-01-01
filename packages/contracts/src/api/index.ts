@@ -12,6 +12,7 @@ import { humanCommands, humanQueries } from './human.ts';
 import type { Endpoint } from './endpoint.ts';
 import type { Topic } from './envelope.ts';
 import { memoryCommands, memoryQueries } from './memory.ts';
+import { memoryNoteCommands, memoryNoteQueries } from './memory-notes.ts';
 import { prFeedbackCommands, prFeedbackQueries } from './pr-feedback.ts';
 import { prReviewPostCommands, prReviewPostQueries } from './pr-review-post.ts';
 import { prSourceQueries } from './pr-source.ts';
@@ -38,6 +39,7 @@ export const ENGINE_COMMANDS = {
   ...appCommands,
   ...decisionCommands,
   ...memoryCommands,
+  ...memoryNoteCommands,
   ...humanCommands,
   ...auditCommands,
   ...roleCommands,
@@ -69,6 +71,7 @@ export const ENGINE_QUERIES = {
   ...appQueries,
   ...decisionQueries,
   ...memoryQueries,
+  ...memoryNoteQueries,
   ...auditQueries,
   ...roleQueries,
   ...boardQueries,

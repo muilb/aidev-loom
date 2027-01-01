@@ -49,10 +49,15 @@ export function failWhenProblem(expr: WhenExpr, schema: Record<string, unknown>)
 }
 
 const typesOf = (n: unknown): unknown[] => (isNode(n) && n['anyOf'] === undefined ? [n['type']].flat() : []);
-const only = (n: unknown, ...allowed: string[]): boolean => {
+/** Node khai `type` và mọi kiểu của nó nằm trong `allowed`. */
+export const schemaTypeIs = (n: unknown, ...allowed: string[]): boolean => {
   const types = typesOf(n);
   return types.length > 0 && types.every((t) => allowed.includes(t as string));
 };
+
+/** Khoá `key` trong `properties` của node; undefined = không khai. */
+export const schemaProperty = (n: Record<string, unknown>, key: string): unknown =>
+  (isNode(n['properties']) && Object.hasOwn(n['properties'], key) ? n['properties'][key] : undefined);
 
 /**
  * Khoá `findings` của khuôn: `none` = không có; `usable` = mỗi mục đọc được thành finding (F06 R18); `other` = có nhưng khác khuôn,
@@ -61,14 +66,14 @@ const only = (n: unknown, ...allowed: string[]): boolean => {
 export function findingsShape(schema: Record<string, unknown>): 'none' | 'usable' | 'other' {
   const list = isNode(schema['properties']) ? schema['properties']['findings'] : undefined;
   if (list === undefined) return 'none';
-  const item = only(list, 'array') ? (list as Node)['items'] : undefined;
-  if (!only(item, 'object') || !isNode((item as Node)['properties'])) return 'other';
+  const item = schemaTypeIs(list, 'array') ? (list as Node)['items'] : undefined;
+  if (!schemaTypeIs(item, 'object') || !isNode((item as Node)['properties'])) return 'other';
   const { message, file, line, severity, ref } = (item as { properties: Node }).properties;
   const levels = isNode(severity) ? severity['enum'] : undefined;
-  const ok = only(message, 'string')
-    && (file === undefined || only(file, 'string', 'null'))
-    && (line === undefined || only(line, 'integer', 'null'))
-    && (ref === undefined || only(ref, 'string', 'null'))
+  const ok = schemaTypeIs(message, 'string')
+    && (file === undefined || schemaTypeIs(file, 'string', 'null'))
+    && (line === undefined || schemaTypeIs(line, 'integer', 'null'))
+    && (ref === undefined || schemaTypeIs(ref, 'string', 'null'))
     && (severity === undefined || (Array.isArray(levels) && levels.every((x) => (FINDING_SEVERITIES as readonly unknown[]).includes(x))));
   return ok ? 'usable' : 'other';
 }

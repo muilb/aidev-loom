@@ -40,7 +40,7 @@ const FULL: Workflow = {
     {
       id: 'code', uses: 'agent', fail_when: 'output.structured.ket_qua == hong',
       with: {
-        role: 'coder', profile: 'read-only', prompt_file: 'prompts/full.md', agent: [{ provider: 'codex', model: 'model-y', effort: 'medium' }], changes: 'both',
+        role: 'coder', profile: 'read-only', prompt_file: 'prompts/full.md', agent: [{ provider: 'codex', model: 'model-y', effort: 'medium' }], changes: 'both', notes: true,
         output_schema: { type: 'object', properties: { ket_qua: { type: 'string', enum: ['tot', 'hong'] } }, required: ['ket_qua'], additionalProperties: false },
       },
     },

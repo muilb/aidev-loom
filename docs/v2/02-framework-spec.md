@@ -268,14 +268,16 @@ Ngữ pháp tối thiểu: `<đường.dẫn>` (truthy) | `not <đường.dẫn>
 10. `fail_when` chỉ ở bước `agent` không có `loop: input` và có `output_schema`; đường dẫn phải có trong `output_schema`; literal phải đúng kiểu, và nằm trong `enum` nếu khoá đó khai `enum`. Khoá trên đường dẫn mà khuôn cho phép `null` thì chỉ được so với `null` (`== null`, `!= null`); so với giá trị khác hoặc viết trần → lỗi, để agent trả `null` không thành đạt ngoài ý muốn. Sai → lỗi, để gõ nhầm `fial` không thành bước luôn đạt.
 11. `with.changes` chỉ ở bước `agent` không có `loop: input`, trong workflow `workspace: worktree`.
 12. `on_fail: ignore` (§3.7) chỉ ở bước `agent` không có `loop: input`, không ghi file (`profile` khác `workspace-write`), không có `fail_when`. Bước sau không được lấy `steps.<id>.output` của nó ở `when` hay `with`, vì có thể không có; `steps.<id>.status` thì được. Màn soạn và lúc lưu xét cả chữ trong `prompt_file`, `criteria_file`; lúc nạp file chỉ xét YAML, nên file của repo mà prompt lấy output đó thì bước sau trượt `template_error`.
+13. `with.notes: true` (F15 R34) chỉ ở bước `agent` không có `loop: input`. `output_schema` đã có khoá `notes` khác khuôn F15 R36 thì không dùng kèm được (lỗi `notes_shape`), vì app không thêm được khoá cùng tên.
 
-Nơi chạy: quy tắc 1–4, 6, 7, 10, 11, 12 lúc nạp file, cho **mọi** nguồn kể cả built-in; sai → bỏ file kèm lý do (`skipped`, F05 R1). Quy tắc cần project (vai trò, check) kiểm lại lúc tạo session, ở cùng commit với workflow (§3.9). Trường `policy:` cấp workflow (§3.2) chưa có chỗ áp: file khai trường này bị bỏ qua kèm lý do, không âm thầm bỏ trường.
+Nơi chạy: quy tắc 1–4, 6, 7, 10, 11, 12, 13 lúc nạp file, cho **mọi** nguồn kể cả built-in; sai → bỏ file kèm lý do (`skipped`, F05 R1). Quy tắc cần project (vai trò, check) kiểm lại lúc tạo session, ở cùng commit với workflow (§3.9). Trường `policy:` cấp workflow (§3.2) chưa có chỗ áp: file khai trường này bị bỏ qua kèm lý do, không âm thầm bỏ trường.
 
 Cảnh báo không chặn (vẫn tạo được session) trả trong `WorkflowPreview.notices` của `workflow.preview` (§11, F02 R7), mỗi mục có mã và chi tiết:
 - `max_turns_unsupported {stepId, provider}`: bước khai `max_turns` mà provider được chọn không áp được (F06 R12, AC-06-34);
 - `plugin_files_sanitized {files, total}`: file `.claude/` bị làm sạch hoặc bỏ khi dựng plugin snapshot (F06 R2b); `files` tối đa 20 đường dẫn, `total` là số thật;
 - `unknown_decide_label {stepId, decideStepId, label}`: `when` so với nhãn mà bước `decide` không khai (F14 R17);
 - `findings_not_used {stepId}`: bước có `fail_when` và `output_schema` có khoá `findings` nhưng không đúng khuôn của F06 R18, nên app không tách được từng vấn đề;
+- `notes_not_used {stepId}`: `output_schema` có khoá `notes` khác khuôn F15 R36 và bước không khai `notes: true`, nên app không lưu thành ghi nhớ tạm; có thể là khoá riêng của người viết;
 - `changes_not_committed {stepId, after}`: bước có `changes` đứng sau bước `agent` ghi file (`after`) mà giữa hai bước không có `git.commit`, nên phần vừa sửa có thể không nằm trong diff (F06 R19);
 - `pr_without_approval {stepId}`: bước `git.pr` mà không chắc có bước `approval` chạy trước (F12 R2d). Chỉ lưu ý, không chặn.
 

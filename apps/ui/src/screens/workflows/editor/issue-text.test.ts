@@ -13,7 +13,7 @@ const CODES = [
   'unknown_step_type', 'policy_manual', 'nested_fanout', 'goto_not_before', 'on_changes_not_before', 'approval_when_not_params', 'unknown_param',
   'step_not_before', 'bad_step_ref', 'bad_root', 'template_syntax', 'role_needs_implementer', 'role_needs_assistant', 'role_agent_conflict',
   'reserved_id', 'policy_unsupported', 'pr_without_check', 'write_needs_worktree', 'pr_without_approval', 'unknown_decide_label',
-  'fail_when_unknown_key', 'fail_when_nullable', 'fail_when_value', 'findings_not_used', 'changes_no_loop', 'changes_needs_worktree', 'changes_not_committed', 'ignore_output_used',
+  'fail_when_unknown_key', 'fail_when_nullable', 'fail_when_value', 'findings_not_used', 'notes_shape', 'notes_not_used', 'changes_no_loop', 'changes_needs_worktree', 'changes_not_committed', 'ignore_output_used',
   'prompt_not_found', 'prompt_too_large', 'prompts_too_large', 'role_undeclared', 'role_capability', 'role_instructions_invalid', 'roles_file_invalid', 'provider_cannot_write', 'team_restricted',
   'check_unknown', 'checks_missing', 'checks_invalid', 'checks_unsupported_major', 'checks_need_project', 'agent_needs_project', 'requires_unmet',
   'constraints_invalid', 'project_unreadable',
