@@ -60,6 +60,8 @@ export const TEXT = {
   alreadyRunning: 'Trạm này đang chạy. Hãy dừng nó trước.',
   backupSaved: (file: string) => `Đã sao lưu vào ${file}`,
   backupFailed: (detail: string) => `Chưa sao lưu được, sẽ thử lại sau một giờ: ${detail}`,
+  upgradeCopied: (file: string) => `Dữ liệu vừa được nâng cho bản trạm này. Bản chụp trước lúc nâng: ${file}`,
+  upgradeNotCopied: (detail: string) => `Không chụp được dữ liệu trước lúc nâng, nên không có bản để quay lại bản trạm cũ: ${detail}`,
   lastBackup: (name: string | undefined, dir: string) => `Bản sao lưu mới nhất: ${name ?? 'chưa có'} (${dir})`,
   noBackups: (dir: string) => `Chưa có bản sao lưu nào ở ${dir}.`,
   backups: (dir: string) => `Các bản sao lưu ở ${dir}, mới nhất trước:`,

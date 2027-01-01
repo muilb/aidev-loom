@@ -4,4 +4,5 @@ export { applyNoteCommand } from '../src/notes/apply.ts';
 export { countCards } from '../src/store/cards.ts';
 export { appendChange } from '../src/store/changes.ts';
 export { newId } from '../src/store/ids.ts';
+export { STATION_MIGRATIONS } from '../src/store/schema.ts';
 export { draft, sprint } from './board/station.ts';

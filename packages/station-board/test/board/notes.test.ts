@@ -88,6 +88,14 @@ describe('nhận ghi nhớ (R50)', () => {
   });
 });
 
+it('bước chạy lại không đè chữ người khác đã sửa (F15 R34)', () => {
+  const t = setup();
+  const draft = t.draft();
+  t.send(AN, 'note.add', draft);
+  t.send(BINH, 'note.save', { noteId: draft.noteId, expectedRev: 1, content: { ...content, what: 'chữ Bình sửa' } });
+  expect(t.send(AN, 'note.add', { ...draft, content: { ...content, what: 'chữ của lần chạy sau' } })).toMatchObject({ ok: true, notes: [{ rev: 2, edited: true, content: { what: 'chữ Bình sửa' } }] });
+});
+
 describe('sửa và "Muốn giữ" (R51, R52)', () => {
   it('AC-17-67: lần lưu sau dựa trên bản cũ bị từ chối kèm bản mới; "Muốn giữ" không đổi số bản; lịch sử có người và máy', () => {
     const t = setup();
@@ -147,10 +155,49 @@ describe('chốt (R52)', () => {
     t.send(AN, 'lessons.end', { noteIds, prUrl: null });
     expect(t.note(a.id)).toMatchObject({ state: 'chosen', making: null, lessonPrUrl: null });
     expect(t.send(BINH, 'lessons.begin', { noteIds }).ok).toBe(true);
-    expect(t.code(t.send(AN, 'lessons.end', { noteIds, prUrl: 'https://github.com/o/r/pull/8' }))).toBe('pr_taken');
+    expect(t.code(t.send(AN, 'lessons.end', { noteIds, prUrl: null })), 'không nhả việc của máy khác').toBe('pr_taken');
+    expect(t.note(a.id)?.making?.deviceId).toBe(BINH.deviceId);
     for (let i = 0; i < 2; i++) expect(t.send(BINH, 'lessons.end', { noteIds, prUrl: PR })).toMatchObject({ ok: true, notes: [{ lessonPrUrl: PR, making: null }] });
     for (const who of [AN, BINH]) expect(t.send(who, 'lessons.begin', { noteIds })).toMatchObject({ error: { code: 'pr_taken' }, notes: [{ lessonPrUrl: PR }] });
     expect(t.code(t.send(AN, 'note.save', { noteId: a.id, expectedRev: a.rev, content }))).toBe('pr_taken');
+  });
+
+  it('R52: máy tạo PR quá hạn rồi mới báo link, lúc máy khác đã giữ việc → nhận link đó, máy kia biết và không ghi được link thứ hai', () => {
+    const t = setup();
+    const a = t.add();
+    const noteIds = [a.id];
+    t.choose(a);
+    t.send(AN, 'lessons.begin', { noteIds });
+    t.clock.now += STATION_NOTE_LIMITS.prMinutes * 60_000;
+    t.send(BINH, 'lessons.begin', { noteIds });
+    const late = applyNoteCommand({ db: t.db, now: t.clock.now, author: AN }, { commandId: newId(9), name: 'lessons.end', input: { noteIds, prUrl: PR } });
+    // `projectId` có giá trị thì trạm báo cho mọi app đang mở, kể cả máy đang giữ.
+    expect(late).toMatchObject({ projectId: t.projectId, reply: { ok: true, notes: [{ lessonPrUrl: PR, making: null }] } });
+    for (const input of [{ noteIds, prUrl: 'https://github.com/o/r/pull/8' }, { noteIds, prUrl: null }]) {
+      expect(t.send(BINH, 'lessons.end', input)).toMatchObject({ error: { code: 'pr_taken' }, notes: [{ lessonPrUrl: PR }] });
+    }
+    expect(t.code(t.send(BINH, 'lessons.begin', { noteIds }))).toBe('pr_taken');
+  });
+
+  it('R52: máy khác đang tạo PR thì chưa sửa được bài học; hết hạn giữ thì sửa được', () => {
+    const t = setup();
+    const a = t.add();
+    t.choose(a);
+    t.send(AN, 'lessons.begin', { noteIds: [a.id] });
+    const edit = { noteId: a.id, expectedRev: a.rev, content: { ...content, why: 'sửa giữa chừng' } };
+    expect(t.send(BINH, 'note.save', edit)).toMatchObject({ error: { code: 'pr_taken' }, notes: [{ content: { why: content.why } }] });
+    t.clock.now += STATION_NOTE_LIMITS.prMinutes * 60_000;
+    expect(t.send(BINH, 'note.save', edit).ok).toBe(true);
+  });
+
+  it('R52: lần chốt có ghi nhớ của sprint khác → từ chối, không chốt ghi nhớ nào', () => {
+    const t = setup();
+    const a = t.add();
+    t.close();
+    const next = t.ok(AN, 'sprint.open', { projectId: t.projectId, sprint: sprint('Sprint 2') }).createdId as string;
+    const b = t.add({ sprintId: next });
+    expect(t.code(t.send(AN, 'notes.decide', { sprintId: next, chosen: [{ ...t.pick(b), merged: [t.pick(a)] }], dropped: [] }))).toBe('not_found');
+    expect([t.note(a.id)?.state, SprintNotesSchema.parse(readSprintNotes(t.db, next)).notes[0]?.state]).toEqual(['open', 'open']);
   });
 
   it('máy đang tạo PR bị tắt → hết hạn giữ thì máy khác tạo được; sửa ở màn xem trước được giữ lại', () => {
