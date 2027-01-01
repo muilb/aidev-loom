@@ -84,6 +84,15 @@ it('AC-17-66: tạo PR hỏng thì sprint vẫn đóng, bài học vẫn chốt;
   await waitFor(() => expect(order(r)).toEqual(['board.sprint.close', 'board.notes.decide', 'memory.lessons.createPr', 'memory.lessons.createPr']));
 });
 
+it('AC-10-71, AC-17-66: tạo PR bị chặn vì origin khác địa chỉ đã ghi nhận → màn Đóng sprint nói lý do và cách đi tiếp', async () => {
+  const r = await openClose();
+  await toPreview(r);
+  r.engine.handle('memory.lessons.createPr', () => { throw new ApiFailure(apiError('conflict', 'x', { reason: 'push_failed', details: { branch: 'aidev/an/memory-7', cause: 'remote_changed' } })); });
+  await r.user.click(button('Đóng sprint và tạo PR'));
+  expect((await screen.findByText(/^Lý do: địa chỉ origin của repo khác địa chỉ project đã ghi nhận/)).textContent).toContain('xác nhận địa chỉ mới ở trang project');
+  expect(screen.getByText('Sprint 3 đã đóng.')).toBeTruthy();
+});
+
 it('AC-17-66: máy khác tạo PR thay cho phần đã chốt, kèm đúng cái đã gộp; có link rồi thì không còn nút', async () => {
   const by = { decidedBy: FAKE_MEMBERS.binh, decidedAt: 1 };
   const r = await openClosed([note(1, { state: 'chosen', ...by }), note(2, { state: 'chosen', mergedInto: id(1), ...by }), note(3, { state: 'dropped', ...by })]);

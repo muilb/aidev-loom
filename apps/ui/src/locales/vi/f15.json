@@ -305,6 +305,7 @@
       "onBranch": "Bài học đã có trong một commit ở branch {{branch}}, chưa có PR. Repo không có remote, hoặc app không biết trang tạo PR của host này.",
       "pushed": "Đã đẩy branch {{branch}} nhưng chưa có PR. Mở trang này để tạo:",
       "unpushed": "Chưa đẩy được branch {{branch}}. Commit vẫn còn trên máy này, bấm \"Tạo PR lại\" để làm tiếp.",
+      "remoteChanged": "Lý do: địa chỉ origin của repo khác địa chỉ project đã ghi nhận, nên app chưa đẩy gì. Hãy xác nhận địa chỉ mới ở trang project rồi bấm \"Tạo PR lại\", hoặc trả origin về địa chỉ cũ.",
       "again": "Tạo PR lại",
       "done": "Xong"
     },

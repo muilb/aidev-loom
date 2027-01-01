@@ -219,7 +219,11 @@ export async function deleteRemoteBranches(
     }
   }
   if (toDelete.length > 0) {
-    const res = await port.deleteRemoteBranches({ repo: row.path, user, branches: toDelete, expectedShas });
+    const res = await port.deleteRemoteBranches({ repo: row.path, user, branches: toDelete, expectedShas }).catch((err: unknown) => {
+      // `origin` khác địa chỉ project đã ghi nhận (F10 R5): không xoá gì; màn hình nói lý do và cách đi tiếp.
+      if ((err as { reason?: unknown } | null)?.reason !== 'remote_changed') throw err;
+      throw cleanupFail('conflict', err instanceof Error ? err.message.slice(0, 2000) : 'remote_changed', { reason: 'remote_changed' });
+    });
     deleted.push(...res.deleted);
     failed.push(...res.failed);
   }

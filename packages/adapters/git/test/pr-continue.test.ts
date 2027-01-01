@@ -1,8 +1,8 @@
 // T-10-38 (F10 R8b, R7; INV-06): đẩy tiếp vào PR đang review với git thật và remote bare; `gh` giả chỉ trả trạng thái PR.
 import path from 'node:path';
-import type { ProcessResult } from '@aidev/contracts';
+import type { ExpectedOrigin, ProcessResult } from '@aidev/contracts';
 import { describe, expect, it } from 'vitest';
-import { createGitWorkspace, type GhClient, type GitClient, WorkspaceError } from '../src/index.ts';
+import { createGitWorkspace, type GhClient, type GitClient, originMatches, originRecord, readOrigin, WorkspaceError } from '../src/index.ts';
 import { makeKit, repoWithRemote, write } from './helpers.ts';
 
 const BRANCH = 'aidev/dev/1-x';
@@ -59,14 +59,14 @@ async function setup() {
     return sha;
   };
   const refs = () => git.out(r.remote, ['for-each-ref', '--format=%(objectname) %(refname:short)', 'refs/heads/aidev']);
-  const push = (over: { user?: string; branch?: string } = {}) =>
-    ws.pushContinued({ worktree: fix.wt, continues: { prUrl: URL_PR, branch: over.branch ?? BRANCH, sha: old.sha }, checkedSha: fix.sha, user: over.user ?? 'dev', lfs: false });
+  const push = (over: { user?: string; branch?: string; lfs?: boolean; expectOrigin?: ExpectedOrigin } = {}) =>
+    ws.pushContinued({ worktree: fix.wt, continues: { prUrl: URL_PR, branch: over.branch ?? BRANCH, sha: old.sha }, checkedSha: fix.sha, user: over.user ?? 'dev', lfs: over.lfs ?? false, expectOrigin: over.expectOrigin });
   const refused = async (p: Promise<unknown>) => {
     const e = await p.then(() => null, (err: unknown) => err);
     expect(e).toBeInstanceOf(WorkspaceError);
     return (e as WorkspaceError).reason;
   };
-  return { git, race, pushes: () => pushes, head: () => git.out(fix.wt, ['rev-parse', 'HEAD']), remote: r.remote, pr, calls, old, fix, someoneCommits, publish, someonePushes, refs, push, refused };
+  return { git, race, root: r.root, wt: fix.wt, pushes: () => pushes, head: () => git.out(fix.wt, ['rev-parse', 'HEAD']), remote: r.remote, pr, calls, old, fix, someoneCommits, publish, someonePushes, refs, push, refused };
 }
 
 describe('adapters/git — pushContinued (T-10-38)', () => {
@@ -123,6 +123,24 @@ describe('adapters/git — pushContinued (T-10-38)', () => {
     k.race.before = () => k.publish(theirs);
     expect(await k.refused(k.push())).toBe('pr_head_moved');
     expect([await k.refs(), await k.head()]).toEqual([`${theirs} ${BRANCH}`, k.fix.sha]);
+  }, 120_000);
+
+  it('AC-10-71, F10 R5: nơi đẩy lên của origin đổi trong lúc đẩy phần LFS → không đẩy branch lên đâu, remote_changed; không có gì để so thì git đẩy lên nơi mới như trước', async () => {
+    const k = await setup();
+    const other = path.join(k.root, 'repo khac.git');
+    await k.git.run(k.root, ['init', '-q', '--bare', other]);
+    const kept = originRecord((await readOrigin(k.git, k.wt)) ?? { fetch: [], push: [] });
+    const expectOrigin: ExpectedOrigin = { matches: (at) => originMatches(at, kept), fix: 'Cách sửa.' };
+    const otherRefs = () => k.git.out(other, ['for-each-ref', '--format=%(refname)']);
+    // Lần đầu có chữ `push` là `git lfs push`: sau hai lần kiểm đầu, trước lần đẩy branch.
+    k.race.before = () => k.git.run(k.wt, ['config', 'remote.origin.pushurl', other]);
+    expect(await k.refused(k.push({ lfs: true, expectOrigin }))).toBe('remote_changed');
+    expect([await k.refs(), await otherRefs()]).toEqual([`${k.old.sha} ${BRANCH}`, '']);
+    await k.git.run(k.wt, ['config', '--unset', 'remote.origin.pushurl']);
+    k.race.before = () => k.git.run(k.wt, ['config', 'remote.origin.pushurl', other]);
+    // Như trước bản vá: đã đẩy lên nơi mới, chỉ lần đọc lại remote sau đó mới thấy.
+    expect(await k.refused(k.push({ lfs: true }))).toBe('remote_mismatch');
+    expect(await otherRefs()).toBe(`refs/heads/${BRANCH}`);
   }, 120_000);
 
   it('R7: branch không phải của chính dev → từ chối trước khi hỏi PR', async () => {

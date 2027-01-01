@@ -92,12 +92,12 @@ describe('engine-host sessionGitPort (T-10-09, git thật)', () => {
     // R5: push đúng sha lên branch của dev; remote ref == sha (AC-10-03); remote bare không có trang web → `compare` không có link.
     const branch = s.wt.branch;
     expect(branch).toBe('aidev/le-van-dev/7-sua-a');
-    expect(await s.port.push({ ...s.at, branch, user: 'le-van-dev', checkedSha: sha ?? '', lfs: false, signal: s.signal })).toBe(true);
+    expect(await s.port.push({ ...s.at, sessionId: 'S1', branch, user: 'le-van-dev', checkedSha: sha ?? '', lfs: false, signal: s.signal })).toBe(true);
     expect(git(s.root, 'ls-remote', s.remote, `refs/heads/${branch}`).split(/\s+/)[0]).toBe(sha);
     const pr = await s.port.createPr({ ...s.at, session: { id: 'S1', snapshotHash: 'h' }, branch, user: 'le-van-dev', baseBranch: 'main', title: 'Sửa a', body: 'b', signal: s.signal });
     expect(pr).toEqual({ kind: 'compare', via: 'link' });
     // R7: branch ngoài namespace → adapter từ chối.
-    await expect(s.port.push({ ...s.at, branch, user: 'nguoi-khac', checkedSha: sha ?? '', lfs: false, signal: s.signal })).rejects.toThrow(/namespace|aidev\/nguoi-khac/);
+    await expect(s.port.push({ ...s.at, sessionId: 'S1', branch, user: 'nguoi-khac', checkedSha: sha ?? '', lfs: false, signal: s.signal })).rejects.toThrow(/namespace|aidev\/nguoi-khac/);
   }, 120_000);
 
   it('R6: repo không có remote → push trả false, không đẩy gì; baseStatus đọc branch base local', async () => {
@@ -105,7 +105,7 @@ describe('engine-host sessionGitPort (T-10-09, git thật)', () => {
     fs.writeFileSync(path.join(s.wt.path, 'b.txt'), 'b\n');
     const identity = { name: 'Lê Văn Dev', email: 'dev@example.invalid' };
     const { sha } = await s.port.commit({ ...s.at, message: 'thêm b', identity, trailers: [], baseSha: s.base, signal: s.signal });
-    expect(await s.port.push({ ...s.at, branch: s.wt.branch, user: 'le-van-dev', checkedSha: sha ?? '', lfs: false, signal: s.signal })).toBe(false);
+    expect(await s.port.push({ ...s.at, sessionId: 'S1', branch: s.wt.branch, user: 'le-van-dev', checkedSha: sha ?? '', lfs: false, signal: s.signal })).toBe(false);
     fs.writeFileSync(path.join(s.repo, 'c.txt'), 'c\n');
     git(s.repo, 'add', '-A');
     git(s.repo, 'commit', '-q', '-m', 'base tiến');

@@ -5,6 +5,7 @@ import type { KernelRouter, KernelServices } from '@aidev/kernel';
 import { type CleanupPort, cleanupWorktrees, deleteRemoteBranches, remoteBranches } from '@aidev/service-project-cleanup';
 import { type ChecksFilePort, type RepoRootPort, type SelfTestPort, type TrialDeps, checkDraft, createCheckRuns, projectChecks, proposeChecks, selfTestChecks, trialChecks, writeChecksDraft } from '@aidev/service-project-checks';
 import { confirmBase } from './confirm-base.ts';
+import { confirmOrigin } from './origin-check.ts';
 import { assertBaseBranch, listProjects, projectsHealth, removeProject, requireActive, updateProject, withNewRemote } from './manage.ts';
 import { projectFail, registerProject } from './register.ts';
 import type { RepoInspector } from './repo-port.ts';
@@ -150,6 +151,9 @@ export function registerProjectHandlers(router: KernelRouter, deps: ProjectDeps 
     if (roles) await deps.checkRoles?.(roles, 'settings.agents.roles', requireActive(store, input.projectId).id);
     return { project: updateProject(router.services, store, input, team) };
   });
+  router.handle('project.confirmOrigin', async (input) => ({
+    project: toProject(await confirmOrigin(router.services, store, requireRepo(deps), requireActive(store, input.projectId), input)),
+  }));
   router.handle('project.remove', ({ projectId }) => {
     removeProject(router.services, store, projectId);
     return { ok: true as const };

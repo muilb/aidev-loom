@@ -69,6 +69,8 @@ export type WorkspaceErrorReason =
   | 'head_mismatch'
   | 'push_rejected'
   | 'remote_mismatch'
+  /** `origin` lúc đẩy khác địa chỉ app đã ghi nhận (lúc tạo session, hay lúc thêm project với PR bài học): không đẩy gì (F10 R5). */
+  | 'remote_changed'
   | 'lfs_push_failed'
   | 'dirty_tree'
   /** Remote từ chối vì branch đã có commit khác; không bao giờ force (F10 R5). */
@@ -104,6 +106,14 @@ export interface WorktreeAddRequest {
   signal?: AbortSignalLike;
 }
 
+/** Địa chỉ `origin` mà app đã ghi nhận, kiểm ngay trước khi đẩy (F10 R5). */
+export interface ExpectedOrigin {
+  /** `at`: mọi nơi lấy về và đẩy lên của `origin`, như git thật sự dùng. */
+  matches(at: { fetch: readonly string[]; push: readonly string[] }): boolean;
+  /** Người dùng làm gì để đi tiếp, ghi vào lỗi `remote_changed`. */
+  fix: string;
+}
+
 export interface PushCheckedRequest {
   worktree: string;
   remote: string;
@@ -118,6 +128,8 @@ export interface PushCheckedRequest {
    * (`namespace_violation`). Tuỳ chọn ở kiểu chỉ để code S6 hiện có vẫn biên dịch.
    */
   user?: string;
+  /** Vắng = không có gì để so (session tạo trước khi app ghi nhận địa chỉ `origin`). */
+  expectOrigin?: ExpectedOrigin | undefined;
   signal?: AbortSignalLike;
 }
 

@@ -21,6 +21,7 @@ import type { DiffTarget } from '../checks/ReviewCards.tsx';
 import { useSessionChecks } from '../checks/useSessionChecks.ts';
 import { useSessionReviews } from '../checks/useSessionReviews.ts';
 import { GitConfigFailure } from '../git-config/GitConfigFailure.tsx';
+import { RemoteChanged } from '../git-config/RemoteChanged.tsx';
 import { PushBlocked } from '../../pr-feedback/PushBlocked.tsx';
 import { PrHead } from '../../pr-review/PrHead.tsx';
 import { NeedYou } from '../need-you/NeedYou.tsx';
@@ -124,6 +125,7 @@ function WorkflowSessionView({ session, onOpenInNewWindow, onOpenSession, eventT
       <StepStrip sessionId={session.id} stepsQuery={stepsQuery} waiting={session} selected={filter} onSelect={setFilter} onOpenDiff={tabs.some((x) => x.key === 'changes') ? openRound : undefined} />
       <PrHead session={session} />
       <GitConfigFailure session={session} />
+      <RemoteChanged session={session} />
       <PushBlocked session={session} />
       <ChangesLimit session={session} steps={steps} />
       <StuckReview session={session} steps={steps} />

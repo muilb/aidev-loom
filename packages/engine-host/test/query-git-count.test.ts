@@ -21,9 +21,10 @@ async function setup() {
 const twice = (ran: readonly string[]) => ran.filter((c, i) => ran.indexOf(c) !== i);
 
 describe('số lần gọi git của lệnh chỉ đọc (T-16-61)', () => {
+  // `projects.health` đọc nơi lấy về và nơi đẩy lên của `origin` (hai lần gọi) để biết có cần hỏi xác nhận địa chỉ không (F10 R5).
   it('từng lệnh, rồi cả ba cùng lúc: không câu nào hỏi hai lần', async () => {
     const { ask, config, resolve, health } = await setup();
-    for (const [name, most, calls] of [['project.config', 4, [config]], ['agents.resolve', 1, [resolve]], ['projects.health', 2, [health]], ['cùng lúc', 5, [config, resolve, health]]] as const) {
+    for (const [name, most, calls] of [['project.config', 4, [config]], ['agents.resolve', 1, [resolve]], ['projects.health', 4, [health]], ['cùng lúc', 7, [config, resolve, health]]] as const) {
       const { ran } = await ask(...calls);
       expect(twice(ran), name).toEqual([]);
       expect(ran.length, `${name}: ${ran.join(', ')}`).toBeLessThanOrEqual(most);

@@ -359,7 +359,7 @@ describe('engine-host — song song + nhiều dev trên remote bare (T-10-14, 02
     for (const x of out) expect(remoteRef(r.bare, x.branch)).toBe(x.head);
     // AC-10-14: port push của A gọi trực tiếp lên branch của B → từ chối, branch của B không đổi.
     const port = sessionGitPort({ git: a.engineGit.git, mutex: a.engineGit.mutex });
-    await expect(port.push({ path: a.wt, gitDir: a.gitDir, branch: b.branch, user: 'a', checkedSha: a.head, lfs: false, signal: new AbortController().signal }))
+    await expect(port.push({ path: a.wt, gitDir: a.gitDir, sessionId: 'S1', branch: b.branch, user: 'a', checkedSha: a.head, lfs: false, signal: new AbortController().signal }))
       .rejects.toMatchObject({ reason: 'namespace_violation' });
     expect(remoteRef(r.bare, b.branch)).toBe(b.head);
     fsckClean(r.bare);

@@ -121,6 +121,12 @@ export const SessionChecksInputSchema = z.strictObject({
   limit: limitSchema(SESSION_CHECKS_PAGE_MAX, SESSION_CHECKS_PAGE_DEFAULT),
 });
 
+// ───────────────────────── session.remoteChanged (F10 R5) ─────────────────────────
+
+/** Lần chạy `git.pr` mới nhất của session dừng vì `origin` đã đổi (`remote_changed`), không đẩy gì; null = session không dừng vì lý do này. */
+export const SessionRemoteChangedSchema = z.strictObject({ stepRunId: IdSchema, stepId: StepIdSchema });
+export type SessionRemoteChanged = z.infer<typeof SessionRemoteChangedSchema>;
+
 // ───────────────────────── session.gitConfigFailure (F10 R2b, T-10-17) ─────────────────────────
 
 /** `stepRunId` vắng = lần chạy bước mới nhất của session. `stepRunId` không thuộc session → `not_found`. */
@@ -243,6 +249,7 @@ export const sessionRunQueries = {
   'session.steps': endpoint(SessionRefSchema, SessionStepsOutputSchema),
   'session.checks': endpoint(SessionChecksInputSchema, pageSchema(CheckRunViewSchema, SESSION_CHECKS_PAGE_MAX)),
   'session.gitConfigFailure': endpoint(SessionGitConfigFailureInputSchema, SessionGitConfigFailureSchema.nullable()),
+  'session.remoteChanged': endpoint(SessionRefSchema, SessionRemoteChangedSchema.nullable()),
   'session.diff': endpoint(SessionDiffInputSchema, SessionDiffOutputSchema),
   'session.memoryUsage': endpoint(SessionMemoryUsageInputSchema, pageSchema(SessionMemoryUsageGroupSchema, SESSION_MEMORY_USAGE_PAGE_MAX)),
 } as const;

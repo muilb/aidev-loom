@@ -186,7 +186,7 @@ describe('kernel — ctx.git (T-10-09)', () => {
     expect(seen.errors).toEqual([]);
     expect(seen.pr).toEqual([{ kind: 'pr', url: 'https://example.invalid/pr/1', bodyBlockHash: expect.stringMatching(/^[0-9a-f]{64}$/), pushedSha: C1, baseStatus: base }]);
     const push = git.calls.find((x) => x.op === 'push')?.req;
-    expect(push).toEqual({ path: WT, gitDir: GIT_DIR, branch: `aidev/le-ba-mui/${s.seq}-them`, user: 'le-ba-mui', checkedSha: C1, lfs: true });
+    expect(push).toEqual({ path: WT, gitDir: GIT_DIR, sessionId: s.id, branch: `aidev/le-ba-mui/${s.seq}-them`, user: 'le-ba-mui', checkedSha: C1, lfs: true });
     const pr = git.calls.find((x) => x.op === 'createPr')?.req ?? {};
     expect(pr).toMatchObject({ branch: `aidev/le-ba-mui/${s.seq}-them`, user: 'le-ba-mui', baseBranch: 'main', title: 'Thêm validate' });
     const body = String(pr['body']);
@@ -359,7 +359,7 @@ describe('kernel — ctx.git (T-10-09)', () => {
     const s = await create(c);
     await c.settle();
     expect(seen.pr).toEqual([{ kind: 'pr', url: PR.prUrl, continued: true, bodyUpdated: false, pushedSha: C1 }]);
-    expect(git.calls.filter((x) => !['identity', 'commit', 'baseStatus'].includes(x.op))).toEqual([{ op: 'pushContinued', req: { path: WT, gitDir: GIT_DIR, continues: PR, user: 'le-ba-mui', checkedSha: C1, lfs: true } }]);
+    expect(git.calls.filter((x) => !['identity', 'commit', 'baseStatus'].includes(x.op))).toEqual([{ op: 'pushContinued', req: { path: WT, gitDir: GIT_DIR, sessionId: expect.any(String) as string, continues: PR, user: 'le-ba-mui', checkedSha: C1, lfs: true } }]);
     const evs = c.committed.filter((e) => e.sessionId === s.id && ['pushed', 'pr_created', 'pr_updated'].includes(e.type));
     expect(evs.map((e) => [e.type, e.payload])).toEqual([
       ['pushed', { branch: PR.branch, sha: C1, lfs: true }], ['pr_updated', { url: PR.prUrl, branch: PR.branch, sha: C1, bodyUpdated: false }],

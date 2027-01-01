@@ -3,6 +3,7 @@
 import { isOwnBranch, isOwnMemoryBranch, type AbortSignalLike, type ProcessResult, type PushCheckedRequest } from '@aidev/contracts';
 import { GitCommandError, NETWORK_TIMEOUT_MS, WorkspaceError, type GitClient, type GitRunOptions } from './git.ts';
 import { isGitLockError } from './lock.ts';
+import { readOrigin, shownAddress } from './origin-address.ts';
 
 const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
 /** Số oid mỗi lần `lfs push --object-id` (giữ dòng lệnh Windows < 32 K ký tự). */
@@ -46,7 +47,21 @@ async function lfsOids(git: GitClient, wt: string, sha: string, signal?: AbortSi
 }
 
 const SIG = (signal: AbortSignalLike | undefined) => ({ signal, timeoutMs: NETWORK_TIMEOUT_MS });
-type PushTarget = Pick<PushCheckedRequest, 'remote' | 'branch' | 'user' | 'checkedSha' | 'signal'>;
+type PushTarget = Pick<PushCheckedRequest, 'remote' | 'branch' | 'user' | 'checkedSha' | 'expectOrigin' | 'signal'>;
+
+/**
+ * Ngay trước khi đẩy (trước phần LFS, rồi lại ngay trước khi đẩy branch), và trước khi xoá branch trên remote: `origin` phải còn đúng địa chỉ app đã ghi nhận (F10 R5). Khác, hay có thêm địa chỉ thứ hai, thì không đẩy gì.
+ * Dùng chung cho commit của session, commit PR bài học và xoá branch (F10 R9).
+ */
+export async function assertOrigin(git: GitClient, dir: string, r: Pick<PushTarget, 'remote' | 'expectOrigin' | 'signal'>): Promise<void> {
+  const expected = r.expectOrigin;
+  if (expected === undefined) return;
+  if (r.remote !== 'origin') throw new WorkspaceError('git_failed', `Chỉ kiểm được địa chỉ của origin, không phải "${r.remote}"`);
+  const at = await readOrigin(git, dir, { signal: r.signal });
+  if (at !== null && expected.matches(at)) return;
+  const shown = [...new Set([...(at?.fetch ?? []), ...(at?.push ?? [])].map((url) => shownAddress(url) ?? '(địa chỉ có thông tin đăng nhập)'))];
+  throw new WorkspaceError('remote_changed', `Địa chỉ của origin lúc này (${shown.slice(0, 3).join(', ') || 'không có'}) khác địa chỉ app đã ghi nhận nên chưa đẩy gì. ${expected.fix}`);
+}
 
 async function assertTarget(git: GitClient, dir: string, req: PushTarget): Promise<void> {
   assertOwnBranch(req.branch, req.user);
@@ -76,6 +91,7 @@ export async function pushChecked(c: PushCtx, req: PushCheckedRequest): Promise<
     throw new WorkspaceError('head_mismatch', `HEAD ${head} khác checkedSha ${req.checkedSha} (INV-06) — không push`);
   }
   await locked(req.worktree, req.signal, async () => {
+    await assertOrigin(git, req.worktree, req);
     if (req.lfs) {
       // LFS TRƯỚC ref: hook pre-push của LFS không chạy (core.hooksPath rỗng). Đẩy ref trước thì remote-tracking
       // ref đã chứa commit → `git lfs push` coi object là "đã có" và im lặng bỏ qua (đo ở S6).
@@ -86,6 +102,8 @@ export async function pushChecked(c: PushCtx, req: PushCheckedRequest): Promise<
         const chunk = oids.slice(i, i + LFS_OIDS_PER_CALL);
         await guard('lfs_push_failed', () => write(req.worktree, ['lfs', 'push', '--object-id', req.remote, ...chunk], sig));
       }
+      // Phần LFS có thể lâu: kiểm lại ngay trước khi đẩy branch.
+      await assertOrigin(git, req.worktree, req);
     }
     await pushRef(c, req.worktree, req);
   });
@@ -99,6 +117,9 @@ export async function pushCommit(c: PushCtx, req: PushCommitRequest): Promise<vo
   await assertTarget(c.git, req.repo, req);
   const at = await c.git.run(req.repo, ['rev-parse', '--verify', '-q', `refs/heads/${req.branch}`], { okCodes: [0, 1] });
   if (at.stdout.trim() !== req.checkedSha) throw new WorkspaceError('head_mismatch', `Branch ${req.branch} không còn ở commit ${req.checkedSha}`);
-  await c.locked(req.repo, req.signal, () => pushRef(c, req.repo, req));
+  await c.locked(req.repo, req.signal, async () => {
+    await assertOrigin(c.git, req.repo, req);
+    await pushRef(c, req.repo, req);
+  });
   await assertRemote(c.git, req.repo, req);
 }
