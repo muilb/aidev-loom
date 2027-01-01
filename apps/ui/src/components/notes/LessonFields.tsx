@@ -23,7 +23,7 @@ function Target({ edit, set, entries }: { edit: MemoryLessonEdit; set(e: MemoryL
   const first = entries[0];
   return (
     <div className="sh-dialog-pair">
-      <DialogField label={t('notes.action.label')}>
+      <DialogField label={t('notes.action.label')} hint={target?.action === 'update' ? t('notes.action.updateHint') : undefined}>
         {(c) => (
           <select {...c} value={target?.action ?? 'new'} disabled={first === undefined} onChange={(e) => {
             const action = pickOf(ACTIONS, e.target.value);
@@ -58,6 +58,11 @@ export function LessonFields({ item, file, codes, p }: { item: PickNote; file: s
   const { note } = item;
   const edit = p.edits.get(note.id) ?? {};
   const set = (e: MemoryLessonEdit) => p.onEdit(note.id, e);
+  const { type, ...others } = edit;
+  const action = edit.target?.action;
+  // Cập nhật, đánh dấu bỏ: file là file của mục cũ. Cập nhật mà không chọn loại thì giữ loại cũ.
+  const named = action === 'update' || action === 'deprecate';
+  const suggested = action === 'update' ? '' : note.content.outcome === 'failure' ? 'pitfall' : 'howto';
   const id = edit.id ?? (file === undefined ? '' : file.slice(file.lastIndexOf('/') + 1, -'.md'.length));
   const asks = needsSource(note) || edit.source !== undefined || codes.includes('missing_source');
   const summary = edit.summary ?? note.content.next.split('\n')[0]?.slice(0, MEMORY_ENTRY_LIMITS.summaryChars) ?? '';
@@ -65,11 +70,18 @@ export function LessonFields({ item, file, codes, p }: { item: PickNote; file: s
     <div className="nt-form">
       {asks && <SourceField value={edit.source ?? ''} refused={codes.includes('bad_source')} onChange={(source) => set({ ...edit, source })} />}
       <div className="sh-dialog-pair">
-        <DialogField label={t('notes.id')} error={id === '' || MemoryEntryIdSchema.safeParse(id).success ? undefined : t('notes.idBad')}>
-          {(c) => <input {...c} value={id} placeholder={t('notes.idAuto')} onChange={(e) => set({ ...edit, id: e.target.value })} />}
-        </DialogField>
+        {!named && (
+          <DialogField label={t('notes.id')} error={id === '' || MemoryEntryIdSchema.safeParse(id).success ? undefined : t('notes.idBad')}>
+            {(c) => <input {...c} value={id} placeholder={t('notes.idAuto')} onChange={(e) => set({ ...edit, id: e.target.value })} />}
+          </DialogField>
+        )}
         <DialogField label={t('filter.type')}>
-          {(c) => <select {...c} value={edit.type ?? (note.content.outcome === 'failure' ? 'pitfall' : 'howto')} onChange={(e) => { const type = pickOf(TYPES, e.target.value); if (type) set({ ...edit, type }); }}>{TYPES.map((x) => <option key={x} value={x}>{t(`notes.type.${x}`)}</option>)}</select>}
+          {(c) => (
+            <select {...c} value={type ?? suggested} onChange={(e) => { const next = pickOf(TYPES, e.target.value); set(next ? { ...others, type: next } : others); }}>
+              {suggested === '' && <option value="">{t('notes.type.keep')}</option>}
+              {TYPES.map((x) => <option key={x} value={x}>{t(`notes.type.${x}`)}</option>)}
+            </select>
+          )}
         </DialogField>
       </div>
       <DialogField label={t('notes.summary')} error={summary.trim() === '' ? t('notes.summaryNeeded') : summary.length > MEMORY_ENTRY_LIMITS.summaryChars ? t('notes.tooLong', { count: summary.length, max: MEMORY_ENTRY_LIMITS.summaryChars }) : undefined}>

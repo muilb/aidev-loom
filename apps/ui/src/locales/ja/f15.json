@@ -148,7 +148,8 @@
       "decision": "決定事項",
       "pitfall": "避けること",
       "howto": "やり方",
-      "domain": "業務知識"
+      "domain": "業務知識",
+      "keep": "元の種類のまま"
     },
     "action": {
       "label": "書き込み方",
@@ -156,7 +157,8 @@
       "update": "既存の項目を更新",
       "supersede": "既存の項目を置き換え",
       "deprecate": "既存の項目を廃止にする",
-      "entry": "既存の項目"
+      "entry": "既存の項目",
+      "updateHint": "その項目の今の内容は、すべてこの教訓に置き換わります。"
     },
     "source": {
       "label": "情報源",

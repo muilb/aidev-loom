@@ -89,7 +89,7 @@ function Place({ onEdit }: { onEdit?: (id: string, edit: MemoryLessonEdit) => vo
     const p = { preview: FILES, notes, pick, taken };
     return (
       <>
-        <LessonPreview {...p} onTake={(id, on) => setTaken(new Set(on ? [...taken, id] : [...taken].filter((x) => x !== id)))} openId={open} onOpen={setOpen} entries={[]} edits={edits} onEdit={(id, e) => { setEdits(new Map(edits).set(id, e)); onEdit?.(id, e); }} onEditNote={(id) => { setOpen(id); setView('edit'); }} />
+        <LessonPreview {...p} onTake={(id, on) => setTaken(new Set(on ? [...taken, id] : [...taken].filter((x) => x !== id)))} openId={open} onOpen={setOpen} entries={[{ id: 'cu', title: 'Mục cũ' }]} edits={edits} onEdit={(id, e) => { setEdits(new Map(edits).set(id, e)); onEdit?.(id, e); }} onEditNote={(id) => { setOpen(id); setView('edit'); }} />
         <LessonSummary {...p} />
       </>
     );
@@ -154,4 +154,24 @@ it('AC-15-42: ghi nhớ không có nguồn có ô "Nguồn", chữ vào `lesson.
   await user.type(source, PR);
   expect(onEdit).toHaveBeenLastCalledWith('c', { source: PR });
   expect(screen.queryByRole('link')).toBeNull();
+});
+
+it('chọn "Cập nhật mục đã có" thì nói rõ nội dung cũ bị thay toàn bộ; cách ghi khác thì không', async () => {
+  const user = userEvent.setup();
+  const onEdit = vi.fn<(id: string, edit: MemoryLessonEdit) => void>();
+  show(<Place onEdit={onEdit} />);
+  const how = screen.getByLabelText('Ghi thế nào');
+  const hint = 'Nội dung cũ của mục đó sẽ được thay toàn bộ bằng bài học này.';
+  expect(screen.queryByText(hint)).toBeNull();
+  await user.selectOptions(how, 'update');
+  expect(screen.getByText(hint).id).toBe(how.getAttribute('aria-describedby'));
+  expect(onEdit).toHaveBeenLastCalledWith('b', { target: { action: 'update', id: 'cu' } });
+  const type = screen.getByLabelText<HTMLSelectElement>('Loại');
+  expect([type.selectedOptions[0]?.textContent, screen.queryByLabelText('Tên file')]).toEqual(['Giữ loại của mục cũ', null]);
+  await user.selectOptions(type, 'domain');
+  await user.selectOptions(type, '');
+  expect(onEdit).toHaveBeenLastCalledWith('b', { target: { action: 'update', id: 'cu' } });
+  await user.selectOptions(how, 'supersede');
+  expect(screen.getByLabelText('Tên file')).toBeTruthy();
+  expect(screen.queryByText(hint)).toBeNull();
 });

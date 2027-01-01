@@ -148,7 +148,8 @@
       "decision": "Quyết định",
       "pitfall": "Điều cần tránh",
       "howto": "Cách làm",
-      "domain": "Nghiệp vụ"
+      "domain": "Nghiệp vụ",
+      "keep": "Giữ loại của mục cũ"
     },
     "action": {
       "label": "Ghi thế nào",
@@ -156,7 +157,8 @@
       "update": "Cập nhật mục đã có",
       "supersede": "Thay thế mục đã có",
       "deprecate": "Đánh dấu bỏ mục đã có",
-      "entry": "Mục đã có"
+      "entry": "Mục đã có",
+      "updateHint": "Nội dung cũ của mục đó sẽ được thay toàn bộ bằng bài học này."
     },
     "source": {
       "label": "Nguồn",
