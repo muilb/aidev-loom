@@ -1,5 +1,5 @@
 // Bảng `memory_batches` và dòng `memory_commits` của nó (F15 R39, 02 §10.1): mỗi dòng là một lần chốt bài học.
-import type { MemoryLesson } from '@aidev/contracts';
+import { MEMORY_NOTE_LIMITS, type MemoryLesson } from '@aidev/contracts';
 import { type KernelServices, newId } from '@aidev/kernel';
 
 export const DRAFT_KEEP_MS = 24 * 3_600_000;
@@ -14,6 +14,7 @@ export interface Batch {
   state: 'draft' | 'committed' | 'pushed' | 'failed';
   decidedBy: string | null;
   decidedAt: number | null;
+  sprintId: string | null;
   createdAt: number;
 }
 export interface BatchCommit { sha: string; entryIds: string[] }
@@ -22,7 +23,7 @@ export function createBatchStore({ db, now }: Pick<KernelServices, 'db' | 'now'>
   return {
     get(projectId: string, id: string): Batch | undefined {
       const r = db.prepare(`SELECT id, base_sha AS baseSha, content_hash AS contentHash, note_ids_json AS lessons, branch, pr_url AS prUrl, state,
-        decided_by AS decidedBy, decided_at AS decidedAt, created_at AS createdAt FROM memory_batches WHERE id = ? AND project_id = ?`)
+        decided_by AS decidedBy, decided_at AS decidedAt, station_sprint_id AS sprintId, created_at AS createdAt FROM memory_batches WHERE id = ? AND project_id = ?`)
         .get<Omit<Batch, 'lessons'> & { lessons: string }>(id, projectId);
       return r && { ...r, lessons: JSON.parse(r.lessons) as MemoryLesson[] };
     },
@@ -44,6 +45,13 @@ export function createBatchStore({ db, now }: Pick<KernelServices, 'db' | 'now'>
     },
     setState: (id: string, state: Batch['state'], prUrl: string | null = null): void =>
       void db.prepare('UPDATE memory_batches SET state = ?, pr_url = coalesce(?, pr_url) WHERE id = ?').run(state, prUrl, id),
+    /** Đã có commit mà chưa có link PR, mới nhất trước. */
+    unfinished: (projectId: string, sprintId: string | null): (Pick<Batch, 'id' | 'contentHash' | 'sprintId' | 'state'> & { branch: string; sha: string; decidedAt: number; lessons: MemoryLesson[] })[] =>
+      db.prepare(`SELECT b.id, b.content_hash AS contentHash, b.station_sprint_id AS sprintId, b.state, b.branch, c.sha, b.decided_at AS decidedAt, b.note_ids_json AS lessons
+        FROM memory_batches b JOIN memory_commits c ON c.batch_id = b.id
+        WHERE b.project_id = ? AND b.state <> 'draft' AND b.pr_url IS NULL AND coalesce(b.station_sprint_id, '') = coalesce(?, b.station_sprint_id, '') ORDER BY b.decided_at DESC, b.id DESC LIMIT ?`)
+        .all<Pick<Batch, 'id' | 'contentHash' | 'sprintId' | 'state'> & { branch: string; sha: string; decidedAt: number; lessons: string }>(projectId, sprintId, MEMORY_NOTE_LIMITS.unfinished)
+        .map((r) => ({ ...r, lessons: JSON.parse(r.lessons) as MemoryLesson[] })),
     /** Số lần đã chốt của project: gốc để đặt số cho branch kế tiếp. */
     count: (projectId: string): number =>
       db.prepare("SELECT COUNT(*) AS n FROM memory_batches WHERE project_id = ? AND state <> 'draft'").get<{ n: number }>(projectId)?.n ?? 0,

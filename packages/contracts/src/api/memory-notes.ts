@@ -3,7 +3,7 @@
 import { z } from 'zod';
 import { AgentRefSchema } from '../agent.ts';
 import { PrUrlSchema } from '../board/card.ts';
-import { CursorSchema, IdSchema, limitSchema, pageSchema } from '../common.ts';
+import { CursorSchema, IdSchema, limitSchema, pageSchema, TimestampSchema } from '../common.ts';
 import { MEMORY_NOTE_LIMITS, MEMORY_NOTE_STATES, MemoryLessonEditSchema, MemoryNoteContentSchema, MemoryNoteSchema } from '../memory-notes.ts';
 import { PR_FALLBACK_REASONS } from '../workspace.ts';
 import { endpoint } from './endpoint.ts';
@@ -82,6 +82,17 @@ export const MemoryLessonsPrOutputSchema = z.strictObject({
   compareUrl: PrUrlSchema.optional(), fallbackReason: z.enum(PR_FALLBACK_REASONS).optional(),
 });
 
+/**
+ * Các lần tạo PR bài học đã có commit mà chưa có link PR, mới nhất trước (R39). Làm tiếp bằng `memory.lessons.createPr` với đúng `batchId` và
+ * `contentHash` này. `step`: bước còn lại. Project không có remote thì commit là kết quả cuối nên không có ở đây.
+ */
+export const MemoryLessonsUnfinishedOutputSchema = z.strictObject({
+  items: z.array(z.strictObject({
+    batchId: IdSchema, contentHash: hex64, sprintId: IdSchema.nullable(), branch: z.string().min(1).max(250), commitSha: CommitShaSchema,
+    step: z.enum(['push', 'pr']), noteIds: z.array(IdSchema).min(1), decidedAt: TimestampSchema,
+  })).max(MEMORY_NOTE_LIMITS.unfinished),
+});
+
 /** "Nhờ AI gom nhóm" (R38, R41): mỗi nhóm là các ghi nhớ trùng nhau và chữ gộp gợi ý. Không đổi ghi nhớ nào. */
 export const MemoryLessonsGroupOutputSchema = z.strictObject({
   groups: z.array(z.strictObject({ noteIds: noteIds(2, MEMORY_NOTE_LIMITS.merged + 1), content: MemoryNoteContentSchema })).max(MEMORY_NOTE_LIMITS.lessons),
@@ -98,6 +109,7 @@ const LessonsGroupInputSchema = z.strictObject({
 
 export const memoryNoteQueries = {
   'memory.notes': endpoint(MemoryNotesInputSchema, pageSchema(MemoryNoteSchema, MEMORY_NOTE_LIMITS.page)),
+  'memory.lessons.unfinished': endpoint(z.strictObject({ projectId: IdSchema, sprintId: IdSchema.optional() }), MemoryLessonsUnfinishedOutputSchema),
 } as const;
 
 export const memoryNoteCommands = {

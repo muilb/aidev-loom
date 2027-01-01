@@ -30,6 +30,8 @@ export interface LessonGit {
   lang(): LessonLang;
   /** Một commit trên branch mới, sau khi policy của base cho qua. Policy chặn → ném, không để lại branch nào. */
   commit(r: LessonCommit): Promise<{ branch: string; sha: string }>;
+  /** Project có remote để đẩy lên không. */
+  hasRemote(projectId: string): Promise<boolean>;
   /** Đẩy branch; false = project không có remote. Đẩy lại commit đã đẩy thì không đổi gì. */
   push(r: { projectId: string; branch: string; sha: string }): Promise<boolean>;
   /** `again`: lần trước đã có thể tạo PR mà app chưa ghi lại được, nên tìm PR của commit này trước khi tạo. */

@@ -173,5 +173,15 @@ export function registerLessonHandlers(router: KernelRouter, store: NoteStore, g
     if (b.state === 'draft') await commit(projectId, b);
     return publish(projectId, read(), b.state !== 'draft');
   }));
+  router.handle('memory.lessons.unfinished', async ({ projectId, sprintId }): Promise<ApiOutput<'memory.lessons.unfinished'>> => {
+    const rows = batches.unfinished(projectId, sprintId ?? null);
+    const open = rows.length > 0 && (await git.hasRemote(projectId)) ? rows : [];
+    return {
+      items: open.map((b) => ({
+        batchId: b.id, contentHash: b.contentHash, sprintId: b.sprintId, branch: b.branch, commitSha: b.sha, step: b.state === 'pushed' ? 'pr' : 'push',
+        noteIds: b.lessons.flatMap(idsOf), decidedAt: b.decidedAt,
+      })),
+    };
+  });
   return { purge: batches.purge };
 }
