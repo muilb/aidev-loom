@@ -218,9 +218,13 @@ it('thêm, sửa, bỏ, lấy lại: bản cũ hơn thì báo, chữ người g�
   const rest = await s.call<{ items: MemoryNote[]; nextCursor: null }>('query', 'memory.notes', { projectId, limit: 1, cursor: page.nextCursor });
   expect([rest.items[0]?.content.title, rest.nextCursor]).toEqual(['của AI', null]);
 
+  // R39: không ai chọn và không ai bỏ thì giữ mãi, dù đã cũ.
+  const old = (await s.call<{ note: MemoryNote }>('command', 'memory.note.save', { projectId, content: { ...content, title: 'chưa ai chọn' } })).note.id;
+  s.db.prepare('UPDATE memory_notes SET created_at = created_at - ? WHERE id = ?').run(31 * 86_400_000, old);
+
   await drop(noteId);
   await drop(rest.items[0]?.id);
   s.db.prepare('UPDATE memory_notes SET decided_at = decided_at - ? WHERE id = ?').run(31 * 86_400_000, noteId);
   s.reopen(s.x.id);
-  expect((await s.list()).map((n) => [n.content.title, n.state])).toEqual([['của AI', 'dropped']]);
+  expect((await s.list()).map((n) => [n.content.title, n.state])).toEqual([['của AI', 'dropped'], ['chưa ai chọn', 'open']]);
 });

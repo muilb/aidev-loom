@@ -279,7 +279,7 @@ refresh dùng chung, các request khác chờ promise đó… Xem [[auth-moc]].
 - R40. **Policy** (02 §8): `.aidev/**` vẫn là `protected_paths`. Ngoại lệ **duy nhất**: thay đổi `.aidev/memory/**` nằm trong commit có ở `memory_commits` **và** nội dung khớp `contentHash` đã khoá ở R39. Agent sửa `.aidev/memory/**` → vi phạm như thường (INV-20).
 - R41. **Ghi nhớ tạm không vào prompt của agent nào**, kể cả trong cùng sprint và trên cùng máy: đó là chữ của agent, chưa ai duyệt. Cần dùng ngay thì chọn thành bài học giữa sprint. Dòng "Lần trước" (R26) vẫn như cũ.
   - **Ngoại lệ duy nhất: "Nhờ AI gom nhóm"** (R38). Chỉ chạy khi người dùng bấm, `profile: none`, không tool, ghi nhớ nằm trong khung dữ liệu, kết quả chỉ là gợi ý và không đi tiếp vào prompt nào. Lượt chạy trong một thư mục trống, xong thì app xoá (ADR-046).
-  - Ghi nhớ không được chọn: giữ 30 ngày sau lúc đóng sprint (trên máy: sau lần chọn), rồi xoá hẳn.
+  - Ghi nhớ không được chọn: trên trạm thì giữ 30 ngày sau lúc đóng sprint, rồi xoá hẳn. Trên máy thì **giữ tới khi có người bấm "Bỏ"**; đã bỏ thì lấy lại được trong 30 ngày, sau đó xoá hẳn (Owner chốt 2027-01-01).
   - Jev (`memory.worth_keeping`, `memory.same`, `memory.conflicts`, F14) chỉ dùng ở màn chọn bài học. **Nối khi đã đo ngưỡng**: cả ba điểm còn `shadow`, chưa có ngưỡng, nên app chưa gửi gì cho Jev ở màn này. Jev tắt → không ẩn, không gợi ý. Giữ bài học có cảnh báo mâu thuẫn → thân mục có dòng `> ⚠️ Mâu thuẫn` (R17).
 
 **Tốn bao nhiêu** (ước lượng, chưa đo; một session `implement` nhỏ đã đo ở T-15-19 dùng khoảng 92 000–97 000 token vào):
