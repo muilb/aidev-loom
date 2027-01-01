@@ -14,6 +14,10 @@ export interface ConfigFileView {
   doubled: (Required<ConfigFileUse> & { team: boolean })[];
 }
 
+/** File cấu hình đang dùng ở bản nhóm hay ở commit cấu hình; engine không cho biết thì undefined. */
+export const configFileAt = (config: Pick<ConfigFiles, 'configFiles'>, file: ConfigFile, source: 'team' | 'local'): string | undefined =>
+  config.configFiles?.find((f) => f.source === source && configFileOf(f.path) === file)?.path;
+
 export function configFileView(config: ConfigFiles | undefined, file: ConfigFile): ConfigFileView {
   const uses = (config?.configFiles ?? []).filter((f) => configFileOf(f.path) === file);
   const listed = (config?.files ?? []).filter((f) => configFileOf(f.path) === file);
