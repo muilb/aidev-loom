@@ -148,7 +148,7 @@ async function preview(
   const cleaned = ask && projectId !== undefined ? checkPreviewPlugin(e.workflow, await ask({ projectId, ...commit, ...(team.length > 0 ? { team } : {}) }), textOf) : null;
   const params = previewParams(e.workflow, req.params);
   const marked = markOptional(e.workflow, params, agents);
-  const logged = [...marked.notices, ...maxTurnsNotices(e.workflow, agents, registry), ...(cleaned ? [cleaned] : [])];
+  const logged = [...maxTurnsNotices(e.workflow, agents, registry), ...(cleaned ? [cleaned] : [])];
   logged.forEach((n) => warn(noticeText(n)));
   // Một vai trò dùng ở nhiều bước có cùng kết quả khi không ghi đè `agent` — gộp để hiện một dòng.
   const seen = new Set<string>();
@@ -168,7 +168,8 @@ async function preview(
     decisions: jev ? effectiveDecisionsMode(jev, info.teamRestrictions?.decisions === 'deny') : 'off',
     base: workspace ? info.base : null,
     warnings: workspace ? [...new Set(info.warnings)] : [],
-    notices: [...logged, ...staticNotices(e.workflow)].slice(0, PREVIEW_NOTICE_LIMITS.notices),
+    // Thiếu agent là chuyện của máy này chứ không phải của file, và bước bị bỏ qua tự ghi lý do: không ghi log lỗi ở đây.
+    notices: [...marked.notices, ...logged, ...staticNotices(e.workflow)].slice(0, PREVIEW_NOTICE_LIMITS.notices),
     teamRestrictions: info.teamRestrictions,
     ...(await versionOf(e, projectId, at, ports)),
   };

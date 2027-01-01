@@ -53,6 +53,8 @@ describe('thiếu agent lúc tạo session', { timeout: 120_000 }, () => {
     expect(['phu', 'commit', 'test', 'sau', 'khong', 'tom-tat'].map((id) => x.states(id).join())).toEqual(['1:skipped:no_agent', '1:passed', '1:passed', '1:passed', '1:skipped', '1:passed']);
     expect(s.turns.map((t) => t.step)).toEqual(['code', 'sau', 'tom-tat']);
     expect(s.turns[1]?.prompt).toContain('bước phụ: skipped');
+    // Máy thiếu agent cho bước phụ là bình thường: không thành lỗi của engine, ở Xem trước cũng như lúc chạy.
+    expect(s.errors.filter((e) => e.includes('chưa có agent'))).toEqual([]);
     // Nhật ký, tóm tắt session và dải bước đều nói vì sao.
     expect(x.events('step_finished').filter((e) => e['stepId'] === 'phu')).toMatchObject([{ state: 'skipped', reason: 'no_agent' }]);
     expect(s.turns[2]?.prompt).toContain('phu (agent): skipped, no_agent, chạy 1 lần');
