@@ -4,7 +4,7 @@
 // Cổng `ctx.memory` (T-15-10): khối đã chèn lưu ở `<AIDEV_HOME>/sessions/<id>/memory/<stepRunId>.json`.
 import fs from 'node:fs';
 import path from 'node:path';
-import { type GitClient, commitOf, configCommitOf, listPathsAt, pathOidAt, readTreeFiles } from '@aidev/adapter-git';
+import { type GitClient, commitOf, configCommitOf, configFileAt, listPathsAt, pathOidAt, readTreeFiles } from '@aidev/adapter-git';
 import type { Db, MemoryGateway, StepGatewayAt } from '@aidev/contracts';
 import { configRef } from '@aidev/service-config';
 import { MEMORY_CONFIG_FILE, MEMORY_CONFIG_MAX_BYTES, MEMORY_DIR, MEMORY_STORE_LIMITS, type MemoryDeps, type MemorySnapshotDeps, type MemoryTreeReader, type WorktreeMemoryFile, createEpisodeSource, createPersonalSource, createReadMeter, createTeamSource, memorySnapshotSlots } from '@aidev/service-memory';
@@ -41,18 +41,20 @@ export function gitMemoryTree(git: GitClient): MemoryTreeReader {
   };
 }
 
-/** `.aidev/memory.yaml` ở một commit, cho snapshot (T-15-09) và `memory.tryRetrieve` (T-15-16). */
+/** File cấu hình memory ở một commit (`.yaml` hay `.yml`, 02 §3.9), cho snapshot (T-15-09) và `memory.tryRetrieve` (T-15-16). */
 async function memoryConfigFile(git: GitClient, root: string, sha: string): ReturnType<MemorySnapshotDeps['configFile']> {
   const max = MEMORY_CONFIG_MAX_BYTES;
-  const t = await readTreeFiles(git, root, sha, [MEMORY_CONFIG_FILE], { maxFiles: 1, maxBytes: max, maxFileBytes: max, only: (p) => p === MEMORY_CONFIG_FILE });
-  if ('tooLarge' in t) return { skipped: 'too_large' };
+  const path = (await configFileAt(git, root, sha, MEMORY_CONFIG_FILE))?.path;
+  if (path === undefined) return null;
+  const t = await readTreeFiles(git, root, sha, [path], { maxFiles: 1, maxBytes: max, maxFileBytes: max, only: (p) => p === path });
+  if ('tooLarge' in t) return { skipped: 'too_large', path };
   const [file] = t.files;
   if (file) {
     const text = utf8(file.data);
-    return text === null ? { skipped: 'not_utf8' } : { text };
+    return text === null ? { skipped: 'not_utf8', path } : { text, path };
   }
   const [skip] = t.skipped;
-  return skip ? { skipped: skip.kind } : null;
+  return skip ? { skipped: skip.kind, path } : null;
 }
 
 /** Các cổng git của `registerMemoryHandlers`. Commit cấu hình của project lấy như `projectWorkflowSource` (02 §3.9, lần fetch gần nhất). */

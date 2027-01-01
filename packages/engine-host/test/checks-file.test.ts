@@ -24,12 +24,12 @@ describe('checksFilePort (F08 R16)', () => {
   it('AC-08-17: file trùng từng byte với bản nháp; git chỉ thấy đúng file mới chưa theo dõi, không commit, không stage', () => {
     const { dir, file } = repo();
     const head = git(dir, 'rev-parse', 'HEAD');
-    expect(port.exists(dir)).toBe(false);
+    expect(port.existing(dir)).toBeNull();
     expect(port.create(dir, YAML)).toBe('created');
     expect(fs.readFileSync(file).equals(Buffer.from(YAML, 'utf8'))).toBe(true);
     expect(git(dir, 'status', '--porcelain', '-uall')).toBe('?? .aidev/checks.yaml');
     expect(git(dir, 'rev-parse', 'HEAD')).toBe(head);
-    expect(port.exists(dir)).toBe(true);
+    expect(port.existing(dir)).toBe('.aidev/checks.yaml');
   });
 
   it('AC-08-17: file đã có, dù chưa commit → exists, file cũ nguyên vẹn; file khác trong .aidev không bị đụng', () => {
