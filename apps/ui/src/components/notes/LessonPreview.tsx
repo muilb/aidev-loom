@@ -22,7 +22,8 @@ export interface LessonPreviewProps extends LessonEditing {
   onEditNote(noteId: string): void;
 }
 
-const nameOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1, -'.md'.length);
+/** Mục cũ có thể nằm trong thư mục con: giữ phần đó để không lẫn hai file cùng tên. */
+const nameOf = (path: string): string => path.slice('.aidev/memory/'.length, -'.md'.length);
 
 function FileRow({ file, p }: { file: PreviewFile; p: LessonPreviewProps }) {
   const { t } = useTranslation('f15');
@@ -36,6 +37,7 @@ function FileRow({ file, p }: { file: PreviewFile; p: LessonPreviewProps }) {
         <span className="nt-badges">
           <span className="sh-badge">{t(`notes.change.${file.change}`)}</span>
           {note === undefined && <span className="sh-badge">{t('notes.index')}</span>}
+          {note !== undefined && p.preview.cuts?.some((c) => c.noteId === note) && <span className="sh-badge" data-tone="warn">{t('notes.cut.badge')}</span>}
           {file.hidden && <span className="sh-badge" data-tone="danger">{t('notes.hidden')}</span>}
         </span>
       </button>
@@ -93,6 +95,7 @@ export function LessonPreview(p: LessonPreviewProps) {
   const reasons = useReasons();
   const file = p.preview.files.find((f) => (f.noteIds[0] ?? f.path) === p.openId);
   const item = p.notes.find((n) => n.note.id === p.openId);
+  const cuts = (p.preview.cuts ?? []).filter((c) => c.noteId === p.openId);
   const rows = notReady(p.pick, p.notes, p.preview);
   const codes = rows.find((r) => r.noteId === p.openId)?.codes ?? [];
   const going = filesInPr(p.preview, p.taken).length;
@@ -108,6 +111,7 @@ export function LessonPreview(p: LessonPreviewProps) {
       <div className="nt-detail">
         {item && <h2><bdi>{shown(textOf(item.note).title)}</bdi></h2>}
         {item && codes.length > 0 && <p className="sh-warn-line">{reasons(codes)}</p>}
+        {cuts.length > 0 && <p className="sh-warn-line">{t('notes.cut.line', { items: cuts.map((c) => t(`notes.cut.${c.field}`, { count: c.count })).join(', ') })}</p>}
         {item && !file && <Parts note={item.note} />}
         {item && fixInNote(codes) && <div className="nt-actions"><button type="button" className="sh-btn" onClick={() => p.onEditNote(item.note.id)}>{t('notes.editThis')}</button></div>}
         {item && <LessonFields key={item.note.id} item={item} file={file?.path} codes={codes} p={p} />}

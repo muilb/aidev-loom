@@ -175,3 +175,16 @@ it('chọn "Cập nhật mục đã có" thì nói rõ nội dung cũ bị thay 
   expect(screen.getByLabelText('Tên file')).toBeTruthy();
   expect(screen.queryByText(hint)).toBeNull();
 });
+
+it('cập nhật một mục đã đầy: nói bỏ bao nhiêu tag, đường dẫn, nguồn của mục cũ; file trong thư mục con hiện cả thư mục', () => {
+  const notes = [item('b'), item('d')];
+  const preview: LessonsPreview = { ...FILES, files: [file('auth/luat', ['b']), file('bai-d', ['d'])], problems: [], cuts: [{ noteId: 'b', field: 'tags', count: 1 }, { noteId: 'b', field: 'paths', count: 3 }] };
+  const at = (openId: string) => <LessonPreview preview={preview} notes={notes} pick={startPick(notes)} taken={new Set()} onTake={() => undefined} openId={openId} onOpen={() => undefined} onEditNote={() => undefined} edits={new Map()} onEdit={() => undefined} entries={[]} />;
+  const { rerender } = show(at('b'));
+  const line = 'Mục cũ đã đầy, phần sau đây của mục cũ sẽ bị bỏ: 1 tag, 3 đường dẫn.';
+  expect(screen.getByText(line)).toBeTruthy();
+  expect(button(/^auth\/luat/).textContent).toContain('bỏ bớt phần cũ');
+  expect(button(/^bai-d/).textContent).not.toContain('bỏ bớt phần cũ');
+  rerender(<I18nextProvider i18n={i18n}>{at('d')}</I18nextProvider>);
+  expect(screen.queryByText(line)).toBeNull();
+});

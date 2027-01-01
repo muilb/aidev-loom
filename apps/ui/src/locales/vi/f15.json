@@ -196,6 +196,13 @@
       "no_changes": "agent không sửa file nào",
       "dirty_tree": "còn thay đổi chưa commit",
       "unchecked_commit": "có commit chưa qua kiểm tra"
+    },
+    "cut": {
+      "badge": "bỏ bớt phần cũ",
+      "tags": "{{count}} tag",
+      "paths": "{{count}} đường dẫn",
+      "sources": "{{count}} nguồn",
+      "line": "Mục cũ đã đầy, phần sau đây của mục cũ sẽ bị bỏ: {{items}}."
     }
   }
 }
