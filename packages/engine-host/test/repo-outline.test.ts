@@ -123,7 +123,7 @@ it('đọc nhiều file: engine được làm việc khác sau mỗi file', asyn
     }),
   };
   let ask: ((input: unknown) => Promise<unknown>) | undefined;
-  registerRepoOutlineHandlers({ handle: (name: string, h: typeof ask) => void (name === 'workflow.repoOutline' && (ask = h)) } as never, port);
+  registerRepoOutlineHandlers({ services: {}, handle: (name: string, h: typeof ask) => void (name === 'workflow.repoOutline' && (ask = h)) } as never, port);
   const r = (await ask?.({ projectId: 'p', paths: picked })) as ApiOutput<'workflow.repoOutline'>;
   expect(r.files.map((f) => f.headings[0]?.text)).toEqual(picked);
   expect(order.length).toBeGreaterThanOrEqual(picked.length - 1);
