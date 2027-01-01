@@ -9,6 +9,7 @@ import {
 } from '@aidev/kernel';
 import { type AgentServices, implementerChainCheck, type ProjectAgentConfig, registerAgentsHandlers, registerRolesHandlers } from '@aidev/service-agents';
 import { registerAuditHandlers } from '@aidev/service-audit';
+import { registerDataCleanupHandlers } from '@aidev/service-data-cleanup';
 import { type DiagnosticsOptions, registerDiagnosticsHandlers } from '@aidev/service-diagnostics';
 import { registerProjectHandlers, type SelfTestPort } from '@aidev/service-project';
 import { registerFindingsHandlers } from '@aidev/service-findings';
@@ -132,8 +133,13 @@ function auditRegistrar({ diagnostics, onError, onClose }: RegistrarDeps): Handl
     // duyệt thư mục của SDK. Nén nền khi rảnh chỉ bật khi có chỗ đăng ký việc dừng.
     const { providers } = r.services as AgentServices;
     const attachments = homeRoot ? attachmentCleanup({ db: r.services.db, home: homeRoot, onError: onError ?? (() => {}) }) : undefined;
-    const jobs = registerAuditHandlers(r, { attachments, ...(onError ? { onError } : {}), ...anchors, ...exportPorts, providers, every: onClose && repeat, forget: createPrStore(r.services).forget });
-    onClose?.(() => jobs.close());
+    const report = onError ? { onError } : {};
+    const jobs = registerAuditHandlers(r, { ...report, ...anchors, ...exportPorts });
+    const stopIdle = registerDataCleanupHandlers(r, jobs, { ...report, home: homeRoot, attachments, providers, every: onClose && repeat, forget: createPrStore(r.services).forget });
+    onClose?.(() => {
+      stopIdle();
+      jobs.close();
+    });
   };
 }
 

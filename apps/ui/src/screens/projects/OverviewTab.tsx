@@ -13,6 +13,7 @@ import { Card, Field } from './Card.tsx';
 import { FetchFailed } from './FetchFailed.tsx';
 import { useLocalConfig, useProjectCommand, useRefreshBadges } from './hooks.ts';
 import { NamespaceField, namespaceValid } from './NamespaceField.tsx';
+import { PrCreationRow } from './PrCreationRow.tsx';
 import { RemoveProject } from './RemoveProject.tsx';
 import { StationLink } from './StationLink.tsx';
 import { TrustPanel } from './TrustPanel.tsx';
@@ -217,6 +218,7 @@ export function OverviewTab({ project, onRemoved }: { project: Project; onRemove
             <dt>{t('projects.overview.identity')}</dt>
             <dd>{project.identity ? `${project.identity.name} <${project.identity.email}>` : <span className="pj-error">{t('projects.overview.identityMissing')}</span>}</dd>
           </div>
+          <PrCreationRow key={`pr-${project.id}`} project={project} />
         </dl>
       </Card>
       <SettingsCard key={project.id} project={project} />

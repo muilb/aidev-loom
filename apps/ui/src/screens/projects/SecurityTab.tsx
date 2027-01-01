@@ -3,7 +3,7 @@
 // Nới ra (`unrestricted`, bật cờ, hoặc về "theo app" khi app đang không giới hạn) phải qua hộp xác nhận; siết thì lưu ngay.
 // Ô chọn luôn theo giá trị engine giữ. Khoá bị nhóm quy định (`project.config`) hiện giá trị đang có hiệu lực và không sửa
 // được; engine vẫn tự kiểm lại lúc lưu (`team_restricted`), UI không phải chỗ chặn.
-import type { Project, TeamConstraints } from '@aidev/contracts';
+import type { Project, ProjectConfigOutput } from '@aidev/contracts';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../engine/transport.ts';
@@ -18,18 +18,18 @@ import { TeamLocked, isTeamLocked } from './TeamLocked.tsx';
 const UNSCOPED_RISKS = [1, 2, 3] as const;
 
 /** Cho dùng provider không ép được phạm vi đọc (R16). Bật chỉ áp cho session mới, tắt áp từ lượt kế tiếp (T-06-32, INV-04). */
-function UnscopedProviders({ project, team }: { project: Project; team: TeamConstraints }) {
+function UnscopedProviders({ project, config }: { project: Project; config: ProjectConfigOutput }) {
   const { t } = useTranslation('f12');
   const id = useId();
   const update = useProjectCommand('project.update');
   const [asking, setAsking] = useState(false);
   const saved = project.settings.allowUnscopedProviders;
-  const locked = isTeamLocked(team, 'allowUnscopedProviders');
+  const locked = isTeamLocked(config.teamConstraints, 'allowUnscopedProviders');
   const save = (allowUnscopedProviders: boolean) => update.mutate({ projectId: project.id, settings: { allowUnscopedProviders } });
   return (
     <fieldset className="sh-card" aria-describedby={`${id}-hint`} disabled={locked || update.isPending}>
       <legend>{t('projects.security.unscoped.title')}</legend>
-      <TeamLocked team={team} item="allowUnscopedProviders">
+      <TeamLocked config={config} item="allowUnscopedProviders">
         {saved && t('projects.security.lockedUnscopedIgnored')}
       </TeamLocked>
       <label className="pj-check">
@@ -73,9 +73,9 @@ export function SecurityTab({ project, pickFolder }: { project: Project; pickFol
   }
   return (
     <div className="pj-cards">
-      <ProjectReadScopeSection project={project} team={config.data.teamConstraints} />
+      <ProjectReadScopeSection project={project} config={config.data} />
       <ReadAllowSection project={project} pickFolder={pickFolder} />
-      <UnscopedProviders project={project} team={config.data.teamConstraints} />
+      <UnscopedProviders project={project} config={config.data} />
       <ProjectRules config={config.data} />
     </div>
   );

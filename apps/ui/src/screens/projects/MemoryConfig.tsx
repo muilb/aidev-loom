@@ -24,7 +24,7 @@ function useMemoryConfig(projectId: string) {
   return useQuery({ queryKey: ['memory.config', input], queryFn: () => engine.call('memory.config', input), staleTime: 0 });
 }
 
-function Fields({ form, cfg, team }: { form: MemoryForm; cfg: MemoryConfigOutput; team: ProjectConfigOutput['teamConstraints'] | undefined }) {
+function Fields({ form, cfg, config }: { form: MemoryForm; cfg: MemoryConfigOutput; config: ProjectConfigOutput | undefined }) {
   const { t } = useTranslation('f12');
   const { enabled, level, retrieval, consolidate } = form.fields;
   const row = (field: MemoryKey) => ({ form, cfg, field });
@@ -48,8 +48,8 @@ function Fields({ form, cfg, team }: { form: MemoryForm; cfg: MemoryConfigOutput
       <MemoryField {...row('consolidate')} label={t('projects.memory.consolidator')}>
         <SelectEditor draft={consolidate} label={t('projects.memory.consolidator')} options={withCurrent(CONSOLIDATE_OPTIONS, cfg.effective.consolidate)} format={off} />
         <p className="sh-hint">{t('projects.memory.consolidatorPhase3')}</p>
-        {team && (
-          <TeamLocked team={team} item="memoryProposals">
+        {config && (
+          <TeamLocked config={config} item="memoryProposals">
             {t('projects.team.value.memoryProposals')} {t('projects.memory.consolidatorTeamOff')}
           </TeamLocked>
         )}
@@ -145,7 +145,7 @@ function ConfigForm({ projectId, cfg, config, teamError }: LoadedProps) {
           form.save();
         }}
       >
-        <Fields form={form} cfg={cfg} team={config?.teamConstraints} />
+        <Fields form={form} cfg={cfg} config={config} />
         <dl className="pj-rows">
           <div className="pj-field">
             <dt>{t('projects.memory.wiki')}</dt>
