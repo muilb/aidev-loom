@@ -120,7 +120,7 @@ test('AC-12-26: bản nhóm trên origin có restrict.decisions: deny, branch lo
     await expect(box).not.toBeChecked();
     const note = jev.getByRole('note');
     await expect(note).toContainText('Nhóm quy định.');
-    await expect(note).toContainText('Khai trong file project của .aidev/ ở bản nhóm trên origin');
+    await expect(note).toContainText('Khai trong .aidev/project.yaml của bản nhóm trên origin');
 
     // Engine kiểm lại lúc lưu (UI không phải chỗ chặn): bật qua API → `team_restricted`, cài đặt không đổi.
     expect(await callError(win, 'project.update', { projectId, settings: { decisions: { mode: 'on' } } })).toMatchObject({ code: 'invalid_input', reason: 'team_restricted' });
