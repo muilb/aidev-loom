@@ -819,6 +819,7 @@ Khai báo trong `contracts/api.ts`, mỗi mục có schema input/output (zod). `
 | query | `session.tree({filter})` | F01 — cây sidebar, phân trang |
 | query | `session.get(id)`, `session.steps(id)`, `session.iterations({sessionId, cursor})`, `session.findings({sessionId, states?, cursor})`, `session.transcript(id, stepRunId, cursor)` (trang mới nhất kèm `live`, xem dưới), `session.diff({id, from?, to?})`, `session.checks({sessionId, stepRunId?, cursor})`, `session.reviews({sessionId, stepRunId?, cursor})` (từng lần chạy bước `review`, F07 §6), `session.events({sessionId, cursor, order})`, `session.memoryUsage({sessionId, stepRunId?, cursor})`, `session.gitConfigFailure({sessionId, stepRunId?})`, `session.prContent({sessionId})` (tiêu đề và nội dung PR để sao chép, F10 R6d; Phase 3) | F03, F07, F10, F15 |
 | query | `workflow.list / get / preview` (`list`, `preview` nhận `base?`) | F02, F05 |
+| command | `workflow.suggest({projectId, workflowId, request})` (Phase 3) | F02 R10 |
 | query | `workflow.trustInfo({projectId, id, base? \| forkFrom?})` (nội dung sẽ được tin cậy ở một commit; chỉ gọi khi mở màn tin cậy) | F12 |
 | command | `workflow.trust({projectId, id, base? \| forkFrom?, configSha, files})` (`files` = mọi file kèm SHA-256 đã hiện; lệch → `conflict` / `workflow_changed`; chỉ từ UI, INV-10) | F12 |
 | query | `audit.list(filter, cursor)`, `usage.report({groupBy, range})` | F13 |
@@ -963,7 +964,7 @@ Agent đổi cấu hình git dùng chung trong lúc chạy (F10 R2b): sau mỗi 
 | INV-13 | Với provider chặn được từng tool: không lần gọi Read/Glob/Grep/Write/Edit nào được thực thi trên đường dẫn thuộc danh sách nhạy cảm, hoặc ngoài worktree + `readAllow` khi `readScope: worktree` — **kể cả file được đọc gián tiếp khi Grep/Glob duyệt một thư mục**. Phần đọc gián tiếp chỉ kiểm được bằng test chạy provider thật (`AIDEV_REAL=1`); nâng phiên bản SDK phải chạy lại bộ test này |
 | INV-14 | Guard hook lỗi, timeout hoặc trả sai định dạng → deny (fail-closed) |
 | INV-15 | Quyết định của decision provider **không bao giờ** là quyền: không tạo/quyết approval, override policy, tăng budget, đổi cấu hình, phạm vi đọc hay guard; nhãn kết quả luôn thuộc tập phương án đã khai báo (hoặc nhãn dự phòng) |
-| INV-16 | Mọi quyết định (kể cả `human`, `default`, `memo`, lỗi) có một bản ghi `decisions` + event, ghi cùng transaction với kết quả bước nó dẫn tới |
+| INV-16 | Mọi quyết định (kể cả `human`, `default`, `memo`, lỗi) có một bản ghi `decisions` + event, ghi cùng transaction với kết quả bước nó dẫn tới. Lần hỏi không có session (chỉ `workflow.route`, F14 R12) ghi trong transaction riêng trước khi trả kết quả |
 | INV-17 | Project `decisions: off` → không có byte nào của project được gửi tới decision provider; state gửi đi luôn đã qua bộ che secret |
 | INV-18 | Bộ đếm vòng lặp (`loop_counters`), trạng thái finding và `step_run_feedback` được ghi cùng transaction với kết quả bước gây ra chúng; resume / crash không reset bộ đếm; finding đang `dismissed` không được đưa vào feedback; chỉ người mở lại (`finding.reopen`) mới đưa nó về `reopened` |
 | INV-19 | Không có hai lệnh git của engine cùng ghi vào phần dùng chung của một repo tại cùng một thời điểm; engine không bao giờ xoá file `.lock` của git |
