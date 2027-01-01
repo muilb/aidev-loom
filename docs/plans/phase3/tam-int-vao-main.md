@@ -1,12 +1,12 @@
 # Tạm: đưa `int/p3-board` vào `main`
 
 > File tạm để chuẩn bị, xoá khi PR `int` → `main` đã gộp. Chưa mở PR nào.
-> Tính theo `main` `b3a9cedcb`, `int` `b21cd81df`, chuyến D (#1232) `b32ee698e`. T-05-55, T-05-67 (#1233), T-05-68, T-13-28 chưa có trong bảng vì chưa vào `int`.
+> Tính theo `main` `b3a9cedcb`, `int` `3915b75e8` (đã có chuyến D #1232 và #1233). Các PR vào `int` sau đó chưa có trong bảng: #1234, #1235, #1236, #1238 (đã vào), #1237, #1239, #1240, #1241, #1243, #1244 (còn mở) và T-16-73.
 
 ## 1. Tóm tắt
 
-- Ghép thử `int` rồi chuyến D vào `main`: **không xung đột chỗ nào**. Cây sau khi ghép `main` với `int` trùng đúng cây của `int`, tức là `main` không có nội dung nào mà `int` thiếu.
-- Khác `main`: 1 480 file, +60 110 / −4 322.
+- Ghép thử `int` vào `main`: **không xung đột chỗ nào**. Cây sau khi ghép `main` với `int` trùng đúng cây của `int`, tức là `main` không có nội dung nào mà `int` thiếu.
+- Khác `main`: 1 515 file, +60 760 / −4 553.
 - **Năm migration** sẽ vào: 013 đến 017. T-05-55 vào trước thì thêm 018.
 - Việc phải xong trước: cập nhật 15 ảnh chuẩn, và các phần chờ Owner ở mục 6.
 
@@ -28,7 +28,7 @@ Cột PR chỉ ghi PR có nội dung riêng. PR gom ghi ở cuối mục. "D" l�
 | F05 Soạn workflow trong app | Ô soạn, lỗi khi gõ, tab prompt, chạy thử, xuất YAML, hỏi khi file đổi ngoài app | #971 #972 #973 #974 #975 #976 #977 #991 #1017 |
 | F05 Nhờ AI soạn và sửa workflow | Soạn từ chat, xem nháp rồi mở trong ô soạn; sửa workflow đang lưu; bảng đối chiếu bước; nhờ AI đọc cả kit | #1102, #1130 (T-05-43, 45–48, 62), #1161, D (T-05-50, 54, 60) |
 | F05 Nhập kit workflow | Kiểm cả thư mục rồi chọn file để nhập | #1093 #1112 #1131 |
-| F05 Đuôi `.yml` | `.aidev/workflows/` nhận `.yml`; báo file bị bỏ | #1085 #1217 #1226 #1230 |
+| F05, F12 Đuôi `.yml` | `.aidev/workflows/` và sáu file cấu hình trong `.aidev/` nhận `.yml`; báo file bị bỏ | #1085 #1217 #1226 #1230 #1233 |
 | F06 Bước soát tự viết | `fail_when`, `changes`; bước nhớ lỗi còn mở của chính nó | #1097 #1117 |
 | F06 Chạy agent | Giữ đề bài khi Claude tự nén; dọn file phiên của lượt lỗi và lượt thử model; % cache, nút đăng nhập | #946 #979 #1207 #1216 #1221 #1225, D (T-06-67) |
 | F12 Vai trò của nhóm | Vai trò có file hướng dẫn, phải tin cậy trước khi dùng | #1104 |
@@ -73,9 +73,9 @@ Số migration không trùng với `main` (đang dừng ở 012).
 
 ## 4. Người dùng cần biết khi nâng bản
 
-1. **Không quay lại bản cũ được.** Sau lần mở đầu tiên, app bản cũ từ chối mở dữ liệu đã nâng. App không tự sao lưu dữ liệu trước khi nâng. Ai muốn giữ đường lui thì thoát hẳn app rồi chép thư mục dữ liệu trước khi cài.
-2. **Cả nhóm nâng bản xong rồi mới dùng khoá mới trong repo.** App bản cũ báo workflow lỗi khi gặp `fail_when`, `changes` hay bước `review`; bỏ qua vai trò có `instructions`; và không đọc workflow đuôi `.yml`.
-3. **Workflow bắt đầu chạy vì đuôi `.yml`.** File `.yml` trước đây bị bỏ qua nay hiện trong danh sách. Vẫn phải xem và tin cậy trước khi chạy.
+1. **Không quay lại bản cũ được.** Sau lần mở đầu tiên, app bản cũ từ chối mở dữ liệu đã nâng, và chỉ hiện "Không chạy lại được engine." (câu rõ hơn ở #1243 chỉ có ích cho các bản về sau). Bản tính bảng này chưa tự sao lưu dữ liệu. T-16-73 thêm việc đó và **phải vào trước**: app tự chép dữ liệu cũ, kèm trang hướng dẫn quay lại bằng tay.
+2. **Cả nhóm nâng bản xong rồi mới dùng khoá mới trong repo.** App bản cũ báo workflow lỗi khi gặp `fail_when`, `changes` hay bước `review`; bỏ qua vai trò có `instructions`; và không đọc file đuôi `.yml`.
+3. **File đuôi `.yml` trong `.aidev/` bắt đầu có hiệu lực.** Trước đây app bỏ qua workflow và file cấu hình (`project`, `checks`, `guards`, `policy`, `roles`, `memory`) có đuôi này. Lệnh và workflow trong đó vẫn phải xem và tin cậy trước khi chạy. Có cả hai đuôi thì app dùng `.yaml`. Đổi tên từ `.yaml` sang `.yml` thì phải tin cậy lại một lần.
 4. **`.aidev/roles.yaml` hỏng thì bị chặn.** Workflow dùng vai trò tuỳ chỉnh không tạo được session, kể cả vai trò khai ở Settings. Trước đây app bỏ qua file và chạy tiếp.
 5. **`CLAUDE.md` và skill lấy ở branch base** của project, không lấy ở branch đang làm. Có file mà app không đọc được thì không tạo session và nói lý do. Session đã tạo giữ nguyên.
 6. **Ngôn ngữ.** Windows tiếng Nhật mà chưa từng chọn ngôn ngữ thì app chuyển sang tiếng Nhật. Ai đã chọn thì không đổi.
@@ -90,7 +90,7 @@ Số migration không trùng với `main` (đang dừng ở 012).
 | **15 ảnh chuẩn khác** ở lượt E2E 53076418502 (chuyến D), không ca chức năng nào đỏ: `vi/ja-new-session`, `-new-session-preview`, `-sessions`, `-workflows`, `-workflow-disk-change`, `-workflow-dry-run`, `-workflow-edit-issue`, và `ja-projects` | `main` bắt buộc "e2e packaged" xanh, nên PR cập nhật ảnh phải vào `int` trước |
 | `main` bắt buộc nhánh PR có `main` mới nhất; `main` đang hơn `int` ba commit ghép (#1210, #1219), nội dung đã có đủ ở `int` | Ghép `main` vào `int` một lần ngay trước khi mở PR. Ghép sạch |
 | `risk-level` báo **mức 2** | PR có migration, tách `guard` khỏi `kernel` và các phần đã xét mức 3, nên đề nghị ghi tay mức 3 để Owner duyệt |
-| 1 480 file trong một PR | GitHub không hiện hết diff. Review theo bảng ở mục 2; từng phần đã được review ở PR của nó |
+| 1 515 file trong một PR | GitHub không hiện hết diff. Review theo bảng ở mục 2; từng phần đã được review ở PR của nó |
 
 ## 6. Chờ Owner
 
@@ -100,11 +100,15 @@ Số migration không trùng với `main` (đang dừng ở 012).
 
 ## 7. Đề nghị thứ tự
 
-1. Chuyến D, rồi các PR đang chờ sau D, vào `int`.
+1. Các PR đang mở vào `int`, nhất là T-16-73.
 2. PR cập nhật ảnh chuẩn vào `int`; xem từng ảnh mới bằng mắt.
 3. Ghép `main` vào `int`, chạy đủ Windows và E2E ở đúng đầu đó.
 4. Tính lại bảng này, rồi mới mở PR `int` → `main`.
 
 ## 8. Đã kiểm
 
-KIEMTRA
+Tính ở `int` `3915b75e8` ghép vào `main` `b3a9cedcb`, không vướng chỗ nào:
+
+- **Linux:** tám cổng đạt. Trọn bộ 12 175 test: 11 970 đạt, 159 bỏ qua, 46 đỏ. Cả 46 là các test chỉ chạy được trên Windows; 44 đỏ từ trước, 2 test mới của #1233 (`config-yml.test.ts`) cùng nguyên nhân với `guard-team-trust.test.ts` và đạt trên CI Windows.
+- **E2E Windows ở `int`:** 91 đạt, 15 đỏ vì ảnh chuẩn chờ cập nhật, 1 đỏ thật ở `team-config.e2e.ts` (test còn chờ câu chữ cũ, Cloud 1 đang sửa).
+- **Chưa kiểm:** Windows và E2E ở chính bản ghép với `main`.
