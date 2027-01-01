@@ -11,11 +11,13 @@ const READY: EngineReady = { pid: 1, startupMs: 5, audit: 'ok' };
 function fakeLink(keyring: AuditKeyring | null) {
   let markReady: (r: EngineReady) => void = () => undefined;
   let markClosed: (e: EngineEnd) => void = () => undefined;
+  let markCopying: () => void = () => undefined;
   let state: EngineState = 'starting';
   const topics = new Map<Topic, (events: unknown[]) => void>();
   const order: string[] = [];
   const link = {
     ready: new Promise<EngineReady>((r) => (markReady = r)),
+    copying: new Promise<void>((r) => (markCopying = r)),
     closed: new Promise<EngineEnd>((r) => (markClosed = r)),
     state: () => state,
     audit: () => null,
@@ -31,7 +33,8 @@ function fakeLink(keyring: AuditKeyring | null) {
   } as unknown as EngineLink;
   return {
     link, keyring, topics, order,
-    ready: () => ((state = 'ready'), order.push('ready'), markReady(READY)),
+    ready: (r: EngineReady = READY) => ((state = 'ready'), order.push('ready'), markReady(r)),
+    copy: () => markCopying(),
     die: (end: EngineEnd = 'exited') => ((state = 'failed'), markClosed(end)),
     push: (topic: Topic, events: unknown[]) => topics.get(topic)?.(events),
   };
@@ -139,6 +142,35 @@ describe('T-04-35 — supervisor engine (F16 R29)', () => {
     expect(t.sup.connection()).toEqual({ state: 'down', generation: 1, cause: 'fatal', restarting: false, problem: 'data_too_new' });
     await vi.advanceTimersByTimeAsync(60_000);
     expect(t.links).toHaveLength(1);
+  });
+
+  it('AC-16-31: engine báo không giữ được dữ liệu cũ → ghi lúc đó, còn qua lần engine mở lại; engine không báo thì không có', async () => {
+    const t = setup();
+    t.last().ready({ ...READY, oldDataNotKept: true });
+    await flush();
+    const at = Date.now();
+    expect(t.sup.connection()).toEqual({ state: 'ready', generation: 1, oldDataNotKeptAt: at });
+    t.last().die();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(t.sup.connection()).toEqual({ state: 'starting', generation: 2 });
+    t.last().ready();
+    await flush();
+    expect(t.sup.connection()).toEqual({ state: 'ready', generation: 2, oldDataNotKeptAt: at });
+  });
+
+  it('AC-16-30: engine báo đang chép dữ liệu cũ → `starting` có dấu đó, `ready` thì mất; báo muộn của engine cũ bị bỏ', async () => {
+    const t = setup();
+    t.last().copy();
+    await flush();
+    expect(t.sup.connection()).toEqual({ state: 'starting', generation: 1, copyingOldData: true });
+    t.last().ready();
+    await flush();
+    expect(t.sup.connection()).toEqual({ state: 'ready', generation: 1 });
+    t.last().die();
+    await vi.advanceTimersByTimeAsync(1000);
+    t.first().copy();
+    await flush();
+    expect(t.sup.connection()).toEqual({ state: 'starting', generation: 2 });
   });
 
   it('chạy đủ 60 s sau ready rồi mới chết → không tính liên tiếp; chết sớm thì tính', async () => {

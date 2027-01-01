@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createGhLoginReader, createRepoInspector, sweepDiffStores } from '@aidev/adapter-git';
-import { MEMORY_DB, acquireEngineLock, openStore } from '@aidev/adapter-store';
+import { MEMORY_DB, acquireEngineLock, copyBeforeUpgrade, openStore } from '@aidev/adapter-store';
 import { API_VERSION, type AuditKeyStatus, type AuditKeyring, type DecisionProvider, type DomainEventView } from '@aidev/contracts';
 import type { JevOptions } from '@aidev/decision-jev';
 import {
@@ -65,6 +65,8 @@ export function diagnosticsOptions(aidevHome: string, appVersion: string | undef
 }
 
 export const DB_FILE = 'aidev.db';
+/** Bản chép dữ liệu trước mỗi lần nâng cấu trúc (F16 R32). */
+export const BACKUP_DIR = 'backup';
 /** Khoá một engine mỗi thư mục dữ liệu, cạnh DB (01 §5.1). */
 const LOCK_FILE = 'engine.lock';
 
@@ -164,11 +166,28 @@ function prepareHome(home: string): void {
   void sweepDiffStores();
 }
 
+type HomeOptions = Pick<EngineOptions, 'aidevHome' | 'dbFile' | 'lockWaitMs' | 'now' | 'onError'>;
+function lockHome(opts: HomeOptions) {
+  const file = opts.dbFile ?? path.join(opts.aidevHome, DB_FILE);
+  return { file, lock: file === MEMORY_DB ? null : acquireEngineLock(path.join(path.dirname(file), LOCK_FILE), opts.lockWaitMs) };
+}
+
+/** Chép dữ liệu nếu `startEngine` sắp nâng cấu trúc của nó (F16 R32). App gọi trước `startEngine`; aidev-cli và test thì không. */
+export async function keepOldData(opts: HomeOptions): Promise<'none' | 'made' | 'failed'> {
+  const { file, lock } = lockHome(opts);
+  if (!lock) return 'none';
+  try {
+    const dir = path.join(path.dirname(file), BACKUP_DIR);
+    return await copyBeforeUpgrade({ file, dir, now: (opts.now ?? Date.now)(), onError: opts.onError ?? (() => undefined) });
+  } finally {
+    lock.release();
+  }
+}
+
 /** Khoá thư mục dữ liệu rồi mới mở DB: engine thứ hai không được tới migration hay `recover()` (01 §7.2, T-16-38). */
 function openHome(opts: EngineOptions): { db: KernelServices['db']; closeDb(): void } {
   prepareHome(opts.aidevHome);
-  const file = opts.dbFile ?? path.join(opts.aidevHome, DB_FILE);
-  const lock = file === MEMORY_DB ? null : acquireEngineLock(path.join(path.dirname(file), LOCK_FILE), opts.lockWaitMs);
+  const { file, lock } = lockHome(opts);
   try {
     const db = openStore(file);
     return { db, closeDb: () => (db.close(), lock?.release()) };

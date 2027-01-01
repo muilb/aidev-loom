@@ -47,6 +47,7 @@
     "when": "実行条件",
     "goto": "失敗したら {{step}} に戻る · 最大 {{max}} 回",
     "continue": "失敗しても続行",
+    "ignore": "補助ステップ: 失敗してもスキップして続行",
     "reviewer": "レビュアー{{n}}（{{role}}）"
   },
   "editor": {
@@ -188,6 +189,9 @@
       "fail_when_syntax": "fail_when の条件の書き方が正しくありません。例: output.structured.verdict == fail",
       "fail_when_agent_only": "fail_when を使えるのは loop のない agent ステップだけです。",
       "fail_when_needs_schema": "fail_when を使うステップには output_schema が必要です。",
+      "ignore_agent_only": "on_fail: ignore を使えるのは loop のない agent ステップだけです。",
+      "ignore_no_writes": "ファイルを書き込むステップでは on_fail: ignore を使えません。途中で失敗すると、編集途中のファイルのまま続行してしまうためです。",
+      "ignore_no_fail_when": "fail_when のあるステップでは on_fail: ignore を使えません。不合格の結果が無視されるためです。",
       "duplicate_step_id": "同じ ID のステップがあります。ステップごとに別の ID を付けてください。",
       "too_many_params": "パラメーターが多すぎます。最大 {{params}} 個です。",
       "loop_agent_only": "loop を使えるのは agent ステップだけです。",
@@ -217,6 +221,7 @@
       "policy_manual": "policy ステップは書かないでください。PR を作成する前にアプリが自動で追加します。",
       "nested_fanout": "fanout の中で動くワークフローには fanout ステップを入れられません。",
       "goto_not_before": "goto には、このステップより前のステップを指定してください。",
+      "ignore_output_used": "on_fail: ignore のステップは結果が残らないことがありますが、ステップ「{{detail}}」がその結果を使っています。結果を使わないようにするか、on_fail を変更してください。",
       "on_changes_not_before": "on_changes には、このステップより前のステップを指定してください。",
       "approval_when_not_params": "承認ステップの when で使えるのはパラメーター（params）だけです。",
       "unknown_param": "このパラメーターは params で宣言されていません。",

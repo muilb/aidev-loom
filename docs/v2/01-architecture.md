@@ -370,6 +370,7 @@ Chi tiết ở F14 §4.4.
 <AIDEV_HOME>/                      (mặc định: thư mục userData của Electron; đổi được bằng AIDEV_HOME —
                                     khi đó userData = <AIDEV_HOME>/electron, để `Local State` đi cùng khoá)
   aidev.db                         SQLite (WAL): trạng thái + event miền
+  backup/aidev-v<N>-<giờ UTC>.db   bản chép `aidev.db` trước khi nâng cấu trúc; giữ tối đa ba bản, xoá sau 30 ngày (F16 R32)
   engine.lock                      khoá một engine mỗi thư mục (F16 R22); file rỗng, xoá khi không có engine chạy cũng không sao
   audit-keys.json                  keyring HMAC, từng khoá mã hoá bằng safeStorage (ADR-007);
                                     chép sang user/máy khác thì không kiểm được MAC của dữ liệu cũ

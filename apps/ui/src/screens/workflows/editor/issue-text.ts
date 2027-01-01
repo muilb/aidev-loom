@@ -6,7 +6,7 @@ import type { EditorIssue } from '../../../components/editor/index.tsx';
 import { visibleCode, visibleName } from '../../sessions/common/visibleText.ts';
 
 /** Mã mà phần sau dấu `:` của câu engine nêu tên file, tên bước hay lý do cụ thể. */
-const WITH_DETAIL = new Set<string>(['requires_unmet', 'constraints_invalid', 'checks_invalid', ...LOST_GUARDS]);
+const WITH_DETAIL = new Set<string>(['requires_unmet', 'constraints_invalid', 'checks_invalid', 'ignore_output_used', ...LOST_GUARDS]);
 const tail = (message: string) => message.slice(message.indexOf(': ') + 2);
 
 /** Câu cho một lỗi sai khuôn mẫu, theo kiểu sai do engine trả; không rõ kiểu, hay luật chưa có câu, thì kèm câu của engine. */

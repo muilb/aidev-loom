@@ -29,7 +29,7 @@ export function yamlOf(w: WorkflowSummary, steps: readonly FakeStep[]): Workflow
     ...(s.when === undefined ? [] : [`    when: ${s.when}`]),
     ...(agent(s) ? [`    with: { role: assistant, profile: read-only, prompt_file: prompts/${s.id}.md }`] : []),
     ...(s.uses === 'check' ? ['    with: { checks: [lint] }'] : []),
-    ...(typeof s.onFail === 'object' ? [`    on_fail: { goto: ${s.onFail.goto}, max_attempts: ${s.onFail.maxAttempts} }`] : s.onFail === 'continue' ? ['    on_fail: continue'] : []),
+    ...(typeof s.onFail === 'object' ? [`    on_fail: { goto: ${s.onFail.goto}, max_attempts: ${s.onFail.maxAttempts} }`] : s.onFail === undefined || s.onFail === 'stop' ? [] : [`    on_fail: ${s.onFail}`]),
   ]);
   const params = Object.entries(w.params).map(([name, decl]) => `  ${name}: ${JSON.stringify(decl)}`);
   return {
