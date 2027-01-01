@@ -135,15 +135,19 @@ describe('Tab Agent: Jev theo project (T-12-29, F12 R19)', () => {
     expect(dlg.textContent).not.toContain('không hỏi bạn');
   });
 
-  it('F12 R19: gợi ý workflow lưu được và nói rõ phiên bản này chưa gợi ý', async () => {
-    const env = await open();
+  it('F12 R19, AC-02-24: lựa chọn cũ (`workflowSuggest`) hiện là tắt; bật thì lưu khoá mới; đang chỉ ghi lại thì nói không gợi ý', async () => {
+    const env = await open({ saved: { workflowSuggest: true } });
     await jevBox();
-    const box = screen.getByRole<HTMLInputElement>('checkbox', { name: 'Gợi ý workflow bằng Jev' });
-    expect(box.getAttribute('aria-describedby')).toBeTruthy();
-    expect(screen.getByText('Phiên bản này mới lưu lựa chọn, chưa gợi ý.')).toBeTruthy();
-    await env.user.click(box);
-    await waitFor(() => expect(env.saved().workflowSuggest).toBe(true));
-    expect(env.updates()).toEqual([{ workflowSuggest: true }]);
+    const box = () => screen.getByRole<HTMLInputElement>('checkbox', { name: 'Gợi ý workflow bằng Jev' });
+    expect(box().checked).toBe(false);
+    const hint = () => document.getElementById(box().getAttribute('aria-describedby') ?? '')?.textContent ?? '';
+    expect(hint()).toMatch(/ngừng gõ và trước khi bấm Bắt đầu.*Không gửi khi đang chọn Chat/);
+    expect(hint()).not.toContain('Đang chỉ ghi lại');
+    await env.user.click(box());
+    await waitFor(() => expect(box().checked).toBe(true));
+    expect(env.updates()).toEqual([{ suggestWorkflow: true }]);
+    await env.user.click(screen.getByRole('checkbox', { name: 'Chỉ ghi lại câu trả lời (shadow)' }));
+    await waitFor(() => expect(hint()).toContain('Đang chỉ ghi lại nên không gợi ý.'));
   });
 
   it('AC-12-26 (UI): restrict.decisions: deny → khoá, nhãn "Nhóm quy định", giá trị bật đã lưu không có hiệu lực; bấm không gửi gì', async () => {

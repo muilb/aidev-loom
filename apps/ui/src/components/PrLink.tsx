@@ -7,7 +7,8 @@ import { visibleName } from './visibleText.ts';
 
 const REASONS = new Set(['no_shell', 'url_not_allowed', 'open_failed']);
 
-export function PrLink({ url }: { url: string }) {
+/** `label`: chữ ngắn thay cho địa chỉ; địa chỉ đầy đủ vẫn hiện khi rê chuột. */
+export function PrLink({ url, label }: { url: string; label?: string | undefined }) {
   const { t } = useTranslation('f03');
   const [error, setError] = useState<string | null>(null);
   const open = async () => {
@@ -23,12 +24,13 @@ export function PrLink({ url }: { url: string }) {
     <>
       <a
         href={url}
+        title={label === undefined ? undefined : visibleName(url)}
         onClick={(e) => {
           e.preventDefault();
           void open();
         }}
       >
-        {visibleName(url)}
+        {label ?? visibleName(url)}
       </a>
       {error !== null && <span className="sh-error-line" role="alert">{error}</span>}
     </>

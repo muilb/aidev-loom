@@ -1,0 +1,171 @@
+/* Ghi nhớ tạm và bài học (F15 §5): danh sách, khung chi tiết, màn xem trước. Màu chỉ từ CSS variables; nhãn nào cũng có chữ (NFR-09). */
+.nt-panes {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: var(--space-4);
+  min-height: 0;
+}
+
+.nt-list,
+.nt-detail,
+.nt-form,
+.nt-group,
+.nt-file,
+.nt-merged {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.nt-list {
+  padding-inline-end: var(--space-3);
+  border-inline-end: 1px solid var(--border);
+}
+
+.nt-group {
+  gap: var(--space-1);
+}
+
+.nt-group h3,
+.nt-file h3,
+.nt-merged h3,
+.nt-detail h2,
+.nt-detail p,
+.nt-group p {
+  margin: 0;
+}
+
+.nt-group h3,
+.nt-file h3,
+.nt-merged h3 {
+  font-size: 1em;
+}
+
+.nt-detail h2 {
+  font-size: 1.15em;
+  overflow-wrap: anywhere;
+}
+
+.nt-group ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nt-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding-inline-start: var(--space-2);
+  border-radius: var(--radius);
+}
+
+.nt-row[data-open] {
+  background: var(--surface-raised);
+  outline: 1px solid var(--accent);
+}
+
+.nt-row > input {
+  flex: none;
+  margin-top: calc(var(--space-1) + 3px);
+}
+
+.nt-auto {
+  flex: none;
+  width: 13px;
+  margin-inline: 4px 3px; /* bằng ô đánh dấu của các dòng khác */
+}
+
+.nt-open {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--space-1) var(--space-2) var(--space-1) 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.nt-title {
+  overflow-wrap: anywhere;
+}
+
+.nt-badges,
+.nt-actions,
+.nt-from dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.nt-parts,
+.nt-from {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.nt-parts > div,
+.nt-from > div {
+  display: grid;
+  grid-template-columns: minmax(7em, max-content) minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.nt-parts dt,
+.nt-from dt {
+  color: var(--fg-muted);
+}
+
+.nt-parts dd,
+.nt-from dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.nt-form fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.nt-form fieldset legend {
+  float: inline-start;
+  padding: 0;
+  margin-inline-end: var(--space-2);
+}
+
+.nt-merged .sh-card p {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+@container main (max-width: 700px) {
+  .nt-panes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .nt-list {
+    padding-inline-end: 0;
+    border-inline-end: 0;
+  }
+}
+
+.nt-summary {
+  margin: 0;
+}
+
+.nt-summary span {
+  display: block;
+}
