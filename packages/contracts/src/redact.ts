@@ -1,6 +1,8 @@
-// Che secret trong văn bản tự do (02 §5): các mẫu khoá và thứ tự che. Cách thay chữ và ký tự định dạng ở `redact-spans.ts`, `redact-format.ts`.
+// Che secret trong văn bản tự do (02 §5): các mẫu khoá và thứ tự che. Cách thay chữ và ký tự định dạng ở `redact-spans.ts`, `redact-format.ts`;
+// khoá bị ngắt dòng ở `redact-split.ts`.
 import { hasFormat, stripFormat, withoutFormat } from './redact-format.ts';
 import { applySpans, type Pass, redactIgnoringFormat, type Span } from './redact-spans.ts';
+import { splitKeys, splitSafeCut } from './redact-split.ts';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Che secret (02 §5: "Message lỗi và mọi text ghi ra transcript PHẢI qua bộ che secret") — mang từ PoC errors.ts.
@@ -140,7 +142,7 @@ function* matches(re: RegExp, s: string, reach: number): Generator<RegExpExecArr
 }
 
 function tokenPass(s: string): readonly Span[] {
-  const found: [number, number][] = [];
+  const found = splitKeys(s);
   for (const re of SECRET_TOKEN_PATTERNS) for (const m of matches(re, s, re === JWT_PATTERN ? JWT_REACH : TOKEN_REACH)) found.push([m.index, m.index + m[0].length]);
   return maskAll(found);
 }
@@ -248,17 +250,18 @@ function wordCut(raw: string, cut: number): number {
   return i;
 }
 
-/** Lùi tới khi vừa ở ranh giới chữ vừa ngoài khối khoá riêng (mỗi vòng `cut` giảm nên luôn dừng). */
+/** Lùi tới khi vừa ở ranh giới chữ vừa ngoài khối khoá riêng và khoá bị ngắt dòng (mỗi vòng `cut` giảm nên luôn dừng). */
 function stableCut(raw: string): number {
+  const safeCut = (cut: number): number => splitSafeCut(raw, pemSafeCut(raw, cut), (at) => wordCut(raw, at));
   let cut = wordCut(raw, raw.length);
-  for (let safe = pemSafeCut(raw, cut); safe !== cut; safe = pemSafeCut(raw, cut)) cut = wordCut(raw, safe);
+  for (let safe = safeCut(cut); safe !== cut; safe = safeCut(cut)) cut = wordCut(raw, safe);
   return cut;
 }
 
 /**
  * Vị trí cắt ổn định của chữ thô `raw` (chưa che): phần `raw.slice(0, cut)` che xong sẽ là phần đầu của bản che của
  * mọi chuỗi bắt đầu bằng `raw`. Cắt ở đầu khoảng trắng cuối cùng (mẫu khoá không chứa khoảng trắng; mẫu `Bearer` và
- * `key: value` chỉ che phần sau khoảng trắng), không cắt trong khối khoá riêng. Phần giữ lại chờ thêm chữ. Tìm trên bản đã
+ * `key: value` chỉ che phần sau khoảng trắng), không cắt trong khối khoá riêng hay khoá bị ngắt dòng. Phần giữ lại chờ thêm chữ. Tìm trên bản đã
  * bỏ ký tự định dạng, như lúc che.
  */
 export function stableRedactCut(raw: string): number {
