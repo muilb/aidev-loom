@@ -60,6 +60,31 @@ Ví dụ bước phụ viết tóm tắt ở cuối:
 
 `ignore` chỉ dùng được ở bước `agent` không sửa file, không có `fail_when`, và không có bước sau nào dùng kết quả của nó. Dùng sai chỗ thì ô soạn báo ngay. Bạn bấm dừng thì session vẫn dừng. App bản cũ không hiểu `ignore`, nên cả nhóm nâng cấp app trước khi đưa vào repo.
 
+### Ghi lại điều đáng nhớ: `notes`
+
+Thêm một bước `agent` ở cuối, AI xem lại cả session và viết tối đa 3 ghi nhớ: cách làm tốt, hoặc điều đã hỏng và lần sau nên làm gì.
+
+```yaml
+  - id: ghi-nho
+    uses: agent
+    on_fail: ignore
+    with:
+      role: planner
+      profile: none
+      memory: off
+      summary: session
+      notes: true
+      prompt: "Ghi lại điều đáng nhớ cho lần sau. Không có gì thì trả danh sách rỗng."
+```
+
+- `summary: session` đưa cho AI bản tóm tắt do app dựng: các bước đã chạy, check, lỗi đã thấy, file đã đổi. Không có code.
+- App che khoá, bỏ khối code và tự ghi nguồn trước khi lưu. Ghi nhớ nằm ở máy này và không vào prompt của agent nào.
+- Session làm lại bước thì ghi nhớ mới thay ghi nhớ cũ, trừ cái bạn đã sửa.
+- Session thất bại trước khi tạo PR thì app tự ghi một dòng "dừng ở bước nào, vì sao", không gọi AI.
+- Bước khác tự viết `output_schema` có khoá `notes` đúng khuôn cũng được lưu.
+- Tắt cho cả project: `consolidate: off` trong `.aidev/memory.yaml`. Tắt cho cả nhóm: `memory_proposals: deny` trong phần `restrict` của `.aidev/project.yaml`. Khi tắt, bước có `notes: true` được bỏ qua và không tốn token.
+- Bản này mới lưu ghi nhớ. Màn để xem và chọn thành bài học sẽ có ở bản sau.
+
 - Bước soát theo luật của nhóm: [Tự viết bước soát](huong-dan-buoc-soat.md).
 - Vai trò có hướng dẫn riêng: [Viết vai trò riêng](huong-dan-vai-tro-rieng.md).
 - Có sẵn nhiều file workflow: [Nhập kit workflow](huong-dan-nhap-kit.md).
