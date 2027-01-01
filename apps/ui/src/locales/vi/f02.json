@@ -187,7 +187,7 @@
     "noProviders": "Không cho dùng provider nào",
     "minReadScope": "Agent chỉ đọc trong worktree",
     "allowUnscopedProviders": "Không dùng provider không giới hạn được phạm vi đọc",
-    "memoryProposals": "Không tạo đề xuất memory"
+    "memoryProposals": "Không ghi nhớ tạm"
   },
   "version": {
     "label": "Bản sẽ chạy: {{source}}",

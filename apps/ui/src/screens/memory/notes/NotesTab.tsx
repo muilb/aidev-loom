@@ -1,5 +1,5 @@
-// Tab "Ghi nhớ tạm" của màn Memory (F15 R38, R56; T-15-39): ghi nhớ của máy này theo trạng thái, và "Chọn bài học" khi không dùng trạm.
-// "Đưa lên trạm" (R37) làm ở T-17-100.
+// Tab "Ghi nhớ tạm" của màn Memory (F15 R37, R38, R56; T-15-39): ghi nhớ của máy này theo trạng thái, "Đưa lên trạm", và "Chọn bài học" không cần
+// trạm hay sprint.
 import { MEMORY_NOTE_STATES, type MemoryNote } from '@aidev/contracts';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -11,6 +11,7 @@ import { toApiError } from '../../../engine/transport.ts';
 import { useShell } from '../../../shell/context.tsx';
 import { MadeStep, type Made } from './MadeStep.tsx';
 import { PreviewStep } from './PreviewStep.tsx';
+import { StationLine } from './Station.tsx';
 import { useNoteCommands, useNotes } from './useNotes.ts';
 
 const NO_EDITS: LessonEdits = new Map();
@@ -32,23 +33,26 @@ function Actions({ note, commands, onDone }: { note: MemoryNote; commands: Retur
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const { sessionId } = note.source;
-  const move = async (to: 'drop' | 'restore') => {
+  const run = async (work: () => Promise<unknown>) => {
     setBusy(true);
     setError(null);
     try {
-      await commands[to](note.id);
-      onDone();
+      await work();
     } catch (err) {
-      setError(t('notes.actionFailed', { code: toApiError(err).code }));
+      const { code, reason } = toApiError(err);
+      setError(reason === 'no_open_sprint' ? t('notes.station.noOpenSprint') : t('notes.actionFailed', { code }));
+    } finally {
       setBusy(false);
     }
   };
+  const move = (to: 'drop' | 'restore') => run(async () => (await commands[to](note.id), onDone()));
   return (
     <>
       {note.state === 'open' && <button type="button" className="sh-btn" disabled={busy} onClick={() => void move('drop')}>{t('notes.drop')}</button>}
       {note.state === 'dropped' && <button type="button" className="sh-btn" disabled={busy} onClick={() => void move('restore')}>{t('notes.restore')}</button>}
       {sessionId !== null && <button type="button" className="sh-btn" onClick={() => navigate('sessions', sessionId)}>{t('notes.openSession')}</button>}
       {error !== null && <span className="mm-error" role="alert">{error}</span>}
+      <StationLine note={note} busy={busy} onSend={() => void run(() => commands.toStation(note.id, note.rev))} />
     </>
   );
 }

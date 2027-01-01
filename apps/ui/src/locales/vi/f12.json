@@ -501,7 +501,7 @@
         "providers": "Provider",
         "minReadScope": "Phạm vi đọc",
         "allowUnscopedProviders": "Provider không ép được phạm vi đọc",
-        "memoryProposals": "Đề xuất memory"
+        "memoryProposals": "Ghi nhớ tạm"
       },
       "value": {
         "requires": "Cần {{range}}.",
@@ -510,7 +510,7 @@
         "noProvider": "Không provider nào được dùng: hai bản khai hai danh sách không có provider chung.",
         "minReadScope": "Chỉ trong worktree; không đặt rộng hơn được.",
         "allowUnscopedProviders": "Không cho dùng.",
-        "memoryProposals": "Không đề xuất memory từ session; vẫn đọc memory đã có."
+        "memoryProposals": "App không ghi nhớ từ session; vẫn đọc memory đã có."
       }
     },
     "memory": {
@@ -521,7 +521,7 @@
       "strategy": "Chiến lược",
       "holdout": "Holdout",
       "wiki": "Nguồn wiki",
-      "consolidator": "Consolidator",
+      "consolidator": "Ghi nhớ tạm",
       "phase3": "Có ở Phase 3.",
       "coreFiles": "Kích thước CLAUDE.md / AGENTS.md",
       "coreFilesHint": "File lõi nên dưới 8 KB; dài hơn thì nên chuyển bớt sang kho memory (.aidev/memory/).",
@@ -531,7 +531,7 @@
       "costHint": "Số trên máy này. Phần \"ước lượng\" đếm bằng bộ đếm cục bộ, không phải số provider tính.",
       "inject": "Khối memory chèn vào bước",
       "read": "Agent đọc file memory",
-      "consolidate": "Consolidator",
+      "consolidate": "Ghi nhớ tạm",
       "decisions": "Gọi Jev (memory.*)",
       "tokens": "{{n}} token",
       "tokensEst": "{{n}} token (ước lượng)",
@@ -549,9 +549,7 @@
       "off": "Tắt",
       "active": "Chiến lược active",
       "shadow": "shadow:",
-      "consolidateOff": "tắt (off)",
-      "consolidatorPhase3": "Consolidator có ở Phase 3; giá trị được lưu để dùng khi đó.",
-      "consolidatorTeamOff": "Consolidator không chạy dù cấu hình đặt gì.",
+      "consolidatorTeamOff": "Ghi nhớ tạm không chạy dù cấu hình đặt gì.",
       "holdoutInput": "Holdout (%)",
       "holdoutNotNumber": "Nhập số nguyên từ 0 đến 100.",
       "holdoutWarn": "{{n}} % session sẽ chạy không có memory.",
@@ -567,7 +565,8 @@
       "coreFileTooLarge": "{{n}} byte, lớn hơn 8 KB",
       "configUnsupported": "Engine chưa trả cấu hình memory.",
       "configNotFound": "Không tìm thấy project.",
-      "configNoCommit": "Chưa có commit cấu hình của project trên máy này."
+      "configNoCommit": "Chưa có commit cấu hình của project trên máy này.",
+      "consolidatorHint": "Bật thì agent ghi lại điều rút ra sau mỗi session, khi workflow có bước ghi nhớ. Xem và chọn ở màn Memory. Tắt thì app không ghi và không tốn token cho việc này."
     },
     "largeRepo": {
       "sparseTitle": "Checkout một phần",

@@ -1,5 +1,5 @@
 // Ghi nhớ tạm của máy này qua Engine API (F15 §6, R56): đọc theo trạng thái, sửa, bỏ, lấy lại. Không có event riêng cho ghi nhớ: đọc lại khi mở
-// tab và khi có session đổi, vì bước ghi nhớ chạy trong session.
+// tab, khi có session đổi (bước ghi nhớ chạy trong session) và khi phần nối trạm đổi (ghi nhớ vừa lên trạm).
 import { MEMORY_NOTE_LIMITS, type MemoryNote } from '@aidev/contracts';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
@@ -7,10 +7,26 @@ import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { reread } from '../../../engine/reread.ts';
 import { whileOpen, whileOpenPages } from '../../../engine/while-open.ts';
 
+/** Session đang chạy báo đổi liên tục; gộp lại rồi mới đọc. */
+export const NOTES_REREAD_MS = 1000;
+
 export function useNotes(projectId: string, state: MemoryNote['state']) {
   const engine = useEngine();
   const qc = useQueryClient();
-  useEffect(() => engine.subscribe('sessions', () => void reread(qc, ['memory.notes', projectId])), [engine, qc, projectId]);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const soon = () => {
+      timer ??= setTimeout(() => {
+        timer = undefined;
+        void reread(qc, ['memory.notes', projectId]);
+      }, NOTES_REREAD_MS);
+    };
+    const offs = [engine.subscribe('sessions', soon), engine.subscribe('board', soon)];
+    return () => {
+      clearTimeout(timer);
+      for (const off of offs) off();
+    };
+  }, [engine, qc, projectId]);
   return useInfiniteQuery({
     queryKey: ['memory.notes', projectId, state],
     initialPageParam: null as string | null,
@@ -44,6 +60,7 @@ export function useNoteCommands(projectId: string) {
     save: (noteId: string, content: MemoryNote['content'], rev: number, lesson?: MemoryNote['lesson']) =>
       run(() => engine.call('memory.note.save', { projectId, noteId, rev, content, ...(lesson === undefined ? {} : { lesson }) })),
     drop: (noteId: string) => run(() => engine.call('memory.note.drop', { projectId, noteId })),
+    toStation: (noteId: string, rev: number) => run(() => engine.call('memory.note.toStation', { projectId, noteId, rev })),
     restore: (noteId: string) => run(() => engine.call('memory.note.restore', { projectId, noteId })),
   };
 }
