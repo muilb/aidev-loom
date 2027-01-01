@@ -227,7 +227,7 @@ Tên cột, tên lệnh và schema chính thức chốt ở `plan.md` và `contr
 | `projects`, `sprints` | Ký hiệu, tên, địa chỉ repo đã bỏ thông tin đăng nhập; mục tiêu, ngày bắt đầu và kết thúc |
 | `cards` | Số việc, tiêu đề, yêu cầu, điều kiện xong, workflow (mặc định `implement`), cỡ, người phụ trách, cách làm (agent / tự làm), thứ tự, trạng thái, cờ bị chặn, số bản |
 | `claims` | Thẻ, máy đang giữ, mã giữ, bước hiện tại, lần báo cuối, nhánh, commit, link PR, kết quả check (đạt / trượt) |
-| `notes` | Ghi nhớ tạm (R50): loại, tiêu đề, chuyện gì, vì sao, lần sau làm gì, đường dẫn trong repo, tag; thẻ, sprint, commit, link PR; người và máy gửi; ai muốn giữ; đã chọn hay bỏ; tên file, loại và tóm tắt đã sửa lúc xem trước; link PR bài học. Không có khối code, prompt, hội thoại, finding hay lý do lúc duyệt; chữ thường có thể nhắc tên hàm hay tên file (F15 R36, R37) |
+| `notes` | Ghi nhớ tạm (R50): loại, tiêu đề, chuyện gì, vì sao, lần sau làm gì, đường dẫn trong repo, tag; thẻ, sprint, commit, link PR; người và máy gửi; ai muốn giữ; đã chọn hay bỏ; tên file, loại, tóm tắt và nguồn (link PR hoặc đường dẫn trong repo) đã sửa lúc xem trước; link PR bài học. Không có khối code, prompt, hội thoại, finding hay lý do lúc duyệt; chữ thường có thể nhắc tên hàm hay tên file (F15 R36, R37) |
 | `comments`, `changes` | Bình luận; lịch sử có số thứ tự tăng dần, có dấu lần nào thêm điều kiện xong do AI đề xuất (R49) |
 
 **Ở app** (`aidev.db`, 02 §10.1): `board_link` (thẻ nối với session nào), `board_accept` (đã nhận nội dung nào), `board_outbox` (hàng chờ gửi), `board_cache` (bản sao để xem; tải lại được, không phải nguồn sự thật), `board_plan` (kế hoạch đang soạn và mã của lần đưa đi, R37, R41).

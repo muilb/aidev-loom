@@ -49,6 +49,7 @@ const LEVEL2: [RegExp, string][] = [
   [/^packages\/guard\//, 'guard (tách từ kernel, ADR-038)'],
   [/^packages\/services\/(?!(?:session-)?views\/)/, 'services/* (trừ views và session-views, ADR-013 §5, ADR-035)'],
   [/^packages\/services\/session-views\/src\/git-config-failure\.ts$/, 'session-views: chọn trường được che (ADR-035)'],
+  [/^packages\/services\/session-views\/src\/summary\.ts$/, 'session-views: dữ liệu vào prompt của bước agent (F06 R21)'],
   [/^apps\/station\//, 'apps/station (ADR-019 §2)'],
   [/^packages\/station-board\//, 'station-board (ADR-025)'],
   [/^packages\/adapters\/(isolation|process)\//, 'adapters/isolation|process'],

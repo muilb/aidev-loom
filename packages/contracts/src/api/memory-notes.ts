@@ -43,8 +43,8 @@ const LessonsPreviewInputSchema = z.strictObject({
   return new Set(ids).size === ids.length;
 }, { message: 'duplicate_note', path: ['lessons'] });
 
-/** Vì sao một bài học chưa vào bản xem trước: thiếu ô, thân quá 2 KB (`bytes`: cỡ hiện tại), mục đích không còn trong kho. */
-export const MEMORY_LESSON_PROBLEMS = ['missing_what', 'missing_why', 'missing_next', 'missing_summary', 'body_too_large', 'target_missing', 'id_taken'] as const;
+/** Vì sao một bài học chưa vào bản xem trước: thiếu ô, chưa có nguồn nào, nguồn gõ thêm không phải link PR hay đường dẫn trong repo, thân quá 2 KB (`bytes`: cỡ hiện tại), mục đích không còn trong kho. */
+export const MEMORY_LESSON_PROBLEMS = ['missing_what', 'missing_why', 'missing_next', 'missing_summary', 'missing_source', 'bad_source', 'body_too_large', 'target_missing', 'id_taken'] as const;
 
 /**
  * Bản xem trước (R39): đúng chữ sẽ ghi vào từng file, kể cả trang mục lục (`noteIds` rỗng). `batchId` null = không bài học nào dựng được.

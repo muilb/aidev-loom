@@ -49,7 +49,7 @@ const SENT: Record<keyof typeof STATION_COMMANDS, string[]> = {
 const CONTENT = ['content', ...['next', 'outcome', 'paths', 'tags', 'title', 'what', 'why'].map((f) => `content.${f}`)];
 const SENT_NOTES: Record<keyof typeof STATION_NOTE_COMMANDS, string[]> = {
   'note.add': ['noteId', 'sprintId', 'cardId', 'origin', 'commit', 'prUrl', 'stop', 'stop.stepId', 'stop.reason', 'stop.loops', ...CONTENT],
-  'note.save': ['noteId', 'expectedRev', 'lesson', 'lesson.id', 'lesson.type', 'lesson.summary', 'lesson.target', 'lesson.target.action', 'lesson.target.id', ...CONTENT],
+  'note.save': ['noteId', 'expectedRev', 'lesson', 'lesson.id', 'lesson.type', 'lesson.summary', 'lesson.source', 'lesson.target', 'lesson.target.action', 'lesson.target.id', ...CONTENT],
   'note.want': ['noteId', 'want'],
   'notes.decide': ['sprintId', 'chosen', 'chosen.noteId', 'chosen.rev', 'chosen.merged', 'chosen.merged.noteId', 'chosen.merged.rev', 'dropped', 'dropped.noteId', 'dropped.rev'],
   'lessons.begin': ['noteIds'],

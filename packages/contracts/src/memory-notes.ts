@@ -57,6 +57,8 @@ export const MemoryLessonEditSchema = z.strictObject({
   type: MemoryEntryTypeSchema.exclude(['moc']).optional(),
   summary: z.string().trim().min(1).max(MEMORY_ENTRY_LIMITS.summaryChars).regex(/^[^\r\n]*$/, 'single_line').optional(),
   target: z.strictObject({ action: z.enum(['update', 'supersede', 'deprecate']), id: MemoryEntryIdSchema }).optional(),
+  /** Nguồn người chốt thêm: link PR hoặc đường dẫn trong repo. Chỉ là chữ, app không mở và không tải. */
+  source: z.string().trim().min(1).max(500).regex(/^[^\r\n]*$/, 'single_line').optional(),
 });
 export type MemoryLessonEdit = z.infer<typeof MemoryLessonEditSchema>;
 
