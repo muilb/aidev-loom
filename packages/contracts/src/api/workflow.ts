@@ -49,7 +49,7 @@ export type WorkflowSummary = z.infer<typeof WorkflowSummarySchema>;
 /**
  * File workflow của người dùng hoặc project bị bỏ qua khi nạp (F05 R1, 02 §3.9b): `invalid` = YAML hoặc schema sai, `unsupported_major` =
  * major app chưa hỗ trợ, `duplicate_id` = trùng `id` với file khác cùng nguồn, `too_large` = quá 02 §3.8 quy tắc 7,
- * `yml_extension` = file của project đuôi `.yml` (project chỉ nạp `.yaml`), `over_limit` = nằm ngoài `WORKFLOW_LIST_MAX` workflow đầu.
+ * `yml_extension` = file `.yml` của project có file `.yaml` cùng tên, app dùng file `.yaml` (F05 R3), `over_limit` = nằm ngoài `WORKFLOW_LIST_MAX` workflow đầu.
  * `major`: major file khai, chỉ có (và luôn có) với `unsupported_major`, để UI tự dựng câu "cần aidev hỗ trợ
  * workflow@<major>" theo ngôn ngữ của app. `message`: câu lý do ngắn của engine, một ngôn ngữ, dùng làm chi tiết. `file` và
  * `message` có chữ của repo: UI hiện như dữ liệu, không như markup.

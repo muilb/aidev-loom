@@ -1,4 +1,4 @@
-// Nguồn workflow của project (F05 R3, 02 §3.9; T-05-02): `.aidev/workflows/*.yaml` ở commit cấu hình (adapter-git
+// Nguồn workflow của project (F05 R3, 02 §3.9; T-05-02): `.aidev/workflows/*.yaml`, `*.yml` ở commit cấu hình (adapter-git
 // `readConfigTree`, không đọc working tree, không fetch) + parse YAML, đưa object cho `service-workflow-catalog`. Danh mục nhiều
 // nguồn của engine dựng ở đây, một bản cho cả `workflow.*` lẫn session (T-05-12): bản xem trước là bản sẽ chạy.
 import { AIDEV_DIR, commitOf, MAX_CONFIG_BYTES, readConfigTree } from '@aidev/adapter-git';
@@ -32,7 +32,7 @@ export function projectWorkflowSource({ git, db }: { git: EngineGit; db: Db }): 
         files: parsed.filter((p) => 'data' in p),
         skipped: [
           ...tooLarge.map((file) => ({ file, reason: 'too_large' as const, message: `File lớn hơn ${MAX_CONFIG_BYTES / 1024} KB` })),
-          ...yml.map(({ path: file }) => ({ file, reason: 'yml_extension' as const, message: 'Đuôi .yml không được nạp, đổi thành .yaml' })),
+          ...yml.map(({ path: file }) => ({ file, reason: 'yml_extension' as const, message: 'Có file .yaml cùng tên, app dùng file .yaml' })),
           ...parsed.filter((p) => 'reason' in p),
           ...overLimitSkips(over),
         ],
