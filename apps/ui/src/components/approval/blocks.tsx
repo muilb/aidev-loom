@@ -125,6 +125,11 @@ export function ReviewBlocks({ sessionId, approvalId, payload, onOpen, findings 
       )}
       {findings === true && has('checks') && <FindingsBox sessionId={sessionId} cardId={approvalId} />}
       {payload.scopeDrift && <JevLine p={payload.scopeDrift.probability} />}
+      {payload.scopeDiffLateMs !== undefined && (
+        <p className="ap-line ap-jev">
+          {t('card.jev')} {t('card.jevLate', { seconds: payload.scopeDiffLateMs / 1000 })}
+        </p>
+      )}
       {payload.baseStatus && <BaseLine base={payload.baseStatus} />}
       {onOpen && (has('plan') || has('diff') || has('checks')) && (
         <p className="ap-actions">

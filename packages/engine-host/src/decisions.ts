@@ -44,6 +44,8 @@ export interface DecisionsWiring {
    * để có bản ghi, và lần hỏi đó chắc chắn không gửi gì, kể cả khi người dùng vừa bật Jev, thêm lượt hay thêm khoá (T-08-38).
    */
   willAnswer(at: StepGatewayAt): Promise<boolean>;
+  /** Câu trả lời của Jev có lên màn hình không: Jev đang bật và không ở chế độ chỉ ghi lại. */
+  showsHint(at: StepGatewayAt): Promise<boolean>;
   register: HandlerRegistrar;
   /** Jev cho lần hỏi không có session (`workflow.suggest`, F14 R12). */
   suggest: SuggestJev;
@@ -105,6 +107,12 @@ export function createDecisions(d: DecisionsDeps): DecisionsWiring {
       const why = !(await decisionsOn(ports, at)) ? 'disabled' : answeredBefore(services, at) ? null : !decisionsLeft(services, at.sessionId) ? 'budget' : hasKey() ? null : 'no_key';
       held.set(at, why);
       return why === null;
+    },
+    async showsHint(at) {
+      const { projectId } = at;
+      if (projectId === null) return false;
+      const { project } = await ports.settings({ ...at, projectId });
+      return project.mode === 'on' && !project.shadow;
     },
     register: (router) => registerDecisionsHandlers(router, {
       now: services.now, settings, provider, signal: closing.signal, readState: (at) => readDecisionState(aidevHome, at),

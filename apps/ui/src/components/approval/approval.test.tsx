@@ -78,6 +78,13 @@ describe('Thẻ duyệt: nội dung (F09 §5)', () => {
     await waitFor(() => expect(new Set(engine.calls.map((c) => c.name))).toEqual(new Set(['session.diff', 'session.steps', 'session.checks', 'session.findings'])));
   });
 
+  it.each([['vi', 'Jev: Không có gợi ý phạm vi: đọc thay đổi quá 5 giây'], ['ja', 'Jev: 範囲のヒントなし：変更の読み取りが 5 秒を超えました']] as const)('T-09-20 (%s): đọc thay đổi quá hạn → dòng Jev nói vì sao không có gợi ý, các nút vẫn bấm được', (lng, text) => {
+    const { card } = setup({ payload: fakeReviewPayload({ scopeDiffLateMs: 5000 }) }, { lng });
+    expect(card.querySelector('.ap-jev')?.textContent).toBe(text);
+    const buttons = within(card).getAllByRole<HTMLButtonElement>('button', { name: /\((A|C|R)\)$/ });
+    expect(buttons.map((b) => b.disabled)).toEqual([false, false, false]);
+  });
+
   it('AC-09-12 (UI): base tiến 2 commit, xung đột a.ts → dòng base kèm a.ts; các nút không đổi', () => {
     const { card } = setup({ payload: fakeReviewPayload({ baseStatus: { aheadBy: 2, conflicts: ['a.ts'] } }) });
     expect(within(card).getByText('Base đã tiến 2 commit · xung đột: a.ts')).toBeTruthy();

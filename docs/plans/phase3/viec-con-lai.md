@@ -41,6 +41,7 @@ Mỗi task một PR. T-15-31 (#1251) và T-15-34 (#1258) đã vào `int`. Thứ 
 |---|---|---|---|
 | T-14-19 (#1289, đang review): Jev tắt thì không đọc diff | Thẻ duyệt hiện sớm hơn, tới 5 giây trên máy chậm | 2 | nhỏ |
 | T-08-38: bớt lệnh git của một lần đọc diff; Jev hết lượt hay chưa có khoá thì không đọc. Đang làm, gộp sau đợt năm | Máy chậm ít mất gợi ý phạm vi hơn | 2 | nhỏ |
+| T-09-20: thẻ duyệt nói khi đọc thay đổi quá hạn (Owner đồng ý 2027-01-02, đang review) | Biết vì sao thẻ không có gợi ý phạm vi, thay vì chỉ log có ghi | 2 | nhỏ |
 
 ## 2. Chờ Owner quyết
 
@@ -48,7 +49,6 @@ Mỗi task một PR. T-15-31 (#1251) và T-15-34 (#1258) đã vào `int`. Thứ 
 |---|---|---|---|
 | Hai điểm hỏi Jev về memory ngoài phần ghi nhớ: `memory.relevant`, `memory.still_valid`, và ngân sách riêng của nhóm này (AC-14-17, AC-14-19, AC-15-13) | Chưa có dòng việc và chưa có test. Ba gợi ý ở màn chọn bài học (`memory.worth_keeping`, `memory.same`, `memory.conflicts`; AC-14-18, AC-15-14, AC-15-36) cũng chưa nối, chờ đo ngưỡng. Làm nốt ở Phase 3, hay dời? | 2 | vừa |
 | T-06-51: mỗi bước dùng `agent` của chính nó | Có cho hai bước cùng vai trò dùng hai agent khác nhau không? Phải sửa 02 §3.8 và §7.2 | 2 | lớn |
-| T-09-20: thẻ duyệt nói khi không kịp đọc diff | Jev bật mà máy chậm thì mất gợi ý phạm vi, chỉ log có ghi. Có thêm một dòng trên thẻ không? | 2 | nhỏ |
 | T-08-15: trần số dòng đổi với file nhị phân | Ảnh từ khoảng 500 KB có thể vượt trần và cần người duyệt. Giữ như đã chọn, hay cho file nhị phân một trần riêng? | 2 | nhỏ |
 | T-16-57: rút gọn bản build của app và trạm (#921) | PR giữ nháp tới hết sprint. Gộp được chưa? | 2 | nhỏ |
 | Nhãn nhiều thứ tiếng cho tham số và tiêu đề trong file workflow yml (chưa có mã việc) | Nhãn "Ghi nhớ tạm sau khi xong" của `implement` chỉ có tiếng Việt, app tiếng Nhật cũng hiện như vậy. Chờ xếp | 2 | vừa |

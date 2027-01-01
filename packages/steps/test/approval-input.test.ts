@@ -7,7 +7,7 @@ import {
 import type { SessionWorkspace, StepContext } from '@aidev/kernel';
 import { describe, expect, it } from 'vitest';
 import { NO_GATEWAYS } from './helpers/gateways.ts';
-import { approvalKindOf, approvalStep, BUILTIN_STEP_TYPES, inputStep } from '../src/index.ts';
+import { approvalKindOf, approvalStep, BUILTIN_STEP_TYPES, inputStep, type ScopeDiffPort } from '../src/index.ts';
 
 const HEAD = 'c'.repeat(40);
 const DEC = '01JFDEC0000000000000000001';
@@ -24,7 +24,7 @@ interface Opts {
   baseStatus?: () => Promise<unknown>;
   ask?: (req: DecisionAsk) => Promise<DecisionOutcome>;
   /** null = engine chưa nối cổng đọc diff. */
-  diff?: (() => Promise<string | null>) | null;
+  diff?: (() => ReturnType<ScopeDiffPort>) | null;
 }
 
 function setup<C>(config: C, o: Opts = {}) {
@@ -172,6 +172,14 @@ describe('steps/approval (T-09-06)', () => {
       expect(calls.ask).toEqual([]);
       expect(calls.approval).toMatchObject([{ kind: 'changes', payload: { scopeDrift: null } }]);
     }
+  });
+
+  it('T-09-20: đọc diff quá hạn → không hỏi Jev, payload có hạn đã quá, bước vẫn chờ', async () => {
+    const { c, calls } = setup(approval({ show: ['diff'] }), { diff: () => Promise.resolve({ lateMs: 5000 }) });
+    expect(await approvalStep.run(c)).toEqual(WAIT('approval'));
+    expect(calls.ask).toEqual([]);
+    expect(calls.approval).toMatchObject([{ kind: 'changes', payload: { scopeDrift: null, scopeDiffLateMs: 5000 } }]);
+    assertPayload(calls.approval[0]);
   });
 
   it('contract: huỷ trước khi gửi → failed interrupted, không tạo approval; worktree lỗi → workspace_error', async () => {

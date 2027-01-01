@@ -15,6 +15,7 @@ import { CHECKS_YAML, type ConfigGitPort, parseChecks } from '@aidev/service-con
 import { createProjectStore } from '@aidev/service-project';
 import type { ScopeDiffPort } from '@aidev/steps';
 import { exclusiveWaits } from './check-waits.ts';
+import type { DecisionsWiring } from './decisions.ts';
 import { policyPort } from './policy.ts';
 import { openFindings, reviewGateway } from './review-source.ts';
 import { scopeDiffPort } from './scope-diff.ts';
@@ -34,8 +35,8 @@ export interface ChecksWiringDeps {
   /** Mặc định `createProcessRunner()` (cmd.exe theo ADR-006, Job Object). */
   processRunner?: ProcessRunner;
   cacheMax?: number;
-  /** Câu trả lời của Jev ở step run này có dùng được không; `false` → bước duyệt không đọc diff. Vắng = coi như có. */
-  jevWillAnswer?: (at: StepGatewayAt) => Promise<boolean>;
+  /** Câu trả lời của Jev ở step run này có dùng được không (`false` → bước duyệt không đọc diff; vắng = coi như có), và có lên thẻ không. */
+  jev?: Pick<DecisionsWiring, 'willAnswer' | 'showsHint'>;
   /** Nhật ký của engine; vắng = không ghi. */
   onError?: ((err: unknown) => void) | undefined;
   /** Dòng session (`project_id`, `workspace_json`, `workspace_pin_json`); mặc định đọc bảng `sessions`. Test thay. */
@@ -208,7 +209,7 @@ export function checksWiring(d: ChecksWiringDeps): ChecksWiring {
           const inner = g.checks as ChecksRunner;
           const checks: CheckGateway & { scopeDiff?: ScopeDiffPort } = {
             run: (req, signal) => inner.run(req, signal), prepare: (names) => prepare(at.sessionId, names),
-            ...(d.git ? { policy: policyPort(d.services.db, d.git, at.sessionId), scopeDiff: scopeDiffPort(d.services.db, d.git, at.sessionId, { onError: d.onError, willAnswer: () => d.jevWillAnswer?.(at) ?? true }) } : {}), // T-08-08, T-14-10
+            ...(d.git ? { policy: policyPort(d.services.db, d.git, at.sessionId), scopeDiff: scopeDiffPort(d.services.db, d.git, at.sessionId, { onError: d.onError, willAnswer: () => d.jev?.willAnswer(at) ?? true, showsHint: () => d.jev?.showsHint(at) ?? false }) } : {}), // T-08-08, T-14-10
           };
           return { ...g, checks, review: d.git ? reviewGateway(d.services.db, d.git, at) : { ...g.review, open: openFindings(d.services.db, at) } }; // T-07-09
         },
