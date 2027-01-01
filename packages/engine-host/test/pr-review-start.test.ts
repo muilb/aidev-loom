@@ -6,6 +6,7 @@ import path from 'node:path';
 import { type AgentRunInput, composePrReview, REDACTED, type PrReviewDraft, prReviewHashInput, type ProcessResult } from '@aidev/contracts';
 import { afterEach, expect, it } from 'vitest';
 import { echoScript } from '../src/index.ts';
+import { worktreeStatus } from './helpers.ts';
 import { boot, commit, DIR, FIX, git } from './project-engine.ts';
 
 const T = { timeout: 90_000 };
@@ -190,7 +191,7 @@ it('AC-10-53, AC-10-63 (T-10-62): chạy trọn `review-pr` có sẵn, chuỗi c
   expect(t.prompts.join('\n')).toContain('Tính lại tổng giỏ hàng.');
   const tree = path.join(t.home, 'worktrees', id);
   expect(git(tree, 'rev-parse', 'HEAD')).toBe(t.pr.headRefOid);
-  expect(git(tree, 'status', '--porcelain')).toBe('');
+  expect(worktreeStatus(tree)).toBe('');
   expect(git(t.repo, 'ls-remote', t.bare)).toBe(refs);
   expect(ghRefused).toEqual([]);
 
