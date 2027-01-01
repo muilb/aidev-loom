@@ -196,7 +196,7 @@ export function looksLikeSource(text: string): boolean {
   const s = text.trim();
   if (/^https:\/\//i.test(s)) return PrUrlInputSchema.safeParse(s).success && prNumber(s) !== null;
   const doc = s.replaceAll('\\', '/').replace(/\/$/, '');
-  return doc !== '' && doc.length <= 500 && !/^\/|^[a-z][a-z0-9+.-]*:|[\p{Cc}\p{Cf}]/iu.test(doc) && !doc.split('/').some((p) => p === '' || p === '.' || p === '..');
+  return doc !== '' && doc.length <= 500 && !/^[/~]|^\.aidev(?:\/|$)|^[a-z][a-z0-9+.-]*:|[\p{Cc}\p{Cf}]/iu.test(doc) && !doc.split('/').some((p) => p === '' || p === '.' || p === '..');
 }
 
 /** Đổi cách ghi. Cập nhật và đánh dấu bỏ thì file là file của mục cũ, nên bỏ tên file đang gõ: ô đó ẩn đi, tên sai còn lại sẽ chặn mọi sửa đổi sau. */

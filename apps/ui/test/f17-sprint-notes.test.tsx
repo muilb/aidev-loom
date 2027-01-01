@@ -211,6 +211,18 @@ it('NFR-09: "Thêm ghi nhớ" → con trỏ vào ô Tiêu đề; Huỷ → về 
   await waitFor(() => expect(document.activeElement).toBe(added));
 });
 
+it('R51, F15 R36: đường dẫn ra ngoài repo → báo ở ô "Áp dụng cho", chưa gửi lên trạm, chữ còn nguyên', async () => {
+  const { user } = await openNotes({ notes: [one()] });
+  await user.click(button(/Sửa ở server trước/));
+  await user.click(button('Sửa'));
+  await user.type(field('Áp dụng cho'), '../ngoai');
+  await user.click(button('Lưu'));
+  expect(await screen.findByText(/^Có đường dẫn không dùng được/)).toBeTruthy();
+  expect(field('Áp dụng cho').value).toContain('../ngoai');
+  await user.click(button('Huỷ'));
+  expect(screen.queryByText(/ngoai/)).toBeNull();
+});
+
 it('lỗi "Muốn giữ" chỉ hiện ở đúng ghi nhớ gửi hỏng', async () => {
   const { user, engine } = await openNotes({ notes: [one(), fakeStationNote(2)] });
   engine.handle('board.note.want', () => { throw new Error('hỏng'); });

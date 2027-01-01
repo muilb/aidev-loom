@@ -211,7 +211,7 @@
     "source": {
       "label": "Nguồn",
       "hint": "Bài học cần có nguồn: link PR hoặc đường dẫn trong repo. App chỉ lưu chữ, không mở link.",
-      "addHint": "Không cần nếu đã ghi \"Áp dụng cho\". Để trống cả hai thì chưa tạo được PR bài học. Nhận link PR hoặc đường dẫn trong repo. App chỉ lưu chữ, không mở link.",
+      "addHint": "Không cần nếu \"Áp dụng cho\" đã có một file hoặc thư mục trong repo. Không có cả hai thì chưa tạo được PR bài học. Nhận link PR hoặc đường dẫn trong repo. App chỉ lưu chữ, không mở link.",
       "example": "https://…/pull/812 hoặc docs/auth.md",
       "bad": "Cần link PR bắt đầu bằng https, hoặc đường dẫn trong repo."
     },

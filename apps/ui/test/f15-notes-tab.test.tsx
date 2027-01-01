@@ -305,6 +305,18 @@ it('T-15-43: "Áp dụng cho" mỗi dòng một đường dẫn; đường dẫn
   expect(screen.queryByLabelText('Nguồn')).toBeNull();
 });
 
+it('T-15-43: engine không nhận nguồn lúc lưu → báo ngay dưới ô "Nguồn", chữ còn nguyên; gõ lại thì hết báo', async () => {
+  const t = await open({ notes: [] }, { 'memory.note.save': () => { throw new ApiFailure(apiError('validation_failed', 'x', { fieldErrors: { source: 'bad_source' } })); } });
+  await t.user.click(button('Thêm ghi nhớ'));
+  await t.user.type(field('Tiêu đề'), 'Một');
+  await t.user.type(field('Nguồn'), 'docs/a.md');
+  await t.user.click(button('Lưu'));
+  await waitFor(() => expect(field('Nguồn').getAttribute('aria-invalid')).toBe('true'));
+  expect([screen.queryByRole('alert'), field('Nguồn').value, field('Áp dụng cho').getAttribute('aria-invalid')]).toEqual([null, 'docs/a.md', 'false']);
+  await t.user.type(field('Nguồn'), 'x');
+  expect(field('Nguồn').getAttribute('aria-invalid')).toBe('false');
+});
+
 it('T-15-43: quá 20 đường dẫn thì báo và chưa cho lưu; sửa ghi nhớ đã có thì thấy đúng đường dẫn của nó', async () => {
   const t = await open({ notes: [note(1, { content: { paths: Array.from({ length: 20 }, (_, i) => `src/${i}.ts`) } })] });
   await t.user.click(await t.row('Bài 1'));
@@ -324,9 +336,12 @@ it('T-15-43: không có nguồn vẫn lưu được; Huỷ thì bỏ; mở ghi n
   expect(screen.queryByLabelText('Nguồn')).toBeNull();
   await t.user.click(button('Thêm ghi nhớ'));
   expect(field('Tiêu đề').value).toBe('Gõ dở');
+  await t.user.click(button('Thêm ghi nhớ')); // đang mở sẵn: con trỏ vẫn vào ô đầu
+  expect(document.activeElement).toBe(field('Tiêu đề'));
   await t.user.click(button('Huỷ'));
-  await t.user.click(button('Thêm ghi nhớ'));
-  expect(field('Tiêu đề').value).toBe('');
+  expect(document.activeElement).toBe(button('Thêm ghi nhớ')); // NFR-09
+  await t.user.keyboard('{Enter}');
+  expect([field('Tiêu đề').value, document.activeElement]).toEqual(['', field('Tiêu đề')]);
   await t.user.type(field('Tiêu đề'), 'Không nguồn');
   await t.user.click(button('Lưu'));
   await screen.findByRole('article', { name: 'Không nguồn' });
