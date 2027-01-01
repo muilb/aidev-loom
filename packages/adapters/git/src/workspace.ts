@@ -19,7 +19,8 @@ import { pushContinued, type PushContinuedRequest } from './pr-continue.ts';
 import { type PrHeadRequest, type PrHeadResult, dropPrHeads, fetchPrHead } from './pr-head.ts';
 import { type PrWatchRequest, type PrWatchResult, watchPr } from './pr-watch.ts';
 import { readOnce } from './ref-view.ts';
-import { pushChecked, type PushCtx } from './push.ts';
+import { pushChecked, pushCommit, type PushCommitRequest, type PushCtx } from './push.ts';
+import { type TreeCommitRequest, commitFiles, createBranchAt } from './tree-commit.ts';
 import { assertCommitSafe, cleanTree, worktreeGitDir, type CleanTreeRequest } from './clean.ts';
 import { deleteRemoteBranches, listRemoteBranches, removeWorktree } from './cleanup.ts';
 import { captureGitConfig, enforceGitConfig, type CaptureGitConfigOptions, type EnforceGitConfigRequest, type GitConfigEnforceResult, type GitConfigSnapshot } from './config-guard.ts';
@@ -79,11 +80,24 @@ export interface GitWorkspace
   commitAll(req: { worktree: string; message: string; gitDir?: string; signal?: AbortSignalLike }): Promise<{ sha: string | null }>;
   /** Như contract, kèm `gitDir`; kiểm trước và sau `add -A` như `commitAll`. */
   commit(req: SessionCommitRequest): Promise<{ sha: string | null }>;
+  /** Commit dựng thẳng trong kho git, không qua worktree (F15 R39); chưa branch nào trỏ tới. */
+  commitFiles(req: TreeCommitRequest): Promise<string>;
+  /** Branch mới ở đúng commit `sha`; đã có branch cùng tên → lỗi. */
+  createBranchAt(req: { repo: string; branch: string; sha: string; signal?: AbortSignalLike | undefined }): Promise<void>;
+  pushCommit(req: PushCommitRequest): Promise<void>;
   /** Chụp khoá cấu hình git nguy hiểm ngay trước mỗi bước agent (xem `config-guard.ts`). */
   captureConfig(req: CaptureGitConfigOptions): Promise<GitConfigSnapshot>;
   /** Sau mỗi bước agent: `commondir` sai hay khoá nguy hiểm bị đổi → khôi phục (config repo), trả từng thay đổi (rỗng = không đổi). */
   enforceConfig(req: EnforceGitConfigRequest): Promise<GitConfigEnforceResult>;
 }
+
+/** Đẩy đúng commit đã kiểm, và commit dựng thẳng trong kho, không worktree (F15 R39). */
+const checkedCommits = (c: PushCtx): Pick<GitWorkspace, 'pushChecked' | 'commitFiles' | 'createBranchAt' | 'pushCommit'> => ({
+  pushChecked: (req) => pushChecked(c, req),
+  commitFiles: (req) => commitFiles(c, req),
+  createBranchAt: (req) => createBranchAt(c, req),
+  pushCommit: (req) => pushCommit(c, req),
+});
 
 export function createGitWorkspace(o: GitWorkspaceOptions): GitWorkspace {
   const { git } = o;
@@ -147,7 +161,7 @@ export function createGitWorkspace(o: GitWorkspaceOptions): GitWorkspace {
     discardHalfWorktree: (half, signal) => discardHalfWorktree(fetchCtx, half, signal),
     removeHalfWorktree: (half, idle, signal) => removeHalfWorktree(fetchCtx, half, idle, signal),
     commitAll: (req) => commitAll(fetchCtx, req),
-    pushChecked: (req) => pushChecked(fetchCtx, req),
+    ...checkedCommits(fetchCtx),
     pushContinued: (req) => pushContinued(fetchCtx, o.gh, req),
     prText: prBodyPort(o.gh),
     cleanTree: (req) => cleanTree(git, req),
