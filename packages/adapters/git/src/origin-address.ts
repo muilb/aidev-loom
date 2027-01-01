@@ -17,6 +17,18 @@ export async function readOrigin(git: GitClient, dir: string, opts: Pick<GitRunO
   return at.fetch.length > 0 && at.fetch[0] !== 'origin' && at.push.length > 0 ? at : null;
 }
 
+/** Địa chỉ để hiện cho người dùng: bỏ đăng nhập (giữ tên người dùng của ssh), tham số và phần sau `#`. Không tách chắc được → null. */
+export function shownAddress(url: string): string | null {
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(url)) return /:.*@/.test(url) ? null : url.slice(0, 2000);
+  try {
+    const u = new URL(url);
+    const user = u.protocol === 'ssh:' && u.username !== '' ? `${u.username}@` : '';
+    return `${u.protocol}//${user}${u.host}${u.pathname}`.slice(0, 2000);
+  } catch {
+    return null;
+  }
+}
+
 export const sameOrigin = (a: OriginAddress | null, b: OriginAddress | null): boolean => JSON.stringify([a?.fetch, a?.push]) === JSON.stringify([b?.fetch, b?.push]);
 
 /** Băm để giữ cùng base của session; `baseSha` là muối nên hai session không so được với nhau. */

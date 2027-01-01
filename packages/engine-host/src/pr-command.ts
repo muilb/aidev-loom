@@ -61,7 +61,7 @@ async function runCreate(d: Required<PrCommandDeps>, r: Request, declared: Decla
     done = await runAt(d, r, declared, origin);
   } catch (err) {
     r.signal.throwIfAborted();
-    return { fallbackReason: err instanceof CleanCopyRemoteError ? 'remote_changed' : 'command_failed' };
+    return { fallbackReason: err instanceof CleanCopyRemoteError ? 'machine_remote' : 'command_failed' };
   }
   if (!('status' in done)) return done;
   // Link ở máy chủ khác, hoặc remote không suy ra máy chủ: coi như lệnh không trả link (R6e).

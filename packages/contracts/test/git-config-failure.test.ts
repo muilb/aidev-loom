@@ -30,6 +30,14 @@ describe('session.gitConfigFailure', () => {
     expect(valid(v)).toBe(true);
   });
 
+  it('AC-10-72: địa chỉ `origin` vừa bị bỏ đi cùng kết quả, secret trong đó bị che', () => {
+    const token = ['gh', 'p_', 'A1b2C3d4'.repeat(5)].join('');
+    const o = changed([change()]);
+    const v = gitConfigFailureView({ ...o, gitConfig: { changes: [change()], droppedOrigin: ['https://git.example.test/a.git', `https://git.example.test/${token}/a.git`] } });
+    expect(v.failure.gitConfig?.droppedOrigin).toEqual(['https://git.example.test/a.git', `https://git.example.test/${REDACTED}/a.git`]);
+    expect(valid(v)).toBe(true);
+  });
+
   it('quá 100 thay đổi → giữ các mục đầu và báo truncated; cờ có sẵn được giữ', () => {
     const v = gitConfigFailureView(changed(Array.from({ length: L.changes + 1 }, (_, i) => change({ key: `filter.f${i}.clean` }))));
     expect(v.failure.gitConfig?.changes).toHaveLength(L.changes);

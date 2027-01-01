@@ -11,7 +11,7 @@ import { lstat } from 'node:fs/promises';
 import path from 'node:path';
 import {
   type GitClient, type GitWorkspace, assertSubmodulesSafe, captureConfigFile, captureGitDirGroups, createSessionWorktree, enforceGitDirFiles,
-  commitListing, filesWithoutGitDir, gitDirGroups, isPacked, markApplied, pinGit, resumeSessionWorktree, uncommittedFiles, watchOrigin,
+  commitListing, filesWithoutGitDir, gitDirGroups, isPacked, markApplied, pinGit, resumeSessionWorktree, readOriginState, settleOrigin, uncommittedFiles,
 } from '@aidev/adapter-git';
 import { pinStartSha } from '@aidev/contracts';
 import type { SessionWorktreePort } from '@aidev/kernel';
@@ -60,6 +60,7 @@ export function sessionWorktreePort(d: WorktreePortDeps): EngineWorktreePort {
       for (const p of store.list()) if (p.gitDir === gitDir && p.snapshot.salt === salt) store.replace(p, markApplied(p.snapshot));
     },
     onError,
+    origin: (common) => ({ read: () => readOriginState(d.git, common), settle: (base) => settleOrigin(d.git, common, base) }),
   });
   const gate = pendingConfigGate(store, config, onError);
   const changedFiles = async (r: { path: string; gitDir: string; baseSha: string }): Promise<string[]> => {
@@ -94,11 +95,7 @@ export function sessionWorktreePort(d: WorktreePortDeps): EngineWorktreePort {
     fileStates: async (r) => worktreeFileStates(await changedFiles(r), r.path),
     captureConfig: (r) => gate.ready.then(() => config.capture(r)),
     enforceConfig: (r) => gate.ready.then(() => config.enforce(r)),
-    async watchOrigin(r) {
-      await gate.ready;
-      const settle = await watchOrigin(d.git, { worktree: r.path, gitDir: r.gitDir });
-      return () => config.outside(r, settle);
-    },
+    watchOrigin: (r) => gate.ready.then(() => config.watchOrigin(r)),
     beforeGit: gate.before,
   };
 }

@@ -135,7 +135,7 @@ export type PrKind = z.infer<typeof PrKindSchema>;
 /** Cách đã cho ra kết quả (F10 R6): `gh`, lệnh của project, hoặc link mở trang tạo PR. */
 export const PR_VIAS = ['gh', 'command', 'link'] as const;
 /** Đã thử `gh` hoặc lệnh của project mà không ra PR; không có `gh` thì không phải lỗi, không ghi. */
-export const PR_FALLBACK_REASONS = ['gh_failed', 'command_failed', 'command_no_url', 'command_timeout', 'untrusted_command', 'remote_changed'] as const;
+export const PR_FALLBACK_REASONS = ['gh_failed', 'command_failed', 'command_no_url', 'command_timeout', 'untrusted_command', 'remote_changed', 'machine_remote'] as const;
 /** Đếm theo byte UTF-8. Rộng hơn trần của host (64 KB nội dung ở GitHub): output không được làm hỏng bước sau khi đã push. */
 export const PR_CONTENT_LIMITS = { title: 4096, body: 256 * 1024, stderrTail: 2048 } as const;
 const utf8Max = (max: number) => z.string().max(max).refine((s) => utf8Bytes(s) <= max, { message: 'too_many_bytes' });

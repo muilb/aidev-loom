@@ -15,9 +15,10 @@
 // Giới hạn: guard này giảm rủi ro, không thay cho việc cách ly process agent (F10 R2b).
 import fs from 'node:fs';
 import path from 'node:path';
-import { GitConfigChangedError, isApplied, isPacked, packFiles, unpackFiles } from '@aidev/adapter-git';
+import { GitConfigChangedError, isApplied, isOriginKey, isPacked, packFiles, unpackFiles } from '@aidev/adapter-git';
 import type { GitConfigChange, GitConfigEnforceResult, GitConfigFileSnapshot, GitConfigSnapshot } from '@aidev/contracts';
 import { GIT_CONFIG_SNAPSHOT_LIMITS } from '@aidev/contracts';
+import { OriginBase, type OriginBaseDeps } from './git-origin-base.ts';
 
 type Pinned = { path: string; gitDir: string };
 type PinnedSnapshot = Pinned & { snapshot: GitConfigSnapshot };
@@ -42,6 +43,8 @@ export interface RepoConfigDeps {
   /** Ghi vào DB rằng config đã được đặt lại xong theo ảnh chụp chờ này (`markApplied`). */
   applied?(gitDir: string, salt: string): void;
   onError?(err: unknown): void;
+  /** Mốc địa chỉ `origin` của repo, cho lệnh check. */
+  origin(common: string): OriginBaseDeps;
 }
 
 interface Turn {
@@ -100,8 +103,8 @@ export interface RepoConfigCoordinator {
    * đã khôi phục được giữ lại để lần chụp / so kế tiếp của session đó báo cho dev.
    */
   settle(r: PinnedSnapshot): Promise<{ own: GitConfigChange[]; others: GitConfigChange[] } | null>;
-  /** So của một bước không có agent (`fn`), cùng khoá: thay đổi tìm được thì báo cả cho các lượt agent đang chạy trong repo. */
-  outside(r: Pinned, fn: () => Promise<GitConfigEnforceResult | null>): Promise<GitConfigEnforceResult | null>;
+  /** Lệnh check bắt đầu; hàm trả về gọi khi lệnh xong: null = địa chỉ `origin` không đổi từ lúc đó. */
+  watchOrigin(r: Pinned): Promise<() => Promise<GitConfigEnforceResult | null>>;
   /** Engine tạo worktree (`fn`): config và gitdir engine vừa ghi không bị coi là của agent đang chạy trong repo. */
   create<T extends { gitDir: string }>(common: string, fn: () => Promise<T>): Promise<T>;
 }
@@ -125,10 +128,12 @@ class RepoConfig {
   private lock: Promise<unknown> = Promise.resolve();
   private readonly d: RepoConfigDeps;
   private readonly common: string;
+  private readonly origin: OriginBase;
 
   constructor(d: RepoConfigDeps, common: string) {
     this.d = d;
     this.common = path.resolve(common);
+    this.origin = new OriginBase(d.origin(this.common));
   }
 
   private locked<T>(fn: () => Promise<T>): Promise<T> {
@@ -165,6 +170,14 @@ class RepoConfig {
   }
 
   private note(found: readonly GitConfigChange[]): void {
+    const origin = found.filter((c) => isOriginKey(c.key));
+    if (origin.length > 0) this.origin.tell({ changes: origin });
+    this.incident(found);
+  }
+
+  /** Ghi cho các lượt agent đang chạy. */
+  private incident(found: readonly GitConfigChange[]): void {
+    if (this.turns.size === 0) return;
     const known = new Set(this.incidents.map(changeId));
     this.incidents.push(...found.filter((c) => !known.has(changeId(c))));
   }
@@ -273,6 +286,7 @@ class RepoConfig {
       const late = await this.untold(key);
       if (late.length > 0) throw new GitConfigChangedError(merge({ changes: [] }, late));
       let own: GitConfigSnapshot;
+      await this.joinOrigin();
       if (!this.baseline) {
         // Lượt đầu: chụp mới; `lost` chỉ giữ gitdir còn hỏng.
         this.lost = this.lost.flatMap((l) => (fs.existsSync(l.group) ? [{ ...l, files: this.d.withoutGitDir(this.common, l.files) }] : [])).filter((l) => l.files.length > 0);
@@ -331,12 +345,18 @@ class RepoConfig {
     });
   }
 
-  outside(fn: () => Promise<GitConfigEnforceResult | null>): Promise<GitConfigEnforceResult | null> {
-    return this.locked(async () => {
-      const res = await fn();
-      if (res && this.turns.size > 0) this.note(res.changes);
-      return res;
-    });
+  /** Thay đổi tìm được lúc này là của các lượt và lệnh đang chạy, không phải của bên vừa vào. */
+  private async joinOrigin(): Promise<void> {
+    this.incident((await this.origin.join(this.turns.size > 0))?.changes ?? []);
+  }
+
+  watchOrigin(): ReturnType<RepoConfigCoordinator['watchOrigin']> {
+    const finish = (told: GitConfigEnforceResult[]) => async () => {
+      const { found, all } = await this.origin.finish(told);
+      this.incident(found?.changes ?? []);
+      return all && { ...all, ...merge({ changes: [] }, all.changes) };
+    };
+    return this.locked(() => this.joinOrigin().then(() => this.origin.start())).then((told) => () => this.locked(finish(told)));
   }
 
   async create<T extends { gitDir: string }>(fn: () => Promise<T>): Promise<T> {
@@ -372,7 +392,7 @@ export function repoConfigCoordinator(d: RepoConfigDeps): RepoConfigCoordinator 
     capture: (r) => repoOf(commonOf(r.gitDir)).capture(r),
     enforce: (r) => repoOf(commonOf(r.gitDir)).enforce(r),
     settle: (r) => repoOf(commonOf(r.gitDir)).settle(r),
-    outside: (r, fn) => repoOf(commonOf(r.gitDir)).outside(fn),
+    watchOrigin: (r) => repoOf(commonOf(r.gitDir)).watchOrigin(),
     create: (common, fn) => repoOf(common).create(fn),
   };
 }

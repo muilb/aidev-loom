@@ -44,7 +44,7 @@ export const isSecretConfigKey = isSecretGitConfigKey;
 export type { GitConfigChange, GitConfigEnforceResult, GitConfigFileSnapshot, GitConfigSnapshot, GitConfigValue };
 
 /** Đích của `include.path` / `includeIf.*.path`: `~/` theo thư mục nhà, đường dẫn tương đối theo thư mục của file. */
-function includeTargets(file: string, entries: RiskyEntries): string[] {
+export function includeTargets(file: string, entries: RiskyEntries): string[] {
   const out: string[] = [];
   for (const [key, values] of Object.entries(entries)) {
     if (!/^include(if\..+)?\.path$/i.test(key)) continue;

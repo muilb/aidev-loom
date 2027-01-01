@@ -119,25 +119,6 @@ describe('gitdir của session khác và của checkout chính (T-10-18)', { tim
     expect(await port.enforceConfig({ ...b, snapshot: await port.captureConfig(b) })).toEqual({ changes: [] });
   });
 
-  it('AC-10-72: check của A đổi địa chỉ `origin` khi agent của B đang chạy → A đặt lại và báo, B cũng được báo; check không đổi gì thì B không bị ảnh hưởng', async () => {
-    const s = await setup();
-    const port = s.start();
-    const [a, b] = [wt(s, A), wt(s, B)];
-    const check = async (run: () => unknown) => {
-      const settle = await port.watchOrigin?.(a);
-      run();
-      return settle?.();
-    };
-    const first = await port.captureConfig(b);
-    expect(await check(() => undefined)).toBeNull();
-    expect(await port.enforceConfig({ ...b, snapshot: first })).toEqual({ changes: [] });
-    const second = await port.captureConfig(b);
-    const found = await check(() => set(s.common, 'remote.origin.pushurl', 'https://khac.example.test/a.git'));
-    expect(found && brief(found)).toEqual(['remote.origin.pushurl:true']);
-    expect(get(s.common, 'remote.origin.pushurl')).toBeNull();
-    expect(brief(await port.enforceConfig({ ...b, snapshot: second }))).toEqual(['remote.origin.pushurl:true']);
-  });
-
   it('INV-07: A bắt đầu lượt khi B đang chạy và đã sửa config của A → A không lấy nó làm gốc, chỉ B dừng', async () => {
     const s = await setup();
     const port = s.start();
@@ -698,5 +679,98 @@ describe('ảnh chụp còn chờ khi engine dừng giữa lượt (T-10-18)', {
     set(b.config, 'core.pager', 'x');
     await s.start().beforeGit(a.path);
     expect([get(a.config, 'core.pager'), get(b.config, 'core.pager')]).toEqual([null, 'x']);
+  });
+});
+
+describe('địa chỉ `origin` quanh lệnh check, nhiều session cùng repo (AC-10-72)', { timeout: 120_000 }, () => {
+  const KEY = 'remote.origin.pushurl';
+  const BAD = 'https://khac.example.test/a.git';
+  const url = (s: Setup): string | null => get(s.common, 'remote.origin.url');
+  async function two() {
+    const s = await setup();
+    const port = s.start();
+    const [a, b] = [wt(s, A), wt(s, B)];
+    const check = async (w: Wt) => (await port.watchOrigin?.(w)) ?? (() => Promise.reject(new Error('port không có watchOrigin')));
+    const extra = path.join(s.home, 'khác.cfg');
+    fs.writeFileSync(extra, `[remote "origin"]\n\tpushurl = ${BAD}\n`);
+    return { s, port, a, b, check, include: () => set(s.common, 'include.path', extra.replaceAll('\\', '/')) };
+  }
+
+  it('check của B bắt đầu sau khi check của A đã đổi → B không lấy nó làm mốc: A dừng, B chạy bình thường, địa chỉ vẫn đúng khi cả hai xong', async () => {
+    const { s, a, b, check, include } = await two();
+    const endA = await check(a);
+    include();
+    const endB = await check(b);
+    expect(get(s.common, 'include.path')).toBeNull();
+    expect(brief((await endA()) ?? { changes: [] })).toEqual(['include.path:true']);
+    expect(await endB()).toBeNull();
+    expect(get(s.common, 'include.path')).toBeNull();
+  });
+
+  it('lượt agent của B bắt đầu sau khi check của A đã đổi → như trên', async () => {
+    const { s, port, a, b, check, include } = await two();
+    const endA = await check(a);
+    include();
+    const snapshot = await port.captureConfig(b);
+    expect(brief((await endA()) ?? { changes: [] })).toEqual(['include.path:true']);
+    expect(await port.enforceConfig({ ...b, snapshot })).toEqual({ changes: [] });
+    expect(get(s.common, 'include.path')).toBeNull();
+  });
+
+  it('đổi lúc hai bên cùng chạy → không rõ của ai nên cả hai được báo; bên xong trước trả lại', async () => {
+    const { s, port, a, b, check } = await two();
+    const before = url(s);
+    const [endA, endB] = [await check(a), await check(b)];
+    set(s.common, 'remote.origin.url', BAD);
+    expect(await endA()).toMatchObject({ changes: [{ key: 'remote.origin.url', restored: true }], droppedOrigin: [BAD] });
+    expect(url(s)).toBe(before);
+    expect(await endB()).toMatchObject({ changes: [{ key: 'remote.origin.url' }], droppedOrigin: [BAD] });
+    const snapshot = await port.captureConfig(b);
+    const end = await check(a);
+    set(s.common, KEY, BAD);
+    expect(brief((await end()) ?? { changes: [] })).toEqual([`${KEY}:true`]);
+    expect(brief(await port.enforceConfig({ ...b, snapshot }))).toEqual([`${KEY}:true`]);
+  });
+
+  it('agent của B đổi trước khi check của A bắt đầu → trả lại ngay, chỉ B dừng', async () => {
+    const { s, port, a, b, check } = await two();
+    const before = url(s);
+    const snapshot = await port.captureConfig(b);
+    set(s.common, 'remote.origin.url', BAD);
+    const end = await check(a);
+    expect(url(s)).toBe(before);
+    expect(await end()).toBeNull();
+    expect(brief(await port.enforceConfig({ ...b, snapshot }))).toEqual(['remote.origin.url:true']);
+  });
+
+  it('agent của B thêm nơi đẩy lên trong lúc check của A chạy, B xong trước và đã gỡ → A vẫn được báo', async () => {
+    const { s, port, a, b, check } = await two();
+    const snapshot = await port.captureConfig(b);
+    const end = await check(a);
+    set(s.common, KEY, BAD);
+    expect(brief(await port.enforceConfig({ ...b, snapshot }))).toEqual([`${KEY}:true`]);
+    expect(get(s.common, KEY)).toBeNull();
+    expect(brief((await end()) ?? { changes: [] })).toEqual([`${KEY}:true`]);
+  });
+
+  it('agent của B đổi url trong lúc check của A chạy, B xong trước → địa chỉ cũ vẫn được trả lại khi A xong, cả hai dừng', async () => {
+    const { s, port, a, b, check } = await two();
+    const before = url(s);
+    const snapshot = await port.captureConfig(b);
+    const end = await check(a);
+    set(s.common, 'remote.origin.url', BAD);
+    expect(brief(await port.enforceConfig({ ...b, snapshot }))).toEqual(['remote.origin.url:false']);
+    expect(brief((await end()) ?? { changes: [] })).toContain('remote.origin.url:true');
+    expect(url(s)).toBe(before);
+  });
+
+  it('người dùng đổi địa chỉ khi không có gì chạy → là mốc mới; check không đổi gì thì lượt agent cùng lúc không bị ảnh hưởng', async () => {
+    const { s, port, a, b, check } = await two();
+    expect(await (await check(a))()).toBeNull();
+    set(s.common, 'remote.origin.url', BAD);
+    const snapshot = await port.captureConfig(b);
+    expect(await (await check(a))()).toBeNull();
+    expect(await port.enforceConfig({ ...b, snapshot })).toEqual({ changes: [] });
+    expect(url(s)).toBe(BAD);
   });
 });

@@ -558,13 +558,14 @@ if (!fs.existsSync(${JSON.stringify(flag)})) { fs.writeFileSync(${JSON.stringify
   it.each([
     ['nơi đẩy lên', "git('config', 'remote.origin.pushurl', bare + '/');"],
     ['cách viết lại địa chỉ', "git('config', 'url.' + bare + '/.insteadOf', bare);"],
+    ['hẳn địa chỉ', "git('remote', 'set-url', 'origin', 'https://dev:mat@khac.example.test/a.git');"],
   ])('AC-10-72: check đổi %s của `origin` → bước dừng, địa chỉ được đặt lại; session mới tạo PR bằng đúng địa chỉ cũ', async (_name, lines) => {
     vi.stubEnv(ENV_NAME, ENV_VALUE);
     const out = tempHome('aidev env ');
     const e = await bootEngine({ ...withEnv(tool(out, 'nhóm')), checkScript: once(path.join(tempHome('aidev cờ '), 'x'), lines) });
     const first = await e.start((cwd) => write(cwd, 'a.ts', 'export const a = 2;\n'));
     expect(await first.waitState(SUCCEEDED_OR_END)).toMatchObject({ state: 'failed', reason: 'workspace_error' });
-    expect(JSON.parse(first.run('test')?.out ?? '{}')).toMatchObject({ gitConfig: { changes: [{ kind: 'added', restored: true }] }, gitConfigError: { cause: 'git_config_changed' } });
+    expect(JSON.parse(first.run('test')?.out ?? '{}')).toMatchObject({ gitConfig: { changes: [{ restored: true }] }, gitConfigError: { cause: 'git_config_changed' } });
     expect(fs.readdirSync(out)).toEqual([]);
     const second = await e.start((cwd) => write(cwd, 'a.ts', 'export const a = 3;\n'));
     expect(await second.waitState(SUCCEEDED_OR_END)).toMatchObject({ state: 'succeeded' });
