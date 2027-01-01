@@ -149,6 +149,8 @@ export const PreviewNoticeSchema = z.discriminatedUnion('code', [
   z.strictObject({ code: z.literal('findings_not_used'), stepId: StepIdSchema }),
   /** Khoá `notes` của khuôn tự viết không đọc được thành ghi nhớ nên app không lưu (F15 R34). */
   z.strictObject({ code: z.literal('notes_not_used'), stepId: StepIdSchema }),
+  /** Bước `on_fail: ignore` mà vai trò chưa có agent: session vẫn tạo được và sẽ bỏ qua bước này (02 §7.2). */
+  z.strictObject({ code: z.literal('step_without_agent'), stepId: StepIdSchema, role: AgentResolutionSchema.shape.role }),
   /** Bước có `changes` đứng sau bước ghi file `after` mà giữa hai bước không có `git.commit`: phần vừa sửa có thể không nằm trong diff (F06 R19). */
   z.strictObject({ code: z.literal('changes_not_committed'), stepId: StepIdSchema, after: StepIdSchema }),
 ]);

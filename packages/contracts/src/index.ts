@@ -44,6 +44,7 @@ export * from './api/envelope.ts';
 export * from './workflow.ts';
 export * from './review.ts';
 export * from './workflow-refs.ts';
+export * from './workflow-agents.ts';
 export * from './workflow-expr.ts';
 export * from './workflow-fail-when.ts';
 export * from './workflow-steps.ts';
