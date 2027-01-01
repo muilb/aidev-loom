@@ -1,11 +1,11 @@
 # ADR-043 — Ghi nhớ tạm trong sprint, chọn bài học khi đóng sprint
-Trạng thái: proposed (accepted khi Owner merge PR)      Ngày: 2027-01-01
+Trạng thái: accepted (Owner cho gộp #1250 ngày 2027-01-01)      Ngày: 2027-01-01
 
 Thay phần **ghi vào** của ADR-011 (`session_end@1`, `per_step@1`, duyệt đề xuất theo từng session). Phần lấy ra, tầng memory và mọi bất biến của ADR-011 giữ nguyên.
 
 ## Bối cảnh
 - Cách cũ hỏi người dùng ở từng thẻ duyệt, lúc họ đang xem code. Một điều chỉ rõ là đáng nhớ khi nhìn lại nhiều session.
-- Owner chốt 2027-01-01: trong sprint chỉ tạo ghi nhớ tạm; khi đóng sprint cả nhóm chọn điều thành bài học, gồm cả thành công lẫn thất bại; chỉ bài học đã chọn vào kho, qua commit hoặc PR riêng.
+- Owner chốt 2027-01-01: trong sprint chỉ tạo ghi nhớ tạm; khi đóng sprint cả nhóm chọn điều thành bài học, gồm cả thành công lẫn thất bại; chỉ bài học đã chọn vào kho, qua commit hoặc PR riêng. Cùng ngày Owner chốt thêm bốn điều, ghi ở đầu F15 §4.5.
 - Phần ghi vào của ADR-011 chưa được code, nên đổi bây giờ không mất dữ liệu của ai.
 
 ## Phương án
@@ -20,7 +20,7 @@ Thay phần **ghi vào** của ADR-011 (`session_end@1`, `per_step@1`, duyệt �
 4. **PR bài học không thuộc session:** bảng `memory_batches` thay session và phiếu duyệt; nội dung bị khoá bằng mã băm của bản đã xem trước. INV-20 và ngoại lệ policy không nới.
 5. **Định dạng file của kho không đổi**, để bản app đang dùng vẫn đọc được bài học.
 6. **Không tăng số phiên bản kết nối của trạm**: ghi nhớ đi đường riêng, trạm mới báo mình nhận được.
-7. **Chia code:** phần ghi nhớ và bài học là một package dịch vụ mới, không thêm vào `service-memory` (phần đọc). Trần của package đặt trong plan. Component ở F15 §5.
+7. **Chia code:** phần ghi nhớ và bài học là một package dịch vụ mới, không thêm vào `service-memory` (phần đọc). Package là `service-memory-notes`, trần 1 400 dòng; phần gửi ghi nhớ lên trạm là `service-board-notes`, trần 400 dòng. Component ở F15 §5.
 8. **Event audit** (F13 R1, danh sách đóng): thêm `memory_noted`, `memory_lessons_chosen`, `board_notes_sent`, `board_lessons_chosen`; bỏ `memory_proposed`, `memory_proposal_decided` (chưa bản app nào ghi).
 
 ## Hệ quả
