@@ -40,6 +40,14 @@ export const ASSIGNMENT_PATTERN =
   /((?:api[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|token|secret(?:[_-]?key)?|password|passwd)["']?\s*[:=]\s*["']?)[^\s"',;]{4,}/gi;
 
 /**
+ * Khai báo kiểu trong code (`token: string)`, `password: string|null;`) không phải giá trị bí mật. Danh sách đóng, viết thường đúng kiểu. Giá
+ * trị phải mở đầu bằng tên kiểu, và ngoài dấu câu của code chỉ gồm tên kiểu: có thêm chữ, số hay dấu nháy nào thì vẫn che.
+ */
+const TYPE_NAME = /^(?:string|number|boolean|undefined|null|unknown|never|void|object|true|false)$/;
+const isTypeOnly = (assignment: string): boolean =>
+  assignment.replace(/^[^:=]*[:=]\s*/, '').split(/[()[\]{}<>|&:?=]+/).every((word, i) => (i > 0 && word === '') || TYPE_NAME.test(word));
+
+/**
  * Thông tin đăng nhập trong địa chỉ `scheme://tên:mật-khẩu@máy` hay `scheme://token@máy`: che phần giữa `://` và `@`, giữ
  * scheme, máy và đường dẫn. Nhận cả dạng JSON đã thoát ký tự (`:\/\/`, `:\u002f\u002f`). Phần đăng nhập lấy tới `@` cuối cùng
  * trước máy, nên mật khẩu có `@`, `:`, `'`, `]`, `{`, `\` (cả `\\`, `\"` của JSON) vẫn che trọn cụm. Phần này dừng ở khoảng
@@ -111,7 +119,7 @@ const PASSES: readonly Pass[] = [
   ...PEM_PATTERNS.map((re) => patternPass(re, () => REDACTED)),
   tokenPass,
   patternPass(BEARER_PATTERN, (_m, kind = '') => `${kind} ${REDACTED}`),
-  patternPass(ASSIGNMENT_PATTERN, (m, key = '') => (m.endsWith(REDACTED) ? m : `${key}${REDACTED}`)),
+  patternPass(ASSIGNMENT_PATTERN, (m, key = '') => (m.endsWith(REDACTED) || isTypeOnly(m) ? m : `${key}${REDACTED}`)),
 ];
 
 const applyPasses = (text: string): string => PASSES.reduce((out, pass) => applySpans(out, pass(out)), text);
