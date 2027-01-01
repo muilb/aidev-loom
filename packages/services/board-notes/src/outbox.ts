@@ -40,9 +40,53 @@ function createQueue({ db, now }: Pick<KernelRouter['services'], 'db' | 'now'>) 
   };
 }
 
+/** Gửi một lệnh và ghi lại kết quả. `stop`: đang không gửi được gì; `later`: trạm cũ, lát nữa hỏi lại. */
+function createDelivery(services: Pick<KernelRouter['services'], 'db' | 'now'>, queue: ReturnType<typeof createQueue>, hooks: NoteOutboxHooks) {
+  const retryAt = new Map<string, number>();
+
+  function refused(row: Row, code: Refusal): 'next' {
+    services.db.tx(() => (queue.remove(row), hooks.onRefused(row.noteId, code)));
+    return 'next';
+  }
+  function failed(row: Row, err: unknown): 'next' | 'stop' {
+    const { code, reason = code } = err instanceof ApiFailure ? err.error : { code: 'internal' as const };
+    // Trạm từ chối lệnh vì nội dung sai dạng: gửi lại cũng vậy.
+    if (!undelivered(err)) return refused(row, 'invalid_input');
+    queue.failed(row, reason);
+    // Mất nối: giữ nguyên hàng chờ, gửi tiếp khi nối lại được. Lỗi khác thì thử lại thưa dần, ghi nhớ khác vẫn đi.
+    if (disconnected(err)) return 'stop';
+    retryAt.set(row.noteId, services.now() + (RETRY_MS[Math.min(row.tries, RETRY_MS.length - 1)] ?? 0));
+    return 'next';
+  }
+  return {
+    /** Còn bao lâu nữa tới lượt ghi nhớ này. */
+    wait: (row: Row): number => (retryAt.get(row.noteId) ?? 0) - services.now(),
+    async send(row: Row, closed: () => boolean): Promise<'next' | 'stop' | 'later'> {
+      let command: OutgoingNote;
+      try {
+        command = outgoingNote('note.add', JSON.parse(row.input) as Input);
+      } catch {
+        return refused(row, 'invalid_input');
+      }
+      queue.tried(row);
+      try {
+        const reply = await hooks.send(row.commandId, command);
+        if (closed()) return 'stop';
+        if (reply === null) return 'later';
+        if (!reply.ok) return refused(row, reply.error.code);
+        services.db.tx(() => (queue.remove(row), hooks.onSent(row.noteId, reply.notes[0])));
+        retryAt.delete(row.noteId);
+        return 'next';
+      } catch (err) {
+        return closed() ? 'stop' : failed(row, err);
+      }
+    },
+  };
+}
+
 export function createNoteOutbox(services: Pick<KernelRouter['services'], 'db' | 'now'>, hooks: NoteOutboxHooks) {
   const queue = createQueue(services);
-  const retryAt = new Map<string, number>();
+  const delivery = createDelivery(services, queue, hooks);
   let told = '';
   let stationOld = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -53,67 +97,30 @@ export function createNoteOutbox(services: Pick<KernelRouter['services'], 'db' |
     const state = `${queue.count()} ${stationOld}`;
     if (told !== (told = state)) hooks.onChange();
   }
-
   /** Lệnh tới lượt; chưa có cái nào tới lượt thì hẹn giờ. */
   function next(): Row | undefined {
     tell();
     const heads = queue.heads();
-    const waits = heads.map((r) => (retryAt.get(r.noteId) ?? 0) - services.now());
+    const waits = heads.map(delivery.wait);
     const at = waits.findIndex((w) => w <= 0);
     if (at < 0 && heads.length > 0) wake(Math.min(...waits));
     return heads[at];
   }
-
-  /** `false` = đang không gửi được gì, dừng cả hàng. */
-  async function deliver(row: Row): Promise<boolean> {
-    let command: OutgoingNote;
-    try {
-      command = outgoingNote('note.add', JSON.parse(row.input) as Input);
-    } catch {
-      return refused(row, 'invalid_input');
-    }
-    queue.tried(row);
-    try {
-      const reply = await hooks.send(row.commandId, command);
-      if (closed) return false;
-      stationOld = reply === null;
-      if (reply === null) return wake(RETRY_MS.at(-1)), false;
-      if (!reply.ok) return refused(row, reply.error.code);
-      services.db.tx(() => (queue.remove(row), hooks.onSent(row.noteId, reply.notes[0])));
-      retryAt.delete(row.noteId);
-    } catch (err) {
-      return !closed && failed(row, err);
-    }
-    return true;
-  }
-
-  function refused(row: Row, code: Refusal): true {
-    services.db.tx(() => (queue.remove(row), hooks.onRefused(row.noteId, code)));
-    return true;
-  }
-
-  function failed(row: Row, err: unknown): boolean {
-    const { code, reason = code } = err instanceof ApiFailure ? err.error : { code: 'internal' as const };
-    // Trạm từ chối lệnh vì nội dung sai dạng: gửi lại cũng vậy.
-    if (!undelivered(err)) return refused(row, 'invalid_input');
-    queue.failed(row, reason);
-    // Mất nối: giữ nguyên hàng chờ, gửi tiếp khi nối lại được. Lỗi khác thì thử lại thưa dần, ghi nhớ khác vẫn đi.
-    if (disconnected(err)) return false;
-    retryAt.set(row.noteId, services.now() + (RETRY_MS[Math.min(row.tries, RETRY_MS.length - 1)] ?? 0));
-    return true;
-  }
-
   async function pump(): Promise<void> {
     if (running || closed) return;
     running = true;
     try {
-      for (let row = next(); row && (await deliver(row)); row = next());
+      for (let row = next(); row; row = next()) {
+        const result = await delivery.send(row, () => closed);
+        if (result !== 'stop') stationOld = result === 'later';
+        if (result === 'later') wake(RETRY_MS.at(-1));
+        if (result !== 'next') break;
+      }
     } finally {
       running = false;
       if (!closed) tell();
     }
   }
-
   function wake(delay = 0): void {
     clearTimeout(timer);
     if (closed) return;

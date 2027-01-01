@@ -81,11 +81,12 @@ export function engine(saved: Partial<BoardSettings> = {}, key: string | null = 
     save: (k: string): Promise<StationKeyOutcome> => Promise.resolve(((key = k), { ok: true })),
     clear: (): Promise<StationKeyOutcome> => Promise.resolve(((key = null), { ok: true })),
   };
-  // Như migration 008 tới 010 và 012; package dịch vụ không import adapters/store. `engine-host` test với DB thật.
+  // Như migration 008 tới 010, 012 và 020; package dịch vụ không import adapters/store. `engine-host` test với DB thật.
   env.db.exec(`ALTER TABLE sessions ADD COLUMN workspace_json TEXT;
     CREATE TABLE board_cache (project_id TEXT PRIMARY KEY, epoch TEXT, last_seq INTEGER, board_json TEXT, fetched_at INTEGER);
-    CREATE TABLE board_link (claim_token TEXT PRIMARY KEY, session_id TEXT, project_id TEXT, card_id TEXT, attempt INTEGER CHECK (attempt >= 1), created_at INTEGER, closed_at INTEGER, asking_mark TEXT);
+    CREATE TABLE board_link (claim_token TEXT PRIMARY KEY, session_id TEXT, project_id TEXT, card_id TEXT, attempt INTEGER CHECK (attempt >= 1), created_at INTEGER, closed_at INTEGER, asking_mark TEXT, sprint_id TEXT);
     CREATE TABLE board_outbox (seq INTEGER PRIMARY KEY, command_id TEXT, card_id TEXT, body_json TEXT, created_at INTEGER, tries INTEGER NOT NULL DEFAULT 0, last_error TEXT);
+    CREATE TABLE board_note_outbox (note_id TEXT);
     CREATE TABLE board_plan (project_id TEXT PRIMARY KEY, rev INTEGER NOT NULL, plan_json TEXT, send_json TEXT, updated_at INTEGER NOT NULL, member_id TEXT);
     CREATE TABLE board_accept (card_id TEXT PRIMARY KEY, project_id TEXT, content_hash TEXT, workflow_source TEXT, workflow_hash TEXT, mode TEXT, accepted_at INTEGER, station_epoch TEXT, station_seq INTEGER, pr_target TEXT, pr_head TEXT);
     ALTER TABLE sessions ADD COLUMN workspace_pin_json TEXT; ALTER TABLE sessions ADD COLUMN pause_reason TEXT;`);

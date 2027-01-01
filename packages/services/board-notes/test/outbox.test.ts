@@ -6,7 +6,6 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { autoSendTo, createNoteOutbox, type NoteOutbox } from '../src/index.ts';
 
 const id = (n: number) => String(n).padStart(26, '0');
-const PROJECT = id(900);
 const KEY = `aidst_${'ab'.repeat(32)}`;
 type Input = StationNoteCommandInput<'note.add'>;
 const content: Input['content'] = { outcome: 'failure', title: 'Tiêu đề', what: 'chuyện', why: '', next: '', paths: [], tags: [] };
@@ -22,8 +21,11 @@ afterEach(() => {
 /** Trạm giả nhớ mã lệnh và mã ghi nhớ như trạm thật. `lost` = trạm đã nhận nhưng trả lời bị mất. */
 function setup() {
   const { db } = kernelEnv();
-  db.prepare("INSERT INTO projects (id, name, root_path, base_branch, state, created_at) VALUES (?, 'P', '/p', 'main', 'active', 1)").run(PROJECT);
-  const local = (n: number) => db.prepare("INSERT INTO memory_notes (id, project_id, origin, note_json, state, rev, created_at) VALUES (?, ?, 'agent', '{}', 'open', 1, 1)").run(id(n), PROJECT);
+  // Như migration 019, 020; package dịch vụ không import adapters/store, ở đó có test với DB thật.
+  db.exec(`PRAGMA foreign_keys = ON; CREATE TABLE memory_notes (id TEXT PRIMARY KEY);
+    CREATE TABLE board_note_outbox (seq INTEGER PRIMARY KEY AUTOINCREMENT, command_id TEXT NOT NULL UNIQUE, note_id TEXT NOT NULL REFERENCES memory_notes(id) ON DELETE CASCADE,
+      input_json TEXT NOT NULL, created_at INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0, last_error TEXT);`);
+  const local = (n: number) => db.prepare('INSERT INTO memory_notes (id) VALUES (?)').run(id(n));
   const s = { seen: new Set<string>(), notes: new Map<string, string>(), calls: [] as string[], old: false, fail: {} as Record<string, unknown>, refuse: null as 'limit_reached' | null, lost: false, sent: [] as string[], refused: [] as string[], changes: 0 };
   const start = (): NoteOutbox => {
     const o = createNoteOutbox({ db, now: () => Date.now() }, {
@@ -96,7 +98,7 @@ it('chữ mới thay chữ chưa gửi; chữ đã thử gửi thì gửi tiếp
 it('một ghi nhớ gặp lỗi của trạm thì thử lại thưa dần, ghi nhớ khác vẫn đi; trạm từ chối thì bỏ khỏi hàng và báo', async () => {
   const t = setup();
   for (const n of [1, 2, 3]) t.local(n);
-  t.s.fail[id(1)] = boardFail('internal', 'station_reply');
+  t.s.fail[id(1)] = new Error('hỏng');
   t.box.enqueue(note(1, 'x'));
   t.box.enqueue(note(2, 'y'));
   await t.run();
