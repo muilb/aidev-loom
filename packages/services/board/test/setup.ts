@@ -99,8 +99,8 @@ export function engine(saved: Partial<BoardSettings> = {}, key: string | null = 
   const until = (connection: string) => vi.waitFor(async () => expect((await env.call('board.status', {})).connection).toBe(connection), { timeout: 10_000 });
   const changes = () => env.events.map((e) => [(e.payload as { change: string }).change, e.actor]);
   /** Việc đã nhận và lần giữ thẻ của trạm đang nối. */
-  const remember = (): void => env.db.exec(`INSERT INTO board_accept (card_id) VALUES ('${ID}'); INSERT INTO board_link (claim_token, card_id) VALUES ('${ID}', '${ID}');`);
-  const remembered = () => env.db.prepare('SELECT card_id FROM board_accept UNION ALL SELECT card_id FROM board_link').all().length;
+  const remember = (): void => env.db.exec(`INSERT INTO board_accept (card_id) VALUES ('${ID}'); INSERT INTO board_link (claim_token, card_id) VALUES ('${ID}', '${ID}'); INSERT INTO board_note_outbox (note_id) VALUES ('${ID}');`);
+  const remembered = () => env.db.prepare('SELECT card_id FROM board_accept UNION ALL SELECT card_id FROM board_link UNION ALL SELECT note_id FROM board_note_outbox').all().length;
   return { env, stop, remember, remembered, keys, until, changes, edit, settings: () => settings, /** Số lần code đọc cài đặt tới giờ. */ reads: () => reads };
 }
 export const reason = async (e: ReturnType<typeof engine>, ...call: Parameters<KernelEnv['callError']>) => (await e.env.callError(...call)).reason;
