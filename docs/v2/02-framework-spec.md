@@ -713,7 +713,7 @@ memory_usage(id PK, step_run_id FK, scope, tier, unit_id, kind, strategy, mode, 
              tokens_est, bytes_read, decision_id FK?, created_at)
              -- scope: team|personal|wiki|local; kind: injected|read; mode: active|shadow; reason: engine|jev|default|budget
 memory_notes(id PK, project_id FK, session_id FK?, step_run_id FK?, origin, note_json, state, rev, station_note_id, created_at, decided_at)
-             -- ghi nhớ tạm (F15 R36); origin: agent|engine|user; state: open|chosen|dropped. Thay memory_proposals (ADR-043)
+             -- ghi nhớ tạm (F15 R36); origin: agent|engine|user; state: open|chosen|dropped. Thay memory_proposals (ADR-043). Migration 019, cùng memory_batches và batch_id của memory_commits
 memory_batches(id PK, project_id FK, station_sprint_id?, decided_by?, decided_at?, base_sha, content_hash, note_ids_json, branch?, pr_url?, state, created_at)
              -- một lần xem trước và tạo PR bài học (F15 R39); state: draft (lúc xem trước)|committed|pushed|failed
 memory_commits(sha PK, session_id FK?, approval_id FK?, batch_id FK?, content_hash, entry_ids_json, created_at)
