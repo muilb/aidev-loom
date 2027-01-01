@@ -4,7 +4,7 @@
 // không chụp / so được (vd hơn 512 khoá nguy hiểm trong một file: fail-closed) → bước `failed: workspace_error`, lý do
 // `git_config_changed` / `git_config_unchecked`, kết quả có cấu trúc ở `step_runs.output_json.gitConfig`.
 import {
-  GIT_CONFIG_ERROR_MESSAGE_MAX, GitConfigFailureOutputSchema, WorkspaceInfoSchema, type GitConfigEnforceResult, type GitConfigErrorCause,
+  GIT_CONFIG_ERROR_MESSAGE_MAX, GitConfigFailureOutputSchema, WorkspaceInfoSchema, type GitConfigEnforceResult,
   type GitConfigFailureOutput, type GitConfigSnapshot, type WorkspaceInfo,
 } from '@aidev/contracts';
 import type { Emit } from '@aidev/event-log';
@@ -12,15 +12,11 @@ import type { KernelServices } from '../services.ts';
 import type { SessionWorktreePort } from '../session/runtime.ts';
 import { transitionIn } from '../session/transition.ts';
 import { finishStepRun, readStepRun, type StepRunRow } from './step-runs.ts';
-import type { AgentGateway } from './step-type.ts';
+import { describeChanges, errMessage, type GitConfigFailure, shared } from './config-compare.ts';
+import { createOriginGuard } from './origin-guard.ts';
+import type { AgentGateway, StepGateways } from './step-type.ts';
 
-/** Vì sao bước bị dừng: agent đổi cấu hình git, hoặc không kiểm được (chụp / so lỗi, vượt trần). */
-export interface GitConfigFailure {
-  cause: GitConfigErrorCause;
-  message: string;
-  /** Kết quả so (khi so được). */
-  result?: GitConfigEnforceResult;
-}
+export type { GitConfigFailure };
 
 export interface GitConfigGuard {
   /**
@@ -28,22 +24,14 @@ export interface GitConfigGuard {
    * (T-07-21) dùng chung một ảnh chụp: chụp trước lượt đầu, so sau lượt cuối, vì chụp giữa chừng có thể lấy phải cấu hình đã bị đổi.
    */
   wrap(agents: AgentGateway): AgentGateway;
+  /** Bọc lệnh check: so địa chỉ `origin` trước và sau. Đổi → `failure()` có giá trị; khoá khác mà công cụ của project ghi thì không tính. */
+  wrapChecks(checks: StepGateways['checks']): StepGateways['checks'];
   /**
    * Trước bước: còn ảnh chụp chưa so (engine dừng giữa lượt agent, tắt engine) → so lại ngay, trước khi bước chạy bất cứ
    * lệnh git nào. Trả lỗi nếu có.
    */
   pending(): Promise<GitConfigFailure | null>;
   failure(): GitConfigFailure | null;
-}
-
-const errMessage = (err: unknown): string => (err instanceof Error ? err.message : String(err));
-
-/** Mô tả cho dev (không chứa bí mật: khoá đã che subsection URL, không có giá trị). */
-function describe(r: GitConfigEnforceResult): string {
-  const all = r.changes.every((c) => c.restored);
-  const keys = r.changes.slice(0, 10).map((c) => `${c.scope === 'global' ? '(toàn cục) ' : ''}${c.key || c.file}`).join(', ');
-  const more = r.changes.length > 10 || r.truncated ? ', …' : '';
-  return `Agent đổi cấu hình git trong lúc chạy (${all ? 'đã khôi phục' : 'chưa khôi phục hết, dev cần tự xem'}): ${keys}${more}`;
 }
 
 function readInfo(services: KernelServices, sessionId: string): WorkspaceInfo | null {
@@ -58,34 +46,6 @@ export function storeSnapshot(services: KernelServices, sessionId: string, snap:
   const { gitConfig: _old, ...rest } = info;
   const next = WorkspaceInfoSchema.parse(snap === null ? rest : { ...rest, gitConfig: snap });
   services.db.prepare('UPDATE sessions SET workspace_json = ? WHERE id = ?').run(JSON.stringify(next), sessionId);
-}
-
-/** Một giá trị dùng chung cho các lượt cùng lúc: `open` trước lượt đầu, `close` sau lượt cuối. Lượt tới lúc đang `close` thì chờ xong rồi mới `open` lại. */
-function shared<T>(open: () => Promise<T>, close: (v: T) => Promise<void>) {
-  let running = 0;
-  let value: Promise<T> | null = null;
-  let closing: Promise<void> | null = null;
-  const end = async (v: Promise<T>): Promise<void> => {
-    try {
-      await close(await v);
-    } finally {
-      value = closing = null;
-    }
-  };
-  return {
-    async use<R>(fn: (v: T) => Promise<R>): Promise<R> {
-      // Từ lúc thấy không còn `closing` tới `running++` không được `await`.
-      while (closing) await closing;
-      running++;
-      const mine = (value ??= open());
-      try {
-        return await fn(await mine);
-      } finally {
-        running--;
-        if (running === 0) await (closing = end(mine));
-      }
-    },
-  };
 }
 
 export function createGitConfigGuard(d: { services: KernelServices; port: SessionWorktreePort; sessionId: string; ws: WorkspaceInfo }): GitConfigGuard {
@@ -106,7 +66,7 @@ export function createGitConfigGuard(d: { services: KernelServices; port: Sessio
     }
     // Đã khôi phục những gì khôi phục được; chạy tiếp (resume) = chụp lại (contracts `PinnedGitWorkspacePort`).
     storeSnapshot(services, sessionId, null);
-    return result.changes.length === 0 ? null : { cause: 'git_config_changed', message: describe(result), result };
+    return result.changes.length === 0 ? null : { cause: 'git_config_changed', message: describeChanges('Agent', result), result };
   };
 
   /** null = lượt không được chạy: chụp lỗi, hoặc lần so trước đã có lỗi. */
@@ -127,6 +87,7 @@ export function createGitConfigGuard(d: { services: KernelServices; port: Sessio
     if (snapshot) failed = await enforce(snapshot);
   });
 
+  const origin = createOriginGuard(port, pinned);
   const stop = (agent: Awaited<ReturnType<AgentGateway['run']>>['agent']) => ({
     ok: false as const, code: 'internal' as const, message: failed?.message ?? '', agent: agent ?? null,
   });
@@ -145,13 +106,14 @@ export function createGitConfigGuard(d: { services: KernelServices; port: Sessio
         },
       };
     },
+    wrapChecks: origin.wrap,
     async pending() {
       const snap = readInfo(services, sessionId)?.gitConfig;
       if (snap === undefined) return null;
       failed = await enforce(snap);
       return failed;
     },
-    failure: () => failed,
+    failure: () => failed ?? origin.failure(),
   };
 }
 

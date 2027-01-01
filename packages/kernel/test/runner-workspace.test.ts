@@ -10,7 +10,7 @@ import type { StepContext, StepType } from '../src/runner/index.ts';
 import { type ProjectGate, type ProjectGatePinRequest, type PrTarget, runtimeOf, type SessionWorktreePort } from '../src/session/index.ts';
 import { type ChatHarness, chatHarness } from './helpers/chat-harness.ts';
 import { TEST_AGENT_STEP, fail, reply } from './helpers/fake-agent.ts';
-import { CHAT_WORKFLOW, PROJECT_ID } from './helpers/runtime-stub.ts';
+import { CHAT_WORKFLOW, PROJECT_ID, THROWING_GATEWAYS } from './helpers/runtime-stub.ts';
 
 const BASE = 'b'.repeat(40);
 const OTHER = 'c'.repeat(40);
@@ -333,6 +333,61 @@ describe('kernel — chặn agent đổi cấu hình git dùng chung (T-10-08, r
     await c.call('session.resume', { sessionId: s.id });
     await c.settle();
     expect(c.row(s.id).state).toBe('succeeded');
+  });
+
+  /** Bước gọi `ctx.checks.run` hai lần; `settled`: kết quả so địa chỉ `origin` của từng lần (lỗi → ném). */
+  async function checkStep(settled: (GitConfigEnforceResult | null | Error)[], before?: Error) {
+    const wt = worktrees();
+    const log: string[] = [];
+    const port: SessionWorktreePort = {
+      ...wt.port,
+      watchOrigin: (r) => (log.push(`watch ${r.path} ${r.gitDir}`), before ? Promise.reject(before) : Promise.resolve(() => {
+        log.push('settle');
+        const next = settled.shift() ?? null;
+        return next instanceof Error ? Promise.reject(next) : Promise.resolve(next);
+      })),
+    };
+    h = chatHarness({
+      workflows: [BUILD], projectGate: gate().g, worktrees: port,
+      stepGateways: () => ({ ...THROWING_GATEWAYS, checks: { run: () => (log.push('run'), Promise.resolve({} as never)) } }),
+      agentStep: {
+        ...TEST_AGENT_STEP,
+        run: async (ctx) => {
+          for (const n of [1, 2]) await ctx.checks.run({ n } as never);
+          return { status: 'passed', findings: [], output: { finalText: 'xong' } };
+        },
+      },
+    });
+    const s = await create(h);
+    await h.settle();
+    return { log, guard: wt.guard, row: h.row(s.id), out: JSON.parse(stepRuns(h, s.id)[0]?.out ?? '{}') as { gitConfigError?: { message: string } }, ws: wsJson(h, s.id) };
+  }
+  const WATCH = `watch ${WT_PATH} ${GIT_DIR}`;
+
+  it('AC-10-72 (engine): lệnh check không đổi địa chỉ `origin` → kết quả của bước giữ nguyên; không chụp cả cấu hình như lượt agent', async () => {
+    const r = await checkStep([null, null]);
+    expect(r.row.state).toBe('succeeded');
+    expect(r.log).toEqual([WATCH, 'run', 'settle', WATCH, 'run', 'settle']);
+    expect([r.guard, r.ws?.gitConfig]).toEqual([[], undefined]);
+  });
+
+  it('AC-10-72 (engine): lệnh check đổi địa chỉ `origin` → bước `failed: workspace_error` kèm thay đổi, không chạy lệnh sau, chạy tiếp được', async () => {
+    const r = await checkStep([HOOKS]);
+    expect(r.log).toEqual([WATCH, 'run', 'settle']);
+    expect(r.row).toMatchObject({ state: 'failed', stateReason: 'workspace_error', resumable: 1 });
+    expect(r.out).toMatchObject({ gitConfig: HOOKS, gitConfigError: { cause: 'git_config_changed' } });
+    expect(r.out.gitConfigError?.message).toContain('Lệnh check đổi');
+  });
+
+  it.each<[string, Parameters<typeof checkStep>, string[]]>([
+    ['không đọc được trước lệnh', [[], new Error('git hỏng')], [WATCH]],
+    ['không so được sau lệnh', [[new Error('git hỏng')]], [WATCH, 'run', 'settle']],
+    ['địa chỉ đổi mà không thấy khoá nào', [[{ changes: [] }]], [WATCH, 'run', 'settle']],
+  ])('AC-10-72 (engine): %s → bước dừng, `git_config_unchecked`', async (_name, args, log) => {
+    const r = await checkStep(...args);
+    expect(r.log).toEqual(log);
+    expect(r.row).toMatchObject({ state: 'failed', stateReason: 'workspace_error' });
+    expect(r.out).toMatchObject({ gitConfigError: { cause: 'git_config_unchecked' } });
   });
 
   it('AC-10-18 (engine): output_json qua GitConfigFailureOutputSchema — kết quả so sai schema không được ghi, bước vẫn dừng git_config_unchecked kèm lý do', async () => {

@@ -122,9 +122,11 @@ function buildContext(
     services, rt, publish: d.publish, snapshot: snap, project: agentProject, sessionId: row.id, stepRun: sr, signal: a.ac.signal, guards: a.guards,
     ...(attached ? { attachments: attached.sent } : {}),
   });
+  const gateways = rt.stepGateways({ sessionId: row.id, stepRunId: sr.id, projectId: row.projectId });
   return {
     // Spread trước: khoá của lõi đứng sau nên không bị bản cài gateway đè.
-    ...rt.stepGateways({ sessionId: row.id, stepRunId: sr.id, projectId: row.projectId }),
+    ...gateways,
+    ...(guard ? { checks: guard.wrapChecks(gateways.checks) } : {}),
     // `ctx.decide` (F14, T-14-15): bản cài của `service-decisions`; chưa nối → `escalate_human` cause `disabled`.
     decide: rt.decide?.({ sessionId: row.id, stepRunId: sr.id, projectId: row.projectId }) ?? disabledDecisionGateway(services.now),
     // `ctx.human` của lõi trên port `ReviewPort` (F09, T-09-02); chưa nối port → gateway của engine-host.
