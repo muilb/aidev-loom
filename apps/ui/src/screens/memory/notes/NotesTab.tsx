@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { choose, draftToFill, NEW_NOTE, mergedNotes, mergeInto, mergeTargets, pickState, review, startPick, unmerge, type LessonEdits, type Pick, type PickNote } from '../../../components/notes/lesson-pick.ts';
 import { NoteDetail } from '../../../components/notes/NoteDetail.tsx';
 import { NoteList } from '../../../components/notes/NoteList.tsx';
-import { useFocusPane, useFocusStep } from '../../../components/notes/useFocus.ts';
+import { typingIn, useFocusPane, useFocusStep } from '../../../components/notes/useFocus.ts';
 import { useNoteDrafts } from '../../../components/notes/useNoteDrafts.ts';
 import { toApiError } from '../../../engine/transport.ts';
 import { useShell } from '../../../shell/context.tsx';
@@ -135,7 +135,12 @@ export function NotesTab({ projectId }: { projectId: string }) {
   const state = pick && pickState(pick, notes, edits);
   const focusDetail = useFocusPane(box, item ? item.note.id : null);
   useFocusStep(step.at, box);
-  const editing = useTabDrafts(projectId, commands, setPick, (id) => (setOpenId(id), focusDetail(id)));
+  const added = (id: string) => {
+    const part = typingIn(box.current); // đang gõ tiếp thì con trỏ ở nguyên ô; đã sang chỗ khác thì không kéo về
+    setOpenId((old) => (old === NEW_NOTE ? id : old));
+    if (part !== null) focusDetail(id, part);
+  };
+  const editing = useTabDrafts(projectId, commands, setPick, added);
   const adding = openId === NEW_NOTE && filter === 'open' && !choosing ? editing.drafts[NEW_NOTE] : undefined;
   /** Đang gõ dở thì mở lại đúng chỗ đó. */
   const add = () => (editing.drafts[NEW_NOTE] ?? editing.onDraft(NEW_NOTE, { rev: 1, content: null }), setOpenId(NEW_NOTE), setTold(null));

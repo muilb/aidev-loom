@@ -340,10 +340,26 @@ it('T-15-43: lưu hỏng thì chữ và nguồn vẫn còn; gõ tiếp trong lú
   go(true);
   await screen.findByRole('article', { name: 'Một' });
   expect(field('Tiêu đề').value).toBe('Một hai');
+  expect(document.activeElement).toBe(field('Tiêu đề'));
   await t.user.click(button('Lưu'));
   go(true);
   await screen.findByRole('article', { name: 'Một hai' });
   expect([fake.notes().length, t.sent('memory.note.save').map((i) => 'noteId' in i)]).toEqual([1, [false, false, true]]);
+});
+
+it('T-15-43: đang thêm thì sang ghi nhớ khác: lưu xong không kéo người dùng về', async () => {
+  const fake = createFakeNotes({ notes: [note(1)] });
+  const save = fake.handlers['memory.note.save'];
+  let go: () => void = () => undefined;
+  const t = await open({}, { ...fake.handlers, 'memory.note.save': (async (i: Parameters<typeof save>[0]) => (await new Promise<void>((r) => (go = r)), save(i))) as never });
+  await t.user.click(button('Thêm ghi nhớ'));
+  await t.user.type(field('Tiêu đề'), 'Một');
+  await t.user.click(button('Lưu'));
+  await t.user.click(await t.row('Bài 1'));
+  const at = document.activeElement;
+  go();
+  await t.row('Một');
+  expect([screen.queryByRole('article', { name: 'Bài 1' }) !== null, document.activeElement === at]).toEqual([true, true]);
 });
 
 const NOTHING = 'Không còn bài học nào để đưa vào PR.';
