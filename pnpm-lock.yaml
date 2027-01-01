@@ -440,6 +440,9 @@ importers:
       '@aidev/service-config':
         specifier: workspace:*
         version: link:../services/config
+      '@aidev/service-data-cleanup':
+        specifier: workspace:*
+        version: link:../services/data-cleanup
       '@aidev/service-decisions':
         specifier: workspace:*
         version: link:../services/decisions
@@ -640,9 +643,6 @@ importers:
       '@aidev/service-diagnostics':
         specifier: workspace:*
         version: link:../diagnostics
-      '@aidev/service-settings':
-        specifier: workspace:*
-        version: link:../settings
       '@aidev/service-views':
         specifier: workspace:*
         version: link:../views
@@ -748,6 +748,21 @@ importers:
       '@aidev/contracts':
         specifier: workspace:*
         version: link:../../contracts
+
+  packages/services/data-cleanup:
+    dependencies:
+      '@aidev/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
+      '@aidev/kernel':
+        specifier: workspace:*
+        version: link:../../kernel
+      '@aidev/service-audit':
+        specifier: workspace:*
+        version: link:../audit
+      '@aidev/service-settings':
+        specifier: workspace:*
+        version: link:../settings
 
   packages/services/decisions:
     dependencies:

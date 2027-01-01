@@ -79,7 +79,7 @@ function RunBlock({ run, latest, diff, fromPr }: { run: AnyRun; latest: boolean;
         {STEP_SYMBOL[run.state]}
       </span>{' '}
       {heading}
-      <span className="visually-hidden">: {t(`steps.state.${run.state}`)}</span>
+      <span className="visually-hidden">: {run.uses === 'review' && run.cutOff ? t('steps.noResult') : t(`steps.state.${run.state}`)}</span>
       {run.uses !== 'review' && run.auto && <span className="ck-tag">{t('steps.auto')}</span>}
       {duration !== null && <span className="ck-meta">{duration}</span>}
       {run.output !== null && <span className="ck-meta">{t('checks.checkedSha', { sha: short(run.output.checkedSha) })}</span>}

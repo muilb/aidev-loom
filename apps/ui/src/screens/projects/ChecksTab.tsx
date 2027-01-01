@@ -162,8 +162,9 @@ export function ChecksTab({ project, onTabChange }: { project: Project; onTabCha
     );
   }
   const data = q.data;
-  // File mới ở thư mục repo, chưa commit: `project.checks` thấy trước `project.config`.
-  const file = data.workdirFile ?? configFileView(config.data, CONFIG_FILES.checks).path;
+  // Ghi tên file ở commit, vì đó là file đang dùng. Commit chưa có (hoặc chưa đọc xong cấu hình) mới lấy file ở thư mục repo.
+  const inUse = configFileView(config.data, CONFIG_FILES.checks).path;
+  const file = data.problem !== 'missing' && config.data ? inUse : (data.workdirFile ?? inUse);
   return (
     <div className="pj-cards">
       <SelfTestCard project={project} file={file} checks={data.checks} configSha={data.configSha} onTabChange={onTabChange}>
