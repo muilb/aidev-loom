@@ -23,6 +23,7 @@ const draftOf = (steps = FLOW, params = ''): AiDraft => ({
   yaml: `schema: aidev/workflow@1\nid: sua-loi\ntitle: Sửa lỗi kho\n${params}steps:\n${steps}`,
   prompts: [{ path: 'prompts/code.md', text: 'Sửa đúng một lỗi.\u200bXong thì dừng.' }],
   missing: [],
+  mapping: { map: [] },
   reasons: new Map([['code', 'Sửa trước rồi mới hỏi người duyệt.']]),
 });
 
