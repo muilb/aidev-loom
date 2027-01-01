@@ -22,6 +22,13 @@ describe('phần kèm của "Soạn workflow"', () => {
     expect(text).toMatch(/at most tokens 2000000, turns 200\./);
   });
 
+  it('F05 R12: sửa workflow đang có thì giữ nguyên những gì nó đã có, chỉ không thêm; không có câu cấm nào nói ngược lại', () => {
+    const text = extra();
+    expect(text).toMatch(/Changing an existing workflow: whatever its text already has stays as it is/);
+    expect(text).toMatch(/Never add a model, a policy/);
+    expect(text).not.toMatch(/Never choose a model/);
+  });
+
   it('project chưa có checks.yaml, không ràng buộc gì → nói rõ, không có khung luật rỗng', () => {
     const text = extra({ checks: null, project: undefined });
     expect(text).toContain('has no .aidev/checks.yaml yet');
@@ -56,6 +63,12 @@ describe('phần kèm của "Soạn workflow"', () => {
 describe('khuôn gửi cho AI', () => {
   const all = JSON.stringify(aiWorkflowSchemas());
   const props = (uses: string) => Object.keys((aiWorkflowSchemas().steps[uses] as { properties?: object }).properties ?? {});
+
+  it('F05 R12: nhờ sửa workflow đang có thì AI gửi trọn bản mới, giữ id và đường dẫn prompt; ngoài việc đó thì không dùng lại id', () => {
+    const text = extra();
+    expect(text).toMatch(/^- When the user asks to change one of the existing workflows .*complete new version: same id, same prompt paths, all its prompts/m);
+    expect(text).toContain('Do not reuse an id, except to change that workflow:');
+  });
 
   it('không có chỗ chọn model, `policy`, phần của chat; mọi loại bước và trường khác còn nguyên', () => {
     expect(Object.keys((aiWorkflowSchemas().schema as { properties: object }).properties)).not.toContain('policy');
