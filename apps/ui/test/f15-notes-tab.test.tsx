@@ -220,6 +220,7 @@ it('T-15-43: thêm ghi nhớ bằng tay khi chưa có ghi nhớ nào; kèm ngu�
   expect(await screen.findByRole('article', { name: 'Đóng kết nối' })).toBe(document.activeElement);
   expect(t.sent('memory.note.save')).toEqual([{ projectId: FAKE_PROJECT_IDS.webShop, content: expect.objectContaining({ title: 'Đóng kết nối', outcome: 'success', paths: [] }), lesson: { source: 'docs/db.md' } }]);
   expect(screen.queryByLabelText('Nguồn')).toBeNull();
+  expect(screen.getByText('docs/db.md')).toBeTruthy();
   await t.preview('Đóng kết nối');
   expect(field('Nguồn').value).toBe('docs/db.md');
 });

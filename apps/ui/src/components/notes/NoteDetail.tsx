@@ -55,6 +55,7 @@ function From({ item }: { item: PickNote }) {
           {from.map((f) => <bdi key={f}>{shown(f)}</bdi>)}
           {source.prUrl !== null && <PrLink url={source.prUrl} label={pr === null ? undefined : t('notes.pr', { number: pr })} />}
           {from.length === 0 && source.prUrl === null && t(`notes.origin.${item.note.origin}`)}
+          {item.note.lesson?.source !== undefined && <bdi>{shown(item.note.lesson.source)}</bdi>}
         </dd>
       </div>
       {(item.wanted ?? []).length > 0 && <div><dt>{t('notes.wantedBy')}</dt><dd>{item.wanted?.map((w) => <bdi key={w}>{shown(w)}</bdi>)}</dd></div>}
