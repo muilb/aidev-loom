@@ -70,6 +70,10 @@ export function isOwnBranch(branch: string, user: string): boolean {
 export const MEMORY_BRANCH_RE = /^aidev\/([a-z0-9](?:[a-z0-9-]{0,18}[a-z0-9])?)\/memory-([1-9][0-9]{0,8})$/;
 export const isOwnMemoryBranch = (branch: string, user: string): boolean => MEMORY_BRANCH_RE.exec(branch)?.[1] === user;
 
+/** Branch mà "Dọn branch trên remote" liệt kê và xoá được (R9): của session, hoặc của PR bài học. */
+export const CleanupBranchSchema = z.string().refine((b) => AIDEV_BRANCH_RE.test(b) || MEMORY_BRANCH_RE.test(b));
+export const isOwnCleanupBranch = (branch: string, user: string): boolean => isOwnBranch(branch, user) || isOwnMemoryBranch(branch, user);
+
 // ───────────────────────── `sessions.workspace_json` (F10 §6) ─────────────────────────
 
 /** `baseRef`: `origin/<baseBranch>` (mặc định, sau fetch) hoặc `<baseBranch>` (base local, R1). */

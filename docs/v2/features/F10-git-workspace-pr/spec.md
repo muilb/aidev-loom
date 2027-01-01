@@ -24,7 +24,7 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
   - Dev chọn "base local" trong hộp thoại Session mới (F02 R7) hoặc repo không có remote → HEAD của branch base local.
   - Commit base cũng là **commit cấu hình** của session (02 §3.9).
   - `<user>`: namespace của dev, lấy theo thứ tự: login `gh` (nếu đã đăng nhập) → phần trước `@` của `user.email` của repo. Slug hoá như `slug` bên dưới, tối đa 20 ký tự. Hiện và đổi được ở màn Projects › Tổng quan (F12 R3c). Không xác định được, hoặc repo có branch tên đúng `aidev` hay `aidev/<user>` (git không tạo được branch nào bên dưới) → lỗi cấu hình khi tạo session, nêu tên branch cần đổi.
-  - Branch `aidev/<user>/memory-<số>` là của PR bài học (F15 R39), không thuộc session nào; danh sách dọn branch ở R9 chưa liệt kê nó.
+  - Branch `aidev/<user>/memory-<số>` là của PR bài học (F15 R39), không thuộc session nào; dọn trên remote theo R9.
   - `slug` lấy từ tiêu đề session: bỏ dấu tiếng Việt (`đ` → `d`), chữ thường, ký tự ngoài `[a-z0-9]` thành `-`, gộp `-` liền nhau, tối đa 40 ký tự. Tiêu đề không còn ký tự nào (ví dụ toàn tiếng Nhật) → dùng `id` của workflow.
   - `seq` chỉ duy nhất **trên máy này**. Trước khi tạo branch: kiểm tra trùng ở local **và** trên remote (`git ls-remote --heads origin <branch>`, gộp với fetch R1c). Trùng (DB bị xoá, cùng người dùng hai máy) → thêm hậu tố `-2`, `-3`… Tên còn file `refs/heads/<branch>.lock` cũng tính là đã dùng (T-10-47): git bị ngắt giữa lúc tạo branch để lại file đó, app không phân biệt được với git đang chạy nên không xoá. File cũ chỉ khoá đúng một tên branch; người dùng tự xoá được khi đã tắt app và mọi chương trình đang dùng git ở repo đó.
 - R1c. **Fetch**: chỉ branch base, `git fetch --no-tags origin +refs/heads/<baseBranch>:refs/remotes/origin/<baseBranch>`, timeout 120 s, trong khoá repo (02 §14.1).
@@ -124,6 +124,8 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
   - Không bao giờ force push (R5, R7 giữ nguyên).
 - R9. **Dọn dẹp**: session kết thúc giữ worktree; màn Projects › Repo lớn có "Dọn worktree của session đã kết thúc > N ngày" (F12 R3d) (hỏi xác nhận, không xoá branch đã push). Màn này cũng liệt kê thư mục worktree tạo dở (còn dấu "đang tạo") của session đã kết thúc hoặc không còn trong dữ liệu, ghi rõ "tạo dở". Gỡ theo cùng phép kiểm như R1: có file lạ hay commit mới thì không gỡ và nói lý do. Bấm gỡ chỉ gỡ đúng các mục đã hiện trong hộp xác nhận; mục nào đã đổi từ lúc hiện thì để nguyên và báo.
   - **Dọn branch trên remote** (host ngoài GitHub: app chưa đọc được trạng thái PR nên không liệt kê để xoá, §8): liệt kê `aidev/<user>/*` của chính dev có PR đã merge/đóng (qua `gh`) hoặc không có PR và session kết thúc > N ngày → dev chọn rồi xoá (hỏi xác nhận). Không bao giờ liệt kê hay xoá branch ngoài namespace của mình.
+    - Branch của PR bài học (`aidev/<user>/memory-<số>`) chỉ liệt kê khi PR **đã gộp** và remote còn đúng commit cuối của PR đó. PR mở, đã đóng hay chưa có PR thì để nguyên.
+    - Branch trên máy thì app không xoá, cả của session lẫn của bài học.
 - R10. Đường dẫn: dùng `realpath.native` (Windows 8.3), hỗ trợ khoảng trắng/Unicode (bài học PoC).
 
 ### 4.1 Góp ý trên PR (Phase 3, ADR-030)

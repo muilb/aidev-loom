@@ -2,7 +2,7 @@
 // branch `aidev/<user>/*` trên remote của chính dev. Không bao giờ liệt kê / xoá ngoài namespace, kể cả khi gọi trực tiếp.
 import fs from 'node:fs';
 import {
-  BranchUserSchema, isOwnBranch, ownBranchPrefix, type AbortSignalLike, type GitWorkspacePort, type RemoteBranch, type RemoteBranchDeleteError,
+  BranchUserSchema, isOwnCleanupBranch, isOwnMemoryBranch, ownBranchPrefix, type AbortSignalLike, type GitWorkspacePort, type RemoteBranch, type RemoteBranchDeleteError,
   type RemoteBranchDeleteResult,
 } from '@aidev/contracts';
 import { pathKey } from '@aidev/adapter-process';
@@ -61,9 +61,12 @@ export async function removeWorktree(c: PushCtx, req: { repo: string; path: stri
 type PrState = RemoteBranch['pr'];
 const RANK: Record<string, number> = { open: 3, merged: 2, closed: 1 };
 
-/** Trạng thái PR theo branch (PR từ chính repo, không tính fork); `gh` lỗi → null. */
-async function prStates(gh: GhClient, cwd: string, user: string): Promise<{ states: Map<string, PrState>; complete: boolean } | null> {
-  const args = ['pr', 'list', '--state', 'all', '--limit', String(PR_LIST_LIMIT), '--json', 'headRefName,state,isCrossRepository'];
+/**
+ * Trạng thái PR theo branch (PR từ chính repo, không tính fork); `gh` lỗi → null. Branch bài học chỉ mang số, máy khác của cùng dev có thể
+ * dùng lại tên sau khi branch cũ bị xoá: PR đã gộp chỉ tính khi commit cuối của PR đúng là commit đang ở remote (`shas`).
+ */
+async function prStates(gh: GhClient, cwd: string, user: string, shas: ReadonlyMap<string, string>): Promise<{ states: Map<string, PrState>; complete: boolean } | null> {
+  const args = ['pr', 'list', '--state', 'all', '--limit', String(PR_LIST_LIMIT), '--json', 'headRefName,headRefOid,state,isCrossRepository'];
   const r = await gh.run(cwd, args, { timeoutMs: 60_000 });
   if (!ghOk(r)) return null;
   let rows: unknown;
@@ -74,10 +77,11 @@ async function prStates(gh: GhClient, cwd: string, user: string): Promise<{ stat
   }
   if (!Array.isArray(rows)) return null;
   const states = new Map<string, PrState>();
-  for (const row of rows as { headRefName?: unknown; state?: unknown; isCrossRepository?: unknown }[]) {
+  for (const row of rows as { headRefName?: unknown; headRefOid?: unknown; state?: unknown; isCrossRepository?: unknown }[]) {
     if (row.isCrossRepository === true || typeof row.headRefName !== 'string' || typeof row.state !== 'string') continue;
-    if (!isOwnBranch(row.headRefName, user)) continue;
+    if (!isOwnCleanupBranch(row.headRefName, user)) continue;
     const s = row.state.toLowerCase();
+    if (s === 'merged' && isOwnMemoryBranch(row.headRefName, user) && row.headRefOid !== shas.get(row.headRefName)) continue;
     const rank = RANK[s];
     if (rank === undefined) continue;
     const prev = states.get(row.headRefName);
@@ -103,10 +107,10 @@ export async function listRemoteBranches(
     if (sha === undefined || ref === undefined || !ref.startsWith(prefix)) continue;
     const branch = ref.slice('refs/heads/'.length);
     // ls-remote khớp theo đuôi: lọc lại đúng namespace và dạng R1.
-    if (isOwnBranch(branch, req.user)) found.push({ branch, sha });
+    if (isOwnCleanupBranch(branch, req.user)) found.push({ branch, sha });
   }
   if (found.length === 0) return [];
-  const prs = gh ? await prStates(gh, req.repo, req.user) : null;
+  const prs = gh ? await prStates(gh, req.repo, req.user, new Map(found.map((b) => [b.branch, b.sha]))) : null;
   return found
     .sort((a, b) => (a.branch < b.branch ? -1 : a.branch > b.branch ? 1 : 0))
     .map(({ branch, sha }) => {

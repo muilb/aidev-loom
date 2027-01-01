@@ -2,7 +2,7 @@
 // `project.deleteRemoteBranches`. Lõi chọn mục theo R9; việc git (gỡ worktree, `ls-remote`, `gh`, push xoá) qua cổng
 // `CleanupPort` do engine-host nối bằng `adapters/git`. Không bao giờ liệt kê / xoá ngoài namespace `aidev/<user>/*`.
 import {
-  apiError, type ApiErrorCode, ApiFailure, type ApiInput, type ApiOutput, CLEANUP_DEFAULT_DAYS, CLEANUP_LIMITS, type CleanupExpectedItem, isOwnBranch, type RemoteBranch, type RemoteBranchDeleteError,
+  apiError, type ApiErrorCode, ApiFailure, type ApiInput, type ApiOutput, CLEANUP_DEFAULT_DAYS, CLEANUP_LIMITS, type CleanupExpectedItem, isOwnCleanupBranch, isOwnMemoryBranch, type RemoteBranch, type RemoteBranchDeleteError,
   type RemoteBranchDeleteResult, WorkspaceInfoSchema,
 } from '@aidev/contracts';
 import type { KernelServices } from '@aidev/kernel';
@@ -139,7 +139,7 @@ interface Candidate extends RemoteBranch {
   blocked: RemoteBranchDeleteError | null;
 }
 
-/** Ghép branch trên remote với session và áp R9: PR merged / closed, hoặc không PR + session kết thúc quá N ngày. */
+/** Ghép branch trên remote với session và áp R9: PR merged / closed, hoặc không PR + session kết thúc quá N ngày. Branch bài học: chỉ PR merged. */
 function candidates(services: Pick<KernelServices, 'db' | 'now'>, row: CleanupProject, user: string, remote: RemoteBranch[], days: number): Candidate[] {
   const cutoff = services.now() - days * DAY_MS;
   const bySession = new Map<string, SessionWs>();
@@ -149,7 +149,7 @@ function candidates(services: Pick<KernelServices, 'db' | 'now'>, row: CleanupPr
     if (prev === undefined || s.endedAt === null || (prev.endedAt !== null && s.endedAt > prev.endedAt)) bySession.set(s.branch, s);
   }
   return remote
-    .filter((b) => isOwnBranch(b.branch, user))
+    .filter((b) => isOwnCleanupBranch(b.branch, user))
     .map((b) => {
       const s = bySession.get(b.branch);
       const sessionId = s?.sessionId ?? null;
@@ -158,6 +158,7 @@ function candidates(services: Pick<KernelServices, 'db' | 'now'>, row: CleanupPr
       if (s !== undefined && s.endedAt === null) blocked = 'session_active';
       else if (b.pr === 'open') blocked = 'pr_open';
       else if (b.pr === 'unknown') blocked = 'pr_unknown';
+      else if (b.pr === 'closed' && isOwnMemoryBranch(b.branch, user)) blocked = 'too_recent';
       else if (b.pr === 'none' && (sessionEndedAt === null || sessionEndedAt >= cutoff)) blocked = 'too_recent';
       return { ...b, sessionId, sessionEndedAt, blocked };
     });
@@ -191,7 +192,7 @@ export async function deleteRemoteBranches(
   input: ApiInput<'project.deleteRemoteBranches'>,
 ): Promise<ApiOutput<'project.deleteRemoteBranches'>> {
   const user = await requireUser(port, row);
-  const outside = input.branches.filter((b) => !isOwnBranch(b, user));
+  const outside = input.branches.filter((b) => !isOwnCleanupBranch(b, user));
   if (outside.length > 0) {
     throw cleanupFail('invalid_input', `Chỉ xoá được aidev/${user}/… của chính dev (F10 R9)`, {
       reason: 'namespace_violation',
