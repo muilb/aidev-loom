@@ -14,9 +14,9 @@ export function chatDraftStore(engine: EngineTransport): DraftStore {
   return store;
 }
 
-/** Số chat đang có chữ hoặc file chưa gửi; lỗi của lần gửi trước không phải là thứ mất đi. */
+/** Số chat đang có chữ hoặc file chưa gửi; lỗi của lần gửi trước và đường dẫn đã thấy không phải là thứ mất đi. */
 const unsentChats = (store: DraftStore): number =>
-  new Set(store.keys('').filter((k) => !k.endsWith('/error')).map((k) => k.slice(0, k.indexOf('/')))).size;
+  new Set(store.keys('').filter((k) => !k.endsWith('/error') && !k.endsWith('/process')).map((k) => k.slice(0, k.indexOf('/')))).size;
 
 const NONE = () => () => undefined;
 

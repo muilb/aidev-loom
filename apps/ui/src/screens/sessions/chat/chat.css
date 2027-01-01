@@ -236,6 +236,10 @@
   align-self: flex-end;
 }
 
+.ch-process.is-unusable {
+  color: var(--warning);
+}
+
 .ch-process {
   margin: 0;
   padding: 0 var(--space-2) var(--space-2);

@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { engineQuery } from '../../../dialogs/new-session/hooks.ts';
 import { CHAT_WORKFLOW_ID } from '../../../dialogs/new-session/model.ts';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
+import { fileNames } from '../../sessions/chat/process.ts';
 import type { DraftComposer } from '../../board/drafts/useDraftMessage.ts';
 
 /**
@@ -39,7 +40,7 @@ export function useWorkflowMessage(projectId: string): WorkflowComposer {
         paths.length === 0 ? null : qc.fetchQuery({ ...engineQuery(engine, 'workflow.repoOutline', { projectId, paths: [...paths] }), ...fresh }),
       ]);
       // Gửi thiếu file mà không nói thì AI soạn theo nội dung tự đoán.
-      if (outline && outline.missing.length > 0) throw new ApiFailure(apiError('conflict', 'File được nhắc tới không còn ở commit cấu hình', { reason: 'kit_changed' }));
+      if (outline && outline.missing.length > 0) throw new ApiFailure(apiError('conflict', 'File được nhắc tới không còn ở commit cấu hình', { reason: 'kit_changed', details: { files: fileNames(outline.missing) } }));
       const { requires, restrict } = config.teamConstraints;
       // Vai trò của project đứng sau, nên thay vai trò cấp app cùng `id`.
       const byId = new Map(roles.items.map((r) => [r.id, { id: r.id, base: r.base, label: r.label === null ? undefined : roleLabelText(r.label, i18n.language) }]));

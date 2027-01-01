@@ -98,6 +98,7 @@
       "skill": "Skill"
     },
     "will": "\"Soạn workflow\" sẽ dựa vào: {{files}}",
-    "gone": "Chưa gửi gì: một file được nhắc tới không còn trong repo. Hãy sửa lại câu rồi gửi lại."
+    "gone": "Chưa gửi gì: {{files}} không còn trong repo. Hãy sửa lại câu rồi gửi lại.",
+    "unusable": "\"Soạn workflow\" chưa dùng được: {{files}}. App chỉ dùng file .md đã commit vào branch base."
   }
 }

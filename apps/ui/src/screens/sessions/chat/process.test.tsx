@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 // Chọn quy trình có sẵn cho "Soạn workflow" bằng `@` trong ô chat (F05 R13, AC-05-24; T-05-50).
 import { type ApiInput, type RepoSource, splitDraftMessage, workflowJsonSchemas } from '@aidev/contracts';
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { createFakeEngine } from '../../../dev/fake-engine.ts';
 import { FAKE_CHECKS } from '../../projects/fake-checks.ts';
+import { fakeProject } from '../../projects/fake.ts';
 import { fakeProjectConfig } from '../../projects/fake-config.ts';
 import { createFakeSettings } from '../../settings/fake.ts';
 import { fakeSession } from '../fake/sessions.ts';
@@ -25,9 +26,11 @@ async function setup() {
   const engine = createFakeEngine();
   const s = fakeSession({ chat: true, state: 'waiting', waitingFor: 'input', projectId: fakeId(77) });
   let repo = SOURCES;
+  let ready: Promise<void> | undefined;
   engine.handle('session.get', () => s);
-  engine.handle('project.files', ({ prefix }) => ({ items: [...SOURCES.map((f) => f.path), 'src/release.ts'].filter((p) => p.includes(prefix ?? '')).map((path) => ({ path, kind: 'file' as const })) }));
-  engine.handle('workflow.repoSources', () => ({ configSha: 'c'.repeat(40), files: repo, left: 0 }));
+  engine.handle('project.files', ({ prefix }) => ({ items: [...SOURCES.map((f) => f.path), 'src/release.ts', 'docs/nhap.md'].filter((p) => p.includes(prefix ?? '')).map((path) => ({ path, kind: 'file' as const })) }));
+  engine.handle('workflow.repoSources', async () => (await ready, { configSha: 'c'.repeat(40), files: repo, left: 0 }));
+  engine.handle('projects.list', () => ({ items: [{ project: fakeProject({ id: fakeId(77), name: 'web-shop', path: 'D:\\repos\\web shop' }), running: 0, waiting: 0 }] }));
   engine.handle('workflow.repoOutline', ({ paths }: ApiInput<'workflow.repoOutline'>) => ({
     configSha: 'c'.repeat(40),
     hooks: [],
@@ -42,12 +45,19 @@ async function setup() {
   engine.handle('roles.list', () => ({ items: [], errors: [] }));
   engine.handle('input.submit', () => ({ session: s }));
   registerFakeTranscript(engine, new Map());
-  renderWithEngine(<ChatPane sessionId={s.id} />, { engine });
+  const { queryClient } = renderWithEngine(<ChatPane sessionId={s.id} />, { engine });
   const box = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Tin nhắn' });
   const calls = (name: string) => engine.calls.filter((c) => c.name === name);
   return {
     box, calls,
     user: userEvent.setup(),
+    reread: () => act(() => queryClient.refetchQueries({ queryKey: ['workflow.repoSources'] })),
+    /** Giữ danh sách file chưa về; gọi hàm trả ra để danh sách về. */
+    hold: () => {
+      let go: () => void = () => undefined;
+      ready = new Promise((r) => (go = r));
+      return () => go();
+    },
     setRepo: (files: RepoSource[]) => (repo = files),
     draft: () => screen.getByRole('button', { name: 'Soạn workflow' }),
     sent: () => calls('input.submit').map((c) => splitDraftMessage((c.input as { text: string }).text)),
@@ -58,7 +68,7 @@ const processPart = (attachment = '') => SOURCES.map((f) => f.path).filter((p) =
 const options = () => within(screen.getByRole('listbox', { name: 'Gợi ý file' })).getAllByRole('option').map((o) => o.textContent);
 
 describe('file mà câu nhắc tới', () => {
-  const named = (text: string, ...paths: string[]) => namedIn(text, (paths.length ? paths : SOURCES.map((f) => f.path)).map((p) => src(p)));
+  const named = (text: string, ...paths: string[]) => namedIn(text, paths.length ? paths : SOURCES.map((f) => f.path), 'D:\\repos\\web shop');
 
   it.each([
     ['theo thứ tự trong câu', 'docs/quy-trinh.md rồi .claude/commands/release.md', ['docs/quy-trinh.md', RELEASE]],
@@ -68,6 +78,10 @@ describe('file mà câu nhắc tới', () => {
     ['nhắc hai lần', 'README.md và README.md', ['README.md']],
     ['là đuôi của đường dẫn khác', 'xem apps/README.md', []],
     ['là đầu của đường dẫn khác', 'xem README.md.bak và README.mdx', []],
+    ['dấu \\', 'theo docs\\quy-trinh.md', ['docs/quy-trinh.md']],
+    ['có ./ ở đầu', 'theo ./docs/quy-trinh.md và .\\README.md', ['docs/quy-trinh.md', 'README.md']],
+    ['đầy đủ từ ổ đĩa', 'theo "d:\\repos\\web shop\\docs\\quy-trinh.md"', ['docs/quy-trinh.md']],
+    ['thuộc thư mục khác', 'xem ../README.md, E:\\khac\\README.md, D:\\repos\\web shop 2\\README.md', []],
     ['lần đầu thuộc file khác, lần sau đúng', 'apps/README.md, README.md', ['README.md']],
   ])('%s', (_, text, want) => expect(named(text)).toEqual(want));
 
@@ -96,11 +110,14 @@ describe('gõ @ rồi "Soạn workflow" (T-05-50)', () => {
     expect(screen.queryByText(/sẽ dựa vào/)).toBeNull();
   });
 
-  it('dán đường dẫn rồi bấm ngay, danh sách chưa về → vẫn gửi kèm file', async () => {
-    const { user, box, draft, sent } = await setup();
+  it('dán đường dẫn rồi bấm ngay, danh sách chưa về → đợi danh sách rồi gửi kèm file', async () => {
+    const { user, box, draft, sent, hold } = await setup();
+    const release = hold();
     await user.click(box);
     await user.paste('theo docs/quy-trinh.md');
     await user.click(draft());
+    expect(sent()).toEqual([]);
+    release();
     await waitFor(() => expect(sent()).toHaveLength(1));
     expect(processPart(sent()[0]?.attachment)).toEqual(['docs/quy-trinh.md']);
   });
@@ -112,8 +129,66 @@ describe('gõ @ rồi "Soạn workflow" (T-05-50)', () => {
     await screen.findByText(/sẽ dựa vào/);
     setRepo(SOURCES.slice(1));
     await user.click(draft());
-    expect((await screen.findByRole('alert')).textContent).toBe('Chưa gửi gì: một file được nhắc tới không còn trong repo. Hãy sửa lại câu rồi gửi lại.');
+    expect((await screen.findByRole('alert')).textContent).toBe(`Chưa gửi gì: ${RELEASE} không còn trong repo. Hãy sửa lại câu rồi gửi lại.`);
     expect([box.value, sent()]).toEqual([`theo ${RELEASE}`, []]);
+  });
+
+  it('bấm lại mà không sửa câu → vẫn không gửi; bỏ file khỏi câu → gửi được', async () => {
+    const { user, box, draft, sent, setRepo, calls } = await setup();
+    await user.click(box);
+    await user.paste(`theo ${RELEASE} và README.md`);
+    await screen.findByText(/sẽ dựa vào/);
+    setRepo(SOURCES.slice(1));
+    for (const n of [1, 2, 3]) {
+      await user.click(draft());
+      await waitFor(() => expect(calls('workflow.repoOutline')).toHaveLength(n));
+      expect((await screen.findByRole('alert')).textContent).toContain(RELEASE);
+      expect(await screen.findByText(`"Soạn workflow" chưa dùng được: ${RELEASE}. App chỉ dùng file .md đã commit vào branch base.`)).toBeTruthy();
+      expect(screen.getByText('"Soạn workflow" sẽ dựa vào: README.md')).toBeTruthy();
+    }
+    expect(sent()).toEqual([]);
+    await user.clear(box);
+    await user.paste('theo README.md');
+    await user.click(draft());
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    expect(processPart(sent()[0]?.attachment)).toEqual(['README.md']);
+  });
+
+  it('danh sách tự đọc lại và mất file trước khi bấm → vẫn không gửi', async () => {
+    const { user, box, draft, sent, setRepo, reread } = await setup();
+    await user.click(box);
+    await user.paste(`theo ${RELEASE}`);
+    await screen.findByText(/sẽ dựa vào/);
+    setRepo(SOURCES.slice(1));
+    await reread();
+    await screen.findByText(/chưa dùng được/);
+    expect(screen.queryByText(/sẽ dựa vào/)).toBeNull();
+    await user.click(draft());
+    expect((await screen.findByRole('alert')).textContent).toContain(RELEASE);
+    expect(sent()).toEqual([]);
+  });
+
+  it('chọn bằng @ một file .md chưa commit → nói chưa dùng được; gửi không kèm file đó', async () => {
+    const { user, box, draft, sent } = await setup();
+    await user.type(box, 'theo @nhap');
+    await waitFor(() => expect(options()).toEqual(['docs/nhap.md']));
+    await user.keyboard('{Enter}');
+    expect(await screen.findByText('"Soạn workflow" chưa dùng được: docs/nhap.md. App chỉ dùng file .md đã commit vào branch base.')).toBeTruthy();
+    await user.click(draft());
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    expect(sent()[0]?.attachment ?? '').not.toContain('docs/nhap.md');
+    expect(screen.queryByText(/chưa dùng được/)).toBeNull();
+  });
+
+  it('đường dẫn đầy đủ kiểu Windows trong thư mục của project → nhận ra file; tên có ký tự ẩn thì thấy được', async () => {
+    const { user, box, draft, sent, setRepo } = await setup();
+    setRepo([...SOURCES, src('docs/a\u202eb.md')]);
+    await user.click(box);
+    await user.paste('theo D:\\repos\\web shop\\docs\\quy-trinh.md và docs/a\u202eb.md');
+    expect(await screen.findByText('"Soạn workflow" sẽ dựa vào: docs/quy-trinh.md, docs/a⟨U+202E⟩b.md')).toBeTruthy();
+    await user.click(draft());
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    expect(processPart(sent()[0]?.attachment)).toEqual(['docs/quy-trinh.md']);
   });
 
   it('câu không nhắc file nào → không hỏi danh sách; gửi thường không kèm gì', async () => {

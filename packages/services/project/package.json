@@ -15,6 +15,7 @@
     "@aidev/kernel": "workspace:*",
     "@aidev/service-config": "workspace:*",
     "@aidev/service-project-checks": "workspace:*",
-    "@aidev/service-project-cleanup": "workspace:*"
+    "@aidev/service-project-cleanup": "workspace:*",
+    "@aidev/service-workspace-precheck": "workspace:*"
   }
 }

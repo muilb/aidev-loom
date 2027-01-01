@@ -127,7 +127,7 @@ export function createClaudeProvider(opts: ClaudeProviderOptions = {}): AgentPro
     fallbackModels: CLAUDE_STATIC_MODELS,
     accountMark: claudeAccountMark(env, opts.homeDir ?? os.homedir()),
     authStatus: () => Promise.resolve(claudeAuthStatus(env, opts.homeDir ?? os.homedir(), opts.configDir)),
-    run: (input) => runClaude(input, query, env, opts),
+    run: (input) => oncePerCompact(input, (i) => runClaude(i, query, env, opts)),
     // F06 R17, F13 R9 (T-06-43): chỉ có cổng dọn khi file phiên nằm trong thư mục riêng của aidev; vắng `configDir` thì
     // CLI ghi vào `~/.claude` của dev, nơi aidev không được xoá gì.
     ...(opts.configDir ? claudeSessionFiles(opts.configDir) : {}),
@@ -267,6 +267,19 @@ function pluginNotLoaded(msg: SDKMessage, input: AgentRunInput): string | null {
   if (msg.plugins?.some((p) => p.name === name)) return null;
   const why = (msg.plugin_errors ?? []).map((e) => `${e.plugin}: ${e.message}`).join('; ');
   return `claude: không nạp được plugin snapshot "${name}"${why ? ` (${why})` : ''}`;
+}
+
+/**
+ * SDK gọi hook nén nhiều lần cho một lần nén (S1): các lần đó nhận cùng một nội dung (F06 R16). Nén xong thì lần sau đọc lại, vì danh sách
+ * file đã khác.
+ */
+async function* oncePerCompact(input: AgentRunInput, run: (input: AgentRunInput) => AsyncIterable<AgentEvent>): AsyncGenerator<AgentEvent> {
+  const read = input.compactNote;
+  let held: Promise<string> | undefined;
+  for await (const e of run(read ? { ...input, compactNote: () => (held ??= read()) } : input)) {
+    if (e.type === 'compacted') held = undefined;
+    yield e;
+  }
 }
 
 async function* runClaude(

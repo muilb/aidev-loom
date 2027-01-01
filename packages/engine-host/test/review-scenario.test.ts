@@ -187,6 +187,21 @@ it.each([
   expect(git(x.workspace().path, 'show', 'HEAD:a.ts')).toBe('export const a = 2;');
 });
 
+it('02 §10.3, F07 R3: reviewer lỗi trước khi có kết quả → vấn đề cũ vẫn mở, không thành đã sửa; review lại sau đó mới xét', T, async () => {
+  const s = await scenario({
+    files: () => ({}), workflows: { soat: [agentStep(), commitStep(), { id: 'soat', uses: 'review', on_fail: { goto: 'code', max_attempts: 1, feedback: 'findings' } }] }, agent: code,
+    say: (t) => (t.step !== 'soat' ? undefined : t.attempt === 1 ? fail(finding({})) : t.attempt === 2 ? { text: '', fail: 'timeout' } : PASS),
+  });
+  const x = await s.create('soat');
+  expect(await x.settled(), s.errors.join('; ')).toBe('failed:step_failed');
+  expect([x.states('soat'), x.runs('soat')[1]?.out]).toEqual([['1:failed:step_failed', '2:failed:step_failed'], null]);
+  expect(x.findings().map((f) => [f.message, f.state])).toEqual([['thiếu kiểm số âm', 'open']]);
+
+  await s.call('command', 'session.resume', { sessionId: x.id });
+  await expect.poll(() => x.session()?.state, { timeout: 90_000 }).toBe('succeeded');
+  expect(x.findings().map((f) => [f.state, f.by])).toEqual([['resolved', 'reviewer']]);
+});
+
 it('T-07-10, NFR-06: app đóng khi reviewer sau đang chạy → mở lại, session chạy tiếp được; review lại cả hai reviewer trên cùng commit, kết quả dở không để lại finding', T, async () => {
   const s = await scenario({ ...two('fake-c'), dbOnDisk: true });
   const { id } = await s.create('soat');
@@ -203,4 +218,14 @@ it('T-07-10, NFR-06: app đóng khi reviewer sau đang chạy → mở lại, se
   expect(again).toContain('+export const a = 2;');
   expect(last).toBe(again);
   expect(x.findings().map((f) => [f.message, f.state])).toEqual([['thiếu kiểm số âm', 'open']]);
+});
+
+it('AC-06-26, F06 R16: SDK nén giữa bước → bước viết code và reviewer giữ đúng đề bài, vấn đề đang mở, và file đã đổi ngay trong lượt', T, async () => {
+  const s = await scenario({ files: () => ({}), workflows: flow({ diversity: 'none' }), agent: (t) => (t.step === 'code' ? { 'mới.ts': `export const b = ${t.attempt};\n` } : undefined), say: (t) => (t.step === 'soat' ? (t.attempt === 1 ? fail(finding({})) : PASS) : undefined) });
+  const x = await s.create('soat');
+  expect(await x.settled(), s.errors.join('; ')).toBe('succeeded');
+  const [first = '', , second = '', review = ''] = await Promise.all(s.turns.map((t) => t.keep?.()));
+  expect(s.turns.map((t) => t.step)).toEqual(['code', 'soat', 'code', 'soat']);
+  expect(first).not.toContain('thiếu kiểm số âm');
+  for (const text of [second, review]) for (const part of ['sửa', 'a.ts:1 [major] thiếu kiểm số âm', 'mới.ts']) expect(text).toContain(part);
 });
