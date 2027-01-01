@@ -6,7 +6,7 @@
 // `ctx.checks` dạng `CheckGateway` (contracts `checks.ts`, #287): `run` của engine-host đã bọc kiểm tin cậy (T-08-12) và
 // cache kết quả pass (R5); `prepare` đọc `checks.yaml` ở commit cấu hình của session.
 import {
-  type CheckGateway, type CheckPrepared, type CheckRunRequest, type CheckRunResult, type CheckStepOutput, type CheckWith, CheckWithSchema,
+  checkCompleted, type CheckGateway, type CheckPrepared, type CheckRunRequest, type CheckRunResult, type CheckStepOutput, type CheckWith, CheckWithSchema,
   type Finding, type FindingSource, type UntrustedCommand, isUntrustedCommand,
 } from '@aidev/contracts';
 import type { StepContext, StepResult, StepType } from '@aidev/kernel';
@@ -25,9 +25,6 @@ function toFindings(r: CheckRunResult): Finding[] {
     source: source(r.name),
   }));
 }
-
-/** Check "đã chạy xong" (02 §10.3): pass, hoặc fail theo exit code. Timeout / quá output / exit 2 / huỷ → chưa xong. */
-const completed = (r: CheckRunResult): boolean => r.status === 'passed' || (r.status === 'failed' && r.reason === undefined);
 
 type ErrorReason = 'config_error' | 'dirty_tree' | 'workspace_error' | 'internal_error';
 
@@ -64,7 +61,7 @@ export async function runCheckStep(ctx: StepContext<CheckWith>): Promise<StepRes
   }
   const results: CheckRunResult[] = [];
   const findings: Finding[] = [];
-  const covered = (): FindingSource[] => results.filter(completed).map((r) => source(r.name));
+  const covered = (): FindingSource[] => results.filter(checkCompleted).map((r) => source(r.name));
   const fail = (reason: ErrorReason | 'step_failed' | 'env_error' | 'interrupted', message: string, untrusted?: UntrustedCommand['diff']): StepResult<CheckStepOutput> => ({
     status: 'failed',
     reason,

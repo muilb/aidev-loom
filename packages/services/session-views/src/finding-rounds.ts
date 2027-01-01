@@ -1,30 +1,28 @@
 // Số finding lúc mỗi vòng kết thúc (F03 R12). Bảng `findings` chỉ giữ trạng thái hiện tại, nên phần này dựng lại từng vòng từ những gì đã ghi:
 // lần chạy nào báo finding nào (`finding_occurrences`), lần chạy nào đã kiểm xong, và lúc người dùng bỏ qua hay mở lại (`events`). Luật đóng,
 // mở theo đúng `service-findings` (02 §10.3): bước từng báo finding đó kiểm xong mà không báo lại → đóng; báo lại → mở lại; đã bỏ qua thì giữ nguyên.
-// Giới hạn: bước `agent` có `fail_when` không lưu những finding nó chưa được xem do danh sách quá dài (F06 R20). Finding như vậy mà sau đó đã
-// đóng thật thì có thể bị tính là đóng sớm hơn.
-import type { Db, SessionIteration, WorkflowStep } from '@aidev/contracts';
+// Bước `agent` có `fail_when` không lưu những finding nó chưa được xem do danh sách quá dài (F06 R20). Vì vậy một lần đóng chỉ tính khi có dấu
+// vết: `resolved_in_run` là chính lần chạy đó, hoặc finding còn được báo lại về sau. Vòng mới nhất nhờ vậy luôn khớp `findings`; vòng cũ có thể
+// ghi đóng rồi mở lại một finding thật ra vẫn mở.
+import { checkCompleted, type CheckRunResult, type Db, type SessionIteration, type WorkflowStep } from '@aidev/contracts';
 import { failedInFull, isJudge } from '@aidev/kernel';
 
 export type RoundCounts = SessionIteration['findings'];
 export interface RoundFindings { counts: RoundCounts; checked: boolean }
 
 interface Run { id: string; stepId: string; iteration: number; state: string; reason: string | null; startedAt: number | null; endedAt: number | null; hasOutput: number; results: string | null }
-interface Said { id: string; source: string; state: string }
+interface Said { id: string; source: string; state: string; resolvedIn: string | null; lastSaid: string }
 interface Entry extends Said { now: 'open' | 'closed' | 'dismissed'; changed: number; born: number }
 
 const RUNS_SQL = `SELECT id, step_id AS stepId, iteration, state, reason, started_at AS startedAt, ended_at AS endedAt, output_json IS NOT NULL AS hasOutput,
     CASE WHEN json_valid(output_json) THEN json_extract(output_json, '$.results') END AS results FROM step_runs WHERE session_id = ? ORDER BY id`;
-const SAID_SQL = `SELECT DISTINCT o.step_run_id AS runId, f.id, f.source, f.state FROM findings f JOIN finding_occurrences o ON o.finding_id = f.id
+const SAID_SQL = `SELECT DISTINCT o.step_run_id AS runId, f.id, f.source, f.state, f.resolved_in_run AS resolvedIn,
+    MAX(o.step_run_id) OVER (PARTITION BY f.id) AS lastSaid FROM findings f JOIN finding_occurrences o ON o.finding_id = f.id
   WHERE f.session_id = ? AND f.state <> 'merged_into'`;
 const BY_USER_SQL = `SELECT type, ts, json_extract(payload_json, '$.findingId') AS findingId FROM events e
   WHERE session_id = ? AND type IN ('finding_dismissed', 'finding_reopened') AND json_valid(payload_json) ORDER BY e.id`;
 
-/** Các check đã chạy xong của một lần chạy `check`; timeout hay quá output (`reason`) là chưa xong. */
-function checksDone(results: string | null): string[] {
-  const list = JSON.parse(results ?? '[]') as { name: string; status: string; reason?: string }[];
-  return list.filter((r) => r.status === 'passed' || (r.status === 'failed' && r.reason === undefined)).map((r) => `check:${r.name}`);
-}
+const checksDone = (results: string | null): string[] => (JSON.parse(results ?? '[]') as CheckRunResult[]).filter(checkCompleted).map((r) => `check:${r.name}`);
 
 /** Lần chạy này đã kiểm xong những nguồn nào: `'all'`, danh sách nguồn, hoặc null = chưa kiểm xong gì. */
 function covered(run: Run, step: WorkflowStep | undefined): 'all' | readonly string[] | null {
@@ -80,8 +78,9 @@ class Ledger {
     if (step && (step.uses === 'check' || isJudge(step))) this.checked = true;
     const reported = new Set(said.map((s) => s.id));
     for (const f of mine) {
-      // Còn nguyên `open` nghĩa là chưa từng đóng: lần không báo lại là vì bước chưa được xem nó.
-      if (f.now === 'open' && f.state !== 'open' && !reported.has(f.id) && (scope === 'all' || scope.includes(f.source))) this.set(f, 'closed');
+      // Còn nguyên `open` nghĩa là chưa từng đóng.
+      const closed = f.state !== 'open' && (f.resolvedIn === run.id || f.lastSaid > run.id);
+      if (f.now === 'open' && closed && !reported.has(f.id) && (scope === 'all' || scope.includes(f.source))) this.set(f, 'closed');
     }
   }
 
