@@ -441,14 +441,18 @@ describe('kit soạn lần lượt (T-05-56)', () => {
     expect(sent(engine)).toEqual([]);
   });
 
-  it('file nguồn mất sau khi danh sách đã kiểm → bấm "Soạn" thì không gửi, nói rõ', async () => {
+  it('file nguồn mất sau khi danh sách đã kiểm → bấm "Soạn" thì không gửi, nói rõ, và câu báo kit đã đổi hiện ngay', async () => {
     const repo = [...REPO];
-    const { engine } = open(createFakeKitStates([half()]), { repo });
+    const kits = createFakeKitStates([half()]);
+    const { engine } = open(kits, { repo });
     const go = await button('Soạn Bản m2');
     await waitFor(() => expect(go.disabled).toBe(false));
     repo.length = 0;
+    kits.change([{ path: '.claude/commands/lap-plan.md', now: 'missing' }]);
+    expect(screen.queryByRole('region', { name: 'File của kit đã đổi sau khi AI đọc.' })).toBeNull();
     fireEvent.click(go);
     await screen.findByText(/^Chưa gửi gì: file trong repo vừa đổi/);
+    expect((await screen.findByRole('region', { name: 'File của kit đã đổi sau khi AI đọc.' })).textContent).toContain('.claude/commands/lap-plan.md');
     expect([sent(engine), (await states())[1]]).toEqual([[], 'Chưa soạn']);
   });
 

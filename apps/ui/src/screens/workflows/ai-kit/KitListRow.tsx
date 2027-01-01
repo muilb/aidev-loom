@@ -162,8 +162,14 @@ function Ready({ list: written, latest, at, chat, ask }: { list: WorkflowKitList
       ...(attached.length > 0 ? [t('aiKit.message.attached', { files: attached.join(', ') })] : []),
       ...(after.length > 0 ? [t('aiKit.message.after', { ids: after.join(', ') })] : []),
     ];
-    await begin();
-    await ask(lines.join('\n'), files.filter((f) => inRepo.has(f)));
+    try {
+      await begin();
+      await ask(lines.join('\n'), files.filter((f) => inRepo.has(f)));
+    } catch (err) {
+      // File vừa mất: câu báo kit đã đổi phải hiện ngay, không chờ lần quay lại cửa sổ.
+      if (toApiError(err).reason === CHANGED) await progress.recheck();
+      throw err;
+    }
     await progress.drafting(id);
   };
   const skip = async ({ id }: WorkflowKitEntry, on: boolean) => {

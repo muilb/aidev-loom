@@ -26,6 +26,8 @@ export interface KitProgress {
   drafting(id: string): Promise<void>;
   /** Bỏ qua một mục hay đưa lại; ném lỗi engine. */
   skip(id: string, on: boolean): Promise<void>;
+  /** Đọc lại ngay tiến độ và các file có thật: engine vừa báo file của kit không còn. */
+  recheck(): Promise<unknown>;
   /** `then`: chạy khi câu báo kit đã đổi vừa hết. */
   keepGoing: { run(then: () => void): void; pending: boolean; error: unknown };
 }
@@ -56,7 +58,8 @@ export function useKitProgress(ref: WorkflowKitRef): KitProgress {
   const mine = kits.find((k) => k.ref.stepRunId === ref.stepRunId && k.ref.turn === ref.turn);
   const refresh = () => reread(qc, key);
   // File đã mất thì mục dựa vào nó phải bị khoá, nên đọc lại cả danh sách file có thật.
-  const go = useMutation({ mutationFn: () => engine.call('workflow.kitContinue', ref), onSuccess: () => Promise.all([refresh(), reread(qc, NAMED_FILES_KEY)]) });
+  const recheck = () => Promise.all([refresh(), reread(qc, NAMED_FILES_KEY)]);
+  const go = useMutation({ mutationFn: () => engine.call('workflow.kitContinue', ref), onSuccess: recheck });
   /** Nhờ AI sửa hay đọc lại kit thì ra danh sách mới: mục cũ giữ dấu "đang soạn", "đã bỏ qua" của danh sách gần nhất có nó. */
   const marked = (id: string) => (mine ?? kits.findLast((k) => k.items.some((i) => i.id === id)))?.items.find((i) => i.id === id)?.state;
   return {
@@ -91,6 +94,7 @@ export function useKitProgress(ref: WorkflowKitRef): KitProgress {
       await engine.call('workflow.kitMark', { ...ref, item: { id, state: on ? 'skipped' : (await wasKitItemAsked(engine, sessionId, id)) ? 'draft' : 'todo' } });
       await refresh();
     },
+    recheck,
     keepGoing: { run: (then) => go.mutate(undefined, { onSuccess: then }), pending: go.isPending, error: go.error },
   };
 }
