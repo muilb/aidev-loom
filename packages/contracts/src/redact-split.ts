@@ -1,7 +1,8 @@
 // Khoá có tiền tố rõ mà bị ngắt bởi khoảng trắng hay xuống dòng (chữ tự xuống dòng ở terminal, trong JSON thì là `\n`), cho bộ che secret
 // (`redact.ts`). Từ tiền tố, đi qua từng mảnh chữ liền sau và chỉ nhận những mảnh trông như phần ngẫu nhiên của khoá.
 
-import { type Kind, KINDS, looksReal, readsAsText } from './redact-split-kinds.ts';
+import { collectKey } from './redact-split-body.ts';
+import { type Kind, KINDS } from './redact-split-kinds.ts';
 
 /** Một khoảng trắng, hay dấu xuống dòng viết thoát trong JSON. Giữa hai mảnh có tối đa `GAP_MAX` cái. */
 const GAP = '(?:\\s|\\\\{1,4}[nrt])';
@@ -9,24 +10,23 @@ const GAP_MAX = 200;
 const GAPS = `${GAP}{0,${GAP_MAX}}`;
 
 const leadOf = (k: Kind): string => `(${k.lead.join(GAPS)})`;
-/** Tiền tố bất kỳ; nhóm thứ n là loại thứ n. `LEAD_AT_WORD`: đứng đầu một từ, để `through p_x` không thành tiền tố. */
+/** Đầu một từ, để `through p_x` không thành tiền tố. Chữ Nhật, chữ Hàn viết liền nên khoá có thể đứng ngay sau. */
+const WORD_HEAD = '(?<![\\p{Script=Latin}\\p{N}\\p{M}])';
+/** Tiền tố bất kỳ; nhóm thứ n là loại thứ n. */
 const ANY_LEAD = KINDS.map(leadOf).join('|');
-const LEAD_AT_WORD = new RegExp(`(?<![A-Za-z0-9])(?:${ANY_LEAD})`, 'g');
+const LEAD_AT_WORD = new RegExp(`${WORD_HEAD}(?:${ANY_LEAD})`, 'gu');
 const LEAD_HERE = new RegExp(ANY_LEAD, 'y');
 /** Tiền tố đang viết dở ở cuối chữ. */
-const LEAD_PARTIAL = new RegExp(`(?<![A-Za-z0-9])(?:${KINDS.map((k) => k.lead.reduceRight((rest, c) => `${c}${GAPS}${rest === '' ? '' : `(?:${rest})?`}`, '')).join('|')})\\\\{0,4}$`);
+const LEAD_PARTIAL = new RegExp(`${WORD_HEAD}(?:${KINDS.map((k) => k.lead.reduceRight((rest, c) => `${c}${GAPS}${rest === '' ? '' : `(?:${rest})?`}`, '')).join('|')})\\\\{0,4}$`, 'u');
 const LEAD_PARTIAL_MAX = 2_400;
 
+const ANY_GAPS = new RegExp(`${GAP}+`);
 const GAPS_HERE = new RegExp(GAPS, 'y');
 /** Sau đây còn có thể là khoảng trắng: chữ dừng giữa chừng dấu `\n` viết thoát. */
 const GAP_PARTIAL = /^\\{1,4}$/;
 /** Mảnh dài hơn cả khoá thì không đọc hết: chữ liền sau sẽ cho biết nó không phải một mảnh. */
 const BODY_HERE = new Map(KINDS.map((k) => [k, new RegExp(`[${k.body}]{1,${k.full + 1}}`, 'y')]));
 
-/** Mảnh ngắn hơn chừng này không nói lên gì. */
-const SHORT = 3;
-/** Loại không biết trước độ dài: gặp chừng này chữ thường liền nhau thì khoá đã hết. */
-const WORDS_MAX = 16;
 interface Walk {
   start: number;
   /** Cuối khoá; null = không phải khoá bị ngắt. */
@@ -52,17 +52,12 @@ function gluedIn(s: string, from: number, to: number, left: number | null): numb
   return out;
 }
 
-/** Đi từ sau tiền tố (`at`), từng mảnh một, tới khi đủ dài hay gặp thứ không thuộc khoá. */
+/** Đi từ sau tiền tố (`leadEnd`), từng mảnh một, tới khi đủ dài hay gặp thứ không thuộc khoá. */
 function walk(s: string, start: number, leadEnd: number, k: Kind): Walk {
   const bodyHere = BODY_HERE.get(k) ?? /$^/y;
   const w: Walk = { start, end: null, reach: start, open: false, next: [] };
-  let split = /[\s\\]/.test(s.slice(start, leadEnd)); // đã qua chỗ ngắt nào chưa
-  let body = '';
-  let words = 0; // số ký tự của các mảnh trông như chữ thường
-  let idle = 0; // … tính từ mảnh ngẫu nhiên gần nhất
-  let complete = false; // đã có lúc dài đúng một cỡ hay gặp: từ đó chữ thường là chữ của câu
-  let kept: { end: number; body: number; words: number; split: boolean; fits: boolean } | null = null;
-  for (let at = leadEnd, first = true; ; first = false) {
+  const key = collectKey(k, s.slice(start, leadEnd).split(ANY_GAPS));
+  for (let at = leadEnd, more = true; more; ) {
     GAPS_HERE.lastIndex = at;
     GAPS_HERE.test(s);
     const from = Math.max(at, GAPS_HERE.lastIndex);
@@ -70,42 +65,28 @@ function walk(s: string, start: number, leadEnd: number, k: Kind): Walk {
     w.open = from === s.length || GAP_PARTIAL.test(s.slice(from, from + 5));
     if (!bodyHere.test(s)) break;
     LEAD_HERE.lastIndex = from;
-    if (!first && !body.endsWith('.') && LEAD_HERE.test(s)) {
+    if (at !== leadEnd && !key.atDot() && LEAD_HERE.test(s)) {
       w.reach = LEAD_HERE.lastIndex; // tới lượt khoá khác
       break;
     }
-    const left = k.full - body.length;
-    const glued = gluedIn(s, from, bodyHere.lastIndex, k.exact ? left : null);
+    const glued = gluedIn(s, from, bodyHere.lastIndex, k.exact ? key.left() : null);
     w.next.push(...glued);
     const cut = holdsLeads(k) ? undefined : glued[0];
     const to = cut ?? bodyHere.lastIndex;
     w.open = to === s.length;
-    const part = s.slice(from, to);
-    const word = part.length >= SHORT && readsAsText(k, part, complete);
-    const after = cut === undefined ? s.slice(to, to + 2) : '';
     // Mảnh là đầu của một từ có dấu hay một tên (`ngu` + `ồn`, `foo_bar`).
-    if (!first && /^[\p{L}\p{N}_]/u.test(after)) break;
-    split ||= from > at;
-    body += part;
-    if (word) words += part.length;
-    idle = word ? idle + part.length : 0;
-    const random = part.length >= SHORT && !word;
-    const fits: boolean = !complete && (k.exact ? body.length === k.full : k.usual?.includes(body.length) === true);
-    complete ||= fits;
-    if (first || random || fits) kept = { end: to, body: body.length, words, split, fits };
+    if (at !== leadEnd && cut === undefined && /^[\p{L}\p{N}_]/u.test(s.slice(to, to + 2))) break;
+    const { real, done } = key.add(s.slice(from, to), from > at);
+    if (real) w.end = to;
     if (cut !== undefined) {
       LEAD_HERE.lastIndex = cut;
       LEAD_HERE.test(s);
       w.reach = LEAD_HERE.lastIndex;
-      break;
     }
-    if (body.length >= k.full || (fits && body.length >= Math.max(...(k.usual ?? []))) || (k.parts !== undefined && body.split('.').length > k.parts) || (!k.exact && idle >= WORDS_MAX)) break;
+    more = cut === undefined && !done;
     at = to;
   }
-  w.reach = Math.max(w.reach, kept?.end ?? 0);
-  if (kept?.split) {
-    if (looksReal(k, body.slice(0, kept.body), kept.words, kept.fits)) w.end = kept.end;
-  }
+  w.reach = Math.max(w.reach, w.end ?? 0);
   return w;
 }
 
