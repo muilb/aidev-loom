@@ -1,6 +1,6 @@
 // Nối cổng của engine vào `service-board` (F17, plan §3): cài đặt trạm và khoá máy do main cất.
 import { withRefView } from '@aidev/adapter-git';
-import { API_VERSION, ApiFailure, type ApiName, apiError, type ApiOutput, type ApiParsedInput, DEFAULT_BOARD_SETTINGS, type ExpectedWorkflow, type PrContinues, samePr, type Workflow } from '@aidev/contracts';
+import { API_VERSION, ApiFailure, type ApiName, apiError, type ApiOutput, type ApiParsedInput, type Card, DEFAULT_BOARD_SETTINGS, type ExpectedWorkflow, type PrContinues, samePr, type Workflow } from '@aidev/contracts';
 import { forkSession, type HandlerRegistrar, runtimeOf } from '@aidev/kernel';
 import { type BoardDeps, registerBoardHandlers, type ReworkPort, type SessionPort } from '@aidev/service-board';
 import { createPrStore } from '@aidev/service-pr-feedback';
@@ -15,13 +15,16 @@ type Preview = ApiOutput<'workflow.preview'>;
 
 /** Một lần tra workflow lâu hơn chừng này thì coi như không đọc được: bảng việc không đứng chờ một lệnh git bị treo. */
 const LOOK_MS = 30_000;
-const UNREADABLE = { version: null, blocked: 'workflow_invalid', agentReady: false } as const;
+const UNREADABLE = { version: null, blocked: 'workflow_invalid', params: {}, agentReady: false } as const;
 
 type Trust = Preview['trust'];
 interface Flow extends ExpectedWorkflow {
   trust: Trust;
   steps: readonly { uses: string }[];
 }
+
+type Params = ReturnType<typeof cardParams>;
+type Seen = Flow & { params: Params; agentReady: boolean };
 
 /** Gọi qua router như màn hình, nên bản người dùng nhận là bản hộp Session mới cũng hiện. Lỗi giữ nguyên mã. */
 export function caller(dispatch: RouterHost['dispatch'] | undefined) {
@@ -55,6 +58,9 @@ async function forkedWorkflow(call: Call, projectId: string, id: string, forkFro
   }
 }
 
+/** Tham số session của thẻ (F17 R7). Chỗ duy nhất tính bộ này: điều kiện nhận thẻ và lúc tạo session cùng dùng kết quả. */
+const cardParams = (w: Pick<Workflow, 'params'>, size: Card['size']): { approvePlan?: true } => (size === 'M' && w.params?.['approvePlan']?.type === 'boolean' ? { approvePlan: true } : {});
+
 /** Session trước không còn gì để tách ra: commit cuối không có trong repo, hoặc nó không có worktree. */
 const FORK_LOST = new Set<string | undefined>(['base_unavailable', 'fork_needs_worktree']);
 
@@ -68,17 +74,24 @@ export function workflowPort(dispatch: RouterHost['dispatch'] | undefined): Boar
   }
   const selected = (agents: Preview['agents']): boolean => agents.every((a) => a.selected !== null || a.optional === true);
   /** Lần sửa: `workflow.trustInfo` không nói về agent, nên xem các vai trò của bản hiện tại; không xem được thì để `session.fork` trả lời. */
-  const forkAgents = (projectId: string, id: string): Promise<boolean> => call('query', 'workflow.preview', { id, projectId }).then((o) => selected(o.agents), () => true);
-  async function previewed(projectId: string, id: string): Promise<(Flow & { agentReady: boolean }) | null> {
-    const { workflow, trust, steps, agents } = await call('query', 'workflow.preview', { id, projectId });
-    return workflow ? { source: workflow.source, hash: workflow.hash, trust, steps, agentReady: selected(agents) } : null;
+  const forkAgents = (projectId: string, id: string, params: Params): Promise<boolean> => call('query', 'workflow.preview', { id, projectId, params }).then((o) => selected(o.agents), () => true);
+  async function previewed(projectId: string, id: string, size: Card['size']): Promise<Seen | null> {
+    // Chỉ cỡ M mới có tham số, nên thẻ cỡ khác không cần đọc khai báo.
+    const params = size === 'M' ? cardParams((await call('query', 'workflow.get', { id, projectId })).workflow, size) : {};
+    const { workflow, trust, steps, agents } = await call('query', 'workflow.preview', { id, projectId, params });
+    return workflow ? { source: workflow.source, hash: workflow.hash, trust, steps, params, agentReady: selected(agents) } : null;
   }
-  const look: BoardDeps['workflow'] = async (projectId, id, forkFrom) => {
+  async function forked(projectId: string, id: string, forkFrom: string, size: Card['size']): Promise<Seen> {
+    const flow = await forkedWorkflow(call, projectId, id, forkFrom);
+    const params = cardParams(flow.workflow, size);
+    return { ...flow, params, agentReady: await forkAgents(projectId, id, params) };
+  }
+  const look: BoardDeps['workflow'] = async (projectId, id, forkFrom, size) => {
     try {
-      const flow = await (forkFrom === null ? previewed(projectId, id) : forkedWorkflow(call, projectId, id, forkFrom).then(async (f) => ({ ...f, agentReady: await forkAgents(projectId, id) })));
+      const flow = await (forkFrom === null ? previewed(projectId, id, size) : forked(projectId, id, forkFrom, size));
       if (!flow) return UNREADABLE;
       const blocked = flow.trust === 'untrusted' ? 'workflow_untrusted' : (await projectBlocked(projectId, flow.steps)) ? 'project_untrusted' : null;
-      return { version: { source: flow.source, hash: flow.hash }, blocked, agentReady: flow.agentReady };
+      return { version: { source: flow.source, hash: flow.hash }, blocked, params: flow.params, agentReady: flow.agentReady };
     } catch (err) {
       const reason = reasonOf(err);
       if (forkFrom !== null && FORK_LOST.has(reason)) return 'fork_lost';
@@ -99,10 +112,6 @@ export function sessionPort(dispatch: RouterHost['dispatch'] | undefined, tokenC
   const call = caller(dispatch);
   return {
     tokenCap, fixes,
-    async hasPlanApproval(projectId, id, forkFrom) {
-      const { workflow } = await (forkFrom === null ? call('query', 'workflow.get', { id, projectId }) : forkedWorkflow(call, projectId, id, forkFrom));
-      return workflow.params?.['approvePlan']?.type === 'boolean';
-    },
     async create({ projectId, ...input }, forkFrom, continues) {
       if (forkFrom !== null && continues !== null) {
         if (!continuePr) throw new ApiFailure(apiError('unsupported', 'Máy này chưa sửa tiếp trong PR được', { reason: 'not_configured' }));

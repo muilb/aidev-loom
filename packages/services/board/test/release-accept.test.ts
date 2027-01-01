@@ -22,9 +22,9 @@ async function setup(level: 0 | 1 = 1) {
   env.db.exec('CREATE TABLE approvals (id TEXT PRIMARY KEY, session_id TEXT, step_run_id TEXT, kind TEXT, state TEXT, payload_json TEXT)');
   let made = 0;
   const create = vi.fn(() => Promise.resolve(`01J000000000000000000000S${++made}`));
-  const sessions: BoardDeps['sessions'] = { fixes: { ids: () => [], stopStarting: () => undefined }, tokenCap: () => 2_000_000, hasPlanApproval: () => Promise.resolve(true), cancel: () => Promise.resolve(), create };
+  const sessions: BoardDeps['sessions'] = { fixes: { ids: () => [], stopStarting: () => undefined }, tokenCap: () => 2_000_000, cancel: () => Promise.resolve(), create };
   const e = engine({ address: s.address, cert: s.cert, joined: JOINED, level }, KEY, env, { get: () => ({ remote: null, linkedId: ID }), link: () => true, linked: () => [LOCAL] },
-    () => Promise.resolve({ version: FLOW, blocked: null, agentReady: true }), [], sessions);
+    () => Promise.resolve({ version: FLOW, blocked: null, params: {}, agentReady: true }), [], sessions);
   await e.until('online');
   const claims = () => s.seen.filter((r) => r.path === '/v1/commands' && (r.body as { name: string }).name === 'card.claim').length;
   const local = async () => (await env.call('board.get', { projectId: LOCAL })).local[0]?.accept;
