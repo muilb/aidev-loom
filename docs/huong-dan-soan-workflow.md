@@ -81,6 +81,8 @@ Ví dụ bước phụ viết tóm tắt ở cuối:
 
 `ignore` chỉ dùng được ở bước `agent` không sửa file, không có `fail_when`, và không có bước sau nào dùng kết quả của nó. Dùng sai chỗ thì ô soạn báo ngay. Bạn bấm dừng thì session vẫn dừng. App bản cũ không hiểu `ignore`, nên cả nhóm nâng cấp app trước khi đưa vào repo.
 
+Máy chưa có agent cho vai trò của bước `ignore` thì session vẫn chạy được: hộp Session mới báo trước bước nào sẽ bị bỏ qua, và Hội thoại ghi lại. Cũng không cần agent cho bước có `when: params.…` đang tắt. Mọi bước khác thiếu agent thì chưa tạo được session.
+
 ### Ghi lại điều đáng nhớ: `notes`
 
 Thêm một bước `agent` ở cuối, AI xem lại cả session và viết tối đa 3 ghi nhớ: cách làm tốt, hoặc điều đã hỏng và lần sau nên làm gì.

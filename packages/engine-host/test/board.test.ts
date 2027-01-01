@@ -49,15 +49,18 @@ it.each([
   ['untrusted', 'check', 'not_required', 'project_untrusted'], ['untrusted', 'agent', 'not_required', null],
 ])('AC-17-06: project %s, bước %s, workflow %s → %s', async (project, uses, trust, blocked) => {
   const workflow = { source: 'project', hash: 'a'.repeat(64) };
-  let login = true;
+  let agent: object = { selected: {} };
   const port = workflowPort((raw) => {
     const { id, name } = raw as { id: string; name: string };
-    const output = name === 'projects.list' ? { items: [{ project: { id: 'p', trust: { state: project } } }] } : { workflow: { ...workflow, configSha: null }, trust, steps: [{ uses }], agents: [{ selected: login ? {} : null }] };
+    const output = name === 'projects.list' ? { items: [{ project: { id: 'p', trust: { state: project } } }] } : { workflow: { ...workflow, configSha: null }, trust, steps: [{ uses }], agents: [{ selected: {} }, agent] };
     return Promise.resolve({ apiVersion: 1, id, ok: true, output } as never);
   });
   expect(await port('p', 'fix', null)).toEqual({ version: workflow, blocked, agentReady: true });
-  login = false;
+  agent = { selected: null };
   expect(await port('p', 'fix', null)).toEqual({ version: workflow, blocked, agentReady: false });
+  // T-06-70: vai trò chỉ dùng ở bước bỏ qua được thì thẻ vẫn tự chạy, như `session.create`.
+  agent = { selected: null, optional: true };
+  expect(await port('p', 'fix', null)).toEqual({ version: workflow, blocked, agentReady: true });
 });
 
 it('R11: nhiều chỗ hỏi cùng lúc → dùng chung lần tra, mỗi ref đọc một lần; workflow đổi giữa chừng thì ai hỏi sau đó cũng thấy bản mới', async () => {

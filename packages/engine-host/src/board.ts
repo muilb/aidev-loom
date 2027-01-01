@@ -66,7 +66,7 @@ export function workflowPort(dispatch: RouterHost['dispatch'] | undefined): Boar
     const state = project?.trust.state ?? 'needs_retrust';
     return state === 'needs_retrust' || (state === 'untrusted' && steps.some((s) => s.uses === 'check'));
   }
-  const selected = (agents: Preview['agents']): boolean => agents.every((a) => a.selected !== null);
+  const selected = (agents: Preview['agents']): boolean => agents.every((a) => a.selected !== null || a.optional === true);
   /** Lần sửa: `workflow.trustInfo` không nói về agent, nên xem các vai trò của bản hiện tại; không xem được thì để `session.fork` trả lời. */
   const forkAgents = (projectId: string, id: string): Promise<boolean> => call('query', 'workflow.preview', { id, projectId }).then((o) => selected(o.agents), () => true);
   async function previewed(projectId: string, id: string): Promise<(Flow & { agentReady: boolean }) | null> {

@@ -202,7 +202,8 @@
       "provider_auth": "agent chưa đăng nhập",
       "no_changes": "agent không sửa file nào",
       "dirty_tree": "còn thay đổi chưa commit",
-      "unchecked_commit": "có commit chưa qua kiểm tra"
+      "unchecked_commit": "có commit chưa qua kiểm tra",
+      "no_agent": "chưa có agent cho vai trò của bước"
     },
     "cut": {
       "badge": "bỏ bớt phần cũ",

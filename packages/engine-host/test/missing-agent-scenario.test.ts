@@ -1,0 +1,104 @@
+// T-06-70 (02 §7.2): workflow tự viết thiếu agent cho một vai trò, trên engine thật + git thật, provider giả. Chỉ chặn khi bước chắc chắn có thể phải chạy.
+import type { ApiError, StepView, WorkflowPreview } from '@aidev/contracts';
+import { describe, expect, it } from 'vitest';
+import { type Agent, agentStep, checkStep, checksYaml, commitStep, type Reply, scenario, type Turn } from './check-scenario.ts';
+
+const write: Agent = (t) => (t.step === 'code' ? { 'a.ts': `export const a = ${t.attempt + 1};\n` } : undefined);
+/** Bước phụ của vai trò `assistant`; `more` ghi đè phần ngoài `with`. */
+const phu = (more: object = {}, id = 'phu') => ({ id, uses: 'agent', with: { role: 'assistant', profile: 'none', memory: 'off', prompt: 'viết thêm' }, ...more });
+const sau = (more: object) => ({ id: 'sau', uses: 'agent', with: { role: 'planner', profile: 'none', memory: 'off', prompt: 'bước phụ: {{steps.phu.status}}' }, ...more });
+const review = (more: object = {}) => ({ id: 'soat', uses: 'review', with: {}, ...more });
+const IGNORE = { on_fail: 'ignore' };
+const X = { x: { type: 'boolean', default: true } };
+const FAKE = { chain: [{ provider: 'fake', model: 'fake-large' }] };
+const NONE = { chain: [{ provider: 'fake', model: 'khong-co' }] };
+
+/** `missing`: các vai trò không còn agent nào dùng được. */
+async function start(steps: readonly object[], missing: readonly string[] = ['assistant'], say?: (t: Turn) => Reply | undefined) {
+  const s = await scenario({
+    files: () => checksYaml({ unit: { run: 'git --version', timeout: 60 } }), workflows: { rieng: steps }, params: X, agent: write, remote: true, ...(say ? { say } : {}),
+  });
+  await s.call('command', 'settings.update', { agents: { roles: { assistant: FAKE, ...Object.fromEntries(missing.map((r) => [r, NONE])) } } });
+  const refused = async (extra: object = {}): Promise<ApiError | undefined> => (await s.send('command', 'session.create', s.input('rieng', extra))).error;
+  const preview = (params: object = {}) => s.call<WorkflowPreview>('query', 'workflow.preview', { id: 'rieng', projectId: s.projectId, params });
+  const steps_ = async (sessionId: string) => (await s.call<{ items: StepView[] }>('query', 'session.steps', { sessionId })).items;
+  return { ...s, refused, preview, steps: steps_ };
+}
+const unresolved = (p: WorkflowPreview) => p.agents.filter((a) => a.selected === null).map((a) => `${a.reviewer ?? a.role}:${a.optional === true ? 'bỏ qua được' : 'chặn'}`);
+const notices = (p: WorkflowPreview) => p.notices?.filter((n) => n.code === 'step_without_agent');
+
+describe('thiếu agent lúc tạo session', { timeout: 120_000 }, () => {
+  it('T-06-70: công tắc của bước đang tắt → tạo được, bước bỏ qua vì điều kiện; bật lên thì chặn. Xem trước nói giống vậy', async () => {
+    const s = await start([agentStep(), phu({ when: 'params.x' }), commitStep()]);
+    const off = { params: { x: false } };
+    const x = await s.create('rieng', off);
+    expect(await x.settled(), s.errors.join('; ')).toBe('succeeded');
+    expect([x.states('phu'), x.states('commit')]).toEqual([['1:skipped'], ['1:passed']]);
+    expect((await s.steps(x.id)).filter((v) => v.noAgent !== undefined)).toEqual([]);
+    const seen = await s.preview(off.params);
+    expect([unresolved(seen), notices(seen)]).toEqual([['assistant:bỏ qua được'], []]);
+    expect(await s.refused()).toMatchObject({ code: 'validation_failed', reason: 'agent_unavailable', agentErrors: { assistant: [{ ref: { model: 'khong-co' } }] } });
+    expect(unresolved(await s.preview())).toEqual(['assistant:chặn']);
+  });
+
+  it('T-06-70: on_fail: ignore → tạo được; tới bước thì bỏ qua với lý do, không gọi AI; bước sau chạy như sau một bước skipped', async () => {
+    const s = await start([
+      agentStep(), phu(IGNORE), commitStep(), checkStep(['unit']), sau({ when: 'steps.phu.status == skipped' }), sau({ id: 'khong', when: 'steps.phu.status == passed' }),
+      { ...sau({ id: 'tom-tat' }), with: { role: 'planner', profile: 'none', memory: 'off', summary: 'session', prompt: 'tóm tắt' } },
+    ]);
+    const seen = await s.preview();
+    expect([unresolved(seen), notices(seen)]).toEqual([['assistant:bỏ qua được'], [{ code: 'step_without_agent', stepId: 'phu', role: 'assistant' }]]);
+    const x = await s.create('rieng');
+    expect(await x.settled(), s.errors.join('; ')).toBe('succeeded');
+    expect(['phu', 'commit', 'test', 'sau', 'khong', 'tom-tat'].map((id) => x.states(id).join())).toEqual(['1:skipped:no_agent', '1:passed', '1:passed', '1:passed', '1:skipped', '1:passed']);
+    expect(s.turns.map((t) => t.step)).toEqual(['code', 'sau', 'tom-tat']);
+    expect(s.turns[1]?.prompt).toContain('bước phụ: skipped');
+    // Nhật ký, tóm tắt session và dải bước đều nói vì sao.
+    expect(x.events('step_finished').filter((e) => e['stepId'] === 'phu')).toMatchObject([{ state: 'skipped', reason: 'no_agent' }]);
+    expect(s.turns[2]?.prompt).toContain('phu (agent): skipped, no_agent, chạy 1 lần');
+    expect((await s.steps(x.id)).flatMap((v) => (v.noAgent === undefined ? [] : [[v.stepId, v.state, v.noAgent]]))).toEqual([['phu', 'skipped', 'assistant']]);
+  });
+
+  it.each<[string, readonly object[], string]>([
+    ['bước chính', [agentStep(), commitStep()], 'implementer'],
+    ['vai trò dùng cả ở bước chính lẫn bước ignore', [phu({}, 'chinh'), phu(IGNORE)], 'assistant'],
+    ['điều kiện đọc bước trước: chưa biết chắc', [agentStep(), phu({ when: 'steps.code.status == failed' }), commitStep()], 'assistant'],
+    ['on_fail: continue', [agentStep(), phu({ on_fail: 'continue' }), commitStep()], 'assistant'],
+    ['reviewer của bước review', [agentStep(), commitStep(), review()], 'reviewer'],
+  ])('T-06-70: %s thiếu agent → vẫn chặn, không có session nào', async (_n, steps, role) => {
+    const s = await start(steps, [role]);
+    const key = role === 'reviewer' ? 'soat#1' : role;
+    expect(Object.keys((await s.refused())?.agentErrors ?? {})).toEqual([key]);
+    expect(unresolved(await s.preview())).toEqual([`${key}:chặn`]);
+    expect(s.db.prepare('SELECT COUNT(*) AS n FROM sessions').get()).toEqual({ n: 0 });
+  });
+
+  it('T-06-70: bước review tắt bằng tham số → thiếu reviewer vẫn tạo được', async () => {
+    const s = await start([agentStep(), commitStep(), review({ when: 'params.x' })], ['reviewer']);
+    const x = await s.create('rieng', { params: { x: false } });
+    expect(await x.settled(), s.errors.join('; ')).toBe('succeeded');
+    expect(x.states('soat')).toEqual(['1:skipped']);
+  });
+
+  it('T-06-70: session đã tạo giữ kết quả lúc tạo: mất agent sau đó thì vẫn chạy với agent đã chọn, có agent sau đó thì vẫn bỏ qua', async () => {
+    const s = await start([agentStep(), phu(IGNORE), { id: 'hoi', uses: 'approval', with: { title: 'Xem', show: [] } }, phu(IGNORE, 'phu-2')], []);
+    const snapshot = (id: string) => s.db.prepare('SELECT w.hash AS h, w.agents_json AS a FROM sessions s JOIN workflow_snapshots w ON w.hash = s.workflow_snapshot WHERE s.id = ?').get<{ h: string; a: string }>(id);
+    const roles = (chain: object) => s.call('command', 'settings.update', { agents: { roles: { assistant: chain } } });
+    const approve = (x: Awaited<ReturnType<typeof s.create>>) => s.call('command', 'approval.decide', { approvalId: x.pending()?.id, decision: 'approve' });
+    const co = await s.create('rieng');
+    expect(await co.settled(), s.errors.join('; ')).toBe('waiting');
+    await roles(NONE);
+    const thieu = await s.create('rieng');
+    expect(await thieu.settled(), s.errors.join('; ')).toBe('waiting');
+    await roles(FAKE);
+    const before = [snapshot(co.id), snapshot(thieu.id)];
+    expect(before.map((b) => 'assistant' in (JSON.parse(b?.a ?? '{}') as object))).toEqual([true, false]);
+    for (const x of [co, thieu]) {
+      await approve(x);
+      expect(await x.settled(), s.errors.join('; ')).toBe('succeeded');
+    }
+    expect([co.states('phu'), co.states('phu-2')]).toEqual([['1:passed'], ['1:passed']]);
+    expect([thieu.states('phu'), thieu.states('phu-2')]).toEqual([['1:skipped:no_agent'], ['1:skipped:no_agent']]);
+    expect([snapshot(co.id), snapshot(thieu.id)]).toEqual(before);
+  });
+});

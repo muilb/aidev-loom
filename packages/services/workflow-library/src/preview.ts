@@ -1,14 +1,14 @@
 // `workflow.preview` (F02 R6; 02 §3.8, §3.10), dời từ `service-workflow-catalog` (T-05-34). Bản đang soạn dùng chung bảng bước (F05 R6).
 import {
-  PREVIEW_NOTICE_LIMITS, agentSteps, effectiveDecisionsMode, evalWhen, parseWhen, previewOnFail, validateSessionInput,
+  PREVIEW_NOTICE_LIMITS, agentSteps, effectiveDecisionsMode, previewOnFail, surelySkipped, validateSessionInput,
   type ApiOutput, type Params, type PreviewBase, type PreviewStep, type PreviewWarning, type ProjectDecisionsSettings, type SessionBase,
-  type TeamRestrict, type Workflow, type WorkflowStep,
+  type TeamRestrict, type Workflow,
 } from '@aidev/contracts';
 import { type KernelRouter, withPolicySteps } from '@aidev/kernel';
 import { type AgentServices, loadProjectLayer, type ProjectAgentConfig, requireProviders } from '@aidev/service-agents';
 import { createSettingsStore } from '@aidev/service-settings';
 import {
-  type CatalogEntry, checkPreviewPlugin, checkProject, findEntry, type LayeredCatalog, maxTurnsNotices, noticeText, onceWarner,
+  type CatalogEntry, checkPreviewPlugin, checkProject, findEntry, type LayeredCatalog, markOptional, maxTurnsNotices, noticeText, onceWarner,
   resolveWorkflowAgents, staticNotices, type TeamFile, workflowBudget, workflowNeedsPlugin, type WorkflowPlugin, workflowTeamFiles, workspaceOf,
 } from '@aidev/service-workflow-catalog';
 
@@ -69,20 +69,10 @@ export function previewParams(w: Pick<Workflow, 'params'>, raw: Params): Params 
   return out;
 }
 
-/**
- * Bước `skipped` ở Xem trước (F02 R6): chỉ `when` tra `params.*` mới biết trước được (cùng hàm `when` với runner, T-06-10);
- * `when` theo output / trạng thái bước trước chỉ biết lúc chạy → không gạch.
- */
-export function previewSkipped(s: Pick<WorkflowStep, 'when'>, params: Params): boolean {
-  const expr = s.when === undefined ? null : parseWhen(s.when);
-  if (expr === null || !(expr.path === 'params' || expr.path.startsWith('params.'))) return false;
-  return !evalWhen(expr, { params });
-}
-
 /** Bước ở Xem trước: cùng hàm chèn `policy` trước `git.pr` với snapshot (02 §3.8 quy tắc 6, INV-08) → `auto: true`. */
 export function previewSteps(w: Workflow, params: Params): PreviewStep[] {
   return withPolicySteps(w).steps.map((s) => ({
-    id: s.id, uses: s.uses, skipped: previewSkipped(s, params), auto: s.uses === 'policy', when: s.when ?? null, onFail: previewOnFail(s.on_fail),
+    id: s.id, uses: s.uses, skipped: surelySkipped(s, params), auto: s.uses === 'policy', when: s.when ?? null, onFail: previewOnFail(s.on_fail),
   }));
 }
 
@@ -156,16 +146,18 @@ async function preview(
   const ask = projectId !== undefined && workflowNeedsPlugin(e.workflow, textOf) && (!workspace || info.base) ? ports.plugin : undefined;
   const team = workflowTeamFiles(e.workflow);
   const cleaned = ask && projectId !== undefined ? checkPreviewPlugin(e.workflow, await ask({ projectId, ...commit, ...(team.length > 0 ? { team } : {}) }), textOf) : null;
-  const logged = [...maxTurnsNotices(e.workflow, agents, registry), ...(cleaned ? [cleaned] : [])];
+  const params = previewParams(e.workflow, req.params);
+  const marked = markOptional(e.workflow, params, agents);
+  const logged = [...marked.notices, ...maxTurnsNotices(e.workflow, agents, registry), ...(cleaned ? [cleaned] : [])];
   logged.forEach((n) => warn(noticeText(n)));
   // Một vai trò dùng ở nhiều bước có cùng kết quả khi không ghi đè `agent` — gộp để hiện một dòng.
   const seen = new Set<string>();
-  const roles = agents.map((a) => a.resolution).filter((r) => {
+  const roles = marked.agents.filter((r) => {
     const key = JSON.stringify(r);
     return seen.has(key) ? false : (seen.add(key), true);
   });
   return {
-    steps: previewSteps(e.workflow, previewParams(e.workflow, req.params)),
+    steps: previewSteps(e.workflow, params),
     agents: roles,
     ...(resolved === null ? { agentsPending: true as const } : {}),
     budget: workflowBudget(e.workflow, settings),
