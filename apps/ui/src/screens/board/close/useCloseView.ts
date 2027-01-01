@@ -12,7 +12,7 @@ import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { toApiError } from '../../../engine/transport.ts';
 import { toNote, toRows } from '../notes/notes-model.ts';
 import { useNoteCommands, useSprintNotes, useStationDrafts } from '../notes/useSprintNotes.ts';
-import { daysLeft, decidedPick, decision, holdOpen } from './lessons-model.ts';
+import { decidedPick, decision, holdOpen } from './lessons-model.ts';
 import { useClosing } from './useClosing.tsx';
 
 /** `close`: đóng sprint. `choose`: chỉ chọn bài học. `pr`: tạo PR cho phần đã chốt. */
@@ -127,7 +127,7 @@ export function useCloseView({ projectId, board, sprint, what, readOnly, onClose
     /** Sprint không có ghi nhớ nào: không có gì để chọn, cũng không có gì bị ai chốt mất. */
     empty: onStation?.length === 0,
     notesFailed: q.data === undefined && (q.isError || readOnly),
-    daysLeft: daysLeft(q.data?.sprint?.closedAt ?? null, Date.now()),
+    closedAt: q.data?.sprint?.closedAt ?? null,
     blocked: busy || readOnly || closing.bad,
     again: commands.again,
     closeOnly: () => working(async () => void ((await close()) && onClose())),

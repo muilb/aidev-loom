@@ -2,10 +2,8 @@
 import { STATION_NOTE_LIMITS, type StationNote, type StationNoteDecide } from '@aidev/contracts';
 import { justChanged, mergedIds, type Pick, type PickNote, type PickState } from '../../../components/notes/lesson-pick.ts';
 
-const DAY_MS = 86_400_000;
-/** Ghi nhớ không được chọn còn giữ mấy ngày nữa. Trạm tính từ lúc đóng sprint (R52); null = sprint còn mở. */
-export const daysLeft = (closedAt: number | null, now: number): number =>
-  closedAt === null ? STATION_NOTE_LIMITS.keepDays : Math.min(STATION_NOTE_LIMITS.keepDays, Math.max(1, Math.ceil((closedAt - now) / DAY_MS) + STATION_NOTE_LIMITS.keepDays));
+/** Lúc trạm xoá các ghi nhớ không được chọn: tính từ lúc đóng sprint (R52). */
+export const deletedAt = (closedAt: number): number => closedAt + STATION_NOTE_LIMITS.keepDays * 86_400_000;
 
 /** Bài học đã chốt mà chưa có PR; không tính cái đã gộp vào bài khác. */
 export const waitingForPr = (notes: readonly StationNote[]): StationNote[] => notes.filter((n) => n.state === 'chosen' && n.mergedInto === null && n.lessonPrUrl === null);
