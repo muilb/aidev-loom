@@ -273,6 +273,11 @@ export interface AgentRunInput {
    * đẩy lên UI. Chỉ để hiển thị — không phải `AgentEvent`, không vào transcript. Vắng / provider không hỗ trợ → bỏ qua.
    */
   onPartialText?: (p: AgentPartialText) => void;
+  /**
+   * Nội dung cần giữ khi SDK tự nén giữa lượt (F06 R16): provider có chỗ gắn chỉ dẫn nén (Claude) gọi hàm này lúc nén và dùng lại một kết
+   * quả cho mọi lần hook chạy trong cùng lần nén. Đã che khoá và cắt theo trần. Vắng / provider không hỗ trợ → bỏ qua.
+   */
+  compactNote?: () => Promise<string>;
 }
 
 /**

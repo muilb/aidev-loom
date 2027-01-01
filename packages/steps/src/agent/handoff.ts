@@ -20,7 +20,7 @@ export function handoffReason(p: Pick<PreviousRun, 'sameProvider' | 'contextToke
 }
 
 /** Danh sách file tới trần; phần bị bỏ ghi số lượng. */
-function fileLines(files: readonly string[]): string[] {
+export function fileLines(files: readonly string[]): string[] {
   const note = (n: number) => `(còn ${n} file nữa)`;
   const lines: string[] = [];
   let left = HANDOFF_FILES_MAX_BYTES - bytes(note(files.length)) - 1;
