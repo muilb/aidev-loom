@@ -42,6 +42,20 @@
         "blocked": "bị chặn"
       }
     },
+    "notes": {
+      "off": "Bước {{step}} bị bỏ qua, không lưu ghi nhớ tạm: {{why}}.",
+      "offAgain": "Bước {{step}} chạy lại thì bị bỏ qua, không lưu thêm ghi nhớ tạm: {{why}}.",
+      "notSaved": "Bước {{step}} có trả ghi nhớ tạm nhưng app không lưu: {{why}}.",
+      "extra": "Bước {{step}}: đã lưu {{saved}} ghi nhớ tạm, bỏ {{extra}} vì mỗi session chỉ giữ tối đa {{max}}.",
+      "why": {
+        "no_project": "session không có project",
+        "team": "nhóm đã tắt ghi nhớ tạm, hoặc app không đọc được cài đặt của nhóm",
+        "project": "project đã tắt ghi nhớ tạm",
+        "from_pr": "session bắt đầu từ một PR",
+        "budget": "session sắp hết budget",
+        "save_failed": "app gặp lỗi lúc lưu, kết quả của bước không bị ảnh hưởng"
+      }
+    },
     "memory": {
       "count": "Memory: {{count}} mục",
       "tokens": "≈ {{tokens}} token",

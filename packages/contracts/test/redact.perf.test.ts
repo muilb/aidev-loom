@@ -1,6 +1,6 @@
 // Ca đo thời gian, chạy sau và một mình (project `perf` ở vitest.config.ts, T-15-30).
 import { describe, expect, it } from 'vitest';
-import { redactSecrets } from '../src/index.ts';
+import { redactSecrets, redactStablePrefix } from '../src/index.ts';
 
 const j = (...p: string[]): string => p.join('');
 
@@ -14,6 +14,19 @@ describe('redactSecrets — thời gian (INV-12)', () => {
     const t0 = Date.now();
     for (const b of blobs) redactSecrets(b);
     expect(Date.now() - t0).toBeLessThan(2000);
+  });
+});
+
+describe('redactSecrets, redactStablePrefix — thời gian với chữ nhiều dòng (INV-12)', () => {
+  it('INV-12: tiền tố lặp nhiều lần, cách nhau bằng khoảng trắng hay dính liền, vẫn nhanh', () => {
+    const [gh, ant, jwt, gl] = [j('gh', 'p_'), j('sk', '-ant-'), j('ey', 'J'), j('gl', 'pat-')];
+    const blobs = [`${gh} `.repeat(40_000), ant.repeat(30_000), `${jwt} `.repeat(50_000), `${jwt}a1B. `.repeat(25_000), `${gl}${'a1B'.repeat(8)}\n`.repeat(8_000),
+      `${ant}${`aB3_${ant}`.repeat(18_000)}`, `${jwt}${'aB3 '.repeat(50_000)}`, `g${' '.repeat(199)}`.repeat(1_000), `g${'\\n'.repeat(100_000)}`, `${gh}${' '.repeat(200_000)}`];
+    for (const run of [redactSecrets, redactStablePrefix]) {
+      const t0 = Date.now();
+      for (const b of blobs) run(b);
+      expect(Date.now() - t0).toBeLessThan(4000);
+    }
   });
 });
 

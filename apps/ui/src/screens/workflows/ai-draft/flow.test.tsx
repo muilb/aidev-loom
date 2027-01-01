@@ -4,7 +4,7 @@ import { kitListMessage, splitDraftMessage, WORKFLOW_FENCE, WORKFLOW_KIT_FENCE, 
 import { EditorView } from '@codemirror/view';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { installDomStubs, renderShellApp } from '../../../../test/shell/helpers.tsx';
+import { installDomStubs, preloadEditor, renderShellApp } from '../../../../test/shell/helpers.tsx';
 import { createFakeNewSession } from '../../../dialogs/new-session/fake.ts';
 import { createFakeEngine } from '../../../dev/fake-engine.ts';
 import { createFakeProjects, defaultFakeProjects, FAKE_PROJECT_IDS } from '../../projects/fake.ts';
@@ -19,6 +19,7 @@ import type { FakeMine } from '../fake-mine.ts';
 import { createFakeWorkflows } from '../fake.ts';
 import { fixText } from './useChatDraft.tsx';
 
+beforeAll(preloadEditor, 20_000);
 beforeAll(() => {
   installDomStubs();
   installFakeLayout();
