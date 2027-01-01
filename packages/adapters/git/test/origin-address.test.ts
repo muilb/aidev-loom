@@ -1,6 +1,6 @@
 // T-10-52 (F10 R6e, AC-10-71): địa chỉ git thật sự dùng cho `origin`, và bản băm giữ cùng session.
 import { beforeEach, describe, expect, it } from 'vitest';
-import { type GitClient, originHash, readOrigin } from '../src/index.ts';
+import { type GitClient, originHash, readOrigin, shownAddress } from '../src/index.ts';
 import { initRepo, makeKit, tmp } from './helpers.ts';
 
 const ORIGIN = 'https://git.example.test/team/app.git';
@@ -23,6 +23,9 @@ describe('địa chỉ của `origin`', () => {
     expect(await readOrigin(git, repo)).toBeNull();
     await git.run(repo, ['remote', 'add', 'khac', OTHER]);
     expect(await readOrigin(git, repo)).toBeNull();
+    await git.run(repo, ['config', 'remote.origin.prune', 'true']);
+    expect(await readOrigin(git, repo)).toBeNull();
+    await git.run(repo, ['config', '--unset', 'remote.origin.prune']);
     await git.run(repo, ['remote', 'add', 'origin', ORIGIN]);
     expect(await readOrigin(git, repo)).toEqual({ fetch: [ORIGIN], push: [ORIGIN] });
   });
@@ -41,6 +44,18 @@ describe('địa chỉ của `origin`', () => {
     expect(await hash()).toBe(before);
     await git.run(repo, ['config', ...args]);
     expect(await hash()).not.toBe(before);
+  });
+
+  it.each([
+    ['https://dev:mat@khau@git.example.test:8443/a.git?t=1#x', 'https://git.example.test:8443/a.git'],
+    ['https://ghp_token@git.example.test/a.git', 'https://git.example.test/a.git'],
+    ['https://dev:a/b@git.example.test/a.git', null],
+    ['ssh://git:mat@git.example.test/a.git', 'ssh://git@git.example.test/a.git'],
+    ['git@git.example.test:team/a.git', 'git@git.example.test:team/a.git'],
+    ['dev:mat@git.example.test', null],
+    ['C:\\kho\\a.git', 'C:\\kho\\a.git'],
+  ])('địa chỉ để hiện không có phần đăng nhập: %s', (url, shown) => {
+    expect(shownAddress(url)).toBe(shown);
   });
 
   it('bản băm không chứa địa chỉ, và khác nhau theo base của session', () => {
