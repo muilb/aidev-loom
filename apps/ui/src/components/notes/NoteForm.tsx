@@ -7,13 +7,13 @@ import { DialogField } from '../DialogField.tsx';
 import { charsLeft, LESSON_PARTS, type NoteDraft } from './lesson-pick.ts';
 import { shown, useNoteText } from './note-text.ts';
 
-/** Chữ đang gõ nằm ở nơi gọi, theo `noteId`: qua lại giữa các ghi nhớ hay các màn không mất chữ, và không lưu nhầm sang ghi nhớ khác. */
+/** Do `useNoteDrafts` tạo. */
 export interface NoteEditing {
-  drafts: ReadonlyMap<string, NoteDraft>;
-  /** null = đóng ô sửa. Gọi cả sau khi lưu xong, lúc có thể đang xem ghi nhớ khác: cập nhật từ bản mới nhất của `drafts`. */
+  drafts: Readonly<Record<string, NoteDraft>>;
+  /** null = đóng ô sửa. */
   onDraft(noteId: string, draft: NoteDraft | null): void;
-  /** `rev`: bản người dùng đã thấy lúc bắt đầu sửa. Trả lỗi thì chữ đang gõ vẫn còn. */
-  onSave(noteId: string, content: MemoryNoteContent, rev: number): Promise<void>;
+  /** Lưu xong thì tự đóng ô sửa, trừ khi đã gõ tiếp. Trả lỗi thì chữ đang gõ vẫn còn. */
+  onSave(noteId: string, draft: NoteDraft, content: MemoryNoteContent): Promise<void>;
 }
 
 /** Dùng qua `NoteDetail`, nơi đặt `key` theo ghi nhớ. */
@@ -34,13 +34,13 @@ export function NoteForm({ note, edit, editing }: { note: MemoryNote; edit: Note
     if (toMissing) form.current?.querySelector<HTMLElement>(first === undefined ? 'textarea' : `textarea[name="${first}"]`)?.focus();
   }, [toMissing, first]);
   const bad = draft.title.trim() === '' || draft.title.length > MAX.title || LESSON_PARTS.some((p) => draft[p].length > MAX.text);
-  const newer = note.rev > rev;
+  // Đang lưu thì bản mới hơn có thể chính là bản mình vừa gửi.
+  const newer = !busy && note.rev > rev;
   const save = async () => {
     setBusy(true);
     setError(null);
     try {
-      await editing.onSave(note.id, { ...draft, title: draft.title.trim() }, rev);
-      editing.onDraft(note.id, null);
+      await editing.onSave(note.id, edit, { ...draft, title: draft.title.trim() });
     } catch (err) {
       setError(t('notes.saveFailed', { code: toApiError(err).code }));
     } finally {
@@ -53,7 +53,7 @@ export function NoteForm({ note, edit, editing }: { note: MemoryNote; edit: Note
         <legend>{t('notes.kind')}</legend>
         {MEMORY_NOTE_OUTCOMES.map((o) => <label key={o}><input type="radio" name="outcome" checked={draft.outcome === o} onChange={() => setDraft({ ...draft, outcome: o })} /> {t(`notes.outcome.${o}`)}</label>)}
       </fieldset>
-      <DialogField label={t('notes.title')} error={over('title', MAX.title)}>{(c) => <input {...c} value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />}</DialogField>
+      <DialogField label={t('notes.title')} error={over('title', MAX.title)}>{(c) => <input {...c} name="title" value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />}</DialogField>
       {LESSON_PARTS.map((p) => (
         <DialogField key={p} label={t(`notes.part.${p}`)} error={over(p, MAX.text)}>{(c) => <textarea {...c} name={p} rows={3} value={draft[p]} onChange={(e) => setDraft({ ...draft, [p]: e.target.value })} />}</DialogField>
       ))}

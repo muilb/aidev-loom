@@ -2,8 +2,20 @@
 .nt-panes {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  grid-template-rows: minmax(0, 1fr);
+  flex: 1;
   gap: var(--space-4);
   min-height: 0;
+}
+
+/* Hai khung cuộn riêng: bấm dòng ở cuối danh sách vẫn thấy chi tiết. */
+.nt-panes > * {
+  overflow: auto;
+}
+
+/* Nhận focus bằng lệnh khi nút vừa bấm biến mất, không phải điều khiển. */
+.nt-detail:focus {
+  outline: none;
 }
 
 .nt-list,
@@ -154,6 +166,7 @@
 @container main (max-width: 700px) {
   .nt-panes {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 2fr) minmax(0, 3fr);
   }
 
   .nt-list {

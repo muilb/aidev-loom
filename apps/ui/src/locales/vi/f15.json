@@ -210,6 +210,52 @@
       "paths": "{{count}} đường dẫn",
       "sources": "{{count}} nguồn",
       "line": "Mục cũ đã đầy, phần sau đây của mục cũ sẽ bị bỏ: {{items}}."
+    },
+    "tab": {
+      "label": "Phần của màn Memory",
+      "entries": "Mục trong kho",
+      "notes": "Ghi nhớ tạm"
+    },
+    "show": {
+      "open": "Chưa chọn",
+      "chosen": "Đã thành bài học",
+      "dropped": "Đã bỏ"
+    },
+    "nothing": {
+      "open": "Chưa có ghi nhớ tạm nào. Agent ghi lại sau mỗi session khi workflow có bước ghi nhớ.",
+      "chosen": "Chưa có ghi nhớ nào thành bài học.",
+      "dropped": "Không có ghi nhớ nào đã bỏ."
+    },
+    "pick": "Chọn một ghi nhớ để xem.",
+    "loadFailed": "Không đọc được ghi nhớ ({{code}}).",
+    "actionFailed": "Chưa làm được ({{code}}).",
+    "drop": "Bỏ",
+    "restore": "Lấy lại",
+    "dropHint": "Ghi nhớ đã bỏ được giữ 30 ngày, sau đó xoá hẳn.",
+    "openSession": "Mở session",
+    "start": "Chọn bài học",
+    "stop": "Thôi chọn",
+    "sum": "Đã chọn {{count}} · {{left}} ghi nhớ còn lại vẫn ở đây",
+    "preview": "Xem trước",
+    "previewTitle": "Xem trước bài học",
+    "back": "Quay lại",
+    "make": {
+      "building": "Đang dựng bản xem trước…",
+      "previewFailed": "Chưa dựng được bản xem trước ({{code}}).",
+      "later": "Tạo PR sau",
+      "create": "Tạo PR",
+      "creating": "Đang tạo PR…",
+      "failed": "Chưa tạo được PR ({{code}}).",
+      "changed": "Ghi nhớ hoặc kho memory đã đổi từ lúc xem trước. App đã dựng lại, hãy đọc lại rồi tạo PR.",
+      "noteChanged": "Có ghi nhớ vừa đổi. Quay lại để đọc lại trước khi tạo PR.",
+      "kept": "Đã giữ phần sửa của các bài học. Lần sau chọn lại thì thấy đúng như vậy.",
+      "result": "Kết quả tạo PR",
+      "made": "Đã tạo PR bài học:",
+      "onBranch": "Bài học đã có trong một commit ở branch {{branch}}, chưa có PR. Repo không có remote, hoặc app không biết trang tạo PR của host này.",
+      "pushed": "Đã đẩy branch {{branch}} nhưng chưa có PR. Mở trang này để tạo:",
+      "unpushed": "Chưa đẩy được branch {{branch}}. Commit vẫn còn trên máy này, bấm \"Tạo PR lại\" để làm tiếp.",
+      "again": "Tạo PR lại",
+      "done": "Xong"
     }
   }
 }
