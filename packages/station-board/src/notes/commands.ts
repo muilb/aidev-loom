@@ -106,10 +106,13 @@ function begin(ctx: CommandContext, { noteIds }: Input<'lessons.begin'>): string
   return notes.map((n) => put(ctx, n, 'lessons.begin', { making }));
 }
 
-/** Link đã ghi thì không thay. Máy tạo PR lâu quá hạn vẫn ghi được link, miễn là chưa có link nào và không máy khác đang tạo. */
+/**
+ * Link đầu tiên được nhận dù máy khác đang giữ việc: PR đó đã có thật, và máy đang giữ tải lại danh sách thì thấy link nên không tạo PR thứ hai.
+ * Link đã ghi thì không thay. Báo không tạo được thì chỉ nhả việc của chính máy đó.
+ */
 function end(ctx: CommandContext, { noteIds, prUrl }: Input<'lessons.end'>): string[] {
   const notes = lessons(ctx, noteIds);
-  const taken = notes.filter((n) => (n.lessonPrUrl !== null && n.lessonPrUrl !== prUrl) || busy(ctx, n));
+  const taken = notes.filter((n) => (n.lessonPrUrl === null ? prUrl === null && busy(ctx, n) : n.lessonPrUrl !== prUrl));
   if (taken.length > 0) throw new NoteRefusal('pr_taken', taken.map((n) => n.id));
   return notes.map((n) => (n.lessonPrUrl !== null || (prUrl === null && n.making === null) ? n.id : put(ctx, n, 'lessons.end', { making: null, lessonPrUrl: prUrl })));
 }

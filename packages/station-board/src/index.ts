@@ -10,4 +10,4 @@ export { applyNoteCommand } from './notes/apply.ts';
 export { purgeNotes, readNoteLog, readSprintNotes } from './notes/store.ts';
 export { readCard } from './store/cards.ts';
 export { type ChangedItem, lastSeq, readCardLog, readChangedSince } from './store/changes.ts';
-export { openStationStore, readEpoch, renewEpoch } from './store/index.ts';
+export { beforeUpgrade, openStationStore, readEpoch, renewEpoch } from './store/index.ts';

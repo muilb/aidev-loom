@@ -134,3 +134,17 @@ sudo mkdir -p /opt/aidev-station
 sudo tar -xzf aidev-station-linux-x64.tar.gz -C /opt/aidev-station --strip-components=1
 sudo systemctl start aidev-station
 ```
+
+### Quay lại bản cũ
+
+Bản mới có thể đổi cấu trúc dữ liệu. Bản cũ không đọc được dữ liệu đã nâng, nên:
+
+- **Giữ file cài của bản cũ** (`.zip` hoặc `.tar.gz`) tới khi bản mới chạy ổn.
+- **Chạy bất kỳ lệnh nào của bản mới, kể cả `station status`, là dữ liệu được nâng.** Ngay trước lúc nâng, trạm tự chụp một bản tên `station-upgrade-<ngày giờ>.db` vào thư mục sao lưu và in đường dẫn ra. In ra "Không chụp được" thì bản để quay lại là bản bạn chụp bằng `backup now` ở bước đầu.
+
+Muốn quay lại:
+
+1. Dừng hẳn trạm, xoá thư mục chương trình rồi giải nén **bản cũ**, như các lệnh ở trên.
+2. Bằng bản cũ: `station restore <đường dẫn đầy đủ tới file station-upgrade-….db>`. **Mọi thứ nhóm ghi sau lúc nâng sẽ mất.** Dữ liệu đã nâng vẫn được giữ dưới tên khác trong thư mục dữ liệu.
+3. Xem lại `station devices`: máy đã thu hồi sau lúc nâng có thể dùng lại được thì thu hồi lại, máy vào trạm sau lúc đó thì mời lại.
+4. Bật lại trạm như bước 3 của mục [Khôi phục](#khôi-phục).
