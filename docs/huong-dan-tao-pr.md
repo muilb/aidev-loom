@@ -86,7 +86,7 @@ Branch vẫn ở trên remote và bước tạo PR vẫn đạt. Đầu trang se
 |---|---|
 | Lệnh chưa được tin cậy | Mở màn Projects, tin cậy project rồi tạo session mới. Nhóm dùng `env` mà session lấy base là branch `aidev/…` của máy khác thì cũng gặp lý do này: hãy tạo session từ branch base |
 | Địa chỉ remote đã đổi, hoặc session tạo từ bản app cũ | Chỉ gặp khi nhóm dùng `env`. Chạy `git remote -v` trong repo để kiểm địa chỉ, rồi tạo session mới từ branch base |
-| Cấu hình git chung của máy có remote kèm địa chỉ | Chỉ gặp khi nhóm dùng `env`. Chạy `git config --global --list` để tìm dòng `remote.….url` hoặc `url.….insteadof`, bỏ dòng đó rồi chạy lại |
+| Cấu hình git chung của máy có remote kèm địa chỉ | Chỉ gặp khi nhóm dùng `env`. Chạy `git config --global --list` để tìm dòng `remote.….url` hoặc `url.….insteadof`, bỏ dòng đó rồi tạo session mới |
 | Lệnh chạy lỗi | Mở **Xem lỗi lệnh in ra**. Thường là chưa cài hoặc chưa đăng nhập công cụ. App nêu tên biến mà máy còn thiếu, nếu có |
 | Lệnh không trả về link PR dùng được | Xem lại mục 3: link ở dòng cuối, `https://`, đúng máy chủ |
 | Lệnh chạy quá giờ | Chạy thử lệnh đó trong terminal, xem nó có đang hỏi gì không |

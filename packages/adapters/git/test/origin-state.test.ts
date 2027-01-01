@@ -49,6 +49,25 @@ describe('so địa chỉ `origin` quanh một bước', () => {
     expect(await git.out(repo, ['remote', 'get-url', 'fork'])).toBe(`${OTHER}a.git`);
   });
 
+  it.each<[string, string[][]]>([
+    ['xoá', [['remote', 'remove', 'origin']]],
+    ['đổi tên', [['remote', 'rename', 'origin', 'cu']]],
+    ['xoá rồi thêm lại với địa chỉ khác', [['remote', 'remove', 'origin'], ['remote', 'add', 'origin', `${OTHER}a.git`]]],
+  ])('`origin` bị %s → có lại cả `remote.origin.fetch` như cũ', async (_name, commands) => {
+    const fetch = ['+refs/heads/main:refs/remotes/origin/main', '+refs/heads/p3/*:refs/remotes/origin/p3/*'];
+    await git.run(repo, ['config', '--unset-all', 'remote.origin.fetch']);
+    for (const f of fetch) await git.run(repo, ['config', '--add', 'remote.origin.fetch', f]);
+    expect(await step(...commands)).not.toBeNull();
+    expect(await git.out(repo, ['remote', 'get-url', 'origin'])).toBe(ORIGIN);
+    expect((await git.out(repo, ['config', '--local', '--get-all', 'remote.origin.fetch'])).split('\n')).toEqual(fetch);
+  });
+
+  it('chỉ `remote.origin.fetch` đổi → không tính là đổi, để nguyên; địa chỉ đổi mà `fetch` không mất → không thêm dòng', async () => {
+    expect(await step(['config', 'remote.origin.fetch', '+refs/heads/a:refs/remotes/origin/a'])).toBeNull();
+    await step(['remote', 'set-url', 'origin', `${OTHER}a.git`]);
+    expect(await git.out(repo, ['config', '--local', '--get-all', 'remote.origin.fetch'])).toBe('+refs/heads/a:refs/remotes/origin/a');
+  });
+
   it.each<[string, string[], string[]]>([
     ['pushurl', ['config', 'remote.origin.pushurl', `${OTHER}a.git`], ['repo added remote.origin.pushurl true']],
     ['insteadOf', ['config', `url.${OTHER}.insteadOf`, 'https://git.example.test/'], ['repo added url.#.insteadof true']],

@@ -31,6 +31,8 @@ export interface OriginState {
   files: ReadonlyMap<string, StateFile>;
   /** Địa chỉ ở checkout chính, nơi session mới chốt địa chỉ. */
   address: OriginAddress | null;
+  /** `remote.origin.fetch` trong config của repo. Không tính là đổi địa chỉ, nhưng mất theo khi `origin` bị xoá hay đổi tên. */
+  fetch: readonly string[];
 }
 interface Change extends ConfigDiff {
   /** Khoá và giá trị nguyên văn; không ra khỏi file này. */
@@ -38,6 +40,7 @@ interface Change extends ConfigDiff {
   was: readonly string[];
 }
 
+const configOf = (common: string): string => path.join(common, 'config');
 const worktreesDir = (common: string): string => path.join(common, 'worktrees');
 
 /** `config.worktree` của từng worktree, chỉ file đang có. */
@@ -46,9 +49,15 @@ function worktreeConfigs(common: string): string[] {
   return names.map((n) => path.join(worktreesDir(common), n, 'config.worktree')).filter((f) => fs.existsSync(f));
 }
 
+async function readFetch(git: GitClient, common: string): Promise<string[]> {
+  // exit khác 0 = không có khoá, hay không đọc được file (đã nêu ở khoá `''`).
+  const res = await git.run(os.tmpdir(), ['config', '--file', configOf(common), '-z', '--get-all', 'remote.origin.fetch'], { okCodes: [0, 1, 3, 128] });
+  return res.exitCode === 0 ? res.stdout.split('\0').slice(0, -1) : [];
+}
+
 /** `common`: thư mục git chung của repo. */
 export async function readOriginState(git: GitClient, common: string, salt = randomBytes(16).toString('hex')): Promise<OriginState> {
-  const own = [path.join(common, 'config'), path.join(common, 'config.worktree'), ...worktreeConfigs(common)];
+  const own = [configOf(common), path.join(common, 'config.worktree'), ...worktreeConfigs(common)];
   const queue = [...own.map((file) => ({ file, scope: 'repo' as const })), ...(await globalConfigFiles(git)).map((file) => ({ file, scope: 'global' as const }))];
   const roots = new Set(queue.map((q) => q.file));
   const { files, read } = await readConfigFiles(git, queue, { salt: '', worktree: '', infoOwners: new Set(), max: LIMITS.files });
@@ -57,6 +66,7 @@ export async function readOriginState(git: GitClient, common: string, salt = ran
     salt,
     files: new Map(files.map((f) => [f.path, { scope: f.scope, root: roots.has(f.path), entries: originKeys(read.get(f.path)) }])),
     address: await readOrigin(main, common),
+    fetch: await readFetch(git, common),
   };
 }
 
@@ -100,14 +110,17 @@ async function changesSince(git: GitClient, base: OriginState, now: OriginState)
   return out;
 }
 
+async function setValues(git: GitClient, file: string, key: string, values: readonly string[]): Promise<void> {
+  // exit 5 = khoá không có.
+  await git.run(os.tmpdir(), ['config', '--file', file, '--unset-all', key], { okCodes: [0, 5] });
+  for (const value of values) await git.run(os.tmpdir(), ['config', '--file', file, '--add', key, value]);
+}
+
 /** Trả khoá trong config của repo về như mốc. Cấu hình chung của máy thì để nguyên, như với lượt agent. */
-async function putBack(git: GitClient, changes: readonly Change[]): Promise<void> {
-  for (const { file, scope, kind, raw, was } of changes) {
-    if (scope === 'global' || kind === 'file') continue;
-    // exit 5 = khoá không có.
-    await git.run(os.tmpdir(), ['config', '--file', file, '--unset-all', raw], { okCodes: [0, 5] });
-    for (const value of was) await git.run(os.tmpdir(), ['config', '--file', file, '--add', raw, value]);
-  }
+async function putBack(git: GitClient, common: string, changes: readonly Change[], base: OriginState, now: OriginState): Promise<void> {
+  for (const { file, scope, kind, raw, was } of changes) if (scope === 'repo' && kind !== 'file') await setValues(git, file, raw, was);
+  const moved = changes.some((c) => c.file === configOf(common) && c.raw === 'remote.origin.url');
+  if (moved && JSON.stringify(base.fetch) !== JSON.stringify(now.fetch)) await setValues(git, configOf(common), 'remote.origin.fetch', base.fetch);
 }
 
 /** Như `toChange`, thêm phần trả lại được nhờ mốc giữ nguyên văn. */
@@ -129,7 +142,7 @@ export async function settleOrigin(git: GitClient, common: string, base: OriginS
   const [was, is] = [conditional(base), conditional(now)];
   const own = (c: Change): boolean => c.kind === 'file' || c.file.startsWith(worktreesDir(common) + path.sep);
   if (sameOrigin(base.address, now.address) && was.text === is.text && !found.some((c) => was.remote || own(c))) return { result: null, state: now };
-  await putBack(git, found);
+  await putBack(git, common, found, base, now);
   const state = await readOriginState(git, common, base.salt);
   const left = new Set((await changesSince(git, base, state)).map(diffId));
   const kept = new Set(urls(state.address));
