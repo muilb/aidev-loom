@@ -5,6 +5,7 @@ import path from 'node:path';
 import { query as sdkQuery, type ModelInfo as SdkModelInfo, type Options, type SDKMessage, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import {
   agentError,
+  markDied,
   pickAgentEnv,
   readImages,
   type AgentEvent,
@@ -359,6 +360,6 @@ async function* runClaude(
   yield* partial.after([...blockedQueue.flush(), ...finalUsageEvents(st)]);
   const why = doneBeforeStop ? undefined : ctl.reason();
   if (why) yield agentError(why, why === 'timeout' ? `claude: hết ${input.limits.timeoutMin} phút` : 'claude: aborted');
-  else if (failure !== undefined) yield classified(failure, st);
-  else yield st.terminal ?? classified(`claude: lượt kết thúc mà không có result${stderr ? `\n${stderr.trim()}` : ''}`, st);
+  else if (failure === undefined && st.terminal) yield st.terminal;
+  else yield markDied(classified(failure ?? `claude: lượt kết thúc mà không có result${stderr ? `\n${stderr.trim()}` : ''}`, st), st.sessionId !== undefined);
 }

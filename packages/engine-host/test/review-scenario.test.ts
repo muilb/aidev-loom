@@ -2,7 +2,7 @@
 import type { TranscriptEntry } from '@aidev/contracts';
 import { readSnapshot } from '@aidev/kernel';
 import { expect, it } from 'vitest';
-import { agentStep, commitStep, git, scenario, type Turn } from './check-scenario.ts';
+import { agentStep, commitStep, git, scenario, type Reply, type ScenarioOptions, type Turn } from './check-scenario.ts';
 
 const T = { timeout: 180_000 };
 const REVIEW = {
@@ -219,6 +219,70 @@ it('02 §10.3, F07 R3: reviewer lỗi trước khi có kết quả → vấn đ�
   await s.call('command', 'session.resume', { sessionId: x.id });
   await expect.poll(() => x.session()?.state, { timeout: 90_000 }).toBe('succeeded');
   expect(x.findings().map((f) => [f.state, f.by])).toEqual([['resolved', 'reviewer']]);
+});
+
+const LOST: Reply = { text: '', fail: 'timeout' };
+const looped = (on_fail: object | string, ...replies: Reply[]): ScenarioOptions => ({
+  files: () => ({}), workflows: { soat: [agentStep(), commitStep(), { id: 'soat', uses: 'review', on_fail }] }, agent: code,
+  say: (t) => (t.step === 'soat' ? replies[Math.min(t.attempt, replies.length) - 1] : undefined),
+});
+const goto = (max_attempts: number) => ({ goto: 'code', max_attempts, feedback: 'findings' });
+
+it('AC-07-25: review hết giờ → chạy lại chính bước review, không gọi lại bước viết code; lịch sử ghi rõ và tính một lượt', T, async () => {
+  const s = await scenario(looped(goto(3), LOST, PASS));
+  const x = await s.create('soat');
+  expect(await x.settled(), s.errors.join('; ')).toBe('succeeded');
+  expect([x.states('code'), x.states('soat')]).toEqual([['1:passed'], ['1:failed:step_failed', '2:passed']]);
+  expect(x.events('step_started').filter((e) => e['stepId'] === 'soat').map((e) => e['cause'])).toEqual(['start', 'retry_transient']);
+  expect(x.events('loop_iteration')).toEqual([{ iteration: 1, cause: 'retry_transient', fromStep: 'soat', toStep: 'soat', count: 1, max: 3 }]);
+});
+
+it('AC-07-26: vấn đề của vòng trước còn mở → vẫn chỉ chạy lại review; reviewer nhận vấn đề đó, báo lại y nguyên thì là kẹt', T, async () => {
+  const s = await scenario(looped(goto(3), fail(finding({})), LOST, fail(finding({}))));
+  const x = await s.create('soat');
+  expect(await x.settled(), s.errors.join('; ')).toBe('failed:step_failed');
+  expect([x.states('code'), x.states('soat')]).toEqual([['1:passed', '2:passed'], ['1:failed:step_failed', '2:failed:step_failed', '3:failed:stuck']]);
+  const asked = s.turns.filter((t) => t.step === 'soat').map((t) => t.prompt);
+  expect(asked[1]).toContain('thiếu kiểm số âm');
+  expect(asked[2]).toBe(asked[1]);
+  expect(x.events('loop_iteration').map((e) => [e['cause'], e['toStep'], e['count']])).toEqual([['goto', 'code', 1], ['retry_transient', 'soat', 2]]);
+});
+
+it('AC-07-27, INV-18: hết lượt dùng chung với sửa code → dừng, chạy tiếp được từ bước review', T, async () => {
+  const s = await scenario(looped(goto(2), LOST, LOST, LOST, PASS));
+  const x = await s.create('soat');
+  expect(await x.settled(), s.errors.join('; ')).toBe('failed:step_failed');
+  expect([x.states('code'), x.states('soat').length, x.session()?.resumable]).toEqual([['1:passed'], 3, 1]);
+  await s.call('command', 'session.resume', { sessionId: x.id });
+  await expect.poll(() => x.session()?.state, { timeout: 90_000 }).toBe('succeeded');
+  expect([x.states('code'), x.states('soat').at(-1)]).toEqual([['1:passed'], '4:passed']);
+});
+
+it('AC-07-29: tiến trình AI chết giữa lượt → chạy lại review; không khởi động được → dừng với lỗi cấu hình, kể cả khi `on_fail: continue`', T, async () => {
+  const s = await scenario(looped(goto(3), { text: '', died: true }, PASS));
+  const x = await s.create('soat');
+  expect(await x.settled(), s.errors.join('; ')).toBe('succeeded');
+  expect([x.states('code'), x.states('soat')]).toEqual([['1:passed'], ['1:failed:step_failed', '2:passed']]);
+
+  // Chưa ai review nên `continue` cũng dừng, chạy tiếp được từ bước review.
+  const cont = await scenario(looped('continue', { text: '', died: true }, PASS));
+  const z = await cont.create('soat');
+  expect(await z.settled(), cont.errors.join('; ')).toBe('failed:step_failed');
+  expect([z.states('soat'), z.events('loop_iteration'), z.session()?.resumable]).toEqual([['1:failed:step_failed'], [], 1]);
+
+  for (const onFail of [goto(3), 'continue']) {
+    const down = await scenario(looped(onFail, { text: '', fail: 'internal' }, PASS));
+    const y = await down.create('soat');
+    expect(await y.settled(), down.errors.join('; ')).toBe('failed:config_error');
+    expect([y.states('soat'), y.events('loop_iteration')]).toEqual([['1:failed:config_error'], []]);
+  }
+});
+
+it.each<[string, string, string]>([['stop', 'stop', 'failed:step_failed'], ['continue', 'continue', 'succeeded']])('AC-07-28: `on_fail: %s` → review hết giờ không tự chạy lại', T, async (_name, onFail, end) => {
+  const s = await scenario(looped(onFail, LOST, PASS));
+  const x = await s.create('soat');
+  expect(await x.settled(), s.errors.join('; ')).toBe(end);
+  expect([x.states('soat'), x.events('loop_iteration')]).toEqual([['1:failed:step_failed'], []]);
 });
 
 it('T-07-10, NFR-06: app đóng khi reviewer sau đang chạy → mở lại, session chạy tiếp được; review lại cả hai reviewer trên cùng commit, kết quả dở không để lại finding', T, async () => {

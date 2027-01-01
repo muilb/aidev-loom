@@ -61,9 +61,9 @@ export type Agent = (t: Turn) => Files | undefined;
 
 /**
  * `hang`: lượt đứng yên sau các lần gọi tool, tới khi bị dừng. `until`: lượt đứng chờ tới khi đúng rồi mới trả lời.
- * `fail`: lượt lỗi với mã này, không có câu trả lời.
+ * `fail`: lượt lỗi với mã này, không có câu trả lời. `died`: tiến trình AI đã mở phiên rồi mới chết.
  */
-export interface Reply { text: string; until?: () => boolean; tools?: AgentEvent[]; structured?: unknown; hang?: boolean; fail?: AgentErrorCode }
+export interface Reply { text: string; until?: () => boolean; tools?: AgentEvent[]; structured?: unknown; hang?: boolean; fail?: AgentErrorCode; died?: boolean }
 
 export interface ScenarioOptions {
   /** `root` = thư mục ngoài repo, nơi test đặt script và log. */
@@ -91,8 +91,12 @@ interface CheckRow { attempt: number; state: string; reason: string | null; out:
 
 const ok = (stdout: string): ProcessResult => ({ outcome: 'exited', exitCode: 0, stdout, stderr: '', truncated: false, durationMs: 1, treeKill: 'job-object' });
 
-function turnEvents(input: AgentRunInput, { text, until, tools = [], structured, hang, fail }: Reply = { text: 'xong' }): FakeStep[] {
+function turnEvents(input: AgentRunInput, { text, until, tools = [], structured, hang, fail, died }: Reply = { text: 'xong' }): FakeStep[] {
   if (hang) return [...tools.map((event): FakeStep => ({ kind: 'event', event })), { kind: 'hang' }];
+  if (died) {
+    return [{ type: 'provider_session' as const, sdkSessionId: 'phien-dut' }, { type: 'error' as const, code: 'internal' as const, message: 'giả: process exited with code 1', retryable: false, died: true as const }]
+      .map((event): FakeStep => ({ kind: 'event', event }));
+  }
   if (fail) return [{ kind: 'fail', code: fail, message: `giả: ${fail}` }];
   const events: AgentEvent[] = [
     ...tools,

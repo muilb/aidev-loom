@@ -18,7 +18,7 @@ import {
   type ModelInfo,
 } from '@aidev/contracts';
 import { CODEX_AUTH_ENV, CODEX_MANIFEST, CODEX_SANDBOX, CODEX_STATIC_MODELS, codexModels, codexSupportsProfile, type CodexCatalogModel } from './manifest.ts';
-import { codexError, codexTerminal, codexTurnUsage, isResumeMissing, mapThreadEvent, newCodexState } from './map.ts';
+import { codexCut, codexTerminal, codexTurnUsage, isResumeMissing, mapThreadEvent, newCodexState } from './map.ts';
 import { codexSessionFiles, type CodexThreadDelete } from './session-files.ts';
 import { turnControl, untilStopped } from './turn-control.ts';
 
@@ -269,7 +269,7 @@ async function* runCodex(input: AgentRunInput, opts: CodexProviderOptions, env: 
   const why = ctl.reason();
   if (why) yield agentError(why, why === 'timeout' ? `codex: hết ${input.limits.timeoutMin} phút` : 'codex: aborted');
   else if (thrown !== undefined && !st.failure) {
-    yield isResumeMissing(thrown, input.resumeSessionId) ? agentError('session_not_found', thrown) : codexError(thrown);
+    yield isResumeMissing(thrown, input.resumeSessionId) ? agentError('session_not_found', thrown) : codexCut(thrown, st);
   }
   else yield codexTerminal(st, input.outputSchema !== undefined);
 }

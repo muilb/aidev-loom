@@ -306,6 +306,12 @@ describe('service-findings — phát hiện kẹt (T-07-11, F07 R6)', () => {
     expect(round([a])).toBe(true);
   });
 
+  it('F07 R3b: lần giữa trượt mà không báo gì (reviewer hết giờ) → so với lần trước nữa', () => {
+    round([a]);
+    round([], { scope: 'partial' });
+    expect(round([a])).toBe(true);
+  });
+
   it('người dùng bỏ qua một finding rồi chạy lại review → chưa kẹt, dù reviewer vẫn báo cả hai; lần sau nữa thì kẹt', () => {
     round([a, b]);
     round([a, b], { reason: 'stuck' });
