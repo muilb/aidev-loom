@@ -12,7 +12,7 @@ import { type HalfWorktreePort, halfWorktrees, removeHalf } from './half.ts';
 export interface CleanupProject {
   id: string;
   path: string;
-  meta: { settings: { namespace: string | null } };
+  meta: { baseBranch: string | null; settings: { namespace: string | null } };
 }
 
 const cleanupFail = (code: ApiErrorCode, message: string, extra: Parameters<typeof apiError>[2] = {}) =>
@@ -139,7 +139,7 @@ interface Candidate extends RemoteBranch {
   blocked: RemoteBranchDeleteError | null;
 }
 
-/** Ghép branch trên remote với session và áp R9: PR merged / closed, hoặc không PR + session kết thúc quá N ngày. Branch bài học: chỉ PR merged. */
+/** Ghép branch trên remote với session và áp R9: PR merged / closed, hoặc không PR + session kết thúc quá N ngày. Branch bài học: chỉ PR merged. Branch base của project: không bao giờ. */
 function candidates(services: Pick<KernelServices, 'db' | 'now'>, row: CleanupProject, user: string, remote: RemoteBranch[], days: number): Candidate[] {
   const cutoff = services.now() - days * DAY_MS;
   const bySession = new Map<string, SessionWs>();
@@ -155,7 +155,8 @@ function candidates(services: Pick<KernelServices, 'db' | 'now'>, row: CleanupPr
       const sessionId = s?.sessionId ?? null;
       const sessionEndedAt = s?.endedAt ?? null;
       let blocked: RemoteBranchDeleteError | null = null;
-      if (s !== undefined && s.endedAt === null) blocked = 'session_active';
+      if (b.branch === row.meta.baseBranch) blocked = 'base_branch';
+      else if (s !== undefined && s.endedAt === null) blocked = 'session_active';
       else if (b.pr === 'open') blocked = 'pr_open';
       else if (b.pr === 'unknown') blocked = 'pr_unknown';
       else if (b.pr === 'closed' && isOwnMemoryBranch(b.branch, user)) blocked = 'too_recent';

@@ -227,6 +227,21 @@ describe('service-project — branch trên remote (F10 R9, AC-10-19)', () => {
     expect(t.state.deleteReqs.map((r) => r.branches)).toEqual([['aidev/dev/memory-1']]);
   });
 
+  it('T-10-76, AC-10-19: branch đang là base của project thì không hiện và không xoá được, dù tên khớp và PR đã gộp; đổi base rồi thì như branch khác', async () => {
+    const t = await seeded();
+    t.state.remote.push(remote('aidev/dev/memory-1', 'merged'));
+    const list = async () => (await env.call('project.remoteBranches', { projectId: t.project.id })).items.map((i) => i.branch);
+    const all = await list();
+    for (const base of ['aidev/dev/1-merged', 'aidev/dev/3-none-old', 'aidev/dev/memory-1']) {
+      await env.call('project.update', { projectId: t.project.id, baseBranch: base });
+      expect(await list()).toEqual(all.filter((b) => b !== base));
+      expect(await env.call('project.deleteRemoteBranches', { projectId: t.project.id, branches: [base] })).toEqual({ deleted: [], failed: [{ branch: base, error: 'base_branch' }] });
+    }
+    expect(t.state.deleteReqs).toEqual([]);
+    await env.call('project.update', { projectId: t.project.id, baseBranch: 'main' });
+    expect(await list()).toEqual(all);
+  });
+
   it('AC-10-19: xoá — ngoài namespace → namespace_violation, không xoá gì; engine kiểm lại R9 và truyền sha đã liệt kê', async () => {
     const t = await seeded();
     for (const branches of [['aidev/dev/1-merged', 'aidev/other/1-x'], ['aidev/devx/1-a']]) {

@@ -126,6 +126,7 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
   - **Dọn branch trên remote** (host ngoài GitHub: app chưa đọc được trạng thái PR nên không liệt kê để xoá, §8): liệt kê `aidev/<user>/*` của chính dev có PR đã merge/đóng (qua `gh`) hoặc không có PR và session kết thúc > N ngày → dev chọn rồi xoá (hỏi xác nhận). Không bao giờ liệt kê hay xoá branch ngoài namespace của mình.
     - PR đã gộp chỉ tính khi remote còn **đúng commit cuối của PR đó**, với mọi loại branch. Ai đẩy thêm commit sau khi gộp thì phần mới chưa vào đâu, nên branch không hiện và không xoá được, kể cả khi session đã kết thúc quá N ngày.
     - Branch của PR bài học (`aidev/<user>/memory-<số>`) chỉ liệt kê khi PR **đã gộp**. PR mở, đã đóng hay chưa có PR thì để nguyên.
+    - Branch đang là **branch base của project** thì không hiện và không xoá được, dù tên đúng dạng và PR đã gộp.
     - Branch trên máy thì app không xoá, cả của session lẫn của bài học.
 - R10. Đường dẫn: dùng `realpath.native` (Windows 8.3), hỗ trợ khoảng trắng/Unicode (bài học PoC).
 
