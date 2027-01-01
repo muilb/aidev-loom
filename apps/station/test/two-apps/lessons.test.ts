@@ -167,8 +167,8 @@ it.skipIf(NO_AGENT)('F15 R39: đẩy hỏng rồi người khác sửa chữ tr�
   expect((await B.make(now)).prUrl).toBe(PR_URL);
 });
 
-it.skipIf(NO_AGENT).each([[false], [true]])('F15 R39: đẩy hỏng, bấm "Xong" rồi tạo lại từ "Ghi nhớ" → có PR thì branch của lần hỏng được dọn; branch đã có người dùng (%s) thì giữ', OPTS, async (used) => {
-  const { b, choice, lesson, B } = await setup();
+it.skipIf(NO_AGENT).each(['không ai', 'branch khác', 'base của project'])('F15 R39: đẩy hỏng, bấm "Xong" rồi tạo lại từ "Ghi nhớ" → có PR thì branch của lần hỏng được dọn; branch đang có người dùng (%s) thì giữ', OPTS, async (used) => {
+  const { station, b, choice, lesson, B } = await setup();
   await B.decide(choice);
   const repo = b.app.engine().services.db.prepare('SELECT path FROM projects WHERE id = ?').get<{ path: string }>(b.projectId)?.path ?? '';
   const branches = () => git(repo, 'for-each-ref', '--format=%(refname:lstrip=-1)', 'refs/heads/aidev').split('\n').filter(Boolean);
@@ -181,12 +181,23 @@ it.skipIf(NO_AGENT).each([[false], [true]])('F15 R39: đẩy hỏng, bấm "Xong
   await nextSecond();
   const second = await B.see(lesson);
   expect([(await B.why(second))?.reason, branches(), await B.unfinished()]).toEqual(['push_failed', ['memory-1', 'memory-2'], 2]);
-  if (used) git(repo, 'branch', 'cua-toi', git(repo, 'for-each-ref', '--format=%(refname)', 'refs/heads/aidev/*/memory-1').trim());
+  const first = git(repo, 'for-each-ref', '--format=%(refname:short)', 'refs/heads/aidev/*/memory-1').trim();
+  if (used === 'branch khác') git(repo, 'branch', 'cua-toi', first);
   unblock();
   await nextSecond();
+  // Lấy branch đó làm base đúng lúc đang tạo PR: sớm hơn thì lần tạo này đã bị từ chối, vì branch chưa có trên remote.
+  let rebased = used !== 'base của project';
+  station.gate.pass = async (_call, next) => {
+    if (!rebased && branches().includes('memory-3')) {
+      rebased = true;
+      await b.app.command('project.update', { projectId: b.projectId, baseBranch: first });
+    }
+    return next();
+  };
   const made = await B.make(await B.see(lesson));
+  expect(rebased).toBe(true);
   expect(made.prUrl).toBe(PR_URL);
-  await expect.poll(branches, NEWS).toEqual(used ? ['memory-1', 'memory-3'] : ['memory-3']);
+  await expect.poll(branches, NEWS).toEqual(used !== 'không ai' ? ['memory-1', 'memory-3'] : ['memory-3']);
   expect((await B.why(second))?.reason).toBe('lessons_changed');
   expect(await B.unfinished()).toBe(0);
 });
