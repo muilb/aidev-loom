@@ -115,12 +115,14 @@ export function escalations(input: RiskInput): Reason[] {
   }
   if (input.coverageDropped) out.push({ level: 2, rule: 'coverage kernel giảm' });
   if (input.majorFinding) out.push({ level: 2, rule: 'Approver/reviewer báo finding mức major' });
-  if (input.title !== undefined && !/\bT-\d{2}-\d{2}\b/.test(input.title) && !plansOnlyOffMain(input)) {
+  if (input.title !== undefined && !TASK_ID.test(input.title) && !plansOnlyOffMain(input)) {
     out.push({ level: 2, rule: 'PR không gắn được với task T-xx-yy' });
   }
   return out;
 }
 
+/** Mã task: hai hoặc ba chữ số cuối (T-17-99, T-17-100). */
+const TASK_ID = /\bT-\d{2}-\d{2,3}\b/;
 const PLANS = /^docs\/plans\/.+\.md$/;
 
 /**
