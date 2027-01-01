@@ -386,6 +386,8 @@ export interface SessionWorktreePort {
   captureConfig(req: { path: string; gitDir: string }): Promise<GitConfigSnapshot>;
   /** Sau lượt agent: so với ảnh chụp, khôi phục config repo khi được, trả từng thay đổi (`changes` rỗng = không đổi). */
   enforceConfig(req: { path: string; gitDir: string; snapshot: GitConfigSnapshot }): Promise<GitConfigEnforceResult>;
+  /** Trước bước chạy lệnh của project; hàm trả về gọi sau bước: null = địa chỉ `origin` không đổi, khác thì như `enforceConfig`. Vắng → không so. */
+  watchOrigin?(req: { path: string; gitDir: string }): Promise<() => Promise<GitConfigEnforceResult | null>>;
 }
 
 const runtimes = new WeakMap<KernelServices, KernelRuntime>();

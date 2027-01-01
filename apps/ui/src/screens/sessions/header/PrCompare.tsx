@@ -17,6 +17,7 @@ const REASON: Record<NonNullable<PrCreatedPayload['fallbackReason']>, string> = 
   command_timeout: tKey('f03:header.git.fallback.command_timeout'),
   untrusted_command: tKey('f03:header.git.fallback.untrusted_command'),
   remote_changed: tKey('f03:header.git.fallback.remote_changed'),
+  machine_remote: tKey('f03:header.git.fallback.machine_remote'),
 };
 
 function CopyContent({ content }: { content: PrContent }) {

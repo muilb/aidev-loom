@@ -81,6 +81,8 @@ interface ProjectOpts {
   pr?: string;
   /** URL app đọc được cho `origin` (đẩy và tải vẫn tới remote bare trên máy). */
   originUrl?: string;
+  /** Gọi sau mỗi lần app đẩy branch. */
+  onPush?: (repo: string, bare: string) => unknown;
   /** File `pr.mjs` commit cùng project, làm công cụ tạo PR giả. */
   prScript?: string;
   /** Tên khoá mà provider giả khai là của mình. */
@@ -91,7 +93,7 @@ interface ProjectOpts {
 
 /** Project (clone của remote bare khi `remote`) có `checks.yaml` với check `unit` chạy `git --version`. */
 function project(remote: boolean, o: ProjectOpts = {}): { repo: string; bare: string | null; root: string } {
-  const { root: own, originUrl: _url, untrusted: _untrusted, providerKeys: _keys, ...content } = o;
+  const { root: own, originUrl: _url, untrusted: _untrusted, providerKeys: _keys, onPush: _onPush, ...content } = o;
   const build = (home: string): void => buildProject(home, remote, content);
   // Thư mục gốc do ca chọn (đường dẫn đặc biệt): dựng thẳng ở đó.
   const root = own ?? fixture('aidev pr ', [remote, content.lfs === true, content.checkScript ?? null, content.pr ?? null, content.prScript ?? null], build);
@@ -162,9 +164,10 @@ interface BootOpts extends ProjectOpts {
 }
 
 /** Git thật, riêng câu hỏi địa chỉ của `origin` trả `url` thay cho đường dẫn của remote bare. */
-const withOrigin = (git: EngineGit['git'], url: string | undefined, bare: string | null): EngineGit['git'] => url === undefined ? git : {
+const withOrigin = (git: EngineGit['git'], url: string | undefined, bare: string | null, onPush?: () => unknown): EngineGit['git'] => url === undefined ? git : {
   async run(cwd, args, opts) {
     const r = await git.run(cwd, args, opts);
+    if (args.includes('push')) onPush?.();
     return args.includes('get-url') ? { ...r, stdout: r.stdout.split(/\r?\n/).map((l) => (l === bare ? url : l)).join('\n') } : r;
   },
   out: (cwd, args, opts) => (args.slice(-3).join(' ') === 'remote get-url origin' ? Promise.resolve(url) : git.out(cwd, args, opts)),
@@ -192,7 +195,7 @@ async function bootEngine(o: BootOpts) {
   const { manifest } = provider;
   providers.register({ ...provider, manifest: { ...manifest, auth: { ...manifest.auth, envKeys: [...manifest.auth.envKeys, ...(o.providerKeys ?? [])] } } });
   engine = startEngine({
-    aidevHome: home, keyring: RING, dbFile: ':memory:', providers, git: { ...real, git: withOrigin(real.git, o.originUrl, p.bare), gh: fake.gh }, workflowsDir: wfDir,
+    aidevHome: home, keyring: RING, dbFile: ':memory:', providers, git: { ...real, git: withOrigin(real.git, o.originUrl, p.bare, () => o.onPush?.(p.repo, p.bare ?? '')), gh: fake.gh }, workflowsDir: wfDir,
     onError: (e) => errors.push(e),
   });
   const eng = engine;
@@ -531,14 +534,11 @@ console.log('${MR_URL}');
     expect(fs.existsSync(path.join(out, 'hook.txt'))).toBe(false);
   }, 120_000);
 
-  it.each([
-    ['nơi đẩy lên', "git('config', 'remote.origin.pushurl', bare + '/');"],
-    ['cách viết lại địa chỉ', "git('config', 'url.' + bare + '/.insteadOf', bare);"],
-  ])('AC-10-71: check đổi %s của `origin` → lệnh có `pr.env` không chạy, link kèm lý do; session tách ra từ đó cũng vậy', async (_name, change) => {
+  it('AC-10-71: địa chỉ `origin` đổi sau khi tạo session → lệnh có `pr.env` không chạy, link kèm lý do; session tách ra từ đó cũng vậy', async () => {
     vi.stubEnv(ENV_NAME, ENV_VALUE);
     const out = tempHome('aidev env ');
-    const check = `import { execFileSync } from 'node:child_process';\nconst git = (...a) => execFileSync('git', a, { encoding: 'utf8' }).trim();\nconst bare = git('config', '--get', 'remote.origin.url');\n${change}\n`;
-    const e = await bootEngine({ ...withEnv(tool(out, 'nhóm')), checkScript: check });
+    // Đổi lúc app đẩy branch: sau bước check, trước lệnh tạo PR.
+    const e = await bootEngine({ ...withEnv(tool(out, 'nhóm')), onPush: (repo, bare) => git(repo, 'config', 'remote.origin.pushurl', `${bare}/`) });
     const first = await e.start((cwd) => write(cwd, 'a.ts', 'export const a = 2;\n'));
     expect(await first.waitState(SUCCEEDED_OR_END)).toMatchObject({ state: 'succeeded' });
     const second = await e.start((cwd) => write(cwd, 'b.ts', 'export const b = 1;\n'), 'làm tiếp', first.sessionId);
@@ -546,6 +546,40 @@ console.log('${MR_URL}');
     for (const s of [first, second]) expect(JSON.parse(s.run('pr')?.out ?? '{}')).toMatchObject({ kind: 'compare', fallbackReason: 'remote_changed' });
     expect(fs.readdirSync(out)).toEqual([]);
   }, 120_000);
+
+  /** Check chạy `lines` một lần (lần đầu), với `git(...)` và `bare` là địa chỉ của `origin`. */
+  const once = (flag: string, lines: string): string => `import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+const git = (...a) => execFileSync('git', a, { encoding: 'utf8' }).trim();
+const bare = git('config', '--get', 'remote.origin.url');
+if (!fs.existsSync(${JSON.stringify(flag)})) { fs.writeFileSync(${JSON.stringify(flag)}, 'x'); ${lines} }
+`;
+
+  it.each([
+    ['nơi đẩy lên', "git('config', 'remote.origin.pushurl', bare + '/');"],
+    ['cách viết lại địa chỉ', "git('config', 'url.' + bare + '/.insteadOf', bare);"],
+    ['hẳn địa chỉ', "git('remote', 'set-url', 'origin', 'https://dev:mat@khac.example.test/a.git');"],
+  ])('AC-10-72: check đổi %s của `origin` → bước dừng, địa chỉ được đặt lại; session mới tạo PR bằng đúng địa chỉ cũ', async (_name, lines) => {
+    vi.stubEnv(ENV_NAME, ENV_VALUE);
+    const out = tempHome('aidev env ');
+    const e = await bootEngine({ ...withEnv(tool(out, 'nhóm')), checkScript: once(path.join(tempHome('aidev cờ '), 'x'), lines) });
+    const first = await e.start((cwd) => write(cwd, 'a.ts', 'export const a = 2;\n'));
+    expect(await first.waitState(SUCCEEDED_OR_END)).toMatchObject({ state: 'failed', reason: 'workspace_error' });
+    expect(JSON.parse(first.run('test')?.out ?? '{}')).toMatchObject({ gitConfig: { changes: [{ restored: true }] }, gitConfigError: { cause: 'git_config_changed' } });
+    expect(fs.readdirSync(out)).toEqual([]);
+    const second = await e.start((cwd) => write(cwd, 'a.ts', 'export const a = 3;\n'));
+    expect(await second.waitState(SUCCEEDED_OR_END)).toMatchObject({ state: 'succeeded' });
+    expect(JSON.parse(second.run('pr')?.out ?? '{}')).toMatchObject({ kind: 'pr', via: 'command' });
+    expect(JSON.parse(fs.readFileSync(path.join(out, 'log.jsonl'), 'utf8'))).toMatchObject({ origin: COMMAND.originUrl });
+  }, 120_000);
+
+  it('AC-10-72: check cài hook của repo như `husky` → bước vẫn đạt, PR vẫn tạo bằng lệnh', async () => {
+    const check = once(path.join(tempHome('aidev cờ '), 'x'), "git('config', 'core.hooksPath', '.husky/_'); git('remote', 'add', 'fork', bare);");
+    const s = await boot((cwd) => write(cwd, 'a.ts', 'export const a = 2;\n'), { ...withEnv(`console.log('${MR_URL}');\n`), checkScript: check });
+    expect(await s.waitState(SUCCEEDED_OR_END)).toMatchObject({ state: 'succeeded' });
+    expect(JSON.parse(s.run('pr')?.out ?? '{}')).toMatchObject({ kind: 'pr', via: 'command' });
+    expect(git(s.repo, 'config', '--get', 'core.hooksPath')).toBe('.husky/_');
+  }, 60_000);
 
   /** Mọi chỗ app giữ lại sau khi lệnh in giá trị; lệnh lỗi (`exit`) hoặc trả link có giá trị (`link`). */
   async function kept(how: 'exit' | 'link') {
