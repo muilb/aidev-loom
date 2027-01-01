@@ -1,6 +1,6 @@
 // Làm sạch chữ của ghi nhớ trước khi lưu (F15 R36): bỏ khối code, che khoá, rồi mới cắt. Che trước khi cắt, vì nửa cái khoá thì bộ che không nhận ra.
 import { MEMORY_NOTE_LIMITS as MAX, MemoryAgentNoteSchema, redactSecrets, type MemoryNoteContent } from '@aidev/contracts';
-import { repoPath } from './files/paths.ts';
+import { repoPath } from '@aidev/service-memory-lessons';
 
 /** Mở ở đâu cũng tính, kể cả giữa dòng; không có dấu đóng thì bỏ tới hết chữ. */
 const CODE_BLOCK = /(`{3,}|~{3,})[\s\S]*?(?:\1|$)/g;

@@ -2,7 +2,7 @@
 import { ApiFailure, apiError, type MemoryNote, type MemoryNoteContent } from '@aidev/contracts';
 import { type KernelRouter, readSessionRow } from '@aidev/kernel';
 import { cleanContent } from './clean.ts';
-import { repoPath } from './files/paths.ts';
+import { repoPath } from '@aidev/service-memory-lessons';
 import type { LessonGit } from './lesson-git.ts';
 import { registerLessonHandlers } from './lessons.ts';
 import type { NoteStation } from './station.ts';

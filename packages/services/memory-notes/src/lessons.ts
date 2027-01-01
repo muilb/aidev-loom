@@ -4,10 +4,10 @@ import { createHash } from 'node:crypto';
 import { ApiFailure, type ApiOutput, apiError, type MemoryLesson, type MemoryNote, type SourceRef } from '@aidev/contracts';
 import type { KernelRouter } from '@aidev/kernel';
 import { parseEntry } from '@aidev/service-memory';
+import {
+  buildLessonFiles, fromEdit, type LessonChoice, type LessonFile, type LessonIssue, type LessonLang, type LessonNote, type LessonPlan, typedSource,
+} from '@aidev/service-memory-lessons';
 import { type Batch, createBatchStore, DRAFT_KEEP_MS } from './batches.ts';
-import { buildLessonFiles } from './files/plan.ts';
-import { fromEdit, typedSource } from './files/sources.ts';
-import type { LessonChoice, LessonFile, LessonIssue, LessonLang, LessonNote, LessonPlan } from './files/types.ts';
 import { filesHash, type LessonBase, type LessonGit } from './lesson-git.ts';
 import { idsOf, type LessonDesk, localDesk, stationDesk } from './lesson-desk.ts';
 import { lessonHolds } from './lesson-holds.ts';

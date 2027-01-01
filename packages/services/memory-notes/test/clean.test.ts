@@ -2,7 +2,7 @@
 import { MemoryNoteSchema } from '@aidev/contracts';
 import { describe, expect, it } from 'vitest';
 import { agentNotes, cleanContent } from '../src/clean.ts';
-import { repoPath } from '../src/files/paths.ts';
+import { repoPath } from '@aidev/service-memory-lessons';
 
 const note = (over: object = {}) => ({ outcome: 'success' as const, title: 't', what: '', why: '', next: '', paths: [], tags: [], ...over });
 

@@ -79,6 +79,7 @@ describe('size-check', () => {
       'packages/services/repo-outline': 400,
       'packages/services/memory-notes': 1400,
       'packages/services/memory-assist': 400,
+      'packages/services/memory-lessons': 620,
       'packages/services/config': 1200,
       'packages/services/config-trust': 600,
       'packages/services/board': 1600,

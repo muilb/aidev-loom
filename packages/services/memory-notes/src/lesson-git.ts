@@ -1,7 +1,7 @@
 // Cổng git của PR bài học (F15 R39, R40), `engine-host` nối. Không có session: mọi thứ tính từ project và commit base.
 import { createHash } from 'node:crypto';
 import type { PR_FALLBACK_REASONS } from '@aidev/contracts';
-import type { LessonLang, LessonStore } from './files/types.ts';
+import type { LessonLang, LessonStore } from '@aidev/service-memory-lessons';
 
 export interface LessonBase {
   /** Commit mới nhất của branch base, vừa fetch khi có remote. */

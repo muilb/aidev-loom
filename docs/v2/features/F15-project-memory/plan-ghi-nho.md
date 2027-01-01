@@ -28,7 +28,7 @@
 | Bước phụ hỏng thì đi tiếp | `kernel/src/runner/flow.ts`, trước chỗ xét các lý do luôn dừng |
 | Dựng tóm tắt session | `service-session-views`, từ dữ liệu có sẵn; bước `agent` nhận qua một cổng |
 | Lưu, giới hạn, thay bản cũ, ghi nhớ của lần thất bại, xoá sau 30 ngày | gói mới `service-memory-notes` |
-| Từ ghi nhớ thành file | `service-memory-notes/src/files/`, hàm thuần: vào là ghi nhớ và kho ở base, ra là danh sách file |
+| Từ ghi nhớ thành file | `service-memory-lessons` (ADR-047), hàm thuần: vào là ghi nhớ và kho ở base, ra là danh sách file |
 | Xem trước, khoá mã băm, tạo PR | `service-memory-notes`; git, `policy` và cách tạo PR đi qua cổng của `engine-host` |
 | "Nhờ AI gom nhóm" | gói mới `service-memory-assist` (ADR-046); gọi AI đi qua cổng của `engine-host` |
 | Gửi ghi nhớ lên trạm | gói mới `service-board-notes`, hàng chờ riêng nên không làm kẹt hàng chờ của thẻ |

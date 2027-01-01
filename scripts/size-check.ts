@@ -64,6 +64,7 @@ export const PACKAGE_LOC_BUDGETS: Readonly<Record<string, number>> = {
   // ADR-043: ghi nhớ tạm và bài học.
   'packages/services/memory-notes': 1400,
   'packages/services/memory-assist': 400,
+  'packages/services/memory-lessons': 620,
   'packages/services/config': 1200,
   // ADR-034: phần tin cậy lệnh (INV-21) tách từ `config`.
   'packages/services/config-trust': 600,
