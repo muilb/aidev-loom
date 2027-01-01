@@ -1,12 +1,20 @@
 // Trạng thái gợi ý `@` của ô nhập (F04 R4): mở khi đang gõ `@prefix`, ↑/↓ chọn, Enter/Tab chèn, Esc đóng.
 // Bàn phím đi trước phím gửi của ô nhập: khi danh sách mở, Enter chèn đường dẫn chứ không gửi (NFR-09).
-import type { Id } from '@aidev/contracts';
+import type { Id, RepoSource } from '@aidev/contracts';
 import { useState, type KeyboardEvent, type RefObject } from 'react';
 import { activeMention, insertPath } from './mention.ts';
+import { matching } from './process.ts';
 import { useFileSuggestions } from './useFileSuggestions.ts';
 
+export interface MentionItem {
+  path: string;
+  kind: 'file' | 'dir';
+  /** Lệnh hay skill của repo: hiện tên gọi trước đường dẫn. */
+  process?: RepoSource;
+}
+
 export interface MentionState {
-  items: { path: string; kind: 'file' | 'dir' }[];
+  items: MentionItem[];
   open: boolean;
   active: number;
   /** Gọi sau mỗi lần đổi nội dung / con trỏ. */
@@ -21,13 +29,17 @@ export function useMention(
   text: string,
   setText: (t: string) => void,
   ref: RefObject<HTMLTextAreaElement | null>,
+  sources: readonly RepoSource[] = [],
+  onPicked?: (path: string) => void,
 ): MentionState {
   const [caret, setCaret] = useState(0);
   const [dismissedAt, setDismissedAt] = useState<number | null>(null);
   const [active, setActive] = useState(0);
   const m = projectId === null ? null : activeMention(text, caret);
   const live = m !== null && dismissedAt !== m.start ? m : null;
-  const items = useFileSuggestions(projectId, live ? live.prefix : null);
+  const files = useFileSuggestions(projectId, live ? live.prefix : null);
+  const process: MentionItem[] = live ? matching(live.prefix, sources).map((f) => ({ path: f.path, kind: 'file', process: f })) : [];
+  const items = [...process, ...files.filter((f) => !process.some((p) => p.path === f.path))];
   const open = live !== null && items.length > 0;
 
   const track = (t: string, c: number) => {
@@ -41,6 +53,7 @@ export function useMention(
     if (!live || !item) return;
     const r = insertPath(text, live, caret, item);
     setText(r.text);
+    onPicked?.(item.path);
     setCaret(r.caret);
     setActive(0);
     setDismissedAt(r.keepOpen ? null : live.start);

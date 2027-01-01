@@ -144,7 +144,7 @@ export function createFakeProjects(initial: FakeProject[] = defaultFakeProjects(
       }),
       'project.register': (input) => registerFake(items, configs, input),
       'project.update': ({ projectId, settings, ...over }) =>
-        patch(projectId, { ...over, ...(settings ? { settings: applyProjectSettingsPatch(find(projectId).settings, settings) } : {}) }),
+        patch(projectId, { ...over, ...(over.baseBranch !== undefined && { suggestedBase: undefined }), ...(settings ? { settings: applyProjectSettingsPatch(find(projectId).settings, settings) } : {}) }),
       'project.trustInfo': ({ projectId }) => {
         const c = config(projectId);
         const { state } = find(projectId).trust;

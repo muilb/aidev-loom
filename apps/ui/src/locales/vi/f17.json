@@ -66,8 +66,8 @@
     "reordered": "Đã đổi thứ tự {{card}}.",
     "missing": "{{card}} chưa sang \"Sẵn sàng\" được. Còn thiếu: {{gaps}}.",
     "notHere": "Không kéo được {{card}} sang \"{{column}}\".",
-    "failed": "Không chuyển được thẻ ({{code}}).",
-    "changed": "Thẻ vừa được sửa ở nơi khác. Xem lại bản mới rồi chuyển."
+    "failed": "Không chuyển được {{card}} ({{code}}).",
+    "changed": "{{card}} vừa được sửa ở nơi khác. Xem lại bản mới rồi chuyển."
   },
   "gap": {
     "request": "yêu cầu",

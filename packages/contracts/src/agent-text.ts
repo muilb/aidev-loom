@@ -1,5 +1,5 @@
 // Hàm thuần quanh agent provider: phân loại lỗi theo văn bản, env allowlist (02 §5).
-import type { AgentErrorCode, AgentEventOf } from './agent.ts';
+import type { AgentErrorCode, AgentEventOf, Usage4 } from './agent.ts';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Phân loại lỗi từ văn bản (PoC: tiền tố quota:/auth:/model:) → AgentErrorCode. Provider dùng khi SDK không có mã.
@@ -103,4 +103,9 @@ export function pickAgentEnv(
 /** Lượt đứt mà không có kết quả: lỗi `internal` của lượt đã bắt đầu là tiến trình AI chết, mã khác giữ nguyên. */
 export function markDied(e: AgentEventOf<'error'>, started: boolean): AgentEventOf<'error'> {
   return started && e.code === 'internal' ? { ...e, died: true } : e;
+}
+
+/** "cache N %" của thẻ lượt và event cuối lượt (F06 R14): `cacheRead / input` (`input` đã gồm cache, 02 §5); lượt không có input → null. */
+export function cachePercent(u: Pick<Usage4, 'input' | 'cacheRead'>): number | null {
+  return u.input > 0 ? Math.round((u.cacheRead / u.input) * 100) : null;
 }

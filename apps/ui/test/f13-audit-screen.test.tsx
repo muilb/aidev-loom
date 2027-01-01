@@ -100,6 +100,24 @@ describe('màn Audit (T-13-15)', () => {
     await waitFor(() => expect(JSON.parse(row.querySelector('pre')?.textContent ?? '{}')).toEqual({ projectId: WEB, path, configSha: 'a'.repeat(40) }));
   });
 
+  it('T-12-77: event bị rút gọn → dòng tóm tắt nói số mục chưa ghi, tới 999 mục; event cũ không có trường này vẫn hiện', async () => {
+    // Khoá theo thứ tự chữ cái như payload engine ghi (`canonical`).
+    const cmd = (n: number) => Array.from({ length: n }, () => ({}));
+    const t = await open({
+      events: [
+        fakeAuditEvent(1, 'trust_required', 'system', { added: cmd(3), changed: [], projectId: WEB, removed: [] }, null),
+        fakeAuditEvent(2, 'trust_required', 'system', { added: cmd(40), changed: cmd(20), omitted: 999, projectId: WEB, removed: cmd(40) }, null),
+        fakeAuditEvent(3, 'base_conflict', 'system', { aheadBy: 1000, files: cmd(250), omitted: 250 }, { id: '01JF0000000000000000000001', seq: 1, title: 's', projectId: WEB }),
+      ],
+    });
+    await screen.findByRole('table');
+    const texts = t.rows().map((r) => r.textContent ?? '');
+    expect(texts[0]).toContain('omitted=250');
+    expect(texts[1]).toContain('omitted=999');
+    expect(texts[2]).toContain('added=[3]');
+    expect(texts[2]).not.toContain('omitted');
+  });
+
   it('F13 R5: lọc actor, nhóm decision_*, khoảng ngày (ngày địa phương, tính cả hai đầu); "Xoá bộ lọc" về mặc định', async () => {
     const t = await open();
     await screen.findByRole('table');

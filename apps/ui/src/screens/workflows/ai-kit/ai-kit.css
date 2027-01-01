@@ -1,0 +1,39 @@
+/* Kit đi qua AI (F05 R14; T-05-54). Màu chỉ từ CSS variables. */
+.wf-aikit-place {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.wf-aikit-groups,
+.wf-aikit ol {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.wf-aikit-groups {
+  padding: 0;
+  list-style: none;
+}
+
+.wf-aikit-groups label {
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+}
+
+.wf-aikit-groups details {
+  padding-inline-start: var(--space-4);
+  color: var(--fg-muted);
+}
+
+.wf-aikit {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+}
+
+.wf-aikit p {
+  margin: 0;
+}

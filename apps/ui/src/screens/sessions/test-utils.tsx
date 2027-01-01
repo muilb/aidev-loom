@@ -51,5 +51,5 @@ export function renderWithEngine(ui: ReactElement, opts: { engine?: FakeEngine; 
       </QueryClientProvider>
     </EngineProvider>
   );
-  return Object.assign(render(ui, { wrapper }), { engine });
+  return Object.assign(render(ui, { wrapper }), { engine, queryClient });
 }

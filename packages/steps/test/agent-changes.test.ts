@@ -27,7 +27,7 @@ function run(changes: AgentStepConfig['changes'], s: Setup = {}) {
     ...(changes && changes !== 'off' ? {
       review: {
         ...NO_GATEWAYS.review,
-        target: () => Promise.resolve({ checkedSha: HEAD, baseSha: BASE, round: null }),
+        target: () => Promise.resolve({ checkedSha: HEAD, baseSha: BASE, changed: true, round: null }),
         seen: () => s.seen ?? null,
         diff: (from, to, max) => {
           diffs.push([from, to, max]);

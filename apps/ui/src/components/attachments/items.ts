@@ -24,8 +24,12 @@ let lastKey = 0;
 /** Khoá không trùng trong cả cửa sổ: các ô được giữ lại qua nhiều lần dựng ô nhập. */
 export const newKey = (): number => ++lastKey;
 
-/** Ô cho đính kèm đã gửi ở session khác: chép thành bản nháp mới (R21); đã dọn thì khỏi hỏi engine. */
-export function copiedItem(ref: AttachmentRef): AttachmentItem {
+/** Có sẵn khi mở ô nhập: đính kèm đã gửi ở session khác, hay file app tự soạn. */
+export type Prefilled = AttachmentRef | File;
+
+/** Ô cho đính kèm có sẵn: loại đã gửi thì chép thành bản nháp mới (R21), đã dọn thì khỏi hỏi engine. */
+export function copiedItem(ref: Prefilled): AttachmentItem {
+  if (ref instanceof File) return { key: newKey(), name: ref.name, source: { file: ref }, status: 'working' };
   return { key: newKey(), name: ref.name, source: { from: ref }, status: ref.state === 'cleaned' ? 'gone' : 'working' };
 }
 
