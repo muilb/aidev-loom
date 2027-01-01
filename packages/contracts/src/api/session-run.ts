@@ -53,6 +53,8 @@ export const StepViewSchema = z
     loop: z.strictObject({ count, max: z.number().int().positive() }).nullable(),
     decision: z.strictObject({ label: DecisionLabelSchema, probability: z.number().min(0).max(1).nullable() }).nullable(),
     notes: StepNotesSchema.optional(),
+    /** Bước bị bỏ qua vì chưa có agent cho vai trò này (`no_agent`). */
+    noAgent: z.string().min(1).max(100).optional(),
     ...JUDGE_NOTE,
   })
   .refine((s) => s.state !== 'not_started' || (s.lastStepRunId === null && s.attempts === 0), { message: 'not_started_has_run', path: ['lastStepRunId'] })

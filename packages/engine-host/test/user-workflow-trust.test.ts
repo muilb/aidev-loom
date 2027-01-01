@@ -130,7 +130,7 @@ describe('T-05-25 xác nhận workflow của người dùng sửa ngoài app', (
   it('F05 R2b (Bảng việc): thẻ dùng workflow chưa xác nhận, hoặc prompt vừa bị sửa ngoài app → máy tự lấy thẻ bỏ qua vì `workflow_untrusted`', async () => {
     const e = await boot(FIX, { 'a.txt': '1' });
     // Máy tự lấy thẻ hỏi đúng cổng này; `taker.test.ts` thử phần `workflow_untrusted` → không lấy.
-    const look = () => workflowPort(e.engine.dispatch.bind(e.engine))(e.projectId ?? '', 'sua', null);
+    const look = () => workflowPort(e.engine.dispatch.bind(e.engine))(e.projectId ?? '', 'sua', null, 'S');
     expect(await look()).toMatchObject({ version: { source: 'user' }, blocked: 'workflow_untrusted' });
     expect(await e.trust(await e.info())).toMatchObject({ ok: true });
     expect(await look()).toMatchObject({ version: { source: 'user' }, blocked: null });

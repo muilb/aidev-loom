@@ -46,6 +46,7 @@ Mỗi task một PR. T-15-31 (#1251) và T-15-34 (#1258) đã vào `int`. Thứ 
 | T-06-51: mỗi bước dùng `agent` của chính nó | Có cho hai bước cùng vai trò dùng hai agent khác nhau không? Phải sửa 02 §3.8 và §7.2 | 2 | lớn |
 | T-08-15: trần số dòng đổi với file nhị phân | Ảnh từ khoảng 500 KB có thể vượt trần và cần người duyệt. Giữ như đã chọn, hay cho file nhị phân một trần riêng? | 2 | nhỏ |
 | T-16-57: rút gọn bản build của app và trạm (#921) | PR giữ nháp tới hết sprint. Gộp được chưa? | 2 | nhỏ |
+| **T-06-70** (đang làm, Cloud 1): thiếu agent cho vai trò của một bước không bắt buộc (bước đang tắt, hoặc bước khai `on_fail: ignore` như bước ghi nhớ) thì vẫn tạo được session và bỏ qua bước đó | Hôm nay thiếu agent cho một vai trò bất kỳ là không tạo được session. Làm trước T-15-41, và trước khi đưa `int` vào `main` | 2 | vừa |
 | T-10-51: chỉ mục tìm phiên của một PR | Không cần hỏi lúc này. Chỉ làm lại khi có máy thấy chậm, hoặc gộp kèm một migration khác | 2 | xong ở nhánh |
 | #1050: thêm `gh-login.json` vào danh sách file ở 01 §5.1 | Đồng ý thêm một dòng vào tài liệu đã duyệt không? | 1 | nhỏ |
 

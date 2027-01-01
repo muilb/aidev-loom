@@ -19,6 +19,8 @@ export interface AcceptedWork {
   /** Có = đẩy tiếp vào PR đang review (F10 R8b). */
   continues: PrContinues | null;
   blocked: WorkflowVersion['blocked'];
+  params: WorkflowVersion['params'];
+  agentReady: boolean;
   /** Chưa bắt đầu được vì PR (R23, R23c). */
   prBlock: ReturnType<typeof blockOf>;
 }
@@ -49,7 +51,7 @@ interface Plan extends WorkflowVersion {
 type Plans = (card: Card) => Plan | undefined;
 
 async function planOf(deps: BoardDeps, projectId: string, card: Card, previous: string | null, why: Plan['fromBaseReason'] = 'no_session'): Promise<Plan> {
-  const flow = await deps.workflow(projectId, card.workflow, previous);
+  const flow = await deps.workflow(projectId, card.workflow, previous, card.size);
   if (flow === 'fork_lost') return planOf(deps, projectId, card, null, 'commit_lost');
   const fromBase = card.rework.length > 0 && previous === null;
   const pr = previous === null ? null : await reworkPr(deps.pr, previous, card);
@@ -81,7 +83,8 @@ const currentWork = (deps: BoardDeps, previous: Previous, read: (cardId: string)
     const row = valid ? read(id) : undefined;
     // Hai lần tra cho kết quả khác nhau thì không chạy theo cách người dùng chưa đồng ý.
     if (!row || (row.mode === 'from_base') !== plan.fromBase) return null;
-    return { workflow: { source: row.source, hash: row.hash }, fromBase: plan.fromBase, forkFrom: plan.forkFrom, continues: continuesOf(row, plan.pr), blocked: plan.blocked, prBlock: blockOf(row, plan.pr) };
+    const { fromBase, forkFrom, blocked, params, agentReady } = plan;
+    return { workflow: { source: row.source, hash: row.hash }, fromBase, forkFrom, continues: continuesOf(row, plan.pr), blocked, params, agentReady, prBlock: blockOf(row, plan.pr) };
   };
 
 const ACCEPTED_SQL = 'SELECT content_hash AS contentHash, workflow_source AS source, workflow_hash AS hash, mode, pr_target AS prTarget, pr_head AS prHead FROM board_accept WHERE card_id = ?';
@@ -117,9 +120,9 @@ const RETRY_MS = 30 * 60_000;
 export function createAccept({ db, events, now }: BoardServices, deps: BoardDeps, mirror: Mirror) {
   const read = (cardId: string): AcceptRow | undefined => db.prepare(ACCEPTED_SQL).get<AcceptRow>(cardId);
   const previous: Previous = (projectId, card) => previousSession(db, projectId, card);
-  const flowKey = (projectId: string, card: Card): string => `${card.workflow} ${card.rework.length > 0} ${previous(projectId, card) ?? ''}`;
+  const flowKey = (projectId: string, card: Card): string => `${card.workflow} ${card.size === 'M'} ${card.rework.length > 0} ${previous(projectId, card) ?? ''}`;
 
-  /** Mỗi workflow chỉ tra một lần, dù nhiều thẻ cùng dùng; lần sửa thì tra ở commit của session trước. */
+  /** Mỗi workflow chỉ tra một lần (thẻ cỡ M tra riêng vì tham số khác, R7), dù nhiều thẻ cùng dùng; lần sửa thì tra ở commit của session trước. */
   async function plans(projectId: string, cards: readonly Card[]): Promise<Plans> {
     const asked = [...new Map(cards.map((c) => [flowKey(projectId, c), c]))];
     const found = new Map(await Promise.all(asked.map(async ([key, c]) => [key, await planOf(deps, projectId, c, previous(projectId, c))] as const)));

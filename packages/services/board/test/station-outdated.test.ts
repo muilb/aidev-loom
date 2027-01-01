@@ -22,7 +22,7 @@ it('AC-17-30: trạm cũ hơn app → nói trạm cần cập nhật, vẫn xem 
   const env = kernelEnv();
   env.db.exec('CREATE TABLE approvals (id TEXT PRIMARY KEY, session_id TEXT, step_run_id TEXT, kind TEXT, state TEXT, payload_json TEXT)');
   const e = engine({ address: s.address, cert: s.cert, joined: JOINED, level: 1 }, KEY, env, { get: () => ({ remote: null, linkedId: ID }), linked: () => [LOCAL] },
-    () => Promise.resolve({ version: FLOW, blocked: null, agentReady: true }));
+    () => Promise.resolve({ version: FLOW, blocked: null, params: {}, agentReady: true }));
   const old = board([card(1, READY)], { sprints });
   const hash = createHash('sha256').update(cardHashInput(card(1, READY).card), 'utf8').digest('hex');
   env.db.prepare('INSERT INTO board_cache (project_id, epoch, last_seq, board_json, fetched_at) VALUES (?, ?, ?, ?, ?)').run(LOCAL, old.epoch, old.seq, JSON.stringify(old), env.services.now());

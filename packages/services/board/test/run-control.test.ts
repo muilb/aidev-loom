@@ -7,7 +7,7 @@ import { ID, JOINED, KEY, LOCAL, board, card, engine, reason, station } from './
 
 const READY: Partial<Card> = { mode: 'agent', state: 'ready', assigneeId: ID, request: 'Thêm nút', criteria: ['Có nút'], size: 'S' };
 const V1 = { source: 'project' as const, hash: '1'.repeat(64) };
-const FLOW: WorkflowVersion = { version: V1, blocked: null, agentReady: true };
+const FLOW: WorkflowVersion = { version: V1, blocked: null, params: {}, agentReady: true };
 const cardId = card(1).card.id;
 
 async function setup() {
@@ -25,7 +25,7 @@ async function setup() {
   };
   const end = (id: string, state: string): void => void env.db.prepare('UPDATE sessions SET state = ? WHERE id = ?').run(state, id);
   const sessions = {
-    tokenCap: () => 1, hasPlanApproval: () => Promise.resolve(false),
+    tokenCap: () => 1,
     create: vi.fn((_: NewSession) => Promise.resolve(session('queued', false))),
     fixes: { ids: vi.fn((): string[] => []), stopStarting: vi.fn() },
     cancel: vi.fn((id: string) => Promise.resolve(end(id, 'cancelled'))),

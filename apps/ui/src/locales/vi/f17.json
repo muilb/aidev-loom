@@ -379,6 +379,7 @@
     "not_implemented": "Bản app này chưa có chức năng này.",
     "fix_running": "PR của thẻ đang được sửa theo góp ý. Session đó xong thì bắt đầu được.",
     "pr_unreadable": "Chưa đọc lại được PR đang review nên chưa bắt đầu. Kiểm tra kết nối tới GitHub rồi thử lại.",
+    "agent_unavailable": "Máy này chưa có agent cho một bước của workflow, nên chưa bắt đầu. Xem Settings › Agent.",
     "other": "Không thực hiện được ({{code}})."
   },
   "action": {
