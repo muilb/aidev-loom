@@ -183,6 +183,24 @@ describe('service-project — project.update / project.remove (F12 R3, R4)', () 
     expect((await env.callError('project.update', { projectId: MISSING, name: 'x' })).code).toBe('not_found');
   });
 
+  it('INV-12: khoá trong đường dẫn, tên, branch base bị che ở mọi event của project; dữ liệu project giữ nguyên', async () => {
+    init(true);
+    // Khoá giả dựng lúc chạy để secret-scan không báo nhầm.
+    const key = `ghp_${'a1B2'.repeat(9)}`;
+    const dir = path.resolve(`D:/repos/${key}`);
+    repo.add(dir);
+    const { project } = await env.call('project.register', { path: dir });
+    const out = await env.call('project.update', { projectId: project.id, name: `x ${key}`, baseBranch: `thu/${key}` });
+    expect(out.project).toMatchObject({ path: dir, name: `x ${key}`, baseBranch: `thu/${key}` });
+    await env.call('project.remove', { projectId: project.id });
+    const own = env.events.filter((e) => e.type.startsWith('project_'));
+    expect(own.map((e) => e.type)).toEqual(['project_registered', 'project_updated', 'project_removed']);
+    for (const e of own) {
+      expect(JSON.stringify(e.payload)).toContain('[REDACTED]');
+      expect(JSON.stringify(e.payload)).not.toContain(key);
+    }
+  });
+
   it('T-12-45: project mới có settings mặc định; T-12-14: project.update kèm settings lưu được', async () => {
     const a = await setup();
     expect(a.settings).toEqual(DEFAULT_PROJECT_SETTINGS);

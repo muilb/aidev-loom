@@ -88,5 +88,5 @@ it('R18: worktree từ PR không tải submodule và file LFS, không đòi máy
   expect(fs.readFileSync(path.join(wt.path, 'x.bin'), 'utf8')).toBe(pointer);
   expect(fs.readFileSync(seen, 'utf8').trim()).toBe('1');
   expect(fs.readdirSync(path.join(wt.path, 'sub'))).toEqual([]);
-  expect(await resumeSessionWorktree(git, ws, { ...at, branchBase: 'aidev/dev/1-x' })).toMatchObject({ headSha: t.headSha, lfs: false, submodules: false, branch: 'aidev/dev/1-x' });
+  expect(await resumeSessionWorktree(git, ws, { ...at, branchPrefix: 'aidev/dev/1-' })).toMatchObject({ headSha: t.headSha, lfs: false, submodules: false, branch: 'aidev/dev/1-x' });
 }, 60_000);

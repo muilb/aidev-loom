@@ -1,7 +1,7 @@
 // `project.register` (F12 R1): kiểm gốc repo, commit, trùng; cảnh báo danh tính / remote / LFS / submodule; fetch một lần.
 import path from 'node:path';
 import { ApiFailure, apiError, DEFAULT_PROJECT_SETTINGS, type ApiOutput, type ApiErrorCode, type REGISTER_WARNINGS } from '@aidev/contracts';
-import type { KernelServices } from '@aidev/kernel';
+import { eventText, type KernelServices } from '@aidev/kernel';
 import type { RepoInspection, RepoInspector } from './repo-port.ts';
 import { type ProjectMeta, type ProjectRow, type ProjectStore, isUsable, newUlid, redactRemote, reviewMeta, teamRefOf, toProject } from './store.ts';
 import type { ConfigGitPort } from './trust-config.ts';
@@ -111,7 +111,7 @@ export async function registerProject(
       : { id: newUlid(services.now()), name, path: info.root, createdAt: services.now(), meta };
     if (current) store.save(r);
     else store.insert(r);
-    emit({ type: 'project_registered', actor: 'user', payload: { projectId: r.id, name: r.name, path: r.path, warnings } });
+    emit({ type: 'project_registered', actor: 'user', payload: { projectId: r.id, name: eventText(r.name), path: eventText(r.path), warnings } });
     return r;
   });
   return { project: toProject(row), warnings, trust };

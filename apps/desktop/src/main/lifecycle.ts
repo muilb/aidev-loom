@@ -9,7 +9,7 @@
 // - R19: `session-end` của Windows → như Thoát ngay, KHÔNG hỏi.
 import type { SlotsTopicEvent } from '@aidev/contracts';
 import type { ActiveSession } from './active-sessions.ts';
-import type { Log } from './log.ts';
+import { errorText, type Log } from './log.ts';
 
 export type CloseAction = 'tray' | 'quit';
 export type QuitChoice = 'pause_then_quit' | 'quit_now' | 'cancel';
@@ -86,7 +86,7 @@ function createPauseFlow(deps: Pick<LifecycleDeps, 'activeSessions' | 'pause' | 
   let passing = false;
   let again = false;
   const fail = (what: string, err: unknown): void =>
-    deps.log('lifecycle:error', { what, message: err instanceof Error ? err.message : String(err) });
+    deps.log('lifecycle:error', { what, message: errorText(err) });
   const steps = (): number => running || host.slotsRunning();
 
   /**
@@ -267,7 +267,7 @@ export function createLifecycle(deps: LifecycleDeps): Lifecycle {
     onMainWindowClose() {
       if (isQuitting) return true;
       deciding ??= decideClose()
-        .catch((err: unknown) => deps.log('lifecycle:error', { message: err instanceof Error ? err.message : String(err) }))
+        .catch((err: unknown) => deps.log('lifecycle:error', { message: errorText(err) }))
         .finally(() => (deciding = null));
       return false;
     },

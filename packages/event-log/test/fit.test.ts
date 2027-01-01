@@ -50,3 +50,19 @@ describe('eventList', () => {
     expect(bytes(payload)).toBeLessThan(EVENT_PAYLOAD_MAX_BYTES);
   });
 });
+
+// Khoá giả dựng lúc chạy để secret-scan không báo nhầm.
+const KEY = `ghp_${'a1B2'.repeat(9)}`;
+
+describe('che khoá trước khi ghi event (INV-12)', () => {
+  it('eventText, eventList: khoá bị che, phần còn lại giữ nguyên', () => {
+    expect(eventText(`bỏ qua vì token ${KEY} đã huỷ`)).toBe('bỏ qua vì token [REDACTED] đã huỷ');
+    expect(eventList(['a.ts', `keys/${KEY}.txt`])).toEqual(['a.ts', 'keys/[REDACTED].txt']);
+  });
+
+  it('khoá nằm đúng chỗ cắt → không để lại nửa khoá', () => {
+    const cut = eventText(`${'ý '.repeat(EVENT_FIELD_MAX_BYTES / 3 - 8)}${KEY} ${'ý '.repeat(500)}`);
+    expect(cut.endsWith(EVENT_TEXT_CUT)).toBe(true);
+    expect(cut).not.toContain('ghp_');
+  });
+});

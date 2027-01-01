@@ -5,14 +5,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  type ApprovalsTopicEvent, type EngineApi, GLOBAL_SHORTCUTS, type SlotsTopicEvent, redactSecrets,
+  type ApprovalsTopicEvent, type EngineApi, GLOBAL_SHORTCUTS, type SlotsTopicEvent,
 } from '@aidev/contracts';
 import { type BrowserWindow, Menu, type NativeImage, Notification, Tray, app, nativeImage } from 'electron';
 import { listActiveSessions } from './active-sessions.ts';
 import type { SubscriptionHub } from './bridge.ts';
 import type { DraftCounts } from './draft-counts.ts';
 import { type ActiveSessions, type CloseAction, type Lifecycle, type LifecycleDeps, createLifecycle, keyEventsFor } from './lifecycle.ts';
-import type { Log } from './log.ts';
+import { errorText, type Log } from './log.ts';
 import { OVERLAY_SIZE, type Overlay, type OverlayState, createOverlay, overlayBitmap } from './overlay.ts';
 import { type OsNotice, createNotifier } from './os-notify.ts';
 import { askDiscard, askQuit, showWaiting } from './quit-dialog.ts';
@@ -131,7 +131,7 @@ function approvalNotices(
     // Bản E2E chỉ ghi lại (T-04-27, T-16-28 đếm qua móc), không gửi thông báo thật.
     show: __AIDEV_E2E__ ? (notice, onClick) => void recorded.push({ notice, onClick }) : showOsNotice,
     open: (target) => void opts.windows.navigate(target),
-    onError: (err) => opts.log('notify:error', { message: redactSecrets(err instanceof Error ? err.message : String(err)) }),
+    onError: (err) => opts.log('notify:error', { message: errorText(err) }),
   });
   return {
     notices: () => recorded.map((r) => r.notice),

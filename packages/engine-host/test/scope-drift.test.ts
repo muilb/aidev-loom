@@ -185,13 +185,16 @@ describe('approval.scope_drift trong engine (T-14-10)', () => {
     expect(e.waited).toBeLessThan(20_000);
   }, 60_000);
 
-  it('đọc diff quá hạn → không hỏi Jev, không có gợi ý, thẻ vẫn tạo', async () => {
+  it('đọc diff quá hạn → không hỏi Jev, không có gợi ý, thẻ vẫn tạo; một dòng nhật ký có session và thời gian chờ, không có tên file', async () => {
     vi.restoreAllMocks();
     diffDeadline(0);
     const e = await run();
     expect(e.fake.asks).toBe(0);
     expect(e.card).toMatchObject({ state: 'pending' });
     expect(e.payload.scopeDrift).toBeNull();
+    const id = e.engine.services.db.prepare('SELECT id FROM sessions').get<{ id: string }>()?.id ?? '';
+    expect(e.errors.map(String)).toEqual([expect.stringMatching(new RegExp(`^Error: scope-diff: session ${id} đọc diff quá hạn, đã chờ \\d+ ms, bỏ gợi ý phạm vi$`))]);
+    expect(e.errors[0]).not.toHaveProperty('cause');
   }, 60_000);
 
   it('INV-12: file nhạy cảm chỉ gửi tên (cả khi đổi tên từ file nhạy cảm), khoá trong file thường bị che; dữ liệu không tự đóng khung', async () => {
