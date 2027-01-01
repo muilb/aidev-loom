@@ -8,7 +8,7 @@ import { type GitClient, GitCommandError, gitSubcommand } from '@aidev/adapter-g
 import { createFakeDecisionProvider, type FakeDecisionOptions } from '@aidev/decision-fake';
 import { createProviderRegistry, runtimeOf, type StepType } from '@aidev/kernel';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { defaultEngineGit, type Engine, startEngine } from '../src/index.ts';
+import { defaultEngineGit, type Engine, safeMessage, startEngine } from '../src/index.ts';
 import { isSensitivePath, SCOPE_DIFF_TIMEOUT_MS, scopeDiffPort, scopeDiffText } from '../src/scope-diff.ts';
 import { fixture } from './git-fixture.ts';
 import { tempHome } from './helpers.ts';
@@ -59,6 +59,8 @@ interface Opts {
   noCalls?: boolean;
   /** Dùng Jev thật, chưa đặt khoá; mọi lần gọi mạng bị đếm. */
   noKey?: boolean;
+  /** Jev đọc ràng buộc nhóm của session bị lỗi cho tới khi `mended`. */
+  broken?: { mended: boolean };
   /** Chạy ngay trước khi bước duyệt hỏi, sau khi đã quyết có đọc diff không. */
   beforeAsk?: (at: { ok(name: string, input: unknown): Promise<unknown>; projectId: string; db: Engine['services']['db'] }) => unknown;
   /** File bước giả commit; `null` = không commit gì. */
@@ -97,6 +99,15 @@ async function run(o: Opts = {}) {
   const rt = runtimeOf(engine.services);
   if (!rt) throw new Error('chưa gắn runtime');
   const { steps } = rt;
+  const { broken } = o;
+  if (broken) {
+    const prepare = db.prepare.bind(db);
+    vi.spyOn(db, 'prepare').mockImplementation((sql) => {
+      // Nhiều nơi đọc cùng câu này: chỉ lần đọc của `decisions.ts` bị lỗi, session vẫn chạy.
+      if (!broken.mended && sql.startsWith('SELECT workflow_snapshot AS h') && /[\\/]decisions\.ts/.test(new Error().stack ?? '')) throw new Error('đọc snapshot lỗi');
+      return prepare(sql);
+    });
+  }
   let committedAt = 0;
   let codes = 0;
   const code: StepType = {
@@ -211,6 +222,17 @@ describe('approval.scope_drift trong engine (T-14-10)', () => {
     expect([read(e), e.fake.asks, e.net.calls]).toEqual([0, 0, 0]);
     expect(e.rows()).toMatchObject([{ cause }]);
     expect(e.payload.scopeDrift).toBeNull();
+  }, 60_000);
+
+  it.each([false, true])('T-08-39: đọc ràng buộc nhóm bị lỗi, lúc hỏi đọc lại được: %s → bản ghi nói lỗi, không nói tắt; không gửi gì', async (mended) => {
+    const broken = { mended: false };
+    const e = await run({ shadow: true, broken, beforeAsk: () => void (broken.mended = mended) });
+    expect([read(e), e.fake.asks]).toEqual([0, 0]);
+    expect(e.rows()).toMatchObject([{ cause: 'error', code: 'internal', source: 'default' }]);
+    expect(e.card).toMatchObject({ state: 'pending' });
+    expect(e.payload.scopeDrift).toBeNull();
+    // Log có nguyên nhân thật, đúng một lần.
+    expect(e.errors.map(safeMessage)).toEqual([expect.stringMatching(/ràng buộc nhóm.*: đọc snapshot lỗi$/)]);
   }, 60_000);
 
   it('T-08-38, R18: hết lượt nhưng bước này đã có câu trả lời → vẫn đọc diff và dùng lại câu cũ', async () => {

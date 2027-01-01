@@ -109,7 +109,7 @@ it.skipIf(NO_AGENT)('R52: máy khác đang tạo PR → chờ; quá 15 phút th�
   const [p, q] = [await B.see(lesson), await C.see(lesson)];
   const device = station.db().prepare("SELECT d.id FROM devices d JOIN members m ON m.id = d.member_id WHERE m.name = 'Bình'").get<{ id: string }>()?.id;
   station.db().prepare('UPDATE notes SET making_json = ? WHERE id = ?').run(JSON.stringify({ deviceId: device, until: station.now() + 900_000 }), lesson.noteId);
-  expect((await C.why(q))?.reason).toBe('pr_taken');
+  expect(await C.why(q)).toMatchObject({ reason: 'pr_taken', details: { deviceId: device } });
   expect(c.app.engine().services.db.prepare('SELECT state FROM memory_batches').all()).toEqual([{ state: 'draft' }]);
 
   // Máy đang giữ không đẩy được: có mã lỗi riêng, và máy kia làm được ngay.
@@ -129,6 +129,28 @@ it.skipIf(NO_AGENT)('R52: máy khác đang tạo PR → chờ; quá 15 phút th�
   expect(await B.unfinished()).toBe(0);
 });
 
+it.skipIf(NO_AGENT)('R52: sửa bài học lúc có máy đang tạo PR → bị từ chối kèm đúng máy đó, chữ trên trạm còn nguyên; có PR rồi thì kèm link', OPTS, async () => {
+  const { station, c, choice, lesson, B, C } = await setup();
+  await B.decide(choice);
+  const p = await B.see(lesson);
+  const save = async () => {
+    const input = { projectId: c.projectId, noteId: lesson.noteId, expectedRev: 1, content: { ...content('một'), why: 'chữ mới' } };
+    return (await c.app.engine().dispatch({ apiVersion: 1, id: 'x', kind: 'command', name: 'board.note.save', input } as never) as { error?: ApiError }).error;
+  };
+  const device = station.db().prepare("SELECT d.id FROM devices d JOIN members m ON m.id = d.member_id WHERE m.name = 'Bình'").get<{ id: string }>()?.id;
+  let during: ApiError | undefined;
+  let commands = 0;
+  // Lệnh thứ nhất của B giữ việc, lệnh thứ hai báo link: C sửa đúng ở giữa.
+  station.gate.pass = async ({ req }, next) => {
+    if (req.method === 'POST' && req.url === '/v1/notes/commands' && ++commands === 2) during = await save();
+    return next();
+  };
+  expect((await B.make(p)).prUrl).toBe(PR_URL);
+  expect(during).toMatchObject({ code: 'conflict', reason: 'pr_taken', details: { deviceId: device } });
+  expect(await save()).toMatchObject({ code: 'conflict', reason: 'pr_taken', details: { prUrl: PR_URL } });
+  expect((await C.read()).find((n) => n.id === lesson.noteId)?.content.why).toBe('vì thế');
+});
+
 it.skipIf(NO_AGENT)('F15 R39: đẩy hỏng rồi người khác sửa chữ trên trạm → bấm lại không ra chữ cũ, lần dở thôi hiện; xem lại thì PR có chữ mới', OPTS, async () => {
   const { station, b, choice, lesson, B, C } = await setup();
   await B.decide(choice);
@@ -143,6 +165,57 @@ it.skipIf(NO_AGENT)('F15 R39: đẩy hỏng rồi người khác sửa chữ tr�
   const now = await B.see(lesson);
   expect(now.files.at(-1)?.text).toContain('chữ mới');
   expect((await B.make(now)).prUrl).toBe(PR_URL);
+});
+
+it.skipIf(NO_AGENT).each(['không ai', 'branch khác', 'base của project'])('F15 R39: đẩy hỏng, bấm "Xong" rồi tạo lại từ "Ghi nhớ" → có PR thì branch của lần hỏng được dọn; branch đang có người dùng (%s) thì giữ', OPTS, async (used) => {
+  const { station, b, choice, lesson, B } = await setup();
+  await B.decide(choice);
+  const repo = b.app.engine().services.db.prepare('SELECT path FROM projects WHERE id = ?').get<{ path: string }>(b.projectId)?.path ?? '';
+  const branches = () => git(repo, 'for-each-ref', '--format=%(refname:lstrip=-1)', 'refs/heads/aidev').split('\n').filter(Boolean);
+  /** Cùng nội dung, cùng một giây thì git ra đúng một commit: người bấm tay không nhanh tới vậy. */
+  const nextSecond = () => new Promise((done) => setTimeout(done, 1100));
+  const old = await B.see(lesson);
+  const unblock = blockPush(b);
+  expect((await B.why(old))?.reason).toBe('push_failed');
+  // Lần thứ hai cũng hỏng: chưa có gì thay được nên chưa dọn cái nào.
+  await nextSecond();
+  const second = await B.see(lesson);
+  expect([(await B.why(second))?.reason, branches(), await B.unfinished()]).toEqual(['push_failed', ['memory-1', 'memory-2'], 2]);
+  const first = git(repo, 'for-each-ref', '--format=%(refname:short)', 'refs/heads/aidev/*/memory-1').trim();
+  if (used === 'branch khác') git(repo, 'branch', 'cua-toi', first);
+  unblock();
+  await nextSecond();
+  // Lấy branch đó làm base đúng lúc đang tạo PR: sớm hơn thì lần tạo này đã bị từ chối, vì branch chưa có trên remote.
+  let rebased = used !== 'base của project';
+  station.gate.pass = async (_call, next) => {
+    if (!rebased && branches().includes('memory-3')) {
+      rebased = true;
+      await b.app.command('project.update', { projectId: b.projectId, baseBranch: first });
+    }
+    return next();
+  };
+  const made = await B.make(await B.see(lesson));
+  expect(rebased).toBe(true);
+  expect(made.prUrl).toBe(PR_URL);
+  await expect.poll(branches, NEWS).toEqual(used !== 'không ai' ? ['memory-1', 'memory-3'] : ['memory-3']);
+  expect((await B.why(second))?.reason).toBe('lessons_changed');
+  expect(await B.unfinished()).toBe(0);
+});
+
+it.skipIf(NO_AGENT)('F15 R39: lần sau chỉ có một phần bài học của lần đẩy hỏng → branch cũ còn là bản duy nhất của phần kia nên giữ, và vẫn làm tiếp được', OPTS, async () => {
+  const { b, notes, B } = await setup();
+  await B.decide({ chosen: [{ ...pick(notes[0]), merged: [] }, { ...pick(notes[2]), merged: [] }], dropped: [] });
+  const [one, three] = [{ noteId: notes[0]?.id ?? '' }, { noteId: notes[2]?.id ?? '' }];
+  const unblock = blockPush(b);
+  expect((await B.why(await B.see(one, three)))?.reason).toBe('push_failed');
+  const alone = await B.see(three);
+  expect((await B.why(alone))?.reason).toBe('push_failed');
+  unblock();
+  await B.make(await B.see(one));
+  // Việc dọn chạy trước lần tạo kế tiếp của cùng project, nên tới đây là đã xong.
+  expect((await B.make(alone)).branch).toMatch(/memory-2$/);
+  const branches = b.app.engine().services.db.prepare('SELECT branch FROM memory_batches WHERE state <> ? ORDER BY id').all<{ branch: string | null }>('draft').map((r) => r.branch?.split('/').pop());
+  expect(branches).toEqual(['memory-1', 'memory-2', 'memory-3']);
 });
 
 it.skipIf(NO_AGENT)('F15 R39: người khác sửa đúng lúc máy này sắp giữ việc → không có commit nào, nhường việc và báo phải xem lại', OPTS, async () => {

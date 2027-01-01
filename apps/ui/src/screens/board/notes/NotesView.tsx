@@ -16,6 +16,7 @@ import { newKey, toRows } from './notes-model.ts';
 import { NoteHistory } from './NoteHistory.tsx';
 import { LessonLine } from './LessonLine.tsx';
 import { useNoteCommands, useStationDrafts, type useSprintNotes } from './useSprintNotes.ts';
+import { useRefusalText } from './useRefusalText.ts';
 import './notes-view.css';
 
 export interface NotesViewProps {
@@ -59,14 +60,16 @@ export function NotesView({ projectId, board, sprint, me, readOnly, q, onLessons
   const adding = newKey(sprint.id);
   const commands = useNoteCommands(projectId);
   const { want, error } = commands;
+  const explain = useRefusalText(board);
   const box = useRef<HTMLElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const made = useRef<{ id: string; part: string | null } | null>(null);
-  const editing = useStationDrafts(projectId, sprint.id, commands, (note, added) => {
+  const drafts = useStationDrafts(projectId, sprint.id, commands, (note, added) => {
     if (!added) return;
     made.current = { id: note.id, part: typingIn(box.current) };
     setOpenId((old) => (old === adding ? note.id : old));
   });
+  const editing: NoteEditing = { ...drafts, explain };
   const draft = editing.drafts[adding];
   const [openId, setOpenId] = useState<string | null>(draft ? adding : null);
   const onStation = q.data?.sprint?.notes;
@@ -119,7 +122,7 @@ export function NotesView({ projectId, board, sprint, me, readOnly, q, onLessons
               editing={{ ...editing, locked: item.note.state === 'open' ? offline : t('notes.decided') }}
               actions={<Want item={{ ...item, wantedIds: onStation?.find((n) => n.id === openId)?.wantedBy ?? [] }} me={me} disabled={!canWrite || item.note.state !== 'open'} onWant={(w) => want(item.note.id, w)} />}
             />
-            {error?.noteId === openId && <p className="sh-error-line" role="alert">{t('notes.failed', { code: error?.code })}</p>}
+            {error?.noteId === item.note.id && <p className="sh-error-line" role="alert">{explain(error.err) ?? t('notes.failed', { code: toApiError(error.err).code })}</p>}
             <NoteHistory key={item.note.id} projectId={projectId} noteId={item.note.id} members={board.members} />
           </div>
         ) : rows.length > 0 && <p className="sh-hint">{t('notes.pick')}</p>}

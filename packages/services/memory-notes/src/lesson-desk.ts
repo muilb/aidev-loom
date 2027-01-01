@@ -1,6 +1,7 @@
 // Nơi lấy ghi nhớ để dựng bài học (F15 R38, R39): máy này, hoặc một sprint trên trạm. Mỗi nơi có luật riêng về ghi nhớ nào dùng được và ai là
 // người chốt; phần dựng file và tạo PR không cần biết.
 import { ApiFailure, apiError, type MemoryLesson, type MemoryNote, type StationNote } from '@aidev/contracts';
+import { idsOf } from './batches.ts';
 import { fromStation, type NoteStation, type StationSprint } from './station.ts';
 import type { NoteStore } from './store.ts';
 
@@ -15,7 +16,6 @@ export interface LessonDesk {
   cardKey(id: string): string | null;
 }
 
-export const idsOf = (l: MemoryLesson): string[] => [l.noteId, ...(l.merged ?? [])];
 const gone = (id: string): ApiFailure => new ApiFailure(apiError('not_found', `Không có ghi nhớ ${id}`));
 const refuse = (reason: string, message: string, details?: Record<string, string>): ApiFailure =>
   new ApiFailure(apiError('conflict', message, { reason, ...(details ? { details } : {}) }));

@@ -87,8 +87,13 @@ export interface ScopeDiffDeps {
 export function scopeDiffPort(db: Db, git: GitClient, sessionId: string, { onError, willAnswer }: ScopeDiffDeps): ScopeDiffPort {
   const pinned = pinnedSession(db, git, sessionId);
   return async (from, to, signal) => {
-    // Lỗi khi đọc cài đặt: không đọc diff, `ctx.decide.ask` gặp lại đúng lỗi đó và ghi vào bản ghi.
-    if (!(await Promise.resolve().then(willAnswer).catch(() => false))) return null;
+    // Lỗi khi đọc cài đặt: không đọc diff, lần `ctx.decide.ask` kế tiếp cũng dừng và ghi là lỗi, không ghi là tắt (T-08-39).
+    const on = await Promise.resolve().then(willAnswer).catch((err: unknown) => {
+      // Bản ghi chỉ nói "lỗi". Log của app chỉ in `message`, nên nguyên nhân thật nằm ngay trong câu.
+      onError?.(new Error(`scope-diff: session ${sessionId} không đọc được cài đặt Jev hay ràng buộc nhóm, bỏ gợi ý phạm vi: ${err instanceof Error ? err.message : String(err)}`, { cause: err }));
+      return false;
+    });
+    if (!on) return null;
     const p = pinned();
     const late = AbortSignal.timeout(SCOPE_DIFF_TIMEOUT_MS);
     const since = performance.now();

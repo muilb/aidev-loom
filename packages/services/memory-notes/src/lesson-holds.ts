@@ -26,7 +26,9 @@ export function lessonHolds({ now }: Pick<KernelServices, 'now'>, batches: Batch
     if (r.ok) return r.notes;
     if (r.error.code !== 'pr_taken') throw refuse(r.error.code === 'not_found' ? 'lessons_changed' : 'not_decided', 'Trạm chưa cho tạo PR từ các bài học này');
     const prUrl = r.notes.find((n) => n.lessonPrUrl !== null)?.lessonPrUrl;
-    throw prUrl ? refuse('pr_exists', 'Bài học này đã có PR', { prUrl }) : refuse('pr_taken', 'Máy khác đang tạo PR từ các bài học này');
+    if (prUrl) throw refuse('pr_exists', 'Bài học này đã có PR', { prUrl });
+    const deviceId = r.notes.find((n) => n.making !== null)?.making?.deviceId;
+    throw refuse('pr_taken', 'Máy khác đang tạo PR từ các bài học này', deviceId ? { deviceId } : undefined);
   }
 
   /** Lần chốt mà trạm đã trả lời về link, trong lần mở app này. Mở lại app thì báo lại một lượt: trạm nhận cùng một mã chỉ một lần. */

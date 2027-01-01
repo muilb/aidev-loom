@@ -5,7 +5,6 @@ import { useState } from 'react';
 import { useNoteDrafts } from '../../../components/notes/useNoteDrafts.ts';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { reread } from '../../../engine/reread.ts';
-import { toApiError } from '../../../engine/transport.ts';
 import { NEW_NOTE, toNote } from './notes-model.ts';
 
 /** Mất nối thì giữ bản đã đọc; nối lại thì đọc lại vì tin báo có thể đã mất. */
@@ -21,7 +20,7 @@ export function useSprintNotes(projectId: string, sprintId: string | undefined, 
 export function useNoteCommands(projectId: string) {
   const engine = useEngine();
   const qc = useQueryClient();
-  const [error, setError] = useState<{ noteId: string; code: string } | null>(null);
+  const [error, setError] = useState<{ noteId: string; err: unknown } | null>(null);
   /** Xong hay bị từ chối đều chờ đọc lại, để bản mới của người khác hiện ngay cạnh chữ đang gõ. */
   const settled = async <T>(work: Promise<T>): Promise<T> => {
     try {
@@ -42,7 +41,7 @@ export function useNoteCommands(projectId: string) {
     want: (noteId: string, want: boolean): void => {
       setError(null);
       void settled(engine.call('board.note.want', { projectId, noteId, want }))
-        .catch((err: unknown) => setError({ noteId, code: toApiError(err).reason ?? toApiError(err).code }));
+        .catch((err: unknown) => setError({ noteId, err }));
     },
   };
 }

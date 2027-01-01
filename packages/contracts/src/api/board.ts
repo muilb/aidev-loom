@@ -29,7 +29,8 @@ const rev = { expectedRev: z.number().int().positive() };
  * thiếu mục, vừa đổi hoặc đã rời Backlog; `plan_sending`: đang đưa đi nên chưa sửa được (R40). `draft_same_title`: bảng đã có thẻ cùng tiêu đề,
  * phải hỏi người dùng (R45); `drafts_sending`: đang tạo thẻ từ chính danh sách nháp này.
  * `no_open_sprint`: đưa ghi nhớ lên trạm mà project chưa có sprint nào đang mở (R50). `note_changed`, `already_decided`, `too_old`: như
- * `STATION_NOTE_ERRORS`; `station_old`: trạm chưa nhận ghi nhớ, cần cập nhật; `pr_taken`: máy khác đang tạo PR bài học.
+ * `STATION_NOTE_ERRORS`; `station_old`: trạm chưa nhận ghi nhớ, cần cập nhật; `pr_taken`: đang có máy tạo PR bài học
+ * (`details.deviceId`), hoặc đã có PR (`details.prUrl`).
  */
 export const BOARD_ERROR_REASONS = [
   'card_claimed', 'card_changed', 'claim_expired', 'transition_not_allowed', 'station_version', 'station_offline',

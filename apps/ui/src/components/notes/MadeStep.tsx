@@ -7,6 +7,7 @@ import { shown } from './note-text.ts';
 import { PrLink } from '../PrLink.tsx';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError, type EngineTransport } from '../../engine/transport.ts';
+import type { Explain } from './NoteForm.tsx';
 import type { Batch } from './usePreview.ts';
 
 /** `unpushed`: đã có commit ở branch này mà chưa đẩy được. */
@@ -38,7 +39,7 @@ export async function createLessonsPr(engine: EngineTransport, projectId: string
   }
 }
 
-export function MadeStep({ projectId, made, onMade, onDone }: { projectId: string; made: Made; onMade(made: Made): void; onDone(): void }) {
+export function MadeStep({ projectId, made, explain, onMade, onDone }: { projectId: string; made: Made; explain?: Explain; onMade(made: Made): void; onDone(): void }) {
   const { t } = useTranslation('f15');
   const engine = useEngine();
   const [busy, setBusy] = useState(false);
@@ -51,7 +52,7 @@ export function MadeStep({ projectId, made, onMade, onDone }: { projectId: strin
     try {
       onMade({ batch: made.batch, out: await engine.call('memory.lessons.createPr', { projectId, ...made.batch }) });
     } catch (err) {
-      setError(t('notes.make.failed', { code: toApiError(err).code }));
+      setError(explain?.(err) ?? t('notes.make.failed', { code: toApiError(err).code }));
     } finally {
       setBusy(false);
     }

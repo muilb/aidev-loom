@@ -100,3 +100,46 @@ describe('existingPrOf', () => {
     expect(other.asked).toHaveLength(1);
   });
 });
+
+describe('dropUnusedBranch (F15 R39)', () => {
+  const B = 'aidev/t/memory-1';
+  async function made() {
+    const { git, ws } = makeKit();
+    const { repo } = await repoWithRemote(git);
+    const baseSha = await git.out(repo, ['rev-parse', 'HEAD']);
+    const sha = await ws.commitFiles({ repo, baseSha, files: [{ path: MD, content: 'x\n' }], message: 'Bài học', identity });
+    await ws.createBranchAt({ repo, branch: B, sha });
+    const has = async () => (await git.out(repo, ['for-each-ref', '--format=%(refname:short)', `refs/heads/${B}`])) === B;
+    return { git, ws, repo, baseSha, sha, has, drop: () => ws.dropUnusedBranch({ repo, branch: B, sha }) };
+  }
+
+  it('chưa ai dùng → xoá đúng branch đó; gọi lại vẫn coi là xong', async () => {
+    const t = await made();
+    await t.ws.createBranchAt({ repo: t.repo, branch: 'aidev/t/memory-2', sha: t.baseSha });
+    expect([await t.drop(), await t.has(), await t.drop()]).toEqual([true, false, true]);
+    expect(await t.git.out(t.repo, ['rev-parse', 'aidev/t/memory-2'])).toBe(t.baseSha);
+  });
+
+  type Made = Awaited<ReturnType<typeof made>>;
+  it.each<[string, (t: Made) => Promise<unknown>]>([
+    ['có commit mới trên branch', async ({ git, repo, sha }) => {
+      const next = await git.out(repo, ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit-tree', `${sha}^{tree}`, '-p', sha, '-m', 'thêm']);
+      return git.run(repo, ['update-ref', `refs/heads/${B}`, next]);
+    }],
+    ['branch đã trỏ về chỗ khác', ({ git, repo, baseSha }) => git.run(repo, ['update-ref', `refs/heads/${B}`, baseSha])],
+    ['có branch khác tách từ đó', ({ git, repo, sha }) => git.run(repo, ['update-ref', 'refs/heads/cua-toi', sha])],
+    ['có tag ở commit đó', ({ git, repo, sha }) => git.run(repo, ['update-ref', 'refs/tags/giu', sha])],
+    ['đang mở ở worktree khác', ({ git, repo }) => git.run(repo, ['worktree', 'add', '-q', `${tmp()}/wt`, B])],
+    ['worktree đang đứng ở commit đó, không theo branch', ({ git, repo }) => git.run(repo, ['worktree', 'add', '-q', '--detach', `${tmp()}/wt`, B])],
+    ['lần đẩy báo hỏng nhưng đã tới origin', async ({ git, repo, sha }) => {
+      await git.run(repo, ['push', '-q', 'origin', `${sha}:refs/heads/${B}`]);
+      await git.run(repo, ['update-ref', '-d', `refs/remotes/origin/${B}`]);
+    }],
+    ['không hỏi được origin', ({ git, repo }) => git.run(repo, ['remote', 'set-url', 'origin', `${tmp()}/khong-co`])],
+  ])('%s → giữ nguyên', async (_why, use) => {
+    const t = await made();
+    await use(t);
+    const before = await t.git.out(t.repo, ['rev-parse', B]);
+    expect([await t.drop(), await t.has(), await t.git.out(t.repo, ['rev-parse', B])]).toEqual([false, true, before]);
+  });
+});
