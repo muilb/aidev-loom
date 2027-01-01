@@ -198,7 +198,7 @@ describe('Kiểm tra theo project (F05 R11)', () => {
     expect(select().value).toBe(WEB);
     expect(t.marks()).toEqual([]);
     await t.user.selectOptions(select(), API);
-    await waitFor(() => expect(t.marks()).toEqual([['error', '9', '[lint]', 'Project không có check tên này trong .aidev/checks.yaml.\nCó phải bạn muốn viết: lints']]));
+    await waitFor(() => expect(t.marks()).toEqual([['error', '9', '[lint]', 'Project không có check tên này trong file checks của .aidev/.\nCó phải bạn muốn viết: lints']]));
     await t.user.selectOptions(select(), '');
     await waitFor(() => expect(t.marks()).toEqual([['warning', '9', '[lint]', 'Chọn project để kiểm các tên check này.']]));
     expect(t.asked().at(-1)).not.toHaveProperty('projectId');

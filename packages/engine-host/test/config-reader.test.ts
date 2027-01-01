@@ -34,6 +34,7 @@ describe('engine-host gitConfigReader.readDoc (T-12-16)', () => {
     expect(await reader.readDoc(repo, 'main', FILE)).toEqual({
       sha: withFile,
       present: true,
+      path: FILE,
       data: { schema: 'aidev/project@1', restrict: { decisions: 'deny' } },
     });
     expect(await reader.readDoc(repo, bare, FILE)).toEqual({ sha: bare, present: false });
@@ -44,13 +45,13 @@ describe('engine-host gitConfigReader.readDoc (T-12-16)', () => {
     fs.writeFileSync(path.join(repo, FILE), 'restrict: [\n');
     git('commit', '-q', '-am', 'YAML lỗi');
     const broken = git('rev-parse', 'HEAD');
-    expect(await reader.readDoc(repo, broken, FILE)).toEqual({ sha: broken, present: true, data: undefined });
+    expect(await reader.readDoc(repo, broken, FILE)).toEqual({ sha: broken, present: true, path: FILE, data: undefined });
 
     // Quá 64 KB → có file, không đọc.
     fs.writeFileSync(path.join(repo, FILE), `# ${'x'.repeat(70 * 1024)}\n`);
     git('commit', '-q', '-am', 'quá lớn');
     const large = git('rev-parse', 'HEAD');
-    expect(await reader.readDoc(repo, large, FILE)).toEqual({ sha: large, present: true });
+    expect(await reader.readDoc(repo, large, FILE)).toEqual({ sha: large, present: true, path: FILE });
 
     // Blob của file bị xoá khỏi `.git/objects` → ném (không coi như không có ràng buộc).
     const blob = git('rev-parse', `${withFile}:${FILE}`);

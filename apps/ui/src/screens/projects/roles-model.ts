@@ -1,8 +1,6 @@
 // Logic thuần của tab Agent (F12 R6b, R6c; T-12-29) trên `roles.list({projectId})` và ghi đè đã lưu của project.
 import type { AgentRef, RoleAssignment, RoleListItem } from '@aidev/contracts';
 
-export const ROLES_FILE = '.aidev/roles.yaml';
-
 export type RoleOverrides = Partial<Record<string, RoleAssignment>>;
 
 /** Mỗi id một dòng: vai trò của project thay vai trò cấp app cùng id (01 §3.3), giữ thứ tự của engine. */

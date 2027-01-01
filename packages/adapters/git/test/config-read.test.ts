@@ -23,6 +23,7 @@ describe('adapters/git — đọc .aidev/ ở commit cấu hình (F12 R2, 02 §3
       files: ['.aidev/checks.yaml', '.aidev/policy.yaml'],
       texts: [{ path: '.aidev/checks.yaml', text: 'checks:\n  unit:\n    run: pnpm test\n' }],
       workflows: [],
+      configFiles: ['checks', 'policy'].map((f) => ({ path: `.aidev/${f}.yaml` })),
       tooLarge: [],
       notLoaded: [],
     });
