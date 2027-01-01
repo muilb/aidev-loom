@@ -1,0 +1,17 @@
+{
+  "name": "@aidev/service-repo-outline",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Mục lục lệnh, skill, tài liệu của repo và quét những thứ chúng dựa vào (F05 R13); đọc git qua cổng do engine-host nối (ADR-040).",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@aidev/contracts": "workspace:*",
+    "@aidev/kernel": "workspace:*"
+  }
+}

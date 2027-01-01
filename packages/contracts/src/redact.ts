@@ -36,7 +36,7 @@ const PEM_PATTERNS: readonly RegExp[] = [
 // `Bearer` / `Basic` dính chữ cái phía trước (`nonbasic …`) là văn xuôi, không phải header → chỉ chặn chữ cái.
 const BEARER_PATTERN = /(?<![A-Za-z])(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi;
 // Không neo đầu: tên biến có tiền tố (`GITHUB_ACCESS_TOKEN`, `DB_PASSWORD`, `userPassword`) vẫn bị che giá trị.
-const ASSIGNMENT_PATTERN =
+export const ASSIGNMENT_PATTERN =
   /((?:api[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|token|secret(?:[_-]?key)?|password|passwd)["']?\s*[:=]\s*["']?)[^\s"',;]{4,}/gi;
 
 /**
@@ -62,7 +62,7 @@ export const REDACTED = '[REDACTED]';
 type Replacer = (match: string, ...groups: string[]) => string;
 
 /** Lượt che theo một mẫu: mỗi chỗ khớp thay bằng `f(...)`. */
-function patternPass(re: RegExp, f: Replacer): Pass {
+export function patternPass(re: RegExp, f: Replacer): Pass {
   return (s) => {
     const spans: Span[] = [];
     re.lastIndex = 0;

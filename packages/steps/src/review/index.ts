@@ -1,17 +1,18 @@
 // Step type `review` (F07, T-07-09): mỗi reviewer một lượt chỉ đọc có schema, gộp finding, so ngưỡng. Đọc git và finding qua `ctx.review`;
 // vòng đời finding do lõi ghi cùng kết quả bước (02 §10.3).
 import {
-  redactSecrets, REVIEW_LIMITS, REVIEWER_REPLY_JSON_SCHEMA, ReviewerReplySchema, ReviewStepWithSchema, reviewerKey,
+  REDACTED, redactSecrets, REVIEW_LIMITS, REVIEWER_REPLY_JSON_SCHEMA, ReviewerReplySchema, ReviewStepWithSchema, reviewerKey,
   type AgentChoice, type JSONSchema, type ReviewerReply, type ReviewStepOutput, type ReviewStepWith, type StepRunReason,
 } from '@aidev/contracts';
 import type { AgentTurnRequest, AgentTurnResult, StepContext, StepResult, StepType } from '@aidev/kernel';
+import { compactNote } from '../agent/compact.ts';
 import { cutOffOf, runTurnWithRetry } from '../agent/errors.ts';
 import { AGENT_DEFAULTS, failReason } from '../agent/index.ts';
 import { checkOutput, clipIssues, retryRequest } from '../agent/output.ts';
 import { systemAppendFor } from '../agent/prompt.ts';
 import { askAll } from './ask-all.ts';
 import { reviewContext } from './context.ts';
-import { reviewPrompt } from './prompt.ts';
+import { REVIEW_INSTRUCTIONS, reviewPrompt } from './prompt.ts';
 import { stillOpen } from './resolved.ts';
 import { samePairs } from './same.ts';
 
@@ -40,8 +41,20 @@ async function memoryBlock(ctx: Ctx): Promise<string | null> {
 const clean = (findings: ReviewerReply['findings']): ReviewerReply['findings'] =>
   findings.map((f) => ({ ...f, file: f.file === null ? null : redactSecrets(f.file).slice(0, FILE_MAX), message: redactSecrets(f.message).slice(0, MESSAGE_MAX) }));
 
+/**
+ * Lõi che khoá trước khi trả kết quả, mà chữ thay vào có thể dài hơn chữ gốc: cắt về trần trước khi kiểm khuôn, để finding vốn vừa trần
+ * không làm cả bước sai khuôn. Chữ quá trần mà không có chỗ che thì vẫn để khuôn báo.
+ */
+function fitReply(raw: unknown): unknown {
+  const reply = raw as { findings?: unknown } | null | undefined;
+  if (!Array.isArray(reply?.findings)) return raw;
+  const fit = (v: unknown, max: number) => (typeof v === 'string' && v.includes(REDACTED) ? v.slice(0, max) : v);
+  const findings = reply.findings.map((f: unknown) => (f !== null && typeof f === 'object' && 'message' in f && 'file' in f ? { ...f, file: fit(f.file, FILE_MAX), message: fit(f.message, MESSAGE_MAX) } : f));
+  return { ...reply, findings };
+}
+
 /** Prompt dùng chung cho mọi reviewer của lần chạy, kèm lời báo cho người xem. */
-async function prepare(ctx: Ctx): Promise<{ checkedSha: string; prompt: string; context: ReviewStepOutput['context']; notes: readonly string[]; asksLeft: number }> {
+async function prepare(ctx: Ctx): Promise<{ checkedSha: string; prompt: string; context: ReviewStepOutput['context']; notes: readonly string[]; keep: () => Promise<string>; asksLeft: number }> {
   const { checkedSha, baseSha, round } = await ctx.review.target();
   const context = await reviewContext(ctx.review, checkedSha, ctx.config.context, ctx.signal);
   const diff = await ctx.review.diff(baseSha, checkedSha, REVIEW_LIMITS.diff, ctx.signal);
@@ -52,7 +65,8 @@ async function prepare(ctx: Ctx): Promise<{ checkedSha: string; prompt: string; 
     session: { title, request, params }, context: context.blocks, memoryBlock: await memoryBlock(ctx), open, diff, roundDiff,
     ...(ctx.criteria === undefined ? {} : { criteria: ctx.criteria }), ...(ctx.attachments ? { attachments: ctx.attachments.block } : {}),
   });
-  return { checkedSha, prompt, context: context.entries, notes: context.warnings, asksLeft: left };
+  const keep = compactNote({ task: [REVIEW_INSTRUCTIONS, title, request ?? ''].join('\n\n'), criteria: ctx.criteria, findings: open }, ctx.workspace);
+  return { checkedSha, prompt, context: context.entries, notes: context.warnings, keep, asksLeft: left };
 }
 
 /** Lượt không cho ra kết quả: lý do bên ngoài → chạy lại được chính bước review (R3b); `internal` khác = không khởi động được hoặc vendor từ chối schema. */
@@ -72,7 +86,7 @@ async function askReviewer(ctx: Ctx, req: AgentTurnRequest): Promise<Answer | Fa
   for (let i = 0; ; i++) {
     const res = await runTurnWithRetry(ctx, attempt, undefined, true);
     if (!res.ok && res.code !== 'schema') return noReply(req.role, res);
-    const check = res.ok ? checkOutput(ReviewerReplySchema, res) : { ok: false as const, issues: [`(gốc): ${res.message}`] };
+    const check = res.ok ? checkOutput(ReviewerReplySchema, { ...res, structured: fitReply(res.structured) }) : { ok: false as const, issues: [`(gốc): ${res.message}`] };
     if (res.ok && check.ok) return { reply: check.structured as ReviewerReply, agent: res.agent };
     const issues = check.ok ? [] : check.issues;
     if (i >= 1 || ctx.signal.aborted) return failed('review_invalid', `${req.role}: kết quả review sai khuôn: ${clipIssues(issues).join('; ')}`);
@@ -90,10 +104,10 @@ export async function runReviewStep(ctx: Ctx): Promise<StepResult<ReviewStepOutp
   } catch (err) {
     return failed('workspace_error', `không đọc được thay đổi cần review: ${errMessage(err)}`);
   }
-  const { checkedSha, prompt, context, notes, asksLeft } = input;
+  const { checkedSha, prompt, context, notes, keep, asksLeft } = input;
   const requests = reviewers.map(({ role }, i): AgentTurnRequest => ({
     role: reviewerKey(ctx.step.id, i), profile: PROFILE, prompt, systemAppend: systemAppendFor(role, PROFILE), maxTurns: AGENT_DEFAULTS.maxTurns,
-    timeoutMin: ctx.step.timeout ?? AGENT_DEFAULTS.timeoutMin, continueSession: false, outputSchema: REPLY_SCHEMA, ...(i === 0 && notes.length ? { notes: [...notes] } : {}),
+    timeoutMin: ctx.step.timeout ?? AGENT_DEFAULTS.timeoutMin, continueSession: false, outputSchema: REPLY_SCHEMA, compactNote: keep, ...(i === 0 && notes.length ? { notes: [...notes] } : {}),
     // Lõi đọc quy tắc từ snapshot của session, không từ worktree: PR đang được review không đổi được quy tắc (R1d).
     ...(ctx.config.project_instructions ? { projectInstructions: true } : {}),
     // Mọi reviewer đều nhận đính kèm của yêu cầu (F18 R12).

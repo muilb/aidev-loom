@@ -116,7 +116,7 @@ function buildContext(
   const humanFeedback = humanFeedbackOf(services.db, sr);
   const message = chat && chat.pendingInput !== null ? { no: chat.messageNo, text: chat.pendingInput } : null;
   const attached = stepAttachments(rt, snap, step, { sessionId: row.id, message },
-    (block) => (renderConfig(step, templateRoot(services, rt, row), snap, block) as { prompt?: string }).prompt);
+    (block) => (renderConfig(step, templateRoot(services, rt, row, snap), snap, block) as { prompt?: string }).prompt);
   const agents = createAgentGateway({
     services, rt, publish: d.publish, snapshot: snap, project: agentProject, sessionId: row.id, stepRun: sr, signal: a.ac.signal, guards: a.guards,
     ...(attached ? { attachments: attached.sent } : {}),
@@ -202,7 +202,7 @@ async function runStep(d: RunnerDeps, row: SessionRow, snap: Snapshot, step: Wor
     transition(services, row.id, 'failed', { reason: 'config_error', from: ['running'], detail: { stepId: step.id } });
     return false;
   }
-  const root = templateRoot(services, rt, row);
+  const root = templateRoot(services, rt, row, snap);
   if (latestStepRun(services.db, row.id, step.id)?.state !== 'running' && !whenHolds(step, root)) return skipStep(services, row, snap, step);
   const sr = openStepRun(services, row, step);
   const chat = step.loop === 'input' ? chatState(sr) : null;

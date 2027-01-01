@@ -3,6 +3,7 @@
 import { AgentStepWithSchema, type AgentStep, type JSONSchema, type StepRunReason } from '@aidev/contracts';
 import type { AgentTurnRequest, AgentTurnResult, StepContext, StepResult, StepType } from '@aidev/kernel';
 import { type StepChanges, stepChanges } from './changes.ts';
+import { compactNote } from './compact.ts';
 import { cutOffOf, type LeftFiles, runTurnWithRetry } from './errors.ts';
 import { checkFailWhen } from './fail-when.ts';
 import { sessionRequest, unfinishedBlock } from './handoff.ts';
@@ -94,7 +95,8 @@ export async function runAgentStep(ctx: StepContext<AgentStepConfig>): Promise<S
     maxTurns: cfg.max_turns ?? AGENT_DEFAULTS.maxTurns,
     timeoutMin: ctx.step.timeout ?? AGENT_DEFAULTS.timeoutMin,
     continueSession: loop,
-    ...(loop ? { userText: prompt } : {}),
+    // Chat không có nhiệm vụ cố định: để SDK tự tóm cả cuộc trò chuyện.
+    ...(loop ? { userText: prompt } : { compactNote: compactNote({ task: prompt, findings: [...(ctx.feedback ?? []), ...(open?.shown ?? [])], asked: ctx.humanFeedback?.comment }, ctx.workspace) }),
     ...(ctx.attachments?.images.length ? { attachments: ctx.attachments.images } : {}),
     ...(cfg.output_schema ? { outputSchema: cfg.output_schema } : {}),
   };

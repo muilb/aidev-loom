@@ -222,11 +222,6 @@ export type AgentEvent = z.infer<typeof AgentEventSchema>;
 export type AgentEventOf<T extends AgentEvent['type']> = Extract<AgentEvent, { type: T }>;
 export type UsageEvent = AgentEventOf<'usage'>;
 
-/** Lượt đứt mà không có kết quả: lỗi `internal` của lượt đã bắt đầu là tiến trình AI chết, mã khác giữ nguyên. */
-export function markDied(e: AgentEventOf<'error'>, started: boolean): AgentEventOf<'error'> {
-  return started && e.code === 'internal' ? { ...e, died: true } : e;
-}
-
 /** JSON Schema cho structured output (`outputFormat` của Claude, `outputSchema` của Codex). */
 export type JSONSchema = Record<string, unknown>;
 
@@ -273,6 +268,11 @@ export interface AgentRunInput {
    * đẩy lên UI. Chỉ để hiển thị — không phải `AgentEvent`, không vào transcript. Vắng / provider không hỗ trợ → bỏ qua.
    */
   onPartialText?: (p: AgentPartialText) => void;
+  /**
+   * Nội dung cần giữ khi SDK tự nén giữa lượt (F06 R16): provider có chỗ gắn chỉ dẫn nén (Claude) gọi hàm này lúc nén và dùng lại một kết
+   * quả cho mọi lần hook chạy trong cùng lần nén. Đã che khoá và cắt theo trần. Vắng / provider không hỗ trợ → bỏ qua.
+   */
+  compactNote?: () => Promise<string>;
 }
 
 /**

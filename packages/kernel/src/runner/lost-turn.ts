@@ -7,7 +7,7 @@ import { requireSessionRow } from '../session/repo.ts';
 import { reviewStepOf } from './agent-fallback.ts';
 import { readSnapshot, type Snapshot } from './snapshot.ts';
 import type { StepRunRow } from './step-runs.ts';
-import { listTurnFiles, readTurn, type TranscriptItem, type TurnFile } from './transcript.ts';
+import { listTurnFiles, readTurnCounted, type TranscriptItem, type TurnFile } from './transcript.ts';
 import { openedSession, type TurnRecord } from './turn-record.ts';
 import { callUsage } from './turn-usage.ts';
 
@@ -35,17 +35,17 @@ function turnRole(snapshot: Snapshot, stepId: string, ran: AgentChoice): string 
  * `session_total` (02 §5); `endedAt` = event cuối cùng, không phải lúc mở lại app.
  */
 export function readLostTurn(db: Db, home: string, sr: StepRunRow, f: TurnFile): TurnRecord | null {
-  const all = readTurn(f);
+  const { entries: all, lastTs } = readTurnCounted(f);
   // Bản app trước T-06-60 chạy lại lượt bị ngắt vào cùng tệp: chỉ lấy lần mở cuối.
   const entries = all.slice(Math.max(0, all.findLastIndex((e) => e.item.type === 'turn')));
-  const [first, last] = [entries[0], entries.at(-1)];
-  if (first?.item.type !== 'turn' || !last) return null;
+  const first = entries[0];
+  if (first?.item.type !== 'turn') return null;
   const role = turnRole(readSnapshot(db, requireSessionRow(db, sr.sessionId).snapshot), sr.stepId, first.item.agent);
   if (role === null) return null;
   const events = entries.map((e) => e.item).filter(isAgentEvent);
   return {
     sessionId: sr.sessionId, stepRunId: sr.id, turn: f.turn, role, agent: first.item.agent, sdkSessionId: openedSession(events), usage: callUsage(events),
     compactions: events.filter((e) => e.type === 'compacted').length, transcriptPath: path.relative(home, f.file),
-    startedAt: first.ts, endedAt: last.ts, errorCode: events.findLast((e) => e.type === 'error')?.code ?? 'aborted',
+    startedAt: first.ts, endedAt: lastTs, errorCode: events.findLast((e) => e.type === 'error')?.code ?? 'aborted',
   };
 }

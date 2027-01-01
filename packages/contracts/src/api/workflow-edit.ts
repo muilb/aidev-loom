@@ -195,7 +195,8 @@ export const workflowEditQueries = {
   ),
   /**
    * Không ghi gì. `projectId` = "Kiểm tra theo project" (F05 R11). `author: 'ai'` = bản nháp do AI viết: thêm luật riêng của R12
-   * (`aiDraftProblems`), mỗi chỗ sai là một lỗi có số dòng. Chỉ thắt thêm luật, không cho thêm quyền gì.
+   * (`aiDraftProblems`), mỗi chỗ sai là một lỗi có số dòng. `id` trùng một workflow của người dùng = bản sửa của workflow đó: chỗ bản
+   * đang lưu đã có sẵn chỉ là cảnh báo. Chỉ thắt thêm luật, không cho thêm quyền gì.
    */
   'workflow.validate': endpoint(z.strictObject({ ...draft, ...rulesOf, projectId: IdSchema.optional(), author: z.literal('ai').optional() }), WorkflowValidateOutputSchema),
   /** Không gọi agent, không worktree, không ghi DB của app. Bản đang soạn có lỗi → `validation_failed` / `workflow_invalid`. */

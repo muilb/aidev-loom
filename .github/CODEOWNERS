@@ -13,6 +13,8 @@
 /packages/services/settings/          @muilb
 /packages/services/project/           @muilb
 /packages/services/project-cleanup/   @muilb
+# ADR-041: chốt base và namespace lúc tạo session, tách từ `project`.
+/packages/services/workspace-precheck/  @muilb
 # ADR-029: phần của tab Checks tách từ `project` và `config`.
 /packages/services/project-checks/    @muilb
 # ADR-029: bộ dò của đề xuất `checks.yaml`.
@@ -28,6 +30,7 @@
 /packages/services/workflow-library/  @muilb
 /packages/services/workflow-dry-run/  @muilb
 /packages/services/workflow-kit/  @muilb
+/packages/services/repo-outline/  @muilb
 /packages/services/config/            @muilb
 /packages/services/config-trust/      @muilb
 # ADR-027: phần finding tách từ `review`.

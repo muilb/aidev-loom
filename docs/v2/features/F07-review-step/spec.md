@@ -1,5 +1,5 @@
 # F07 — Step `review` (review chéo)
-Trạng thái: approved (Owner duyệt 2026-12-09; §2 (session bắt đầu từ một PR, F10 R17), chờ Owner duyệt khi gộp PR; R5, R9 hỏi Jev từng câu, tối đa 10 câu mỗi vòng: Owner chọn 2026-12-30, [plan Q-F07-3](plan.md); lúc hiện nhãn theo Q-F07-4; budget khi các reviewer chạy cùng lúc ở R5: Owner chấp nhận 2026-12-31 (T-07-21); câu chữ và câu về giới hạn thời gian ở R5 chờ Owner duyệt khi merge PR; R3b, AC-07-25 đến AC-07-31 và 02 §2.3, §3.7, §4, §5 (review không cho ra kết quả thì chạy lại chính bước review, T-07-34), chờ Owner duyệt khi merge PR)   Phase: 3   Liên quan: F06, F08, F14, F15, 02 §3.5, §3.8, §5, §5b, §10.3, ADR-003, ADR-010, spike S3, S10
+Trạng thái: approved (Owner duyệt 2026-12-09; §2 (session bắt đầu từ một PR, F10 R17), chờ Owner duyệt khi gộp PR; R5, R9 hỏi Jev từng câu, tối đa 10 câu mỗi vòng: Owner chọn 2026-12-30, [plan Q-F07-3](plan.md); lúc hiện nhãn theo Q-F07-4; budget khi các reviewer chạy cùng lúc ở R5: Owner chấp nhận 2026-12-31 (T-07-21); câu chữ và câu về giới hạn thời gian ở R5 chờ Owner duyệt khi merge PR; R3, AC-07-18 (thử lại ở phiên mới khi không biết mã phiên), chờ Owner duyệt khi merge PR; R1e, AC-07-21 đến AC-07-24 (không có thay đổi để review, T-07-33), chờ Owner duyệt khi merge PR; R3b, AC-07-25 đến AC-07-30 và 02 §2.3, §3.7, §4, §5 (review không cho ra kết quả thì chạy lại chính bước review, T-07-34): Owner đồng ý 2027-01-01; câu về màn session ở R3b và AC-07-31 (T-07-35), chờ Owner duyệt khi merge PR)   Phase: 3   Liên quan: F06, F08, F14, F15, 02 §3.5, §3.8, §5, §5b, §10.3, ADR-003, ADR-010, spike S3, S10
 
 ## 1. Mục tiêu
 Một agent khác (mặc định model/vendor khác implementer) đối chiếu thay đổi với **yêu cầu, plan và spec/AC** của session, đọc diff và trả verdict có cấu trúc; findings quay về implementer.
@@ -58,6 +58,15 @@ on_fail: { goto: code, max_attempts: 3, feedback: findings }
   - Không đọc `CLAUDE.md` trong worktree. Thay đổi đang được review có sửa file này thì quy tắc gửi cho reviewer vẫn là bản cũ; phần sửa chỉ hiện trong diff như mọi file khác.
   - Repo không có file → không thêm gì, không báo lỗi. Vắng hoặc `false` → như trước.
 
+- R1e. **Không có thay đổi để review**: không file nào đổi giữa `base` và `checkedSha` → không mở lượt AI nào, bước `failed: no_changes` (cùng lý do với bước agent không đổi file, F06 R7). Không ghi "đạt", vì chưa ai xem gì.
+  - Xét theo danh sách file đổi, không theo phần diff đưa vào prompt: chỉ đổi file nhạy cảm, file nhị phân hay file bị cắt thì vẫn là có thay đổi, review như thường.
+  - **Quên commit:** `base` và `checkedSha` không khác nhau nhưng worktree còn thay đổi chưa commit → `failed: dirty_tree` (cùng lý do với `check` gặp cây bẩn, F08 R1), không phải `no_changes`. Các luật còn lại của mục này áp dụng cho cả hai lý do.
+  - Bước không có output và không tạo finding; finding cũ giữ nguyên trạng thái, không finding nào bị ghi là đã sửa chỉ vì lần này không có thay đổi.
+  - Đi tiếp theo `on_fail` như mọi bước trượt. Workflow muốn bỏ qua thì ghi `on_fail: continue`; khoá này áp dụng cho mọi lần trượt của bước, nên review có nêu lỗi vượt ngưỡng cũng đi tiếp, không riêng lúc không có thay đổi.
+  - `on_fail.goto`: được quay lại **một lần**, tính vào `max_attempts`. Lần review kế tiếp của bước đó vẫn không có gì để xem → dừng như `stop`, dù `max_attempts` còn lượt. Bước quay lại nhận câu "Lần trước không để lại thay đổi nào", hoặc "Lần trước có thay đổi chưa commit nên chưa review được", và các vấn đề còn mở của bước review. Giữa chừng có một lần review ra kết quả thì tính lại từ đầu; lần bị ngắt hay reviewer lỗi, không ra kết quả, thì không tính. Tắt app rồi mở lại cũng không tính lại. Luật "một lần" chỉ áp cho bước `review`; bước khác dùng đủ `max_attempts`.
+  - Màn hình ghi "Không có thay đổi nào để review", hoặc "Có thay đổi chưa commit nên chưa review được", không hiện mã lý do.
+  - Workflow có sẵn đổi hành vi: `implement-review` (quay lại bước `code` một lần rồi dừng) và `review-pr` (dừng, người dùng thấy câu trên). Workflow của nhóm có bước `review` cũng theo luật này. `implement` và `chat` không có bước `review` nên không đổi.
+
 ### 4.2 Output
 - R2. Output bắt buộc qua structured output (`outputFormat` của Claude / `outputSchema` của Codex). **Không** dò JSON trong text tự do (lỗi PoC: khối JSON đầu tiên thắng). Schema theo **tập con strict** (ADR-003): `{verdict, findings[{ref, file, line, severity, message}]}`:
   - mọi khoá bắt buộc, `additionalProperties: false`, khoá tuỳ chọn viết thành nullable;
@@ -65,7 +74,7 @@ on_fail: { goto: code, max_attempts: 3, feedback: findings }
   - `ref`: id của finding đang mở mà reviewer báo lại, hoặc `null` (finding mới). `ref` trỏ tới finding không tồn tại, `dismissed` hoặc `merged_into` → bỏ `ref`, xử lý theo fingerprint;
   - `file`, `line`: được `null` (ví dụ thiếu AC); fingerprint dùng chuỗi rỗng thay cho `file`.
 - R3. **Không hợp lệ** (ADR-003) khi: zod báo lỗi; lượt kết thúc mà không có `structured` (Claude có thể kết thúc `success` mà không có); hoặc error `schema` (Claude `error_max_structured_output_retries`).
-  - Thử lại **1 lần** bằng resume phiên reviewer, kèm tối đa 5 lỗi validate; vẫn lỗi → step `failed: review_invalid` (không tính lượt sửa).
+  - Thử lại **1 lần**, kèm tối đa 5 lỗi validate: tiếp phiên reviewer cũ khi biết mã phiên, không thì mở phiên mới với nguyên đề bài; vẫn lỗi → step `failed: review_invalid` (không tính lượt sửa).
   - Vendor từ chối schema (Codex 400 `invalid_json_schema`) → `config_error`, không thử lại.
   - Codex `stream disconnected` trong lượt có schema → `transient`, thử lại tối đa 1 lần.
 - R3b. **Không cho ra kết quả vì lý do bên ngoài**: lượt của reviewer hết giờ, mất mạng, hoặc tiến trình AI chết. Bước có `on_fail.goto` → chạy lại chính bước `review`, không chạy lại bước đích.
@@ -125,9 +134,13 @@ Tab Kiểm tra (F03): mỗi reviewer một thẻ: provider/model, verdict, bản
 - AC-07-15: Reviewer (provider-fake) trả finding `{ref: null, file: null, line: null, severity: major, message: "chưa có validate email theo yêu cầu"}` → finding được tạo, step fail theo ngưỡng, feedback cho implementer có finding đó; tab Kiểm tra hiện nó với nhãn "Yêu cầu".
 - AC-07-16: `context.files: [.env]` → lỗi validate; glob `config/**` khớp `config/key.pem` lúc chạy → file đó bị bỏ, transcript có cảnh báo, các file khác vẫn vào prompt.
 - AC-07-17: `context` tổng 150 000 ký tự → prompt chứa ≤ 60 000 ký tự nội dung, phần còn lại được liệt kê bằng đường dẫn; `output_json.context` ghi đúng `inlined`.
-- AC-07-18: Fixture Claude kết thúc `success` không có `structured_output` → thử lại 1 lần bằng resume, prompt thử lại có lỗi validate; lần 2 vẫn vậy → `failed: review_invalid`.
+- AC-07-18: Fixture Claude kết thúc `success` không có `structured_output` → thử lại đúng 1 lần, tiếp phiên cũ khi biết mã phiên, không thì mở phiên mới với nguyên đề bài; prompt thử lại có lỗi validate; lần 2 vẫn vậy → `failed: review_invalid`.
 - AC-07-19: Fixture Codex 400 `invalid_json_schema` → step `failed: config_error`, không có lượt thử lại.
 - AC-07-20: Reviewer báo `ref: F1` với message diễn đạt khác → thêm occurrence cho F1, không tạo finding mới; `ref` trỏ tới finding `dismissed` → bỏ `ref`, xử lý theo fingerprint.
+- AC-07-21: `base` và `checkedSha` không khác file nào → bước `failed: no_changes`, không có lượt AI nào, không finding mới, finding cũ giữ trạng thái (vấn đề còn mở vẫn còn mở, không thành đã sửa); màn hình ghi "Không có thay đổi nào để review", không có chữ "đạt" và không có mã lý do. Chỉ đổi một file nhạy cảm hoặc một file nhị phân → vẫn gọi reviewer.
+- AC-07-22: Như trên với `on_fail: { goto: code, max_attempts: 3, feedback: findings }` → quay lại `code` đúng một lần, prompt của `code` có câu "Lần trước không để lại thay đổi nào" và các vấn đề còn mở của bước review; review lần hai vẫn không có thay đổi → session dừng, không quay lại nữa. Lần hai có thay đổi → review như thường. Giữa hai lần có một lần reviewer lỗi không ra kết quả, hoặc tắt app rồi mở lại → vẫn chỉ quay lại một lần.
+- AC-07-23: Như trên với `on_fail: continue` → bước sau chạy tiếp, bước review vẫn hiện là trượt, kèm câu ở AC-07-21. Cùng workflow đó mà review có nêu lỗi vượt ngưỡng → bước sau cũng chạy tiếp.
+- AC-07-24: Workflow thiếu `git.commit` trước `review`, bước `code` có sửa file → bước `failed: dirty_tree`, không có lượt AI nào; màn hình ghi "Có thay đổi chưa commit nên chưa review được"; prompt của `code` ở lần quay lại có câu "Lần trước có thay đổi chưa commit nên chưa review được", không có câu "không để lại thay đổi nào".
 - AC-07-25: `on_fail: { goto: code, max_attempts: 3 }`, reviewer hết giờ ở lần đầu, đạt ở lần sau → bước `code` chỉ chạy một lần, bước `review` chạy hai lần, session `succeeded`; lần chạy lại ghi lý do `retry_transient`, bộ đếm là 1/3.
 - AC-07-26: Vòng 1 báo F1, agent sửa, vòng 2 reviewer hết giờ → chạy lại `review`, không chạy lại `code`; prompt của reviewer vẫn có F1. Lần chạy lại báo đúng F1 → `failed: stuck`.
 - AC-07-27: `max_attempts: 2`, reviewer hết giờ ba lần liền → session `failed`, bước `code` chỉ chạy một lần; bấm Chạy tiếp → chạy từ bước `review`.

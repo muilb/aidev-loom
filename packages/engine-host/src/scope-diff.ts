@@ -7,7 +7,7 @@ import { sensitiveRepoPath } from '@aidev/kernel';
 import { hideLfsPointers, type ScopeDiffPort } from '@aidev/steps';
 import { pinnedSession } from './policy.ts';
 
-/** Đọc diff quá lâu → bỏ gợi ý, thẻ duyệt không chờ thêm. */
+/** Đọc diff quá lâu → bỏ gợi ý, thẻ duyệt không chờ thêm; ghi một dòng nhật ký. */
 export const SCOPE_DIFF_TIMEOUT_MS = 5000;
 const MAX_LISTED = 200;
 /** File đổi nhiều dòng hơn (lockfile, file sinh) chỉ có tên và số dòng. */
@@ -71,10 +71,18 @@ export async function diffText(git: GitClient, dir: string, from: string, to: st
 export const scopeDiffText = async (git: GitClient, dir: string, from: string, to: string, signal: AbortSignal): Promise<string> =>
   (await diffText(git, dir, from, to, { maxChars: MAX_CHARS, signal })).text;
 
-export function scopeDiffPort(db: Db, git: GitClient, sessionId: string): ScopeDiffPort {
+export function scopeDiffPort(db: Db, git: GitClient, sessionId: string, onError: (err: unknown) => void = () => {}): ScopeDiffPort {
   const pinned = pinnedSession(db, git, sessionId);
-  return (from, to, signal) => {
+  return async (from, to, signal) => {
     const p = pinned();
-    return scopeDiffText(p.git, p.dir, from, to, AbortSignal.any([signal, AbortSignal.timeout(SCOPE_DIFF_TIMEOUT_MS)]));
+    const late = AbortSignal.timeout(SCOPE_DIFF_TIMEOUT_MS);
+    const since = performance.now();
+    try {
+      return await scopeDiffText(p.git, p.dir, from, to, AbortSignal.any([signal, late]));
+    } catch (err) {
+      // Không kèm lỗi gốc: câu của git có thể có tên file.
+      if (late.aborted && !signal.aborted) onError(new Error(`scope-diff: session ${sessionId} đọc diff quá hạn, đã chờ ${Math.round(performance.now() - since)} ms, bỏ gợi ý phạm vi`));
+      throw err;
+    }
   };
 }

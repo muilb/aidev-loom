@@ -122,6 +122,20 @@ describe('engine-host sessionWorktreePort: cấu hình git và nhận lại work
     expect(git(r.dir, 'for-each-ref', '--format=%(refname:short)', 'refs/heads/aidev/')).toBe(first.branch);
   }, 60_000);
 
+  it('INV-12: session của bản app cũ có branch đặt tên theo cách cũ → nhận lại đúng branch đó, không dựng lại tên từ tiêu đề; branch của số khác thì từ chối', async () => {
+    const { r, port, req } = setup();
+    // Khoá giả dựng lúc chạy để secret-scan không báo nhầm.
+    const title = `Sửa ghp_${'a1B2'.repeat(9)}`;
+    const wt = await port.create({ ...req, title });
+    expect(wt.branch).toBe('aidev/le-ba-mui/3-sua-redacted');
+    const old = 'aidev/le-ba-mui/3-ten-theo-ban-cu';
+    git(wt.path, 'branch', '-m', old);
+    expect(await port.create({ ...req, title })).toMatchObject({ path: wt.path, branch: old, headSha: r.first });
+    expect(git(r.dir, 'for-each-ref', '--format=%(refname:short)', 'refs/heads/aidev/')).toBe(old);
+    git(wt.path, 'branch', '-m', 'aidev/le-ba-mui/31-sua-redacted');
+    await expect(port.create({ ...req, title })).rejects.toThrow(/không phải branch của session/);
+  }, 60_000);
+
   it('thư mục worktree có sẵn mà không khớp (HEAD đã đi, không phải worktree của repo) → lỗi rõ, không tạo trùng', async () => {
     const { r, home, port, req } = setup();
     const wt = await port.create(req);

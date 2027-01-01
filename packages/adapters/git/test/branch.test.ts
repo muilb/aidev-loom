@@ -34,6 +34,13 @@ describe('slugify / sessionSlug (F10 R1)', () => {
     expect(sessionSlug('メール検証', 'implement')).toBe('implement');
     expect(sessionSlug('', 'fix_bug')).toBe('fix-bug');
   });
+
+  it('INV-12: khoá dán trong tiêu đề bị che trước khi rút gọn, không lọt vào tên branch', () => {
+    // Khoá giả dựng lúc chạy để secret-scan không báo nhầm.
+    const key = `ghp_${'a1B2'.repeat(9)}`;
+    expect(sessionSlug(`Sửa lỗi ${key} hết hạn`, 'implement')).toBe('sua-loi-redacted-het-han');
+    expect(sessionSlug(key, 'implement')).toBe('redacted');
+  });
 });
 
 describe('branchName (F10 R1)', { timeout: 60_000 }, () => {

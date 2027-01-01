@@ -4,6 +4,7 @@ import { WorkflowSchema, type Finding, type SessionDetail, type StepResult, type
 import { afterEach, describe, expect, it } from 'vitest';
 import type { FindingScope, FindingsPort, StepContext, StepType } from '../src/runner/index.ts';
 import { templateRoot } from '../src/runner/flow.ts';
+import { readSnapshot } from '../src/runner/snapshot.ts';
 import { readSessionRow } from '../src/session/repo.ts';
 import type { KernelServices } from '../src/services.ts';
 import { type ChatHarness, chatHarness } from './helpers/chat-harness.ts';
@@ -264,7 +265,7 @@ describe('runner Phase 2 — luồng bước (T-06-11)', () => {
     });
     const row = readSessionRow(services.db, id);
     if (!row || !h) throw new Error('thiếu session');
-    const root = templateRoot({ ...services, db }, h.rt, row) as { steps: Record<string, { status: string; output?: unknown }> };
+    const root = templateRoot({ ...services, db }, h.rt, row, readSnapshot(services.db, row.snapshot)) as { steps: Record<string, { status: string; output?: unknown }> };
     expect(root.steps).toEqual({ a: { status: 'passed', output: { ok: true, step: 'a' } }, b: { status: 'passed', output: { ok: true, step: 'b' } } });
     expect(maxRows).toBeLessThanOrEqual(2);
   });

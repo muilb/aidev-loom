@@ -99,6 +99,9 @@ describe('aidev-cli memory lint (T-15-13)', () => {
     expect(error(await run('--project', tmp()))).toEqual([EXIT_INPUT, [], 'commit_not_found']);
     expect(error(await run('--project', repo, '--at', 'khong-co'))).toEqual([EXIT_INPUT, [], 'commit_not_found']);
     expect(error(await run('--la'))).toEqual([EXIT_INPUT, [], 'invalid_args']);
+    // INV-12: khoá giả trong tham số không được in lại.
+    const key = `ghp_${'a1B2'.repeat(9)}`;
+    expect((await run(`--${key}`)).err.join()).toMatch(/^(?!.*ghp_).*\[REDACTED\]/);
     expect((await run('--project', path.join(repo, 'khong-co'))).code).not.toBe(EXIT_OK);
     const oid = git(repo, ['rev-parse', `${sha}:${DIR}goc.md`]);
     fs.rmSync(path.join(repo, '.git/objects', oid.slice(0, 2), oid.slice(2)), { force: true });
