@@ -139,6 +139,7 @@ with:
     - Dọn (T-06-43): provider tự xoá trong `<AIDEV_HOME>/claude` đúng các mục mang id phiên: `projects/<thư mục theo cwd>/<id>.jsonl`, `projects/<…>/<id>/`, `session-env/<id>/`, `file-history/<id>/`. Id không phải UUID → bỏ qua. Symlink / junction ở bất kỳ cấp nào → không đi theo, không xoá. `sessions/<pid>.json` (sổ tiến trình của CLI) và thư mục `projects/<…>` đã rỗng thì giữ lại. Provider không có thư mục cấu hình riêng → không có cổng dọn.
     - Không dùng `deleteSession` của SDK: hàm đó tìm phiên theo `CLAUDE_CONFIG_DIR` của process engine (engine chỉ đặt biến này cho CLI con), nên sẽ tìm trong `~/.claude` của dev; hàm cũng không dọn `session-env/`.
   - Codex *(S9)*: không tắt được ghi phiên qua SDK; không đổi `CODEX_HOME` (đăng nhập đi theo → 401). Phiên nằm ở `$CODEX_HOME/sessions/…/rollout-*-<threadId>.jsonl`; dọn bằng `codex delete --force <threadId>`.
+  - Lượt lỗi, bị dừng hay bị ngắt khi app tắt cũng ghi `sdkSessionId`: provider báo mã phiên bằng event `provider_session` ngay khi hãng mở phiên (02 §5), nên file phiên của lượt đó được dọn như lượt xong. Event này chỉ nằm trong transcript, không hiện thành dòng. Bước và chat vẫn chỉ tiếp tục phiên của lượt đã xong. Transcript cũ không có event này: đọc bình thường, dọn như trước.
   - Dọn theo F13 R9: chỉ xoá phiên có `sdkSessionId` do aidev ghi; **không bao giờ** đụng lịch sử Claude Code / Codex khác của dev.
   - `CLAUDE_SECURESTORAGE_CONFIG_DIR` chưa có trong tài liệu SDK: test contract phải phủ, nâng SDK phải chạy lại.
 

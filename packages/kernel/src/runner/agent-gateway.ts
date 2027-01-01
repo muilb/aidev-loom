@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   TURN_NOTES, UsageAccountingError, type AttachmentRef, providerProfile, turnUsage, type AgentChoice, type AgentEvent, type AgentProvider,
-  type AgentRunInput, type TranscriptEntry, type TurnUsage, type UsageBaseline, type DomainEventPayloads,
+  type AgentRunInput, type TranscriptEntry, type TurnUsage, type UsageBaseline, type DomainEventPayloads, redactSecrets,
 } from '@aidev/contracts';
 import { breachMessage } from '../budget/index.ts';
 import { createDenyRules, type SessionGuards } from '@aidev/guard';
@@ -21,12 +21,12 @@ import type { ListedAttachment } from './attachment-port.ts';
 import { sentItems } from './attachments.ts';
 import { buildExcerpt, chatTurns, type ContextResetReason, unseenFiles, withoutUnanswered } from './excerpt.ts';
 import { toolReporter } from './tool-report.ts';
-import { openTranscript, type TranscriptWriter } from './transcript.ts';
+import { openTranscript, redactEvent, type TranscriptWriter } from './transcript.ts';
 import { partialTextStream, type PartialTextEvent, type PartialTextStream } from './partial.ts';
 import { liveTurn } from './live.ts';
 import { sessionPlugin, type TurnPlugin, turnPlugin, withRoleInstructions } from './turn-plugin.ts';
 import { type OpenTurn, type OpenTurns, openTurns } from './open-turns.ts';
-import { recordTurn } from './turn-record.ts';
+import { openedSession, recordTurn } from './turn-record.ts';
 import { callUsage, sessionBaseline } from './turn-usage.ts';
 import { runsUnscoped, scopeRefusal, TOOL_GUARD_MARGIN_SEC, turnGuard, turnScope } from './turn-guard.ts';
 import { withTurn } from './turn-queue.ts';
@@ -176,6 +176,7 @@ function runInput(d: GatewayDeps, t: TurnRun, signal: AbortSignal): AgentRunInpu
     persistSession: req.continueSession || req.outputSchema !== undefined || req.persistSession === true,
     limits: { maxTurns: req.maxTurns, timeoutMin: req.timeoutMin },
     denyRules, signal, onPartialText: t.partial.onPartialText,
+    ...(req.compactNote ? { compactNote: req.compactNote } : {}),
     ...d.plugin?.input,
   };
 }
@@ -209,7 +210,7 @@ type EmitDomain = <T extends 'tool_blocked' | 'agent_compacted'>(type: T, p: Dom
 
 function onEvent(d: GatewayDeps, t: TurnRun, e: AgentEvent, emitEvent: EmitDomain): void {
   t.push([t.writer.append(e, d.services.now())], t.partial.closeFor(e));
-  if (e.type === 'tool_blocked') emitEvent('tool_blocked', { stepRunId: d.stepRun.id, tool: e.name, rule: e.rule, reason: e.reason, ...(e.guard ? { guard: e.guard } : {}) });
+  if (e.type === 'tool_blocked') emitEvent('tool_blocked', { stepRunId: d.stepRun.id, tool: e.name, rule: e.rule, reason: redactSecrets(e.reason), ...(e.guard ? { guard: e.guard } : {}) });
   if (e.type === 'compacted') {
     emitEvent('agent_compacted', { stepRunId: d.stepRun.id, trigger: e.trigger, preTokens: e.preTokens, postTokens: e.postTokens ?? null, durationMs: e.durationMs ?? null });
   }
@@ -240,17 +241,20 @@ async function stream(d: GatewayDeps, turns: OpenTurns, t: TurnRun, emitEvent: E
         break;
       }
       if (r.done) break;
-      events.push(r.value);
-      onEvent(d, t, r.value, emitEvent);
+      // Cửa duy nhất nhận chữ của agent: từ đây DB, event, transcript và prompt của bước sau đều nhận bản đã che (INV-12).
+      const e = redactEvent(r.value);
+      events.push(e);
+      onEvent(d, t, e, emitEvent);
+      // Chỉ để đo, không lưu: cần đường dẫn thật mà công cụ đã dùng.
       report(r.value);
-      if (turns.spend(t.open, r.value)) ac.abort('budget');
-      if (r.value.type === 'done' || r.value.type === 'error') {
+      if (turns.spend(t.open, e)) ac.abort('budget');
+      if (e.type === 'done' || e.type === 'error') {
         await it.return?.(undefined);
         break;
       }
     }
   } catch (err) {
-    events.push({ type: 'error', code: 'internal', message: err instanceof Error ? err.message : String(err), retryable: false });
+    events.push(redactEvent({ type: 'error', code: 'internal', message: err instanceof Error ? err.message : String(err), retryable: false }));
   } finally {
     t.partial.finish();
     deadline.dispose();
@@ -277,12 +281,14 @@ function conclude(events: AgentEvent[], baseline: UsageBaseline | undefined, age
 }
 
 /** Ghi lượt (`turn-record.ts`) cùng mốc phiên SDK của chat trong một transaction (INV-03). */
-function record(d: GatewayDeps, t: TurnRun, result: AgentTurnResult, usage: TurnUsage, compactions: number): void {
+function record(d: GatewayDeps, t: TurnRun, result: AgentTurnResult, usage: TurnUsage, events: readonly AgentEvent[]): void {
   const { services, stepRun } = d;
   services.events.transact((emit) => {
     recordTurn(services, emit, {
-      sessionId: d.sessionId, stepRunId: stepRun.id, turn: t.open.turn, role: d.snapshot.agents[t.req.role]?.role ?? t.req.role, agent: t.agent, usage, compactions,
-      sdkSessionId: result.ok ? result.sdkSessionId : (t.resume?.sessionId ?? null), transcriptPath: path.relative(d.rt.home, t.writer.file),
+      sessionId: d.sessionId, stepRunId: stepRun.id, turn: t.open.turn, role: d.snapshot.agents[t.req.role]?.role ?? t.req.role, agent: t.agent, usage,
+      compactions: events.filter((e) => e.type === 'compacted').length,
+      sdkSessionId: result.ok ? result.sdkSessionId : (openedSession(events) ?? t.resume?.sessionId ?? null),
+      transcriptPath: path.relative(d.rt.home, t.writer.file),
       startedAt: t.open.startedAt, endedAt: services.now(), errorCode: result.ok ? null : result.code,
     });
     if (t.req.continueSession && result.ok) {
@@ -333,7 +339,7 @@ export function createAgentGateway(d: GatewayDeps): AgentGateway {
       const { usage, ...concluded } = conclude(events, t.resume?.baseline, t.agent);
       const { breach } = t.open;
       const result = breach && !concluded.result.ok ? failed('budget_exceeded', breachMessage(breach), t.agent) : concluded.result;
-      record(d, t, result, usage, events.filter((e) => e.type === 'compacted').length);
+      record(d, t, result, usage, events);
       if (result.ok) known.set(result.sdkSessionId, { provider: t.agent.provider, sessionId: result.sdkSessionId, baseline: usage.nextBaseline });
       return result;
     } finally {

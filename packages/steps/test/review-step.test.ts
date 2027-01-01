@@ -182,6 +182,18 @@ describe('bước review (T-07-09)', () => {
     expect(edge.calls[0]?.prompt).not.toMatch(/ghp_/);
   });
 
+  it('AC-07-02, INV-12: chữ đã che dài quá trần → cắt về trần, bước không sai khuôn; dài quá trần mà không có chỗ che → vẫn hỏi lại', async () => {
+    const said = (message: string, file = 'src/a.ts') => ok({ verdict: 'fail', findings: [{ ...BUG, file, message }] });
+    const masked = setup({ results: [said(`password: [REDACTED] ${'x'.repeat(4000)}`, `[REDACTED]/${'d'.repeat(1024)}`)] });
+    const r = await masked.run();
+    expect(r).toMatchObject({ status: 'failed', reason: 'step_failed' });
+    const [found] = r.status === 'failed' ? r.findings : [];
+    expect([masked.calls.length, found?.message.length, found?.file?.length]).toEqual([1, 4000, 1024]);
+    const long = setup({ results: [said('x'.repeat(4001)), ok(PASS)] });
+    expect(await long.run()).toMatchObject({ status: 'passed' });
+    expect(long.calls).toHaveLength(2);
+  });
+
   it('R5: finding còn mở chốt ở đầu vòng: reviewer chạy sau không thấy finding reviewer trước vừa báo', async () => {
     const open: Finding[] = [{ id: 'F1', source: 'review', file: 'src/a.ts', line: 3, severity: 'major', message: 'lỗi cũ' }];
     const t = setup({ config: { reviewers: [{}, {}] }, results: [ok({ verdict: 'fail', findings: [{ ...BUG, message: 'lỗi vừa báo' }] }), ok(PASS)], review: { open: () => [...open] } });

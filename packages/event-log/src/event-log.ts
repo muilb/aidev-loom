@@ -3,7 +3,7 @@
 import {
   AUDIT_ANCHOR_EVERY, AuditKeyringSchema, DOMAIN_EVENT_TYPES, EVENT_ACTOR_PATTERN, EVENT_PAYLOAD_MAX_BYTES, GENESIS_HASH,
   type ApiError, apiError, type AuditKeyStatus, type AuditKeyring, type AuditUnavailableReason, auditUnavailableReason, type Db,
-  type DbStatement, type DomainEventPayloads, type DomainEventType, type DomainEventView, type EventActor,
+  type DbStatement, type DomainEventPayloads, type DomainEventType, type DomainEventView, type EventActor, redactSecrets,
 } from '@aidev/contracts';
 import type { EventBus } from './bus.ts';
 import { canonical, type EventRow, type Keyring, nextChainKey, rotationProof, sealRow, toKeyring } from './chain.ts';
@@ -204,8 +204,8 @@ class EventLogImpl implements EventLog {
     const prev = this.ring;
     const next = parseKeyring(msg);
     this.ring = next;
-    // AC-12-42: lý do ghi nguyên văn sau khi bỏ khoảng trắng đầu cuối; chỉ khoảng trắng = chưa xác nhận.
-    const reason = o.confirmReset?.trim() || undefined;
+    // AC-12-42: lý do ghi nguyên văn sau khi bỏ khoảng trắng đầu cuối, trừ khoá bị che (INV-12); chỉ khoảng trắng = chưa xác nhận.
+    const reason = redactSecrets(o.confirmReset ?? '').trim() || undefined;
     if (next !== null) this.transact(() => this.applyKeyChange(prev, next, reason));
     return this.status().state;
   }

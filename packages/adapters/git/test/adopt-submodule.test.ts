@@ -33,7 +33,7 @@ async function setup() {
   const dir = sessionWorktreePath(base.aidevHome, SESSION);
   const sub = (name: string) => path.join(dir, 'vendor', name);
   await refresh(git, dir, ...NAMES.map(sub));
-  return { git, dir, made: { path: fs.realpathSync.native(dir), gitDir: path.normalize(gitDirOf(dir)) }, adopt: () => adoptSessionWorktree(git, ws, { ...base, branchBase: BRANCH }), sub };
+  return { git, dir, made: { path: fs.realpathSync.native(dir), gitDir: path.normalize(gitDirOf(dir)) }, adopt: () => adoptSessionWorktree(git, ws, { ...base, branchPrefix: 'aidev/dev/1-' }), sub };
 }
 
 describe('adapters/git — nhận lại worktree có submodule (F10 R1)', { timeout: 60_000 }, () => {

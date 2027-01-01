@@ -183,6 +183,24 @@ describe('service-project — project.update / project.remove (F12 R3, R4)', () 
     expect((await env.callError('project.update', { projectId: MISSING, name: 'x' })).code).toBe('not_found');
   });
 
+  it('INV-12: khoá trong đường dẫn, tên, branch base bị che ở mọi event của project; dữ liệu project giữ nguyên', async () => {
+    init(true);
+    // Khoá giả dựng lúc chạy để secret-scan không báo nhầm.
+    const key = `ghp_${'a1B2'.repeat(9)}`;
+    const dir = path.resolve(`D:/repos/${key}`);
+    repo.add(dir);
+    const { project } = await env.call('project.register', { path: dir });
+    const out = await env.call('project.update', { projectId: project.id, name: `x ${key}`, baseBranch: `thu/${key}` });
+    expect(out.project).toMatchObject({ path: dir, name: `x ${key}`, baseBranch: `thu/${key}` });
+    await env.call('project.remove', { projectId: project.id });
+    const own = env.events.filter((e) => e.type.startsWith('project_'));
+    expect(own.map((e) => e.type)).toEqual(['project_registered', 'project_updated', 'project_removed']);
+    for (const e of own) {
+      expect(JSON.stringify(e.payload)).toContain('[REDACTED]');
+      expect(JSON.stringify(e.payload)).not.toContain(key);
+    }
+  });
+
   it('T-12-45: project mới có settings mặc định; T-12-14: project.update kèm settings lưu được', async () => {
     const a = await setup();
     expect(a.settings).toEqual(DEFAULT_PROJECT_SETTINGS);
@@ -226,5 +244,16 @@ describe('service-project — projects.health (F12 R22, F01 R3b)', () => {
     init(false);
     expect((await env.call('projects.list', {})).items).toEqual([]);
     expect((await env.call('projects.health', {})).items).toEqual([]);
+  });
+
+  it('địa chỉ remote đã lưu được đưa về dạng gọn lúc đọc, lần lưu kế tiếp ghi dạng đó (INV-12)', async () => {
+    const a = await setup();
+    const saved = () => env.db.prepare('SELECT settings_json AS s FROM projects WHERE id = ?').get<{ s: string }>(a.id)?.s ?? '';
+    const old = JSON.stringify({ ...(JSON.parse(saved()) as object), remote: 'https://an:p@ss/w0rd@example.com/r.git?token=t0k' });
+    env.db.prepare('UPDATE projects SET settings_json = ? WHERE id = ?').run(old, a.id);
+    expect((await env.call('projects.list', {})).items[0]?.project.remote).toBe('https://example.com/r.git');
+    await env.call('project.update', { projectId: a.id, name: 'tên mới' });
+    expect(JSON.parse(saved())).toMatchObject({ remote: 'https://example.com/r.git' });
+    expect(saved()).not.toMatch(/ss\/w0rd|t0k/);
   });
 });

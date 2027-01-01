@@ -6,6 +6,7 @@ import { type Db, DEFAULT_PROJECT_SETTINGS, type Project, type ProjectHealth, Pr
 import type { ConfigHealth, TeamProjectRef } from '@aidev/service-config';
 import { fitProject } from './fit.ts';
 import type { GitIdentity } from './repo-port.ts';
+import { redactRemote } from './remote.ts';
 import { parseProjectSettings } from './settings.ts';
 import type { ProjectTrustReview, TeamUnreadable } from './trust-read.ts';
 
@@ -76,7 +77,9 @@ function parseMeta(json: string | null): ProjectMeta {
   const fetchedBase = v.fetchedBase !== undefined ? v.fetchedBase : v.lastFetchAt ? (v.baseBranch ?? null) : null;
   const files: unknown = v.trustedWorkflowFiles;
   const trustedWorkflowFiles = (Array.isArray(files) ? files : []).filter((f): f is WorkflowTrustFile => typeof f === 'object' && f !== null);
-  return { ...EMPTY_META, ...v, fetchedBase, trustedWorkflowFiles, settings: parseProjectSettings(v.settings) };
+  // Địa chỉ được đưa về dạng gọn lúc đọc; lần lưu kế tiếp ghi dạng đó.
+  const remote = typeof v.remote === 'string' ? { remote: redactRemote(v.remote) } : {};
+  return { ...EMPTY_META, ...v, ...remote, fetchedBase, trustedWorkflowFiles, settings: parseProjectSettings(v.settings) };
 }
 
 const toRow = (r: RawRow): ProjectRow => ({ id: r.id, name: r.name, path: r.path, createdAt: r.createdAt, meta: parseMeta(r.settingsJson) });
@@ -86,12 +89,6 @@ export function pathKey(p: string, platform: NodeJS.Platform = process.platform)
   const abs = platform === 'win32' ? path.win32.resolve(p) : path.posix.resolve(p);
   const trimmed = abs.length > 3 ? abs.replace(/[\\/]+$/, '') : abs;
   return platform === 'win32' ? trimmed.toLowerCase() : trimmed;
-}
-
-/** URL remote không bao giờ mang thông tin đăng nhập (INV-12). */
-export function redactRemote(url: string | null): string | null {
-  if (url === null) return null;
-  return url.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^@/]*@/i, '$1');
 }
 
 const ULID_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';

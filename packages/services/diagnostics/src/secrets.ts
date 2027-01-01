@@ -3,7 +3,7 @@
 // Không bao giờ log các giá trị này.
 import fs from 'node:fs';
 import path from 'node:path';
-import { REDACTED, redactSecrets } from '@aidev/contracts';
+import { REDACTED, redactArgText, redactSecrets } from '@aidev/contracts';
 
 /** Tên biến env mang bí mật (ngoài danh sách `envKeys` của provider). */
 const SECRET_ENV_NAME_RE = /(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|AUTH|COOKIE)/i;
@@ -88,12 +88,12 @@ export function secretForms(value: string): string[] {
   return [...forms].filter((f) => f.length >= MIN_SECRET_LENGTH).sort((a, b) => b.length - a.length);
 }
 
-/** Bộ che: mẫu chung (02 §5) + mọi dạng của các giá trị bí mật đã biết. */
+/** Bộ che: mẫu chung (02 §5), đối số dòng lệnh mang bí mật, và mọi dạng của các giá trị bí mật đã biết. */
 export function makeScrubber(secrets: readonly string[]): (text: string) => string {
   const forms = [...new Set(secrets.flatMap(secretForms))].sort((a, b) => b.length - a.length);
   return (text) => {
     let out = text;
     for (const f of forms) if (out.includes(f)) out = out.split(f).join(REDACTED);
-    return redactSecrets(out);
+    return redactArgText(redactSecrets(out));
   };
 }

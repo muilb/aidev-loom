@@ -1,12 +1,12 @@
 // Tên branch của session (F10 R1): `aidev/<user>/<seq>-<slug>`, namespace của dev, chống trùng local + remote.
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { BRANCH_LIMITS, BranchUserSchema, slugify } from '@aidev/contracts';
+import { BRANCH_LIMITS, BranchUserSchema, redactSecrets, slugify } from '@aidev/contracts';
 import { NETWORK_TIMEOUT_MS, WorkspaceError, type GitClient } from './git.ts';
 
-/** Slug tiêu đề session ≤ 40; tiêu đề không còn ký tự nào (ví dụ toàn tiếng Nhật) → id workflow (R1, AC-10-10). */
+/** Slug tiêu đề session ≤ 40, che khoá trước khi rút gọn (INV-12); tiêu đề không còn ký tự nào (ví dụ toàn tiếng Nhật) → id workflow (R1, AC-10-10). */
 export function sessionSlug(title: string, workflowId: string): string {
-  return slugify(title, BRANCH_LIMITS.slug) || slugify(workflowId, BRANCH_LIMITS.slug) || 'session';
+  return slugify(redactSecrets(title), BRANCH_LIMITS.slug) || slugify(workflowId, BRANCH_LIMITS.slug) || 'session';
 }
 
 export type NamespaceSource = 'setting' | 'gh' | 'email';

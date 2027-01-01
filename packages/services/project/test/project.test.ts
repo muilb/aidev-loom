@@ -2,7 +2,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { kernelEnv, type KernelEnv } from '@aidev/kernel/testing';
 import { commandsHash, registerProjectHandlers } from '../src/index.ts';
-import { pathKey, redactRemote } from '../src/store.ts';
+import { pathKey } from '../src/store.ts';
 import { fakeRepo, type FakeRepo } from './helpers/fake-repo.ts';
 
 let env: KernelEnv;
@@ -150,10 +150,8 @@ describe('service-project — project.fetch', () => {
 });
 
 describe('service-project — tiện ích', () => {
-  it('pathKey: Windows bỏ phân biệt hoa thường và \\ cuối; redactRemote bỏ user:pass', () => {
+  it('pathKey: Windows bỏ phân biệt hoa thường và \\ cuối', () => {
     expect(pathKey('D:\\A\\b\\', 'win32')).toBe(pathKey('d:/a/B', 'win32'));
     expect(pathKey('/a/B/', 'linux')).not.toBe(pathKey('/a/b', 'linux'));
-    expect(redactRemote('https://x:y@h/r.git')).toBe('https://h/r.git');
-    expect(redactRemote(null)).toBeNull();
   });
 });

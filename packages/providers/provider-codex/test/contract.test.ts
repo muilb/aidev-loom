@@ -173,6 +173,12 @@ describe('provider-codex — riêng', () => {
     expect([partials, listened.events]).toEqual([[], plain.events]);
   });
 
+  it('AC-06-27: mã phiên phát ngay khi hãng mở phiên, lượt lỗi cũng đã có; hãng chưa mở phiên thì không phát', async () => {
+    const opened = async (events: ThreadEvent[]) => (await runTurn(codex(events).provider, harness.input())).events.flatMap((e) => (e.type === 'provider_session' ? [e.sdkSessionId] : []));
+    expect(await opened([started, started, failed('boom')])).toEqual(['t-syn']);
+    expect(await opened([failed('boom')])).toEqual([]);
+  });
+
   it('usage: turn.completed → đúng một session_total (cộng dồn thread); lượt lỗi → call bằng 0 (02 §5)', async () => {
     const ok = await runTurn(codex(loadFixture('resume', CWD)).provider, harness.input({ resumeSessionId: 'x' }));
     expect(ok.events.filter((e) => e.type === 'usage')).toEqual([{ type: 'usage', scope: 'session_total', input: 20442, output: 25, cacheRead: 10207, cacheWrite: 10229 }]);
