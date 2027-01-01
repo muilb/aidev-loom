@@ -13,45 +13,85 @@ afterEach(() => h?.db.close());
 function seed(iteration: number) {
   const x = (h = harness());
   registerIterationsViewHandlers(x.router);
-  const wf = WorkflowSchema.parse({ schema: 'aidev/workflow@1', id: 'flow', title: 'Flow', input: { request: 'optional' }, steps: [{ id: 'code', uses: 'test.a' }, { id: 'soat', uses: 'review' }, { id: 'cham', uses: 'agent', with: { role: 'planner', profile: 'read-only', prompt: 'soát', output_schema: { type: 'object', properties: { ok: { type: 'boolean' } }, required: ['ok'], additionalProperties: false } }, fail_when: 'not output.structured.ok' }] });
+  const wf = WorkflowSchema.parse({ schema: 'aidev/workflow@1', id: 'flow', title: 'Flow', input: { request: 'optional' }, steps: [{ id: 'code', uses: 'test.a' }, { id: 'soat', uses: 'review' }, { id: 'unit', uses: 'check', with: { checks: ['lint', 'unit'] } }, { id: 'cham', uses: 'agent', with: { role: 'planner', profile: 'read-only', prompt: 'soát', output_schema: { type: 'object', properties: { ok: { type: 'boolean' } }, required: ['ok'], additionalProperties: false } }, fail_when: 'not output.structured.ok' }] });
   x.db.prepare('INSERT INTO workflow_snapshots (hash, workflow_json, created_at) VALUES (?, ?, 1)').run('snap-vong', JSON.stringify({ isolationLevel: 'A', source: 'built-in', workflow: wf }));
   x.db.prepare(`INSERT INTO sessions (id, seq, workflow_snapshot, title, params_json, state, iteration, created_at, updated_at) VALUES (?, 1, 'snap-vong', 't', '{}', 'running', ?, 1, 1)`).run(SESSION, iteration);
   let n = 0;
-  const run = (stepId: string, round: number, o: { cause?: string; from?: string; output?: string; before?: string; after?: string } = {}) => {
+  const run = (stepId: string, round: number, o: { cause?: string; from?: string; output?: string | null; before?: string; after?: string; state?: string; reason?: string } = {}) => {
     const runId = id('R', ++n);
-    x.db.prepare(`INSERT INTO step_runs (id, session_id, step_id, attempt, iteration, state, cause, cause_step_run_id, output_json, head_before, head_after)
-      VALUES (?, ?, ?, ?, ?, 'passed', ?, ?, ?, ?, ?)`).run(runId, SESSION, stepId, n, round, o.cause ?? null, o.from ?? null, o.output ?? null, o.before ?? null, o.after ?? null);
+    x.db.prepare(`INSERT INTO step_runs (id, session_id, step_id, attempt, iteration, state, reason, started_at, ended_at, cause, cause_step_run_id, output_json, head_before, head_after)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(runId, SESSION, stepId, n, round, o.state ?? 'passed', o.reason ?? null, n * 10, n * 10 + 5, o.cause ?? null, o.from ?? null, o.output === undefined ? '{}' : o.output, o.before ?? null, o.after ?? null);
     return runId;
   };
-  const finding = (state: string, runs: string[], o: { closed?: string; message?: string } = {}) => {
+  const finding = (state: string, runs: string[], o: { message?: string; source?: string } = {}) => {
     const findingId = id('F', ++n);
     x.db.prepare(`INSERT INTO findings (id, session_id, fingerprint, severity, message, source, state, first_seen_run, last_seen_run, resolved_in_run, created_at, updated_at)
-      VALUES (?, ?, ?, 'major', ?, 'review', ?, ?, ?, ?, 1, 1)`).run(findingId, SESSION, findingId, o.message ?? 'lỗi', state, runs[0], runs.at(-1), o.closed ?? null);
+      VALUES (?, ?, ?, 'major', ?, ?, ?, ?, ?, NULL, 1, 1)`).run(findingId, SESSION, findingId, o.message ?? 'lỗi', o.source ?? 'review', state, runs[0], runs.at(-1));
     for (const r of runs) x.db.prepare("INSERT INTO finding_occurrences (finding_id, step_run_id, reporter, severity) VALUES (?, ?, '', 'major')").run(findingId, r);
     return findingId;
   };
+  /** Người dùng bỏ qua / mở lại ngay sau lần chạy gần nhất. */
+  const user = (type: 'finding_dismissed' | 'finding_reopened', findingId: string) =>
+    x.db.prepare("INSERT INTO events (ts, session_id, type, actor, payload_json, key_id, hash_prev, hash, mac) VALUES (?, ?, ?, 'user', ?, 'k', '', '', '')").run(n * 10 + 7, SESSION, type, JSON.stringify({ findingId }));
   const read = async () => ENGINE_QUERIES['session.iterations'].output.parse(await x.call<ApiOutput<'session.iterations'>>('session.iterations', { sessionId: SESSION })).items;
-  return { db: x.db, run, finding, read, call: x.call };
+  return { db: x.db, run, finding, user, read, call: x.call };
 }
 
-it('AC-03-10: đếm theo vòng: báo lại thì vẫn còn mở ở cả hai vòng, đóng ở vòng nào tính vòng đó, bỏ qua tính vòng cuối, đã gộp thì không tính', async () => {
-  const s = seed(2);
-  const one = s.run('soat', 1);
-  const two = s.run('soat', 2);
-  s.finding('open', [one, two]);
-  s.finding('resolved', [one], { closed: two });
-  s.finding('dismissed', [one, two]);
+const counts = (found: number, resolved: number, reopened: number, open: number, dismissed: number) => ({ found, resolved, reopened, open, dismissed });
+const FAILED = { state: 'failed', reason: 'step_failed' };
+
+it('AC-03-10: số của một vòng là lúc vòng đó kết thúc: đóng rồi mở lại thì vòng trước giữ "đã xử lý"; bỏ qua về sau không đổi vòng trước', async () => {
+  const s = seed(4);
+  const [one, two, three] = [1, 2, 3].map((n) => s.run('soat', n, FAILED)) as [string, string, string];
+  s.finding('resolved', [one, three]);
+  const skipped = s.finding('dismissed', [one, two, three]);
+  s.finding('resolved', [two]);
   s.finding('merged_into', [one]);
-  s.finding('open', [two]);
-  expect((await s.read()).map((r) => r.findings)).toEqual([{ found: 1, resolved: 1, open: 2, dismissed: 1 }, { found: 3, resolved: 0, open: 2, dismissed: 0 }]);
+  s.user('finding_dismissed', skipped);
+  s.run('soat', 4);
+  expect((await s.read()).map((r) => r.findings)).toEqual([counts(0, 1, 0, 0, 0), counts(0, 1, 1, 1, 1), counts(1, 1, 0, 2, 0), counts(2, 0, 0, 2, 0)]);
+  // Mở lại sau khi session đã xong: tính vào vòng cuối.
+  s.user('finding_reopened', skipped);
+  expect((await s.read())[0]?.findings).toEqual(counts(0, 1, 1, 1, 0));
 });
 
-it('vòng chưa chạy tới bước kiểm → `checked` là false', async () => {
+it.each([
+  ['reviewer hết giờ', 'soat', { ...FAILED, output: null }, false],
+  ['review không có gì để xem', 'soat', { state: 'failed', reason: 'no_changes' }, false],
+  ['bước fail_when mất mạng', 'cham', { ...FAILED, output: null }, false],
+  ['check lỗi môi trường', 'unit', { state: 'failed', reason: 'env_error', output: JSON.stringify({ results: [{ name: 'lint', status: 'env_error' }] }) }, false],
+  ['check duy nhất hết giờ', 'unit', { ...FAILED, output: JSON.stringify({ results: [{ name: 'lint', status: 'failed', reason: 'timeout' }] }) }, false],
+  ['bước fail_when tự báo chưa đạt', 'cham', FAILED, true],
+  ['bước không kiểm', 'code', {}, false],
+])('%s → "chưa kiểm lại" hay không, và finding cũ vẫn còn mở', async (_, step, run, checked) => {
+  const s = seed(2);
+  s.finding('open', [s.run('soat', 1, FAILED)]);
+  s.run(step, 2, run);
+  expect((await s.read())[0]).toMatchObject({ checked, findings: counts(0, 0, 0, 1, 0) });
+});
+
+it('review xong rồi lần chạy lại trong cùng vòng bị huỷ → vẫn là đã kiểm, giữ số', async () => {
+  const s = seed(1);
+  s.finding('open', [s.run('soat', 1, FAILED)]);
+  s.run('soat', 1, { state: 'cancelled', output: null });
+  expect((await s.read())[0]).toMatchObject({ checked: true, findings: counts(1, 0, 0, 1, 0) });
+});
+
+it('check dừng sớm → chỉ đóng finding của check đã chạy xong', async () => {
+  const s = seed(2);
+  const both = s.run('unit', 1, FAILED);
+  s.finding('resolved', [both], { source: 'check:lint' });
+  s.finding('reopened', [both], { source: 'check:unit' });
+  s.run('unit', 2, { ...FAILED, output: JSON.stringify({ results: [{ name: 'lint', status: 'passed' }] }) });
+  expect((await s.read())[0]).toMatchObject({ checked: true, findings: counts(0, 1, 0, 1, 0) });
+});
+
+it('finding đang `open` là chưa từng đóng, kể cả khi có lần chạy không báo lại (bước chưa được xem nó, F06 R20)', async () => {
   const s = seed(3);
-  s.run('soat', 1);
-  s.run('cham', 2);
-  s.run('code', 3);
-  expect((await s.read()).map((r) => r.checked)).toEqual([false, true, true]);
+  const one = s.run('cham', 1, FAILED);
+  s.run('cham', 2, FAILED);
+  s.finding('open', [one, s.run('cham', 3, FAILED)]);
+  expect((await s.read()).map((r) => r.findings)).toEqual([counts(0, 0, 0, 1, 0), counts(0, 0, 0, 1, 0), counts(1, 0, 0, 1, 0)]);
 });
 
 it('một vòng có nhiều commit → từ commit đầu tới commit cuối; commit không đổi → không có; lời dài thì che khoá rồi cắt; kết quả bước trước hỏng thì bỏ lời người', async () => {

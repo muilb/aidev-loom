@@ -6,7 +6,7 @@ import { expect, it } from 'vitest';
 const FORBIDDEN: readonly (readonly [string, RegExp])[] = [
   ['ghi bảng', /\b(?:insert\s+(?:or\s+\w+\s+)?into|replace\s+into|update\s+\w+\s+set|delete\s+from|(?:create|drop|alter)\s+(?:table|index|trigger|view)|pragma)\b/i],
   ['chạy câu lệnh ghi hoặc mở giao dịch', /\.(?:run|exec|tx|transaction)\s*(?:<[^>]*>)?\(/],
-  ['ghi event, đẩy tin, gọi lệnh khác', /\b(?:events|bus)\b|\.(?:append|publish|emit|dispatch)\s*\(/],
+  ['ghi event, đẩy tin, gọi lệnh khác', /(?<!\bFROM )\b(?:events|bus)\b|\.(?:append|publish|emit|dispatch)\s*\(/],
   ['module ngoài contracts, kernel và file cùng gói', /(?:\bfrom|\bimport|\brequire)\s*\(?\s*['"](?!@aidev\/contracts['"]|@aidev\/kernel['"]|\.\/)/],
   ['mạng hoặc process', /\b(?:fetch|process|globalThis)\b/],
 ];
@@ -26,7 +26,7 @@ it('ADR-035: không file nào của gói ghi dữ liệu, đọc file hay gọi 
 
 it.each([
   "db.prepare('UPDATE sessions SET title = ?')", 'db.prepare(sql).run(1)', "db.prepare(`INSERT INTO events VALUES (1)`)", 'services.db.tx(() => 1)',
-  "router.publish('sessions', [])", "import fs from 'node:fs';", "const fs = await import('node:fs');", "import { x } from '@aidev/service-project';", 'services.events.append(e)',
+  "router.publish('sessions', [])", "import fs from 'node:fs';", "const fs = await import('node:fs');", "import { x } from '@aidev/service-project';", 'services.events.append(e)', 'const { events } = services;',
 ])('nhận ra chỗ vi phạm: %s', (code) => {
   expect(problems(code)).not.toEqual([]);
 });
