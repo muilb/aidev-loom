@@ -83,8 +83,14 @@ describe('steps/agent — summary', () => {
     expect(prompt.match(/\(còn \d+ dòng không hiện\)/g)).toHaveLength(5);
   });
 
-  it('không đọc được git → workspace_error, không mở lượt nào', async () => {
-    const r = await run('session', new Error('git hỏng'));
-    expect([r.result, r.turns]).toEqual([expect.objectContaining({ status: 'failed', reason: 'workspace_error' }), 0]);
+  it('AC-06-60: không đọc được git → bước vẫn chạy, các phần khác còn đủ, tóm tắt nói là không đọc được danh sách file', async () => {
+    const broken = { path: '/w', branch: 'x', baseSha: 'b'.repeat(40), head: () => Promise.reject(new Error('git hỏng')), changedFiles: () => Promise.resolve([]), changedSince: () => Promise.resolve([]) };
+    const checks = [{ name: 'unit', status: 'passed' }];
+    const none = await run('session', { files: null, checks }, { workspace: broken });
+    expect([none.result.status, none.turns]).toEqual(['passed', 1]);
+    expect(none.prompt).toContain('- unit: passed');
+    expect(none.prompt).toContain('File đã đổi:\n- (không đọc được danh sách file)\n</data>');
+    const some = await run('session', { files: [{ status: 'M', path: 'a.ts', added: 1, deleted: 0 }] }, { workspace: broken });
+    expect(some.prompt).toContain('- (không đọc được danh sách file chưa commit)\n- M a.ts (+1 −0)');
   });
 });

@@ -117,7 +117,7 @@ with:
 
 ### 4.3 Lượt, cache và context
 - R21. **Tóm tắt session** (`summary: off | session`, mặc định `off`): app đưa vào prompt một bản tóm tắt dựng từ dữ liệu có sẵn, không gọi AI. Dùng được cho mọi bước `agent`, ví dụ viết mô tả PR hay ghi nhớ (F15 R34).
-  - Gồm: tiêu đề và yêu cầu, từng bước chạy mấy lần và kết quả, file đã đổi kèm số dòng, tên check và đạt hay trượt, finding và cách xử lý, lý do của mỗi lần "Yêu cầu sửa". **Không có code.** Mỗi bước một dòng, theo lần chạy mới nhất; không gồm chính bước đang nhận tóm tắt. Mỗi phần có chỗ riêng nên danh sách file dài không đẩy mất yêu cầu sửa.
+  - Gồm: tiêu đề và yêu cầu, từng bước chạy mấy lần và kết quả, file đã đổi kèm số dòng, tên check và đạt hay trượt, finding và cách xử lý, lý do của mỗi lần "Yêu cầu sửa". **Không có code.** Mỗi bước một dòng, theo lần chạy mới nhất; không gồm chính bước đang nhận tóm tắt. Mỗi phần có chỗ riêng nên danh sách file dài không đẩy mất yêu cầu sửa. Không đọc được git thì bước **vẫn chạy**, tóm tắt ghi "không đọc được danh sách file".
   - Làm sau: kết quả các session con (cùng `fanout`, Phase 4) và tiêu đề các mục trong trang mục lục liên quan (cùng phần lưu ghi nhớ, T-15-36).
   - **Session làm một thẻ trên trạm** và bước có khoá `notes` (viết tắt `notes: true`, hoặc khuôn tự viết đúng dạng): bỏ finding và lý do lúc duyệt, vì kết quả có thể rời máy (F15 R37).
   - Là dữ liệu, nằm trong khung dữ liệu, đã che khoá, tối đa 4 000 token ước lượng; vượt thì cắt và ghi rõ. Không dùng với `loop: input`.
@@ -221,7 +221,7 @@ Bước `agent` trượt vì `fail_when` (Phase 3): tab Kiểm tra liệt kê fi
 - AC-06-57: Khuôn có `ref`, agent báo lại lỗi cũ bằng câu khác kèm đúng id → không tạo finding mới, finding cũ vẫn `open`; hai lần liền như vậy → `failed: stuck`. `ref` trỏ tới id không có hoặc đã bỏ qua → xử lý theo chữ, kết quả của bước không hỏng.
 - AC-06-58: `changes: round`, bước sửa chỉ sửa một trong ba lỗi, agent báo lại hai lỗi kia → step `failed`, đúng một finding thành `resolved`.
 - AC-06-59: Danh sách dài hơn 20 KB → cắt từ mục nhẹ nhất, prompt ghi số mục không hiện; agent không báo lại mục nào → mục đã hiện thành `resolved`, mục bị cắt vẫn mở. Bước không có `fail_when` → prompt giống hệt trước khi có R20.
-- AC-06-60 (R21): `summary: session` → prompt có tên từng bước và kết quả, file đã đổi, check, finding, trong khung dữ liệu, không có code, không quá trần; không gọi AI. Session làm thẻ và bước có `notes` → không có finding và lý do lúc duyệt. Không khai `summary` → prompt giống hệt trước.
+- AC-06-60 (R21): `summary: session` → prompt có tên từng bước và kết quả, file đã đổi, check, finding, trong khung dữ liệu, không có code, không quá trần; không gọi AI. Không đọc được git → bước vẫn chạy, tóm tắt ghi rõ. Session làm thẻ và bước có `notes` → không có finding và lý do lúc duyệt. Không khai `summary` → prompt giống hệt trước.
 
 ## 8. Câu hỏi mở
 - (Để sau, Owner 2026-12-23) Agent theo từng bước thay vì theo vai trò: mỗi bước dùng đúng `agent` của nó. Cần đổi snapshot (theo bước), luật `diversity`, `continue_session` và dự phòng `onUnavailable` (đều đang theo vai trò); kernel phải dời code trước (ADR-014 §3). Xem xét lại nếu vai trò tuỳ chỉnh không đủ.
