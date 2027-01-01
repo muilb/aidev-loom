@@ -21,8 +21,10 @@ export function useMoveCard(projectId: string) {
   const board = ['board.get', { projectId }];
   const mutationKey = ['board.card.move', projectId];
   /** Lệnh trước trong hàng có thể vừa đưa thẻ đứng cạnh sang cột khác, nên xếp theo bảng lúc này. */
-  const placed = ({ cardId, column, above }: Place): ApiInput<'board.card.move'> => {
-    const cards = qc.getQueryData<ApiOutput<'board.get'>>(board)?.board?.cards ?? [];
+  const placed = async ({ cardId, column, above }: Place): Promise<ApiInput<'board.card.move'>> => {
+    // Người dùng rời bảng thì không ai đọc lại sau lệnh trước: bản trong máy đã cũ thì đọc ở đây.
+    const now = await qc.fetchQuery({ queryKey: board, queryFn: () => engine.call('board.get', { projectId, opened: false }), staleTime: Infinity });
+    const cards = now.board?.cards ?? [];
     const afterId = afterIdNow(cards.filter((c) => c.card.state === column).map((c) => c.card.id), cardId, above);
     if (afterId === undefined) throw new ApiFailure(apiError('conflict', 'Thẻ đã rời cột', { reason: 'card_changed' }));
     return { projectId, cardId, afterId };
@@ -31,7 +33,7 @@ export function useMoveCard(projectId: string) {
     mutationKey,
     // Chuyển thêm thẻ khác lúc lệnh trước chưa xong thì chờ tới lượt, không bị bỏ qua.
     scope: { id: mutationKey.join(' ') },
-    mutationFn: async (move: Move) => engine.call('board.card.move', 'above' in move ? placed(move) : move),
+    mutationFn: async (move: Move) => engine.call('board.card.move', 'above' in move ? await placed(move) : move),
     // Cả khi bị từ chối: thẻ có thể vừa đổi ở nơi khác (R28), nên đọc lại bản mới.
     onSettled: () => qc.invalidateQueries({ queryKey: board }),
   });
