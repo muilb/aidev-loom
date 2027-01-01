@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect } from 'react';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
+import { useScreenReturn } from '../../shell/useScreenReturn.ts';
 import { type DiskUsageLoad, type DiskUsageView, diskUsagePollMs, diskUsageView } from './disk-usage-model.ts';
 
 export function useProjects() {
@@ -37,10 +38,28 @@ const PROJECT_KEYS = ['projects.list', 'projects.health', 'session.tree'] as con
 const CONFIG_KEYS = ['project.trustInfo', 'project.config', 'roles.list', 'agents.resolve', 'memory.config'] as const;
 
 /**
- * Xong khi danh sách project đã mới, phần còn lại đọc lại sau: `agents.resolve` có thể phải mở tiến trình của agent để đọc danh sách model,
- * mất hàng chục giây ở máy chậm (T-05-63).
+/**
+ * Lệnh thêm hay tin cậy project xong khi danh sách project đã mới, phần còn lại đọc lại sau: `agents.resolve` có thể phải mở tiến trình của agent
+ * để đọc danh sách model, mất hàng chục giây ở máy chậm (T-05-63).
  */
 const LIST_ONLY: ReadonlySet<CommandName> = new Set(['project.register', 'project.trust']);
+type ConfigKey = (typeof PROJECT_KEYS | typeof CONFIG_KEYS)[number];
+/** Lần chỉ đọc cấu hình (fetch, "Đọc lại") không đổi danh sách model của hãng, nên không bắt nút chờ `agents.resolve`, có khi tới 15 giây (T-12-70). */
+const configOnly = (key: ConfigKey) => key !== 'agents.resolve';
+const waitsFor = (name: CommandName) => (key: ConfigKey) => (LIST_ONLY.has(name) ? key === 'projects.list' : name !== 'project.fetch' || configOnly(key));
+
+/**
+ * Đọc lại mọi chỗ dùng cấu hình project, xong khi các mục `waits` đã mới; mục không chờ vẫn được đọc lại. Màn đã mở vẫn gắn, nên một phiên
+ * chat mở trước đó cũng làm `agents.resolve` đang hoạt động.
+ */
+function useRefreshConfig(waits: (key: ConfigKey) => boolean): () => Promise<unknown> {
+  const qc = useQueryClient();
+  return () =>
+    Promise.all([...PROJECT_KEYS, ...CONFIG_KEYS].map((k) => {
+      const done = qc.invalidateQueries({ queryKey: [k] });
+      return waits(k) ? done : undefined;
+    }));
+}
 
 /**
  * Command làm thay đổi project → làm mới dữ liệu badge và màn tin cậy đang mở (commit cấu hình có thể đã đổi).
@@ -49,14 +68,7 @@ const LIST_ONLY: ReadonlySet<CommandName> = new Set(['project.register', 'projec
 export function useProjectCommand<N extends Extract<CommandName, `project.${string}`>>(name: N) {
   const engine = useEngine();
   const qc = useQueryClient();
-  // Lệnh ở `LIST_ONLY` chỉ chờ danh sách project. `project.fetch` không đổi danh sách model của hãng, nên không bắt nút "Fetch lại" chờ
-  // `agents.resolve`, có khi tới 15 giây (T-12-70). Phần không chờ vẫn đọc lại.
-  const waits = (key: string) => (LIST_ONLY.has(name) ? key === 'projects.list' : name !== 'project.fetch' || key !== 'agents.resolve');
-  const refresh = () =>
-    Promise.all([...PROJECT_KEYS, ...CONFIG_KEYS].map((k) => {
-      const done = qc.invalidateQueries({ queryKey: [k] });
-      return waits(k) ? done : undefined;
-    }));
+  const refresh = useRefreshConfig(waitsFor(name));
   return useMutation({
     mutationFn: (input: ApiInput<N>) => engine.call(name, input),
     onSuccess: async () => {
@@ -68,6 +80,29 @@ export function useProjectCommand<N extends Extract<CommandName, `project.${stri
       else if (name === 'project.update') await qc.invalidateQueries({ queryKey: ['project.config'] });
     },
   });
+}
+
+/**
+ * Cấu hình của project không có remote (T-12-63): không có lần fetch nào để đọc lại, nên đọc branch base trên máy, chỉ dùng git cục bộ.
+ * `project.trustInfo` tính và ghi lại trạng thái tin cậy (R2b). Mở Tổng quan hay quay lại màn này thì tự đọc, thấy lệnh đổi mới làm mới
+ * các chỗ khác; `mutate` = người dùng bấm "Đọc lại".
+ */
+export function useLocalConfig({ id: projectId, trust }: Project) {
+  const engine = useEngine();
+  const refresh = useRefreshConfig(configOnly);
+  const read = () => engine.call('project.trustInfo', { projectId });
+  const opened = useQuery({
+    queryKey: ['project.localConfig', { projectId }],
+    queryFn: async () => {
+      const { state } = await read();
+      if (state !== trust.state) await refresh();
+      return state;
+    },
+    staleTime: 0,
+    gcTime: 0,
+  });
+  useScreenReturn(() => void opened.refetch());
+  return useMutation({ mutationFn: read, onSuccess: refresh });
 }
 
 /** Đọc lại danh sách project và cây session khi biết bản đang có đã cũ (badge). */
