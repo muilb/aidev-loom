@@ -151,6 +151,8 @@ it('R39: đang gõ hoặc tên file sai thì chưa tạo PR được; gõ xong t
   const name = screen.getByLabelText('Tên file');
   await t.user.clear(name);
   await t.user.type(name, 'Có Dấu');
+  // Chờ quá lúc dựng lại: bản xem trước đã mới nhất mà ô vẫn sai thì vẫn chưa cho.
+  await waitFor(() => expect(screen.queryByText('Đang dựng bản xem trước…')).toBeNull());
   expect(button('Tạo PR').disabled).toBe(true);
   await t.user.clear(name);
   await t.user.type(name, 'ten-moi');

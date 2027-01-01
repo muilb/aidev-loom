@@ -8,7 +8,7 @@ import { useDebounced } from '../../../components/useDebounced.ts';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 
 /** Chờ ngừng gõ ở các ô sửa rồi mới dựng lại. */
-export const PREVIEW_DEBOUNCE_MS = 400;
+const PREVIEW_DEBOUNCE_MS = 400;
 
 /** `lessons` rỗng = không có gì để dựng. `stamp` đổi thì dựng lại dù danh sách y nguyên. */
 function useBuilt(projectId: string, lessons: readonly MemoryLesson[], stamp: string) {
