@@ -2,7 +2,7 @@
 // - LOC từng package (không tính test) ≤ trần trong `PACKAGE_LOC_BUDGETS` (quy tắc ADR-013 §4, bảng trần ADR-014 §4:
 //   lõi `kernel` 8 000, `guard` 1 200 và `event-log` 800 theo ADR-038, `service-memory` 3 000 theo ADR-016, `service-memory-retrieval` 2 400 theo ADR-018,
 //   `service-board` 1 600 và `service-board-claims` 600 theo ADR-026, `service-station-link` 1 000 theo ADR-023, `service-board-take` 500 theo ADR-024, `service-board-plan` 500 theo ADR-031, `service-board-drafts` 400 theo ADR-033, `service-pr-feedback` 600 và `service-pr-fix` 400 theo ADR-030, `service-review` 400 và `service-findings` 800 theo ADR-027, `service-views` 1 000 và `service-session-views` 800 theo ADR-035, `station-board` 1 200 và `apps/station` 1 600 theo ADR-025). Thư mục dưới `packages/services/` chưa có trần → fail; đạt 90 % trần → cảnh báo (không fail).
-// - Bundle renderer (JS + CSS trong `apps/ui/dist`) ≤ 2,5 MiB, trong đó phần nạp lúc mở app ≤ 1,5 MiB (01 §3.2, ADR-039). Khi `apps/ui` có `vite.config.ts`,
+// - Bundle renderer (JS + CSS trong `apps/ui/dist`): một trần cho code, một trần cho chữ của từng ngôn ngữ (ADR-048); phần nạp lúc mở app ≤ 1,5 MiB (01 §3.2, ADR-039). Khi `apps/ui` có `vite.config.ts`,
 //   cổng tự chạy `vite build` trước khi đo (T-16-03) để CI luôn đo bản mới; `--no-build` đo bản đã có.
 //   Phần được phép nạp sau khai ở `lib/opening-size.ts` (T-05-64).
 // Giới hạn từng file / hàm / step / component do ESLint `max-lines` ép.
@@ -12,7 +12,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { IGNORED_DIRS, countLines, isTestFile, walk } from './lib/files.ts';
-import { MANIFEST, type OpeningSize, openingSize } from './lib/opening-size.ts';
+import { MANIFEST, type OpeningSize, openingSize, textSizes } from './lib/opening-size.ts';
 
 export const UI_DIR = 'apps/ui';
 
@@ -95,8 +95,13 @@ export const PACKAGE_LOC_BUDGETS: Readonly<Record<string, number>> = {
 export const SERVICES_DIR = 'packages/services';
 /** Đạt tỉ lệ này của trần → cảnh báo để phiên điều phối đưa vào plan kế tiếp (ADR-013 §4; lõi: 7 200, ADR-038). */
 export const LOC_WARN_PERCENT = 90;
-/** Tổng JS + CSS (ADR-039). Không nâng khi chưa có ADR. */
-export const RENDERER_BUNDLE_BUDGET = 2.5 * 1024 * 1024;
+/** JS + CSS trừ chữ dịch (ADR-048). Cây khoá của chữ dùng chung cho mọi ngôn ngữ nên tính ở đây. Không nâng khi chưa có ADR. */
+export const RENDERER_CODE_BUDGET = 2176 * 1024;
+/** Chữ dịch của từng ngôn ngữ (ADR-048). Ngôn ngữ mới phải có dòng ở đây, quên thì cổng đỏ. Không nâng khi chưa có ADR. */
+export const RENDERER_TEXT_BUDGETS: Readonly<Record<string, number>> = {
+  vi: 184 * 1024,
+  ja: 240 * 1024,
+};
 /** Phần người dùng phải chờ lúc mở app (ADR-039). Không nâng khi chưa có ADR. */
 export const RENDERER_OPENING_BUDGET = 1.5 * 1024 * 1024;
 const CODE = /\.(ts|tsx)$/;
@@ -113,6 +118,8 @@ export interface SizeReport {
   largestFile: { file: string; lines: number } | null;
   adrCount: number;
   rendererBundleBytes: number | null;
+  /** Chữ của từng ngôn ngữ, nằm trong `rendererBundleBytes`. */
+  rendererTextBytes: Record<string, number>;
   /** Phần nạp lúc mở app; `null` khi chưa build hoặc bản build không kèm manifest. */
   rendererOpening: OpeningSize | null;
   /** Đo hỏng và `errors` đã nêu lý do, nên không phải thiếu manifest. */
@@ -151,6 +158,29 @@ function checkBudgets(root: string, locOf: Map<string, number>, errors: string[]
   return packages;
 }
 
+/** `undefined` = ngôn ngữ chưa khai trần. */
+function textBudget(lang: string): number | undefined {
+  return Object.hasOwn(RENDERER_TEXT_BUDGETS, lang) ? RENDERER_TEXT_BUDGETS[lang] : undefined;
+}
+
+/** Code và chữ của từng ngôn ngữ, mỗi phần một trần (ADR-048). Ngôn ngữ chưa khai trần, hoặc khai mà bản build không có, đều là lỗi. */
+function bundleErrors(total: number, texts: Record<string, number>): string[] {
+  const code = codeBytes(total, texts);
+  const errors = code > RENDERER_CODE_BUDGET ? [`Code giao diện ${code} B > ${RENDERER_CODE_BUDGET} B (không tính chữ dịch; ADR-048)`] : [];
+  for (const [lang, bytes] of Object.entries(texts)) {
+    const budget = textBudget(lang);
+    if (budget === undefined) errors.push(`Chữ dịch "${lang}" (${bytes} B) chưa có trần trong RENDERER_TEXT_BUDGETS (ADR-048 — thêm trần trong cùng PR thêm ngôn ngữ)`);
+    else if (bytes > budget) errors.push(`Chữ dịch "${lang}" ${bytes} B > ${budget} B (ADR-048)`);
+  }
+  if (Object.keys(texts).length === 0) return errors;
+  const gone = Object.keys(RENDERER_TEXT_BUDGETS).filter((lang) => !Object.hasOwn(texts, lang));
+  return [...errors, ...gone.map((lang) => `RENDERER_TEXT_BUDGETS có "${lang}" nhưng bản build không có chữ của ngôn ngữ này (ADR-048)`)];
+}
+
+export function codeBytes(total: number, texts: Record<string, number>): number {
+  return Object.values(texts).reduce((left, bytes) => left - bytes, total);
+}
+
 export function measure(root: string): SizeReport {
   const errors: string[] = [];
   const warnings: string[] = [];
@@ -168,6 +198,7 @@ export function measure(root: string): SizeReport {
   const adrCount = walk(root, 'docs/adr').filter((f) => /\/ADR-\d{3}[^/]*\.md$/.test(f)).length;
 
   let rendererBundleBytes: number | null = null;
+  let rendererTextBytes: Record<string, number> = {};
   let rendererOpening: OpeningSize | null = null;
   let openingFailed = false;
   const dist = path.join(root, UI_DIR, 'dist');
@@ -176,6 +207,7 @@ export function measure(root: string): SizeReport {
       .filter((f) => /\.(js|css)$/.test(f))
       .reduce((s, f) => s + fs.statSync(path.join(root, f)).size, 0);
     try {
+      rendererTextBytes = textSizes(dist);
       rendererOpening = openingSize(dist);
     } catch (e) {
       openingFailed = true;
@@ -184,11 +216,9 @@ export function measure(root: string): SizeReport {
     if (rendererOpening && rendererOpening.bytes > RENDERER_OPENING_BUDGET) {
       errors.push(`Nạp lúc mở app ${rendererOpening.bytes} B > ${RENDERER_OPENING_BUDGET} B (nặng nhất: ${rendererOpening.screen}; ADR-039 — phần nào nạp sau được thì đưa vào import động)`);
     }
-    if (rendererBundleBytes > RENDERER_BUNDLE_BUDGET) {
-      errors.push(`Bundle renderer ${rendererBundleBytes} B > ${RENDERER_BUNDLE_BUDGET} B`);
-    }
+    errors.push(...bundleErrors(rendererBundleBytes, rendererTextBytes));
   }
-  return { packages, largestFile, adrCount, rendererBundleBytes, rendererOpening, openingFailed, errors, warnings };
+  return { packages, largestFile, adrCount, rendererBundleBytes, rendererTextBytes, rendererOpening, openingFailed, errors, warnings };
 }
 
 /** Renderer dùng Vite? (có `apps/ui/vite.config.ts`) */
@@ -215,6 +245,19 @@ export function unmeasured(r: Pick<SizeReport, 'rendererBundleBytes' | 'renderer
   return r.rendererOpening === null && !r.openingFailed ? [`Không đo được phần nạp lúc mở app: bản build thiếu ${MANIFEST}, chạy \`vite build --manifest\` (ADR-039)`] : [];
 }
 
+/** Mỗi phần: đang dùng, trần, còn trống. */
+function bundleLines({ rendererBundleBytes: total, rendererTextBytes: texts, rendererOpening: opening }: SizeReport): string[] {
+  if (total === null) return ['  Bundle renderer: chưa build'];
+  const line = (name: string, bytes: number, budget: number | undefined): string =>
+    `    ${name}: ${bytes} B / ${budget === undefined ? 'chưa có trần' : `${budget} B (còn ${budget - bytes} B)`}`;
+  return [
+    `  Bundle renderer: ${total} B`,
+    line('code', codeBytes(total, texts), RENDERER_CODE_BUDGET),
+    ...Object.entries(texts).map(([lang, bytes]) => line(`chữ ${lang}`, bytes, textBudget(lang))),
+    ...(opening ? [`${line('nạp lúc mở app', opening.bytes, RENDERER_OPENING_BUDGET)}, nặng nhất: ${opening.screen}`] : []),
+  ];
+}
+
 function main(): void {
   const root = process.cwd();
   const build = hasRendererBuild(root) && !process.argv.includes('--no-build');
@@ -233,8 +276,7 @@ function main(): void {
   for (const p of r.packages) console.log(`    ${p.pkg}: ${p.loc === null ? 'chưa có' : p.loc} / ${p.budget}`);
   console.log(`  File lớn nhất: ${r.largestFile ? `${r.largestFile.file} (${r.largestFile.lines} dòng)` : '—'}`);
   console.log(`  Số ADR: ${r.adrCount}`);
-  console.log(`  Bundle renderer: ${r.rendererBundleBytes === null ? 'chưa build' : `${r.rendererBundleBytes} B`}`);
-  if (r.rendererOpening) console.log(`    nạp lúc mở app: ${r.rendererOpening.bytes} B (nặng nhất: ${r.rendererOpening.screen})`);
+  for (const line of bundleLines(r)) console.log(line);
   for (const w of r.warnings) console.warn(`⚠ ${w}`);
   if (r.errors.length) {
     for (const e of r.errors) console.error(`✘ ${e}`);

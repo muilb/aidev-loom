@@ -62,7 +62,7 @@ Mỗi task một PR. T-15-31 (#1251) và T-15-34 (#1258) đã vào `int`. Thứ 
 - Không thư viện nào vào gói hai lần, không file nào nằm ở hai gói. Phần lớn nhất là chữ: tiếng Nhật 229 KB, tiếng Việt 174 KB.
 - Làm gọn chữ lúc đóng gói thì bớt được 135 tới 228 KB. Duet chọn **chưa làm**, vì người dùng không được gì: lúc mở app vẫn phải dựng lại chữ, mà chữ trong bản đóng gói thì khó tìm hơn.
 - Bỏ câu lỗi tiếng Anh có sẵn của `zod` bớt 3 KB. **Không làm**: câu lỗi đó có thể hiện ở màn soạn workflow.
-- Khi gần chạm trần, Duet hỏi Owner chọn một: đếm riêng phần chữ dịch, hay nâng trần.
+- Khi gần chạm trần, Duet hỏi Owner chọn một: đếm riêng phần chữ dịch, hay nâng trần. Bản soạn sẵn cho cách đếm riêng: T-16-78 (#1310), chờ Owner.
 
 ## 3. Chờ máy thật hoặc tài khoản thật
 

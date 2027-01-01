@@ -20,6 +20,7 @@ export const DEFERRED = [
   'src/screens/pr-review/PostButton.tsx', // nút đăng nhận xét, chỉ có ở session bắt đầu từ PR đã kết thúc
   'src/screens/pr-review/markdown.ts', // chỉ chạy khi bấm chép nhận xét
 ];
+/** Module chứa chữ của một ngôn ngữ (`splitLocales` trong `apps/ui/vite-bundle.ts`). */
 const TEXTS = /^aidev-strings-/;
 
 interface Chunk {
@@ -63,14 +64,26 @@ function filesOf(chunks: Manifest, keys: readonly string[]): Set<string> {
   return files;
 }
 
+function readManifest(dist: string): Manifest | null {
+  const file = path.join(dist, MANIFEST);
+  return fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, 'utf8')) as Manifest) : null;
+}
+
+const sizeIn = (dist: string) => (f: string): number => fs.statSync(path.join(dist, f)).size;
+
+/** Số byte chữ của từng ngôn ngữ trong bản build, ví dụ `{ vi: 179961, ja: 236624 }` (T-16-78). Không có manifest → rỗng, mọi byte tính là code. */
+export function textSizes(dist: string): Record<string, number> {
+  const size = sizeIn(dist);
+  return Object.fromEntries(Object.entries(readManifest(dist) ?? {}).flatMap(([key, chunk]) => (TEXTS.test(key) ? [[key.replace(TEXTS, ''), size(chunk.file)]] : [])));
+}
+
 /** `null` = bản build không có manifest (chạy `vite build` thường). */
 export function openingSize(dist: string): OpeningSize | null {
-  const file = path.join(dist, MANIFEST);
-  if (!fs.existsSync(file)) return null;
-  const chunks = JSON.parse(fs.readFileSync(file, 'utf8')) as Manifest;
+  const chunks = readManifest(dist);
+  if (!chunks) return null;
   checkLists(chunks);
-  const size = (f: string): number => fs.statSync(path.join(dist, f)).size;
-  const texts = Object.entries(chunks).flatMap(([key, chunk]) => (TEXTS.test(key) ? [size(chunk.file)] : []));
+  const size = sizeIn(dist);
+  const texts = Object.values(textSizes(dist));
   const sizes = SCREENS.map((screen) => ({ screen, bytes: [...filesOf(chunks, [SHELL, screen])].reduce((sum, f) => sum + size(f), Math.max(...texts)) }));
   return sizes.reduce((a, b) => (b.bytes > a.bytes ? b : a));
 }

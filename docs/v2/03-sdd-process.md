@@ -12,6 +12,7 @@
 > **Sửa đổi 2026-12-29 (3):** §5.1, §11.2 thêm `station-board` cạnh `apps/station` theo ADR-025. Sửa đổi có hiệu lực khi Owner merge PR này.
 > **Sửa đổi 2026-12-29 (4):** §2 (INV-22 … INV-24 áp dụng cho Phase 3; cổng truy vết theo tính năng; danh sách tiêu chí thử tay; T-17-45). Cổng theo phase của CI vẫn ở Phase 2. Sửa đổi có hiệu lực khi Owner merge PR này.
 > **Sửa đổi 2027-01-01:** §11.7 (PR chỉ thêm trường không bắt buộc ở `packages/contracts` vào thẳng nhánh sóng), Owner đồng ý 2027-01-01 (báo qua #748). Sửa đổi có hiệu lực khi PR này vào nhánh sóng.
+> **Sửa đổi 2027-01-01 (2):** §5 (trần bundle renderer tách code và chữ dịch theo ADR-048). Đề nghị, **Owner chưa chọn**; có hiệu lực khi Owner merge PR này.
 > Mục tiêu: mọi dòng code truy được về một tiêu chí chấp nhận (AC) đã được duyệt; kiến trúc không mục nát dần như PoC.
 > Phạm vi: quy trình **xây dựng chính aidev v2** (repo aidev). Không phải hành vi của sản phẩm: bước `approval` trong workflow của aidev vẫn chỉ do người quyết (02 INV-10, INV-15).
 
@@ -112,7 +113,7 @@ Quy tắc ADR (bài học 188 quyết định cộng dồn của PoC):
 | Unit + contract + kịch bản | Vitest | 100 % pass, coverage `kernel` ≥ 85 % dòng, `guard` và `event-log` ≥ 85 % dòng mỗi gói (ADR-038) và các package `packages/services/*` (tính gộp) ≥ 85 % dòng |
 | E2E | Playwright `_electron` trên bản đóng gói `--dir` (fuse inspect bật) + smoke test bản phát hành (ADR-008) | Pass trên Windows (runner `windows-latest`) |
 | Truy vết | `trace-check` | AC `approved` đều có test, hoặc biên bản thử tay (§2) |
-| Kích thước | script | LOC từng package ≤ ngân sách (01 §3.2, ADR-013); bundle renderer ≤ 2,5 MiB, phần nạp lúc mở app ≤ 1,5 MiB (ADR-039) |
+| Kích thước | script | LOC từng package ≤ ngân sách (01 §3.2, ADR-013); bundle renderer: code và chữ của từng ngôn ngữ ≤ trần ở 01 §3.2 (ADR-048), phần nạp lúc mở app ≤ 1,5 MiB (ADR-039) |
 | Bảo mật | `pnpm audit --prod` (mức high), quét secret | 0 |
 | Mức rủi ro | `scripts/risk-level` (§11.2) | Gắn nhãn `risk:0/1/2` cho PR; PR mức 2 không merge được khi thiếu duyệt của Owner (branch protection + CODEOWNERS) |
 
