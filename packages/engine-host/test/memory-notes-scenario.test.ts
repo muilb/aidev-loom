@@ -15,6 +15,7 @@ const ITEM = {
 const tuViet = { id: 'tu-viet', uses: 'agent', with: { role: 'planner', profile: 'read-only', prompt: 'x', output_schema: { type: 'object', properties: { notes: { type: 'array', items: ITEM } }, required: ['notes'], additionalProperties: false } } };
 const THE = '01ARZ3NDEKTSV4RRFFQ69G5FAV';
 const FROM_PR = (sha: string) => ({ prUrl: PR_URL, number: 8, headSha: sha, targetBranch: 'main', fork: false, configSha: sha });
+const TAT_O_PROJECT = { '.aidev/memory.yaml': JSON.stringify({ schema: 'aidev/memory@1', consolidate: 'off' }) };
 const OPTS = { timeout: 90_000 };
 
 type Say = (t: Turn) => object[] | AgentErrorCode | undefined;
@@ -73,6 +74,7 @@ describe('lưu ghi nhớ của bước (R34, R36)', () => {
     expect(s.x.states('ghi-nho')).toEqual(['1:passed', '2:passed']);
     expect((await s.list()).map((n) => n.content.title)).toEqual(['lần 1 a', 'lần 1 b']);
     expect(s.errors.join()).toContain('bảng hỏng');
+    expect(await notesOf(s, s.x.id)).toEqual({ 'ghi-nho': { off: 'save_failed' } });
     await s.call('command', 'approval.decide', { approvalId: s.x.pending()?.id, decision: 'approve' });
     expect(await s.x.settled(), s.errors.join('; ')).toBe('succeeded');
     expect(s.turnsOf('sau')).toHaveLength(1);
@@ -104,14 +106,14 @@ describe('lưu ghi nhớ của bước (R34, R36)', () => {
 
   it.each([
     ['team', { '.aidev/project.yaml': JSON.stringify({ schema: 'aidev/project@1', restrict: { memory_proposals: 'deny' } }) }],
-    ['project', { '.aidev/memory.yaml': JSON.stringify({ schema: 'aidev/memory@1', consolidate: 'off' }) }],
-  ])('AC-15-24: tắt theo %s: bước `notes: true` là `skipped`, không có lượt AI nào; khuôn tự viết vẫn chạy nhưng không lưu; thất bại cũng không ghi', OPTS, async (reason, files) => {
+    ['project', TAT_O_PROJECT],
+  ])('AC-15-24: tắt theo %s: bước `notes: true` là `skipped`, không có lượt AI nào; khuôn tự viết vẫn chạy, không lưu và có lý do; thất bại cũng không ghi', OPTS, async (reason, files) => {
     const s = await run([agentStep(), commitStep(), tuViet, ghi(), { ...agentStep('hong') }], (t) => (t.step === 'hong' ? 'auth' : t.step === 'code' ? undefined : [NOTE('x', { source: '' })]), { files: () => files });
     expect(await s.x.settled(), s.errors.join('; ')).toMatch(/^failed/);
     expect(s.x.states('ghi-nho')).toEqual(['1:skipped']);
     expect([s.turnsOf('tu-viet').length, s.turnsOf('ghi-nho').length]).toEqual([1, 0]);
-    expect(s.x.events('memory_consolidate_skipped')).toEqual([expect.objectContaining({ reason })]);
-    expect(await notesOf(s, s.x.id)).toEqual({ 'ghi-nho': { off: reason } });
+    expect(s.x.events('memory_consolidate_skipped')).toEqual([expect.objectContaining({ reason }), expect.objectContaining({ reason })]);
+    expect(await notesOf(s, s.x.id)).toEqual({ 'tu-viet': { off: reason }, 'ghi-nho': { off: reason } });
     expect(await s.list()).toEqual([]);
   });
 
@@ -134,6 +136,13 @@ describe('lưu ghi nhớ của bước (R34, R36)', () => {
     expect(await s.x.settled(), s.errors.join('; ')).toBe('succeeded');
     expect((await s.list()).map((n) => n.source.cardId)).toEqual(kind === 'thẻ' ? [THE] : []);
     expect([s.turnsOf('ghi-nho').length, s.x.events('memory_consolidate_skipped').map((e) => e.reason)]).toEqual(kind === 'thẻ' ? [1, []] : [0, ['from_pr']]);
+  });
+
+  it('AC-15-24: ghi nhớ đang tắt mà khuôn tự viết trả danh sách rỗng: không có gì bị mất nên không nói gì', OPTS, async () => {
+    const s = await run([agentStep(), commitStep(), tuViet], (t) => (t.step === 'tu-viet' ? [] : undefined), { files: () => TAT_O_PROJECT });
+    expect(await s.x.settled(), s.errors.join('; ')).toBe('succeeded');
+    expect([s.turnsOf('tu-viet').length, s.x.events('memory_consolidate_skipped').length]).toEqual([1, 0]);
+    expect(await notesOf(s, s.x.id)).toEqual({});
   });
 
   it('còn dưới 5 % budget: bước ghi nhớ bị bỏ qua, session vẫn xong (R36)', OPTS, async () => {

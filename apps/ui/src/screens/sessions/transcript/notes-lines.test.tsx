@@ -18,6 +18,8 @@ const STEPS: StepView[] = [
   fakeStep('hoc', { run: 2, state: 'passed', attempts: 1, notes: { saved: 1, extra: 2 } }),
   fakeStep('ghi-nho', { run: 3, state: 'skipped', attempts: 1, notes: { off: 'team' } }),
   fakeStep('hoc-lai', { run: 4, state: 'skipped', attempts: 2, notes: { off: 'budget' } }),
+  fakeStep('tu-viet', { run: 5, state: 'passed', attempts: 2, notes: { off: 'project' } }),
+  fakeStep('hong', { run: 6, state: 'passed', attempts: 1, notes: { off: 'save_failed' } }),
 ];
 
 function show(lng: 'vi' | 'ja' = 'vi', stepRunId?: string) {
@@ -40,6 +42,15 @@ describe('dòng ghi nhớ tạm ở tab Hội thoại', () => {
     cleanup();
     show('ja');
     expect(await screen.findByText('ステップ hoc-lai は再実行時にスキップされ、一時メモは追加で保存されません：セッションの予算が残りわずかです。')).toBeTruthy();
+  });
+
+  it('bước chạy xong mà ghi nhớ không được lưu → nói có trả mà không lưu, không nói bước bị bỏ qua', async () => {
+    show();
+    expect(await screen.findByText('Bước tu-viet có trả ghi nhớ tạm nhưng app không lưu: project đã tắt ghi nhớ tạm.')).toBeTruthy();
+    expect(screen.getByText('Bước hong có trả ghi nhớ tạm nhưng app không lưu: app gặp lỗi lúc lưu, kết quả của bước không bị ảnh hưởng.')).toBeTruthy();
+    cleanup();
+    show('ja');
+    expect(await screen.findByText('ステップ tu-viet は一時メモを返しましたが、保存されませんでした：プロジェクトで一時メモがオフになっています。')).toBeTruthy();
   });
 
   it('lọc theo bước → chỉ dòng của bước đó; tiếng Nhật', async () => {
