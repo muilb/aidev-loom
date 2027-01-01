@@ -1,6 +1,6 @@
 // "Ghi nhớ" của một sprint (F17 R51, R52; T-17-101): xem, thêm, sửa, "Muốn giữ". Chọn bài học là việc lúc đóng sprint (T-17-102).
 import { STATION_NOTE_LIMITS, type BoardSnapshot, type Sprint } from '@aidev/contracts';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { PickNote } from '../../../components/notes/lesson-pick.ts';
 import { NoteDetail } from '../../../components/notes/NoteDetail.tsx';
@@ -59,10 +59,12 @@ export function NotesView({ projectId, board, sprint, me, readOnly, q, onClose }
   });
   const draft = editing.drafts[adding];
   const [openId, setOpenId] = useState<string | null>(draft ? adding : null);
-  const onStation = q.data?.sprint?.notes ?? [];
-  const rows = toRows(onStation, board, projectId, t('log.formerMember'));
+  const onStation = q.data?.sprint?.notes;
+  const gone = t('log.formerMember');
+  const rows = useMemo(() => toRows(onStation ?? [], board, projectId, gone), [onStation, board, projectId, gone]);
   const item = rows.find((r) => r.note.id === openId);
   const canWrite = !readOnly && q.data?.sprint != null;
+  const offline = readOnly ? t('form.offline') : undefined;
   return (
     <section className="bd-notes" aria-labelledby="bd-notes-title">
       <div className="bd-notes-head">
@@ -78,16 +80,16 @@ export function NotesView({ projectId, board, sprint, me, readOnly, q, onClose }
         {openId === adding && draft ? (
           <article className="nt-detail" aria-label={t('notes.add')}>
             <h2>{t('notes.add')}</h2>
-            <NoteForm note={blankNote(projectId, adding)} edit={draft} editing={editing} />
+            <NoteForm note={blankNote(projectId, adding)} edit={draft} editing={{ ...editing, locked: offline }} />
           </article>
         ) : item ? (
           <div className="bd-note-detail">
             <NoteDetail
               item={item}
-              editing={canWrite && item.note.state === 'open' ? editing : undefined}
-              actions={<Want item={{ ...item, wantedIds: onStation.find((n) => n.id === openId)?.wantedBy ?? [] }} me={me} disabled={!canWrite || item.note.state !== 'open'} onWant={(w) => want(item.note.id, w)} />}
+              editing={{ ...editing, locked: item.note.state === 'open' ? offline : t('notes.decided') }}
+              actions={<Want item={{ ...item, wantedIds: onStation?.find((n) => n.id === openId)?.wantedBy ?? [] }} me={me} disabled={!canWrite || item.note.state !== 'open'} onWant={(w) => want(item.note.id, w)} />}
             />
-            {error !== null && <p className="sh-error-line" role="alert">{t('notes.failed', { code: error })}</p>}
+            {error?.noteId === openId && <p className="sh-error-line" role="alert">{t('notes.failed', { code: error?.code })}</p>}
             <NoteHistory key={item.note.id} projectId={projectId} noteId={item.note.id} members={board.members} />
           </div>
         ) : rows.length > 0 && <p className="sh-hint">{t('notes.pick')}</p>}

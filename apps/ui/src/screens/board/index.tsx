@@ -67,23 +67,29 @@ function BoardView({ projectId, data: { board, local }, connected }: { projectId
   const me = useSettings().data?.board?.joined?.memberId ?? null;
   const [filter, setFilter] = useBoardFilter(board);
   const { page, open: openPage, close: closePage, buttons } = useBoardPage();
-  const sprint = notesSprint(board, filter.sprintId);
+  // Đang ở màn Ghi nhớ thì giữ đúng sprint lúc mở: bộ lọc tự sang sprint khác khi sprint đóng hay mở.
+  const [notesOf, setNotesOf] = useState<string | null>(null);
+  const sprint = (page === 'notes' ? board.sprints.find((s) => s.id === notesOf) : undefined) ?? notesSprint(board, filter.sprintId);
   const notes = useSprintNotes(projectId, sprint?.id, connected);
   const noteCount = notes.data?.sprint?.notes.filter((n) => n.state === 'open').length;
   useScreenTarget('plan', projectId, () => openPage('plan'));
   const { target } = useShell();
   const wanted = target?.kind === 'card' ? target.id : '';
   useScreenTarget('card', wanted, () => (closePage(), open(wanted)));
+  const pickFilter = (next: BoardFilter) => {
+    setFilter(next);
+    if (next.sprintId !== filter.sprintId) setNotesOf(next.sprintId);
+  };
   return (
     <>
-      <BoardSidebar board={{ sprints: board.sprints, filter, onChange: setFilter, sprintButton: <SprintButton projectId={projectId} board={board} readOnly={!connected} /> }} />
+      <BoardSidebar board={{ sprints: board.sprints, filter, onChange: pickFilter, sprintButton: <SprintButton projectId={projectId} board={board} readOnly={!connected} /> }} />
       {head && page === null && createPortal(
         <div className="bd-actions">
           <button ref={buttons.plan} type="button" className="sh-btn" onClick={() => openPage('plan')}>
             {t('plan.open')}
           </button>
           {sprint && (
-            <button ref={buttons.notes} type="button" className="sh-btn" onClick={() => openPage('notes')}>
+            <button ref={buttons.notes} type="button" className="sh-btn" onClick={() => (setNotesOf(sprint.id), openPage('notes'))}>
               {noteCount === undefined ? t('notes.open') : t('notes.openCount', { count: noteCount })}
             </button>
           )}

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 // "Ghi nhớ (n)" của sprint (F17 R50–R52, AC-17-67; T-17-101), trong app thật với engine giả. Người dùng máy này là An.
+import type { BoardSnapshot } from '@aidev/contracts';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { FAKE_MEMBERS, fakeId } from '../src/screens/board/fake-data.ts';
@@ -141,6 +142,97 @@ it('R50: trạm cũ thì nói cần cập nhật và không thêm được; spri
   expect(screen.getByText(/không nhận 4 ghi nhớ/)).toBeTruthy();
   expect(screen.getByText(/sau 30 ngày/)).toBeTruthy();
   expect(screen.getByText('Đến muộn')).toBeTruthy();
+});
+
+/** Người khác đóng Sprint 3 ở máy của họ; `next`: mở luôn sprint sau. */
+async function closeElsewhere({ engine, fake }: Awaited<ReturnType<typeof openNotes>>, next: { name: string; goal: string; startsOn: string; endsOn: string } | null) {
+  const { board } = (await engine.call('board.get', { projectId: WEB })) as { board: BoardSnapshot };
+  const left = board.cards.filter((c) => c.card.sprintId === fakeId('S', 3) && !['done', 'cancelled'].includes(c.card.state)).map((c) => c.card);
+  const stay = (state: string) => state !== 'doing' && state !== 'review';
+  // Thẻ đang làm phải sang sprint sau; không mở sprint sau thì cho chúng xong trước.
+  for (const c of next ? [] : left.filter((c) => !stay(c.state))) fake.editElsewhere(WEB, c.id, { state: 'done' });
+  await act(async () => {
+    await engine.call('board.sprint.close', { projectId: WEB, sprintId: fakeId('S', 3), next, toBacklog: left.filter((c) => stay(c.state)).map((c) => c.id), toNext: next ? left.filter((c) => !stay(c.state)).map((c) => c.id) : [] });
+  });
+}
+
+it.each([[null], [{ name: 'Sprint 4', goal: '', startsOn: '2027-01-04', endsOn: '2027-01-15' }]])('R51: người khác đóng sprint lúc đang gõ (sprint sau: %o) → màn vẫn ở sprint đó, chữ còn, quay lại được', async (next) => {
+  const r = await openNotes();
+  await r.user.click(button(/Sửa ở server trước/));
+  await r.user.click(button('Sửa'));
+  await r.user.type(field('Vì sao'), ' của tôi');
+  await closeElsewhere(r, next);
+  expect(screen.getByRole('heading', { name: 'Ghi nhớ của Sprint 3' })).toBeTruthy();
+  expect(field('Vì sao').value).toBe('Vì của tôi');
+  await r.user.click(button('Lưu'));
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Lưu' })).toBeNull());
+  await r.user.click(button('Quay lại bảng'));
+  await waitFor(() => expect(document.activeElement).toBe(button(next ? /^Ghi nhớ/ : 'Lập sprint')));
+});
+
+it('đang ở màn Ghi nhớ mà chọn sprint khác ở cột trái → sang sprint đó; chữ đang thêm của mỗi sprint để riêng', async () => {
+  const { user } = await openNotes();
+  await user.click(button('Thêm ghi nhớ'));
+  await user.type(field('Tiêu đề'), 'Của sprint 3');
+  await user.click(button('Sprint 2'));
+  expect(await screen.findByRole('heading', { name: 'Ghi nhớ của Sprint 2' })).toBeTruthy();
+  expect(screen.queryByRole('textbox', { name: 'Tiêu đề' })).toBeNull();
+  await user.click(await waitFor(() => (expect(button('Thêm ghi nhớ').disabled).toBe(false), button('Thêm ghi nhớ'))));
+  expect(field('Tiêu đề').value).toBe('');
+  await user.click(button(/^Sprint 3/));
+  expect((await screen.findByRole<HTMLInputElement>('textbox', { name: 'Tiêu đề' })).value).toBe('Của sprint 3');
+});
+
+it.each([['Sửa', 'Vì sao'], ['Thêm ghi nhớ', 'Tiêu đề']])('mất nối lúc ô "%s" đang mở → ô và chữ còn, khoá Lưu, nói vì sao; nối lại thì lưu được', async (open, name) => {
+  const { user, fake } = await openNotes();
+  await user.click(button(/Sửa ở server trước/));
+  await user.click(button(open));
+  await user.type(field(name), ' của tôi');
+  act(() => fake.setStatus({ connection: 'offline' }));
+  await screen.findByText('Đang mất kết nối, chưa lưu được.');
+  expect([field(name).value.endsWith(' của tôi'), button('Lưu').disabled]).toEqual([true, true]);
+  act(() => fake.setStatus({ connection: 'online' }));
+  await waitFor(() => expect(button('Lưu').disabled).toBe(false));
+  expect(screen.queryByText('Đang mất kết nối, chưa lưu được.')).toBeNull();
+});
+
+it('R51: ghi nhớ đã chốt thì không sửa và không "Muốn giữ" được; vừa bị chốt lúc đang gõ thì chữ còn và nói lý do', async () => {
+  const { user, fake } = await openNotes({ notes: [one(), fakeStationNote(2, { state: 'chosen', decidedAt: 1, decidedBy: FAKE_MEMBERS.an })] });
+  await user.click(button(/Ghi nhớ 2/));
+  expect([screen.queryByRole('button', { name: 'Sửa' }), button('Muốn giữ').disabled]).toEqual([null, true]);
+  await user.click(button(/Sửa ở server trước/));
+  await user.click(button('Sửa'));
+  await user.type(field('Vì sao'), ' của tôi');
+  act(() => fake.decideNoteElsewhere(WEB, fakeId('T', 901)));
+  await screen.findByText(/vừa được chốt nên không lưu được/);
+  expect([field('Vì sao').value, button('Lưu').disabled]).toEqual(['Vì của tôi', true]);
+  await user.click(button('Huỷ'));
+  expect(screen.queryByRole('button', { name: 'Sửa' })).toBeNull();
+});
+
+it('lỗi "Muốn giữ" chỉ hiện ở đúng ghi nhớ gửi hỏng', async () => {
+  const { user, engine } = await openNotes({ notes: [one(), fakeStationNote(2)] });
+  engine.handle('board.note.want', () => { throw new Error('hỏng'); });
+  await user.click(button(/Sửa ở server trước/));
+  await user.click(button('Muốn giữ'));
+  await screen.findByText(/Chưa gửi được/);
+  await user.click(button(/Ghi nhớ 2/));
+  expect(screen.queryByText(/Chưa gửi được/)).toBeNull();
+});
+
+it.each([[true], [false]])('R52: tin báo đổi không tới thì sau khi lưu (nhận: %s) vẫn đọc lại trạm', async (ok) => {
+  const { user, engine } = await openNotes();
+  await user.click(button(/Sửa ở server trước/));
+  await user.click(button('Sửa'));
+  await user.type(field('Vì sao'), ' của tôi');
+  const next = one({ rev: 2, content: { title: 'Sửa ở server trước', why: 'Bản trên trạm' } });
+  engine.handle('board.note.save', () => {
+    engine.handle('board.notes', () => ({ sprint: { notes: [next], refused: 0, closedAt: null } }));
+    if (!ok) throw new Error('note_changed');
+    return { note: next };
+  });
+  await user.click(button('Lưu'));
+  await screen.findByText('Bản trên trạm');
 });
 
 it('mất nối: vẫn đọc được bản đã tải, không sửa và không thêm được', async () => {

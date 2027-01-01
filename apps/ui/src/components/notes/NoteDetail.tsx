@@ -133,7 +133,7 @@ function Detail({ item, merged = [], onUnmerge, targets = [], onMerge, pick, onR
           <Parts note={note} />
           <From item={item} />
           <div className="nt-actions">
-            {editing && <button ref={button} type="button" className="sh-btn" onClick={() => editing.onDraft(note.id, { rev: note.rev, content: null })}>{t('notes.edit')}</button>}
+            {editing && editing.locked === undefined && <button ref={button} type="button" className="sh-btn" onClick={() => editing.onDraft(note.id, { rev: note.rev, content: null })}>{t('notes.edit')}</button>}
             {onMerge && <Merge targets={targets} onMerge={onMerge} />}
             {actions}
           </div>
