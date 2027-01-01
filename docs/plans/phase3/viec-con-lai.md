@@ -1,14 +1,14 @@
 # Việc còn lại của Phase 3
 
-Rà ngày 2027-01-01, theo `int/p3-board` sau #1254. Nguồn là bảng việc của từng phần (`docs/v2/features/*/tasks.md`); việc nào xong thì sửa bảng đó trước, rồi bỏ dòng ở đây.
+Rà ngày 2027-01-01, theo `int/p3-board` sau #1255. Nguồn là bảng việc của từng phần (`docs/v2/features/*/tasks.md`); việc nào xong thì sửa bảng đó trước, rồi bỏ dòng ở đây.
 
-**Đang làm, có PR mở:** T-03-41 phần giao diện (#1256; phần engine #1241 đã vào), T-10-52 (#1248), T-15-31 (#1251), đặc tả T-02-17 (#1252). Ngoài ra T-03-43 tách gói `session-views` để còn chỗ cho việc sau (#1253).
+**Đang làm, có PR mở:** T-15-32 (#1257), T-15-33 (#1259). Vừa vào `int`: T-03-41 (#1241, #1256), T-03-43 (#1253), T-10-52 (#1248), T-15-31 (#1251), T-15-34 (#1258), đặc tả T-02-17 (#1252).
 
 **Owner đã chốt ngày 2027-01-01:**
 
 - **Ghi nhớ từ session: làm trong Phase 3, theo cách mới.** Trong sprint, session chỉ tạo ghi nhớ tạm. Khi đóng sprint, cả nhóm xem và bàn, người bấm đóng sprint chốt bài học. Thiếu bài học thành công hoặc thất bại thì app chỉ nhắc. Ghi nhớ của thẻ tự gửi lên trạm theo điều kiện ở F15 R37. Bước ghi nhớ bật sẵn trong workflow của app, tắt được. Đã chia 15 task (mục 1b). T-09-11 bỏ.
 - **T-02-17: đang chọn Chat thì không gửi chữ nào cho Jev** để gợi ý workflow.
-- **T-10-52: làm trong Phase 3**, chỉ cho lệnh tạo PR (#1248).
+- **T-10-52: làm trong Phase 3**, chỉ cho lệnh tạo PR. Đã vào `int` (#1248).
 - **T-16-73: app chép dữ liệu cũ trước khi nâng cấu trúc.** Đĩa đầy thì vẫn nâng và báo một lần; quay lại bản cũ theo hướng dẫn bằng tay. Đã vào `int` (#1247).
 - **T-12-79 (chạy app sau proxy công ty): để sau**, làm khi có người cần. #932 vẫn mở.
 - **#847 và #1000: đóng.**
@@ -19,7 +19,7 @@ Rà ngày 2027-01-01, theo `int/p3-board` sau #1254. Nguồn là bảng việc c
 
 ### 1a. Gợi ý workflow
 
-Làm sau khi đặc tả #1252 vào `int`.
+Đặc tả đã vào `int` (#1252).
 
 | Việc | Người dùng được gì | Mức | Độ lớn |
 |---|---|---|---|
@@ -27,13 +27,11 @@ Làm sau khi đặc tả #1252 vào `int`.
 
 ### 1b. Ghi nhớ tạm và bài học
 
-Mỗi task một PR. Thứ tự, chỗ đặt code và trần ở [plan-ghi-nho.md](../../v2/features/F15-project-memory/plan-ghi-nho.md).
+Mỗi task một PR. T-15-31 (#1251) và T-15-34 (#1258) đã vào `int`. Thứ tự, chỗ đặt code và trần ở [plan-ghi-nho.md](../../v2/features/F15-project-memory/plan-ghi-nho.md).
 
 | Đợt | Task | Một việc | Cần trước | Máy |
 |---|---|---|---|---|
-| 1 | T-15-31 | Bước phụ hỏng thì session vẫn đi tiếp (`on_fail: ignore`) | — | Cloud 1 |
 | 1 | T-15-32 | Tóm tắt session từ dữ liệu có sẵn (`summary: session`) | — | Cloud 2 |
-| 1 | T-15-34 | Bảng lưu ghi nhớ và lần chốt (migration) | T-16-73, đã vào | Cloud 1 |
 | 2 | T-15-33 | Khoá `notes`, khuôn một ghi nhớ, khai báo lệnh | T-15-31, T-15-32 | Cloud 1 |
 | 3 | T-15-35 | Đổi ghi nhớ thành file của kho | T-15-33 | Cloud 2 |
 | 3 | T-15-36 | Lưu ghi nhớ, che khoá, xoá sau 30 ngày | T-15-33, T-15-34 | Cloud 1 |
@@ -46,6 +44,8 @@ Mỗi task một PR. Thứ tự, chỗ đặt code và trần ở [plan-ghi-nho.
 | 6 | T-15-40 | "Nhờ AI gom nhóm" và ba gợi ý của Jev | T-15-39 | Cloud 2 |
 | 6 | T-15-41 | Bật sẵn bước ghi nhớ trong workflow của app, E2E | T-15-39 | Cloud 1 |
 | 6 | T-17-102 | Đóng sprint ba phần, E2E hai app một trạm | T-15-37, T-17-101 | Cloud 3 |
+
+**Gói `station-board` sắp đầy:** sau T-17-99 còn khoảng 28 dòng là tới trần 1 200. Việc nào của trạm sau đó phải tách gói trước.
 
 ## 2. Chờ Owner quyết
 

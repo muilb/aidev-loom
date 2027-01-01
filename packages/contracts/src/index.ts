@@ -21,6 +21,7 @@ export * from './checks.ts';
 export * from './config-files.ts';
 export * from './api/audit.ts';
 export * from './workspace.ts';
+export * from './session-base-pin.ts';
 export * from './workspace-pin.ts';
 export * from './git-config-snapshot.ts';
 export * from './api/decisions.ts';

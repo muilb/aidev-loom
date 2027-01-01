@@ -14,7 +14,13 @@ function PrMethod({ pr }: { pr: NonNullable<ProjectConfigOutput['pr']> }) {
       {t(`projects.overview.pr.method.${pr.method}`)}
       {pr.host === 'auto' && <p className="pj-hint">{t('projects.overview.pr.guessed')}</p>}
       {pr.create && <code className="pj-cmd">{visibleCommand(JSON.stringify(pr.create))}</code>}
+      {pr.env?.map(({ name, present }) => (
+        <p key={name} className={present ? 'pj-hint' : 'pj-warn'}>
+          <code>{visibleCommand(name)}</code> {t(`projects.overview.pr.env.${present ? 'present' : 'missing'}`)}
+        </p>
+      ))}
       {pr.method !== 'link' && <p className="pj-hint">{t(`projects.overview.pr.fallback.${pr.method}`)}</p>}
+      {pr.env && <p className="pj-hint">{t('projects.overview.pr.fallback.env')}</p>}
     </>
   );
 }
