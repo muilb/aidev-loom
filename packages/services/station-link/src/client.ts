@@ -114,8 +114,9 @@ export class StationClient {
 
   /** Gửi một lệnh về ghi nhớ; trạm từ chối thì trả lời vẫn là `ok: false`, không ném. `null` = trạm cũ chưa nhận ghi nhớ, không gửi gì (R50). */
   async note(commandId: string, { name, input }: OutgoingNote): Promise<StationNoteReply | null> {
-    const { features } = await this.hello();
-    if (!features?.includes(STATION_NOTES_FEATURE)) return null;
+    const takes = async () => (await this.hello()).features?.includes(STATION_NOTES_FEATURE) === true;
+    // Lời chào đang giữ có thể từ trước khi trạm được cập nhật: hỏi lại rồi mới kết luận là trạm cũ.
+    if (!(await takes()) && ((this.checked = null), !(await takes()))) return null;
     return this.json({ path: STATION_NOTE_PATHS.commands, body: { commandId, name, input } }, StationNoteReplySchema);
   }
 

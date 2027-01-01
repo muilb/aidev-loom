@@ -118,9 +118,18 @@ describe('T-17-100 — gửi ghi nhớ', () => {
     const s = await station((r, res) => json(res, r.path === '/v1/hello' ? HELLO : { ok: true, seq: 1, result: {} }));
     const c = client(s.address, s.cert);
     expect(await c.note(ID, NOTE)).toBeNull();
-    expect(s.paths()).toEqual(['/v1/hello']);
+    expect(new Set(s.paths())).toEqual(new Set(['/v1/hello']));
     await problem(c.command(ID, COMMENT));
-    expect(s.paths()).toEqual(['/v1/hello', '/v1/commands']);
+    expect(s.paths().at(-1)).toBe('/v1/commands');
+  });
+
+  it('R50: trạm vừa cập nhật mà kết nối chưa đứt lần nào → lần gửi sau nhận ra ngay', async () => {
+    let hello: object = HELLO;
+    const s = await station((r, res) => json(res, r.path === '/v1/hello' ? hello : { ok: true, notes: [] }));
+    const c = client(s.address, s.cert);
+    expect(await c.note(ID, NOTE)).toBeNull();
+    hello = { ...HELLO, features: ['notes'] };
+    expect(await c.note(ID, NOTE)).toEqual({ ok: true, notes: [] });
   });
 
   it('trạm mới → gửi đúng đường riêng, chữ đã che khoá; trạm từ chối thì trả lý do, không ném', async () => {
