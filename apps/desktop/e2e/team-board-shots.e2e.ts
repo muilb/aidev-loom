@@ -20,6 +20,11 @@ async function showBoard(win: Page, projectId: string): Promise<void> {
   await win.locator('.screen-project select').filter({ visible: true }).selectOption(projectId);
   await expect(win.locator('.bd-card')).toHaveCount(2);
 }
+/** Tên màn và mọi nút ở đầu màn nằm trên một dòng: khoảng cao của chúng đều chồng lên nhau. */
+async function oneRow(win: Page): Promise<boolean> {
+  const boxes = await win.locator('.bd .sh-screen-head :is(h1, button)').evaluateAll((els) => els.map((el) => el.getBoundingClientRect()).map(({ top, bottom }) => ({ top, bottom })));
+  return boxes.length > 5 && Math.max(...boxes.map((b) => b.top)) < Math.min(...boxes.map((b) => b.bottom));
+}
 async function showStation(win: Page): Promise<void> {
   await win.keyboard.press('Control+Comma');
   await win.locator('.st-nav .sh-nav-item').last().click();
@@ -45,6 +50,7 @@ test('ảnh màn Bảng việc, khung chi tiết thẻ, Settings › Trạm ở 
         await setWindowSize(app, win, width, height);
         await expect.poll(() => win.evaluate(() => window.innerWidth)).toBe(width);
         await showBoard(win, projectId);
+        expect(await oneRow(win), `(${lang}) đầu màn Bảng việc ở ${width} px`).toBe(true);
         await shot(win, lang, `board-${width}`);
         await withBanner(win, 'board', { fits: true, run: async () => void (width === 1280 && (await shot(win, lang, `board-banner-${width}`))) });
         await win.locator('.bd-card-title').first().click();

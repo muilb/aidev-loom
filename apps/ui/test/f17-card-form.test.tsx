@@ -96,7 +96,7 @@ describe('form thẻ', () => {
 
   it.each([
     ['vi', '+ Thêm việc', 'Tiêu đề', 'Lưu', /đã đủ 5\.000 thẻ/],
-    ['ja', '+ タスクを追加', 'タイトル', '保存', /上限の 5,000 件/],
+    ['ja', 'タスクを追加', 'タイトル', '保存', /上限の 5,000 件/],
   ] as const)('(%s) project đã đủ số thẻ → nói rõ trần, chữ đã viết còn nguyên', async (lng, add, title, save, message) => {
     const { engine, user } = await openBoard({ lng });
     engine.handle('board.card.save', () => {

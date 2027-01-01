@@ -78,7 +78,7 @@ describe('góp ý trên PR ở thẻ', () => {
     vi.stubGlobal('aidev', { window: { focusMain: () => {}, onNavigate: (cb: typeof go) => ((go = cb), () => {}) } });
     const board = boardWithPr();
     const { user } = await openBoard({ board });
-    await user.click(screen.getByRole('button', { name: /^Nhận các việc của tôi/ }));
+    await user.click(screen.getByRole('button', { name: /^Nhận việc của tôi/ }));
     const id = board.cards.at(-1)?.card.id ?? '';
     act(() => go?.({ screen: 'board', location: id, target: { kind: 'card', id }, projectId: WEB }));
     expect((await screen.findByRole('complementary', { name: /^WS-21/ })).textContent).toContain('Thẻ có góp ý');

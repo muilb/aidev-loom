@@ -93,10 +93,10 @@ export async function addReadyCard(win: Page, card: { code: string; title: strin
   await expect(column(win, 'Sẵn sàng').getByRole('button', { name: card.title })).toBeVisible();
 }
 
-/** "Nhận các việc của tôi": đủ `requests.length` thẻ, thấy chữ sẽ đưa cho agent, rồi nhận hết một lần. */
+/** "Nhận việc của tôi": đủ `requests.length` thẻ, thấy chữ sẽ đưa cho agent, rồi nhận hết một lần. */
 export async function acceptAll(win: Page, requests: readonly string[]): Promise<void> {
-  await win.getByRole('button', { name: `Nhận các việc của tôi (${requests.length})` }).click();
-  const list = win.getByRole('region', { name: 'Nhận các việc của tôi' });
+  await win.getByRole('button', { name: `Nhận việc của tôi (${requests.length})` }).click();
+  const list = win.getByRole('region', { name: 'Nhận việc của tôi' });
   for (const request of requests) await expect(list).toContainText(request);
   for (const box of await list.getByRole('checkbox').all()) await expect(box).toBeChecked();
   await list.getByRole('button', { name: `Nhận ${requests.length} việc` }).click();

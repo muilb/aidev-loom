@@ -53,7 +53,7 @@ Từ dùng trong spec này:
   - Agent không có công cụ hay đường nào để tạo, nhận hoặc chuyển thẻ (INV-10).
 
 ### 4.3 Nhận và chạy việc
-- R10. "Nhận các việc của tôi" hiện từng thẻ: yêu cầu, điều kiện xong, workflow, cỡ. Bỏ chọn được từng thẻ. App lưu mã băm của đúng nội dung và bản workflow đã hiện.
+- R10. "Nhận việc của tôi" hiện từng thẻ: yêu cầu, điều kiện xong, workflow, cỡ. Bỏ chọn được từng thẻ. App lưu mã băm của đúng nội dung và bản workflow đã hiện.
 - R10b. Màn nhận hiện **trọn vẹn** yêu cầu và điều kiện xong, đúng chữ sẽ đưa cho agent: chữ thuần, không cắt bớt, không thu gọn. Ký tự không nhìn thấy (ví dụ ký tự đổi hướng chữ, khoảng trắng không bề rộng) hiện thành dấu có mã; thẻ có ký tự như vậy mang dòng cảnh báo, mặc định không được chọn, và người phụ trách chọn riêng thẻ đó mới nhận được.
 - R11. Yêu cầu, điều kiện xong, workflow hoặc cỡ bị đổi sau khi nhận → lần nhận mất hiệu lực, thẻ hiện "Cần nhận lại". File workflow trong repo đổi cũng vậy. Đổi thứ tự hay bình luận thì không.
   - Có người bấm "Trả lại" → lần nhận của thẻ đó cũng mất hiệu lực, dù là người phụ trách trả lại thẻ của mình hay thành viên khác trả lại thẻ của máy mất liên lạc (R26). Máy chỉ chạy tiếp thẻ đó khi người phụ trách bấm nhận lại.
@@ -196,7 +196,7 @@ Từ dùng trong spec này:
 
 ## 5. Giao diện
 ```
-┌ Bảng việc ───────┬─ web-shop · Sprint 3 · tới 15/01    [Nhận các việc của tôi] [Tạm dừng nhận việc] [Dừng hết] [+ Thêm việc] ┐
+┌ Bảng việc ───────┬─ web-shop · Sprint 3 · tới 15/01    [Nhận việc của tôi] [Tạm dừng nhận việc] [Dừng hết] [+ Thêm việc] ┐
 │ Project          │ Backlog         │ Sẵn sàng        │ Đang làm        │ Chờ review      │ Xong            │
 │ ▸ web-shop       │ WS-14 Xuất CSV  │ WS-12 Lọc theo  │ WS-11 Màn tìm   │ WS-09 Sửa đăng  │ WS-07 Đổi màu   │
 │ Sprint           │ Cỡ L · cần tách │ ngày            │ kiếm            │ nhập            │ nút             │
