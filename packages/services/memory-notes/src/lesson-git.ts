@@ -30,6 +30,8 @@ export interface LessonGit {
   lang(): LessonLang;
   /** Một commit trên branch mới, sau khi policy của base cho qua. Policy chặn → ném, không để lại branch nào. */
   commit(r: LessonCommit): Promise<{ branch: string; sha: string }>;
+  /** Xoá branch của một lần chốt chưa đẩy được khi chưa ai dùng nó; không chắc thì giữ và trả false. */
+  drop(r: { projectId: string; branch: string; sha: string }): Promise<boolean>;
   /** Project có remote để đẩy lên không. */
   hasRemote(projectId: string): Promise<boolean>;
   /** Đẩy branch; false = project không có remote. Đẩy lại commit đã đẩy thì không đổi gì. */

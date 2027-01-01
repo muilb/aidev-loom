@@ -167,6 +167,11 @@ export function lessonGit(services: KernelServices, d: LessonGitDeps): LessonGit
       await workspace.createBranchAt({ repo: p.path, branch, sha, signal });
       return { branch, sha };
     },
+    async drop({ projectId, branch, sha }) {
+      const p = project(projectId);
+      // Người dùng có thể đã lấy chính branch đó làm base của project.
+      return p.baseBranch !== branch && workspace.dropUnusedBranch({ repo: p.path, branch, sha, signal });
+    },
     hasRemote: (projectId) => hasOrigin(git, project(projectId).path),
     async push({ projectId, branch, sha }) {
       const p = project(projectId);

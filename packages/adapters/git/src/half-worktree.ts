@@ -16,7 +16,7 @@ export interface WorktreeEntry {
   branch?: string;
 }
 
-async function worktreeEntries(git: GitClient, repo: string, signal?: AbortSignalLike): Promise<WorktreeEntry[]> {
+export async function worktreeEntries(git: GitClient, repo: string, signal?: AbortSignalLike): Promise<WorktreeEntry[]> {
   const { stdout } = await git.run(repo, ['worktree', 'list', '--porcelain', '-z'], { signal });
   const all: WorktreeEntry[] = [];
   for (const f of stdout.split('\0')) {

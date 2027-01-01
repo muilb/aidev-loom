@@ -6,6 +6,7 @@ import path from 'node:path';
 import type { AbortSignalLike, GitIdentity } from '@aidev/contracts';
 import { checkIdentity, commitMessage } from './commit.ts';
 import { assertFullSha, type GitClient, WorkspaceError } from './git.ts';
+import { hasBranch, worktreeEntries } from './half-worktree.ts';
 import { filesUnder, isRegular, provenCommit, TREE_MODE } from './proven-objects.ts';
 import type { PushCtx } from './push.ts';
 
@@ -70,7 +71,33 @@ export async function commitFiles({ git, write }: PushCtx, req: TreeCommitReques
   }
 }
 
-export async function createBranchAt({ git, locked, write }: PushCtx, { repo, branch, sha, signal }: { repo: string; branch: string; sha: string; signal?: AbortSignalLike | undefined }): Promise<void> {
+/**
+ * Xoá branch app tạo ở commit `sha` mà chưa ai dùng: còn ở đúng commit đó, không branch, tag hay remote nào khác chứa commit, không worktree nào đang mở,
+ * và `origin` không có branch cùng tên. Không chắc thì giữ. Trả về true khi branch không còn.
+ */
+export async function dropUnusedBranch({ git, locked, write }: PushCtx, { repo, branch, sha, signal }: BranchAt): Promise<boolean> {
+  assertFullSha(sha);
+  const ref = `refs/heads/${branch}`;
+  try {
+    if (!(await hasBranch(git, repo, branch))) return true;
+    // Lần đẩy báo hỏng vẫn có thể đã tới nơi.
+    if ((await git.out(repo, ['ls-remote', '--heads', 'origin', ref], { signal, timeoutMs: REMOTE_CHECK_MS })) !== '') return false;
+    return await locked(repo, signal, async () => {
+      if ((await git.out(repo, ['rev-parse', '--verify', ref], { signal })) !== sha) return false;
+      if ((await git.out(repo, ['for-each-ref', '--format=%(refname)', `--contains=${sha}`], { signal })) !== ref) return false;
+      if ((await worktreeEntries(git, repo, signal)).some((e) => e.branch === ref || e.head === sha)) return false;
+      // Không xoá thẳng ref: `git branch` còn từ chối khi branch đang rebase hay bisect dở.
+      await write(repo, ['branch', '-D', branch], { signal });
+      return true;
+    });
+  } catch {
+    return false;
+  }
+}
+const REMOTE_CHECK_MS = 5_000;
+
+export interface BranchAt { repo: string; branch: string; sha: string; signal?: AbortSignalLike | undefined }
+export async function createBranchAt({ git, locked, write }: PushCtx, { repo, branch, sha, signal }: BranchAt): Promise<void> {
   assertFullSha(sha);
   await git.run(repo, ['check-ref-format', `refs/heads/${branch}`]);
   // Giá trị cũ toàn số 0: git từ chối khi branch đã có.

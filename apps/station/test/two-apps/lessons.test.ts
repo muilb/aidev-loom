@@ -167,6 +167,26 @@ it.skipIf(NO_AGENT)('F15 R39: đẩy hỏng rồi người khác sửa chữ tr�
   expect((await B.make(now)).prUrl).toBe(PR_URL);
 });
 
+it.skipIf(NO_AGENT).each([[false], [true]])('F15 R39: đẩy hỏng, bấm "Xong" rồi tạo lại từ "Ghi nhớ" → có PR thì branch của lần hỏng được dọn; branch đã có người dùng (%s) thì giữ', OPTS, async (used) => {
+  const { b, choice, lesson, B } = await setup();
+  await B.decide(choice);
+  const repo = b.app.engine().services.db.prepare('SELECT path FROM projects WHERE id = ?').get<{ path: string }>(b.projectId)?.path ?? '';
+  const branches = () => git(repo, 'for-each-ref', '--format=%(refname:lstrip=-1)', 'refs/heads/aidev').split('\n').filter(Boolean);
+  const old = await B.see(lesson);
+  const unblock = blockPush(b);
+  expect((await B.why(old))?.reason).toBe('push_failed');
+  // Lần thứ hai cũng hỏng: chưa có gì thay được nên chưa dọn cái nào.
+  const second = await B.see(lesson);
+  expect([(await B.why(second))?.reason, branches(), await B.unfinished()]).toEqual(['push_failed', ['memory-1', 'memory-2'], 2]);
+  if (used) git(repo, 'branch', 'cua-toi', git(repo, 'for-each-ref', '--format=%(refname)', 'refs/heads/aidev/*/memory-1').trim());
+  unblock();
+  const made = await B.make(await B.see(lesson));
+  expect(made.prUrl).toBe(PR_URL);
+  await expect.poll(branches, NEWS).toEqual(used ? ['memory-1', 'memory-3'] : ['memory-3']);
+  expect((await B.why(second))?.reason).toBe('lessons_changed');
+  expect(await B.unfinished()).toBe(0);
+});
+
 it.skipIf(NO_AGENT)('F15 R39: người khác sửa đúng lúc máy này sắp giữ việc → không có commit nào, nhường việc và báo phải xem lại', OPTS, async () => {
   const { station, b, choice, lesson, B, C } = await setup();
   await B.decide(choice);
