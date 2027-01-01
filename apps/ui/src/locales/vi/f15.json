@@ -78,5 +78,138 @@
       "moc_missing_entry": "MOC thiếu mục",
       "duplicate_title": "Trùng tiêu đề"
     }
+  },
+  "notes": {
+    "group": {
+      "success": "Thành công ({{count}})",
+      "failure": "Thất bại ({{count}})"
+    },
+    "outcome": {
+      "success": "Thành công",
+      "failure": "Thất bại"
+    },
+    "none": {
+      "success": "Chưa chọn bài học thành công nào. Vẫn làm tiếp được.",
+      "failure": "Chưa chọn bài học thất bại nào. Vẫn làm tiếp được."
+    },
+    "part": {
+      "what": "Chuyện gì",
+      "why": "Vì sao",
+      "next": "Lần sau làm gì"
+    },
+    "state": {
+      "chosen": "Đã thành bài học",
+      "dropped": "Đã bỏ"
+    },
+    "choose": "Chọn làm bài học: {{title}}",
+    "wanted": "{{count}} muốn giữ",
+    "wantedBy": "Muốn giữ",
+    "late": "Đến muộn",
+    "changed": "Vừa đổi",
+    "missing": "Thiếu: {{parts}}",
+    "mergedCount": "Gộp {{count}}",
+    "mergedOver": "Gộp {{count}}, tối đa {{max}}",
+    "lessonsOver": "Đang chọn {{count}} bài học, tối đa {{max}}. Bỏ bớt thì mới xem trước được.",
+    "empty": "Chưa điền. Điền đủ thì bài học mới vào PR.",
+    "stopped": "Session dừng giữa chừng",
+    "stoppedAt": "Dừng ở bước {{step}}",
+    "stopWhy": "Lý do: {{why}}.",
+    "stopWhyLoops": "Lý do: {{why}}. Đã quay lại bước trước {{count}} lần.",
+    "from": "Lấy từ",
+    "origin": {
+      "agent": "Agent ghi trong session",
+      "engine": "App tự ghi khi session dừng",
+      "user": "Người dùng tự thêm"
+    },
+    "edit": "Sửa",
+    "merge": "Gộp vào ghi nhớ khác…",
+    "mergedTitle": "Đã gộp vào đây",
+    "unmerge": "Tách ra",
+    "changedHint": "Có người vừa sửa ghi nhớ này. Hãy đọc lại trước khi chốt.",
+    "reviewed": "Đã đọc lại",
+    "kind": "Kết quả",
+    "title": "Tiêu đề",
+    "tooLong": "Đang có {{count}} ký tự, tối đa {{max}}.",
+    "newer": "Có bản mới hơn của ghi nhớ này. Chữ bạn đang gõ vẫn còn.",
+    "keepMine": "Đã xem, lưu bản của tôi",
+    "save": "Lưu",
+    "cancel": "Huỷ",
+    "saveFailed": "Chưa lưu được ({{code}}). Chữ đang gõ vẫn còn.",
+    "files": "File sẽ vào PR ({{count}})",
+    "notReady": "Chưa vào PR được ({{count}})",
+    "take": "Đưa vào PR: {{file}}",
+    "change": {
+      "added": "mới",
+      "modified": "sửa"
+    },
+    "index": "trang mục lục",
+    "hidden": "có ký tự ẩn",
+    "id": "Tên file",
+    "idAuto": "App tự đặt",
+    "idBad": "Chỉ dùng chữ thường không dấu, số và dấu gạch ngang.",
+    "summary": "Tóm tắt",
+    "summaryNeeded": "Cần một dòng tóm tắt.",
+    "type": {
+      "convention": "Quy ước",
+      "decision": "Quyết định",
+      "pitfall": "Điều cần tránh",
+      "howto": "Cách làm",
+      "domain": "Nghiệp vụ",
+      "keep": "Giữ loại của mục cũ"
+    },
+    "action": {
+      "label": "Ghi thế nào",
+      "new": "Thêm mục mới",
+      "update": "Cập nhật mục đã có",
+      "supersede": "Thay thế mục đã có",
+      "deprecate": "Đánh dấu bỏ mục đã có",
+      "entry": "Mục đã có",
+      "updateHint": "Nội dung cũ của mục đó sẽ được thay toàn bộ bằng bài học này.",
+      "deprecateHint": "Chỉ đánh dấu bỏ mục đó. Bài học này không được ghi vào kho."
+    },
+    "source": {
+      "label": "Nguồn",
+      "hint": "Ghi nhớ này chưa có nguồn. Thêm link PR hoặc đường dẫn trong repo. App chỉ lưu chữ, không mở link.",
+      "example": "https://…/pull/812 hoặc docs/auth.md",
+      "bad": "Cần link PR bắt đầu bằng https, hoặc đường dẫn trong repo."
+    },
+    "charsLeft": "Còn khoảng {{count}} ký tự cho cả ba ô.",
+    "charsOver": "Ba ô dài quá khoảng {{count}} ký tự. Rút ngắn thì mới xem trước được.",
+    "pr": "PR #{{number}}",
+    "editThis": "Sửa ghi nhớ này",
+    "inPr": "{{count}} file sẽ vào PR",
+    "waiting": "{{count}} ghi nhớ chưa vào được",
+    "stays": "Ghi nhớ chưa vào PR vẫn còn trong danh sách sau khi tạo PR.",
+    "problem": {
+      "missing_what": "Thiếu: Chuyện gì",
+      "missing_why": "Thiếu: Vì sao",
+      "missing_next": "Thiếu: Lần sau làm gì",
+      "missing_summary": "Cần một dòng tóm tắt",
+      "missing_source": "Cần thêm nguồn",
+      "bad_source": "Nguồn không phải PR của repo này, hoặc đường dẫn không có trong repo",
+      "body_too_large": "Dài quá mức cho phép",
+      "target_missing": "Mục đã chọn không còn trong kho",
+      "id_taken": "Tên file đã có trong kho"
+    },
+    "reason": {
+      "template_error": "lỗi khi điền nội dung vào bước",
+      "review_invalid": "reviewer trả lời sai khuôn",
+      "env_error": "máy thiếu công cụ hoặc lệnh không chạy được",
+      "decision_uncertain": "Jev không đủ chắc để quyết",
+      "max_turns": "agent dùng hết số lượt",
+      "output_limit": "câu trả lời của agent quá dài",
+      "output_invalid": "agent trả lời sai khuôn",
+      "provider_auth": "agent chưa đăng nhập",
+      "no_changes": "agent không sửa file nào",
+      "dirty_tree": "còn thay đổi chưa commit",
+      "unchecked_commit": "có commit chưa qua kiểm tra"
+    },
+    "cut": {
+      "badge": "bỏ bớt phần cũ",
+      "tags": "{{count}} tag",
+      "paths": "{{count}} đường dẫn",
+      "sources": "{{count}} nguồn",
+      "line": "Mục cũ đã đầy, phần sau đây của mục cũ sẽ bị bỏ: {{items}}."
+    }
   }
 }

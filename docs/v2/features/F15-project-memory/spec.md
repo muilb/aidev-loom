@@ -269,7 +269,7 @@ refresh dùng chung, các request khác chờ promise đó… Xem [[auth-moc]].
   | Thân | Ba đoạn "Chuyện gì", "Vì sao", "Lần sau làm gì", dòng mâu thuẫn nếu có, rồi dòng cuối: `Chốt: <tên hiển thị>, <ngày>. Lấy từ: <thẻ>, <sprint>` |
 
   - **Người chốt** do trạm điền (máy này điền khi không có trạm), không phải email. Người khác bấm tạo PR thay thì vẫn ghi người chốt.
-  - **Trần 2 KB của thân** tính theo byte: ba ô 500 ký tự tiếng Nhật là khoảng 4,5 KB. Ô sửa hiện số byte còn lại; vượt thì bài học đó chưa xem trước được, app không tự cắt.
+  - **Trần 2 KB của thân** tính theo byte: ba ô 500 ký tự tiếng Nhật là khoảng 4,5 KB. Ô sửa hiện số ký tự còn gõ được, tính từ số byte còn lại; vượt thì bài học đó chưa xem trước được, app không tự cắt.
   - **Trang mục lục**: thêm dòng vào MOC có `paths` khớp. Không có MOC nào khớp, hay MOC đó đầy 8 KB → ghi vào `lesson-moc`; chưa có thì tạo trong cùng PR, đầy thì `lesson-moc-2`.
 - R40. **Policy** (02 §8): `.aidev/**` vẫn là `protected_paths`. Ngoại lệ **duy nhất**: thay đổi `.aidev/memory/**` nằm trong commit có ở `memory_commits` **và** nội dung khớp `contentHash` đã khoá ở R39. Agent sửa `.aidev/memory/**` → vi phạm như thường (INV-20).
 - R41. **Ghi nhớ tạm không vào prompt của agent nào**, kể cả trong cùng sprint và trên cùng máy: đó là chữ của agent, chưa ai duyệt. Cần dùng ngay thì chọn thành bài học giữa sprint. Dòng "Lần trước" (R26) vẫn như cũ.
@@ -344,7 +344,7 @@ Màn chọn bài học (F17 R52; project không dùng trạm thì là cùng màn
 ```
 ┌ Đóng Sprint 3 ── 1 Thẻ chưa xong ✓ ── 2 Bài học ── 3 Xem trước ────────────────────────────┐
 │ Thành công (4)                          │ Refresh token phải đi qua TokenService            │
-│ [x] Chạy test theo gói    2 muốn giữ    │ Loại: (•) Thất bại ( ) Thành công                 │
+│ [x] Chạy test theo gói    2 muốn giữ    │ Kết quả: Thất bại                         [Sửa]   │
 │ [ ] Tách màn hình trước…                │ Chuyện gì  Hai tab cùng refresh thì một tab…      │
 │ Thất bại (4)                            │ Vì sao     Mỗi tab gọi thẳng endpoint…            │
 │ [x] Refresh token phải…   3 muốn giữ    │ Lần sau    Luôn gọi qua TokenService              │
@@ -354,12 +354,14 @@ Màn chọn bài học (F17 R52; project không dùng trạm thì là cùng màn
 │ Đã chọn 3 · 5 ghi nhớ còn lại bị xoá sau 30 ngày    [Đóng sprint, chọn sau]  [Xem trước]    │
 └──────────────────────────────────────────────────────────────────────────────────────────────┘
 ┌ Đóng Sprint 3 ── 3 Xem trước ──────────────────────────────────────────────────────────────┐
-│ File sẽ ghi (4)                         │ .aidev/memory/refresh-token-token-service.md      │
-│ [x] refresh-token-token-service  mới    │ id, loại, tóm tắt: sửa được                       │
+│ File sẽ vào PR (3)                      │ .aidev/memory/refresh-token-token-service.md      │
+│ [x] refresh-token-token-service  mới    │ tên file, loại, tóm tắt, cách ghi: sửa được       │
 │ [x] chay-test-theo-goi           mới    │ --- đúng từng chữ sẽ vào repo, có dấu ký tự ẩn ---│
-│     auth-moc                 thêm 1 dòng│ …                                                 │
+│     auth-moc        sửa, trang mục lục  │ …                                                 │
+│ Chưa vào PR được (1)                    │                                                   │
+│     Tách màn hình trước…  Thiếu: Vì sao │ [Sửa ghi nhớ này]                                 │
 ├─────────────────────────────────────────┴───────────────────────────────────────────────────┤
-│ [Quay lại]                              [Đóng sprint, tạo PR sau]  [Đóng sprint và tạo PR]  │
+│ [Quay lại]   3 file sẽ vào PR · 1 chưa vào được  [Đóng, tạo PR sau] [Đóng sprint và tạo PR] │
 └──────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 Ô loại ở màn xem trước hiện chữ của người dùng, không hiện tên gốc: `convention` Quy ước (規約), `decision` Quyết định (決定事項), `pitfall` Điều cần tránh (避けること), `howto` Cách làm (やり方), `domain` Nghiệp vụ (業務知識). Tên gốc chỉ nằm trong nội dung file. Chữ JA chờ duyệt.
@@ -367,6 +369,9 @@ Màn chọn bài học (F17 R52; project không dùng trạm thì là cùng màn
 **Component dùng chung** cho ba nơi (ghi nhớ trong sprint, đóng sprint, tab Ghi nhớ tạm):
 - Danh sách hai nhóm, khung chi tiết và màn xem trước là ba component riêng, không biết mình ở màn nào. Nơi gọi đưa dữ liệu và các nút vào.
 - Đặt ở `components/`, vì màn Memory không được lấy code từ màn Bảng việc.
+- Đánh dấu bỏ một mục đã có thì chỉ đánh dấu mục đó, bài học không được ghi; màn nói rõ và ẩn các ô không có tác dụng. Thay thế một mục thì có hai file, mỗi file mở riêng, chung một ô đánh dấu.
+- Chữ đang sửa do nơi gọi giữ theo từng ghi nhớ: mở ghi nhớ khác rồi quay lại vẫn còn.
+- Quá 100 bài học hoặc quá 20 ghi nhớ gộp vào một bài thì nói rõ và chưa cho xem trước.
 - Luật chọn (đánh dấu sẵn, thiếu mục nào, "vừa đổi", số byte còn lại, được bấm gì) là hàm thuần, có test riêng.
 - Phần xếp thẻ chưa xong dùng lại `SprintPlaces` đang có; dấu ký tự ẩn dùng lại `HiddenText`.
 
