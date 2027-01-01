@@ -16,29 +16,36 @@ import type { Snapshot } from './snapshot.ts';
 import { chatState, finishStepRun, latestStepRun, startStepRun, type StepRunRow } from './step-runs.ts';
 import type { StepResult, StepRunCause, StepType } from './step-type.ts';
 import { renderDeep, renderTemplate } from './template.ts';
+import { redactDeep } from './transcript.ts';
 
 // INV-11: chỉ step run mới nhất của mỗi bước (≤ số bước ≤ 30 dòng); goto / resume có thể tạo > 500 step run.
 const LATEST_SQL = `SELECT step_id AS stepId, state, output_json AS o FROM step_runs
   WHERE id IN (SELECT MAX(id) FROM step_runs WHERE session_id = ? GROUP BY step_id)`;
 
-/** `steps.<id>` của gốc template: trạng thái + output của step run mới nhất; bước chưa chạy / bỏ qua không có output. */
+/** Bước `agent` của workflow: output do agent viết (02 §3.5). */
+const agentStepIds = (snap: Snapshot): ReadonlySet<string> => new Set(snap.workflow.steps.filter(isAgentStep).map((s) => s.id));
 
-function stepsRoot(services: KernelServices, sessionId: string): Record<string, { status: string; output?: unknown }> {
+/**
+ * `steps.<id>` của gốc template: trạng thái + output của step run mới nhất; bước chưa chạy / bỏ qua không có output. Output của agent qua bộ
+ * lọc chữ lúc đọc (INV-12).
+ */
+function stepsRoot(services: KernelServices, sessionId: string, byAgent: ReadonlySet<string>): Record<string, { status: string; output?: unknown }> {
   const rows = services.db.prepare(LATEST_SQL).all<{ stepId: string; state: string; o: string | null }>(sessionId);
   const out: Record<string, { status: string; output?: unknown }> = {};
   for (const r of rows) {
     const done = r.state === 'passed' || r.state === 'failed';
-    out[r.stepId] = { status: r.state, ...(done && r.o !== null ? { output: JSON.parse(r.o) as unknown } : {}) };
+    const output = done && r.o !== null ? (JSON.parse(r.o) as unknown) : undefined;
+    out[r.stepId] = { status: r.state, ...(output === undefined ? {} : { output: byAgent.has(r.stepId) ? redactDeep(output) : output }) };
   }
   return out;
 }
 
 /** Gốc template (02 §3.5) của session tại thời điểm chạy bước. */
-export function templateRoot(services: KernelServices, rt: KernelRuntime, row: SessionRow): Record<string, unknown> {
+export function templateRoot(services: KernelServices, rt: KernelRuntime, row: SessionRow, snap: Snapshot): Record<string, unknown> {
   const project = row.projectId ? rt.projects.get(row.projectId) : undefined;
   return {
     params: JSON.parse(row.paramsJson) as unknown,
-    steps: stepsRoot(services, row.id),
+    steps: stepsRoot(services, row.id, agentStepIds(snap)),
     session: { request: row.request ?? '', title: row.title, seq: row.seq, id: row.id, iteration: row.iteration },
     project: { name: project?.name ?? '' },
     app: { locale: rt.settings.locale() },
@@ -47,7 +54,7 @@ export function templateRoot(services: KernelServices, rt: KernelRuntime, row: S
 
 /** Giá trị nào trong template do agent viết: output của bước agent (02 §3.5). */
 function agentWritten(snap: Snapshot): (path: string) => boolean {
-  const agentIds = new Set(snap.workflow.steps.filter(isAgentStep).map((s) => s.id));
+  const agentIds = agentStepIds(snap);
   return (path) => {
     const [head, id, field] = path.split('.');
     return head === 'steps' && field === 'output' && id !== undefined && agentIds.has(id);

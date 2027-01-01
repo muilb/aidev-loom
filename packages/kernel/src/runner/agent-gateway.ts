@@ -21,7 +21,7 @@ import type { ListedAttachment } from './attachment-port.ts';
 import { sentItems } from './attachments.ts';
 import { buildExcerpt, chatTurns, type ContextResetReason, unseenFiles, withoutUnanswered } from './excerpt.ts';
 import { toolReporter } from './tool-report.ts';
-import { openTranscript, type TranscriptWriter } from './transcript.ts';
+import { openTranscript, redactEvent, type TranscriptWriter } from './transcript.ts';
 import { partialTextStream, type PartialTextEvent, type PartialTextStream } from './partial.ts';
 import { liveTurn } from './live.ts';
 import { sessionPlugin, type TurnPlugin, turnPlugin, withRoleInstructions } from './turn-plugin.ts';
@@ -241,17 +241,20 @@ async function stream(d: GatewayDeps, turns: OpenTurns, t: TurnRun, emitEvent: E
         break;
       }
       if (r.done) break;
-      events.push(r.value);
-      onEvent(d, t, r.value, emitEvent);
+      // Cửa duy nhất nhận chữ của agent: từ đây DB, event, transcript và prompt của bước sau đều nhận bản đã che (INV-12).
+      const e = redactEvent(r.value);
+      events.push(e);
+      onEvent(d, t, e, emitEvent);
+      // Chỉ để đo, không lưu: cần đường dẫn thật mà công cụ đã dùng.
       report(r.value);
-      if (turns.spend(t.open, r.value)) ac.abort('budget');
-      if (r.value.type === 'done' || r.value.type === 'error') {
+      if (turns.spend(t.open, e)) ac.abort('budget');
+      if (e.type === 'done' || e.type === 'error') {
         await it.return?.(undefined);
         break;
       }
     }
   } catch (err) {
-    events.push({ type: 'error', code: 'internal', message: err instanceof Error ? err.message : String(err), retryable: false });
+    events.push(redactEvent({ type: 'error', code: 'internal', message: err instanceof Error ? err.message : String(err), retryable: false }));
   } finally {
     t.partial.finish();
     deadline.dispose();
