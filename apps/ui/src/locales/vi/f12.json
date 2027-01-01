@@ -151,7 +151,23 @@
       "readAgain": "Đọc lại",
       "reading": "Đang đọc…",
       "read": "Đã đọc lại.",
-      "readFailed": "Không đọc được cấu hình (mã {{code}})."
+      "readFailed": "Không đọc được cấu hình (mã {{code}}).",
+      "pr": {
+        "label": "Tạo PR",
+        "host": {
+          "github": "GitHub",
+          "gitlab": "GitLab",
+          "bitbucket": "Bitbucket",
+          "other": "Host khác"
+        },
+        "method": {
+          "command": "lệnh của project",
+          "gh": "gh",
+          "link": "chỉ có link"
+        },
+        "guessed": "App đoán loại host theo địa chỉ remote.",
+        "unreadable": "Không đọc được file project trong .aidev/."
+      }
     },
     "baseNotice": {
       "title": "Branch mặc định của remote là \"{{suggested}}\", project này đang dùng \"{{current}}\".",
