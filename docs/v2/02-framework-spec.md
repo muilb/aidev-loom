@@ -717,6 +717,8 @@ memory_notes(id PK, project_id FK, session_id FK?, step_run_id FK?, origin, note
 memory_batches(id PK, project_id FK, station_sprint_id?, decided_by?, decided_at?, base_sha, content_hash, note_ids_json, branch?, pr_url?, state, created_at)
              -- một lần xem trước và tạo PR bài học (F15 R39); state: draft (lúc xem trước)|committed|pushed|failed
 memory_commits(sha PK, session_id FK?, approval_id FK?, batch_id FK?, content_hash, entry_ids_json, created_at)
+memory_group_runs(id PK, project_id FK, provider, model, input_tokens, output_tokens, cache_read, cache_write, error_code?, created_at)
+             -- một lượt "Nhờ AI gom nhóm" (F15 R38, R47), không thuộc session nào; chỉ số đếm và mã lỗi, không có chữ. Migration 021
              -- đúng một kiểu: (session_id, approval_id) hoặc batch_id
 personal_memory(id PK, project_id FK?, title, summary, body, tags_json, paths_json, created_at, updated_at)
 memory_eval_runs(id PK, project_id FK, strategies_json, dataset_hash, metrics_json, created_at)

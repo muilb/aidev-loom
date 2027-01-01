@@ -50,7 +50,7 @@ export interface NoteHandlerDeps {
 const PURGE_EVERY_MS = 24 * 3_600_000;
 
 /** Trả hàm dừng. */
-export function registerMemoryNoteHandlers(router: KernelRouter, { every, onError, git, station = () => null }: NoteHandlerDeps = {}): () => void {
+export function registerMemoryNoteHandlers(router: KernelRouter, { every, onError, station = () => null, git }: NoteHandlerDeps = {}): () => void {
   const { services } = router;
   const store = createNoteStore(services);
   const need = (projectId: string, id: string): MemoryNote => store.get(projectId, id) ?? notFound(`ghi nhớ ${id}`);

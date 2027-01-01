@@ -342,6 +342,14 @@ describe('usage.report phần Jev + cột Memory (F13 R7, F15 R47–R48, T-13-09
     const turns = x.db.prepare("SELECT COUNT(*) AS n FROM agent_turns t JOIN step_runs r ON r.id = t.step_run_id WHERE r.step_id <> 'code'").get<{ n: number }>();
     expect([all.decisionCalls, all.decisionTokens, turns?.n, all.consolidateTokens]).toEqual([d?.n, d?.t, 0, 0]);
     expect(all.consolidateTokens + all.decisionTokens).toBe(157);
+    // Lượt "Nhờ AI gom nhóm" (R38) không thuộc session: chỉ có ở số của project và toàn máy, trong khoảng thời gian.
+    const run = x.db.prepare("INSERT INTO memory_group_runs VALUES (?, ?, 'claude', 'm', ?, ?, ?, 0, ?, ?)");
+    run.run('g1', P1, 1000, 100, 500, null, T0);
+    run.run('g2', P1, 10, 1, 0, 'quota', T0 + DAY);
+    expect(memoryTotals(x.services, { projectId: P1 })).toEqual({ ...p1, consolidateTokens: 650 + 11 });
+    expect(memoryTotals(x.services, { projectId: P1, to: T0 + 1 }).consolidateTokens).toBe(650);
+    expect(memoryTotals(x.services, {}).consolidateTokens).toBe(661);
+    for (const at of [{ sessionId: S1 }, { stepRunId: `run-${S1}` }]) expect(memoryTotals(x.services, at).consolidateTokens).toBe(0);
   });
 
   it('khoảng tính cả mốc `to` cho `decisions` và `memory_usage`; ngay sau `to` bị bỏ (review #263)', async () => {
@@ -368,6 +376,10 @@ describe('usage.report phần Jev + cột Memory (F13 R7, F15 R47–R48, T-13-09
     expect(empty.jev.byPoint).toEqual([]);
     expect(empty.memory).toEqual({ injectTokensEst: 0, readTokensEst: 0, consolidateTokens: 0, decisionTokens: 0, shareOfBudgetTokens: null });
     addTurns(x, [{ session: S1, provider: 'claude', at: T0, input: 100, output: 10, cacheRead: 0, cacheWrite: 0, cost: null }]);
+    // Lượt gom nhóm nằm ngoài token của agent: có ở số token, không kéo tỉ lệ lên.
+    x.db.prepare("INSERT INTO memory_group_runs VALUES ('g', ?, 'claude', 'm', 300, 30, 0, 0, NULL, ?)").run(P1, T0);
+    addMemoryUsage(x, [{ kind: 'injected', mode: 'active', tokens: 11, at: T0 }]);
+    expect((await fullReport(x, 'day', T0, T0 + DAY)).memory).toMatchObject({ consolidateTokens: 330, shareOfBudgetTokens: 0.1 });
     addMemoryUsage(x, [{ kind: 'injected', mode: 'active', tokens: 5000, at: T0 }]);
     expect((await fullReport(x, 'day', T0, T0 + DAY)).memory.shareOfBudgetTokens).toBe(1);
   });
