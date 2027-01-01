@@ -57,12 +57,12 @@ Mỗi task một PR. T-15-31 (#1251) và T-15-34 (#1258) đã vào `int`. Thứ 
 | Dọn branch **trên máy** | App chỉ dọn branch trên remote (F10 R9); branch trên máy của session và của PR bài học nằm lại mãi. Có làm phần dọn trên máy, chung một luật cho mọi loại branch không? Chưa có mã việc | 2 | vừa |
 | #1050: thêm `gh-login.json` vào danh sách file ở 01 §5.1 | Đồng ý thêm một dòng vào tài liệu đã duyệt không? | 1 | nhỏ |
 
-**Dung lượng gói giao diện** (đo 2027-01-01 ở `p3/ghep/ghi-nho-5` cộng T-16-75): **2 596 025 B** trên trần 2 621 440 B, còn 25 415 B. Chưa tính T-17-102.
+**Dung lượng gói giao diện** (đo 2027-01-02 ở `int` `d928d842`, trần theo ADR-048): code còn **29 865 B**, chữ tiếng Việt còn 8 455 B, chữ tiếng Nhật còn 9 136 B. Trần code đầy lại sau khoảng hai đợt rưỡi cỡ đợt sáu.
 
-- Không thư viện nào vào gói hai lần, không file nào nằm ở hai gói. Phần lớn nhất là chữ: tiếng Nhật 229 KB, tiếng Việt 174 KB.
+- Không thư viện nào vào gói hai lần, không file nào nằm ở hai gói. Chữ: tiếng Nhật 231 KB, tiếng Việt 176 KB.
 - Làm gọn chữ lúc đóng gói thì bớt được 135 tới 228 KB. Duet chọn **chưa làm**, vì người dùng không được gì: lúc mở app vẫn phải dựng lại chữ, mà chữ trong bản đóng gói thì khó tìm hơn.
 - Bỏ câu lỗi tiếng Anh có sẵn của `zod` bớt 3 KB. **Không làm**: câu lỗi đó có thể hiện ở màn soạn workflow.
-- Khi gần chạm trần, Duet hỏi Owner chọn một: đếm riêng phần chữ dịch, hay nâng trần.
+- Trần đếm riêng code và chữ của từng ngôn ngữ, nới tổng 40 960 byte (1,6 %): Owner đồng ý 2027-01-02 (#1310). Chạm trần nào thì tìm phần cắt được trước.
 
 ## 3. Chờ máy thật hoặc tài khoản thật
 
