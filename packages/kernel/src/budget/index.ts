@@ -115,11 +115,15 @@ export function addDecisionUsage({ db }: KernelServices, sessionId: string, add:
   db.prepare('UPDATE sessions SET usage_json = ? WHERE id = ?').run(JSON.stringify({ ...usage, decision }), sessionId);
 }
 
+/** Session còn lượt gọi decision provider không; chỉ xem, không trừ. */
+export function decisionsLeft({ db }: Pick<KernelServices, 'db'>, sessionId: string): boolean {
+  const row = requireSessionRow(db, sessionId);
+  return (rowUsage(row).decision?.calls ?? 0) < (rowBudget(row).decisions ?? DEFAULT_DECISION_BUDGET).calls;
+}
+
 /** Trừ một lần gọi trước khi gọi decision provider; không hoàn lại khi lỗi / huỷ. `memoryCalls` chưa ép (Phase 3). */
 export function reserveDecision(services: KernelServices, sessionId: string): 'ok' | 'exhausted' {
-  const row = requireSessionRow(services.db, sessionId);
-  const { calls } = rowBudget(row).decisions ?? DEFAULT_DECISION_BUDGET;
-  if ((rowUsage(row).decision?.calls ?? 0) >= calls) return 'exhausted';
+  if (!decisionsLeft(services, sessionId)) return 'exhausted';
   addDecisionUsage(services, sessionId, { calls: 1 });
   return 'ok';
 }
