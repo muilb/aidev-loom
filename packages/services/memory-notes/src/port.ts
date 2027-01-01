@@ -1,5 +1,5 @@
 // Cổng ghi nhớ của runner (F15 R34–R36): bước nào bỏ qua, lưu `notes` của bước, và một ghi nhớ khi session thất bại. Không gọi AI.
-import { evalWhen, isAgentStep, MEMORY_NOTE_LIMITS, parseWhen, StepRunReasonSchema, stepTakesNotes, type WorkflowStep } from '@aidev/contracts';
+import { evalWhen, isAgentStep, MEMORY_NOTE_LIMITS, type NOTES_OFF_REASONS, parseWhen, StepRunReasonSchema, stepTakesNotes, type WorkflowStep } from '@aidev/contracts';
 import { type KernelServices, type NotesPort, pinOf, readSnapshot, requireSessionRow, rowBudget, rowUsage, type SessionRow, type Snapshot } from '@aidev/kernel';
 import { agentNotes } from './clean.ts';
 import { usableNotePaths } from './files/paths.ts';
@@ -15,11 +15,13 @@ export interface NotesPortDeps {
   onError(err: unknown): void;
 }
 
+type NotSaved = (typeof NOTES_OFF_REASONS)[number];
+
 /** Còn ít hơn phần này của budget thì bước ghi nhớ không chạy (R36). */
 const BUDGET_LEFT = 0.05;
 
 /** Vì sao session này không có ghi nhớ nào của app; null = có. Chưa biết ràng buộc nhóm → coi như cấm, như Jev (02 §12.1). */
-function offReason(row: SessionRow, snap: Snapshot): string | null {
+function offReason(row: SessionRow, snap: Snapshot): NotSaved | null {
   if (row.projectId === null) return 'no_project';
   if (snap.team === null || snap.team.restrict.memoryProposals === 'deny') return 'team';
   if ((snap.slots.memoryConfig as { consolidate?: string } | null | undefined)?.consolidate === 'off') return 'project';
@@ -34,6 +36,10 @@ function lowBudget(row: SessionRow): boolean {
   });
 }
 
+/** Bước có trả ghi nhớ mà app không lưu: chỉ ghi mã lý do, màn Hội thoại nói với người dùng. */
+const notSaved = (sessionId: string, stepRunId: string, reason: NotSaved) => (emit: Parameters<NotesPort['ended']>[0]): void =>
+  void emit({ type: 'memory_consolidate_skipped', actor: 'system', sessionId, payload: { reason, stepRunId } });
+
 const takesNotes = (step: WorkflowStep): boolean => isAgentStep(step) && stepTakesNotes(step.with);
 
 /** Có bước ghi nhớ đang bật không (R35). `when` chỉ xét theo tham số: các bước sau chỗ dừng chưa chạy, nên điều kiện dựa vào chúng là sai. */
@@ -45,18 +51,19 @@ function notesOn(row: SessionRow, snap: Snapshot): boolean {
   });
 }
 
+/** Bước dừng, lý do và số lần quay lại: chỉ mã và số đếm (R35). */
+function stopOf(db: NotesPortDeps['services']['db'], row: SessionRow) {
+  const run = row.currentStepId === null ? undefined
+    : db.prepare('SELECT state, reason FROM step_runs WHERE session_id = ? AND step_id = ? ORDER BY id DESC LIMIT 1').get<{ state: string; reason: string | null }>(row.id, row.currentStepId);
+  const reason = StepRunReasonSchema.safeParse(run?.state === 'failed' ? run.reason : null);
+  const loops = db.prepare('SELECT TOTAL(count) AS n FROM loop_counters WHERE session_id = ?').get<{ n: number }>(row.id)?.n ?? 0;
+  return { stepId: row.currentStepId, reason: reason.success ? reason.data : (row.stateReason ?? 'internal_error'), loops };
+}
+
 export function createNotesPort({ services: { db }, store, files, onError }: NotesPortDeps): NotesPort {
   const open = (sessionId: string) => {
     const row = requireSessionRow(db, sessionId);
     return { row, snap: readSnapshot(db, row.snapshot) };
-  };
-  /** Bước dừng, lý do và số lần quay lại: chỉ mã và số đếm (R35). */
-  const stopOf = (row: SessionRow) => {
-    const run = row.currentStepId === null ? undefined
-      : db.prepare('SELECT state, reason FROM step_runs WHERE session_id = ? AND step_id = ? ORDER BY id DESC LIMIT 1').get<{ state: string; reason: string | null }>(row.id, row.currentStepId);
-    const reason = StepRunReasonSchema.safeParse(run?.state === 'failed' ? run.reason : null);
-    const loops = db.prepare('SELECT TOTAL(count) AS n FROM loop_counters WHERE session_id = ?').get<{ n: number }>(row.id)?.n ?? 0;
-    return { stepId: row.currentStepId, reason: reason.success ? reason.data : (row.stateReason ?? 'internal_error'), loops };
   };
   /** Ghi nhớ hỏng thì báo lỗi và thôi: bước vẫn đạt, session vẫn đi tiếp. */
   const orElse = <T>(instead: T, fn: () => T): T => {
@@ -70,14 +77,17 @@ export function createNotesPort({ services: { db }, store, files, onError }: Not
   const prepare = async ({ sessionId, step, stepRunId, output }: Parameters<NotesPort['read']>[0]): ReturnType<NotesPort['read']> => {
     const { row, snap } = open(sessionId);
     const { projectId } = row;
-    const notes = projectId !== null && offReason(row, snap) === null ? agentNotes(output) : null;
-    if (notes === null || projectId === null) return null;
+    const notes = agentNotes(output);
+    if (notes === null) return null;
+    const off = offReason(row, snap);
+    // Khuôn tự viết vẫn trả ghi nhớ khi ghi nhớ đang tắt: không lưu, và nói ra (bước `notes: true` đã `skipped` từ trước).
+    if (off !== null || projectId === null) return notes.length > 0 ? notSaved(row.id, stepRunId, off ?? 'no_project') : null;
     const at = notes.length === 0 ? null : await files(row.id).catch((err: unknown) => {
       onError(err); // ghi nhớ vẫn đáng lưu khi thiếu commit và đường dẫn
       return null;
     });
     const ready = await Promise.all(notes.map(async (n) => ({ ...n, paths: n.paths.length > 0 ? await usableNotePaths(n.paths, at?.files ?? []) : [] })));
-    const autoSend = (output as { notesAutoSend?: string } | null)?.notesAutoSend;
+    const { notesAutoSend: autoSend, notesSawLessons } = (output ?? {}) as { notesAutoSend?: string; notesSawLessons?: boolean };
     return (emit) => {
       // Transaction lồng (SAVEPOINT): ghi dở thì chỉ bỏ phần ghi nhớ, không bỏ kết quả của bước.
       const count = orElse(null, () => db.tx(() => {
@@ -87,9 +97,10 @@ export function createNotesPort({ services: { db }, store, files, onError }: Not
         save.forEach((n, i) => store.add({ ...from, content: n, id: old[i] }));
         return save.length;
       }));
-      if (count === null) return;
+      if (notes.length === 0) return;
+      if (count === null) return notSaved(row.id, stepRunId, 'save_failed')(emit);
       const extra = notes.length - count;
-      if (notes.length > 0) emit({ type: 'memory_noted', actor: 'system', sessionId: row.id, payload: { count, by: 'agent', stepRunId, ...(extra > 0 ? { extra } : {}) } });
+      emit({ type: 'memory_noted', actor: 'system', sessionId: row.id, payload: { count, by: 'agent', stepRunId, ...(extra > 0 ? { extra } : {}), ...(notesSawLessons === true ? { sawLessons: true } : {}) } });
     };
   };
   return {
@@ -103,7 +114,7 @@ export function createNotesPort({ services: { db }, store, files, onError }: Not
       if (!takesNotes(at.step)) return null;
       return prepare(at).catch((err: unknown) => {
         onError(err);
-        return null;
+        return agentNotes(at.output)?.length ? notSaved(at.sessionId, at.stepRunId, 'save_failed') : null;
       });
     },
 
@@ -113,7 +124,7 @@ export function createNotesPort({ services: { db }, store, files, onError }: Not
         // Chạy tiếp mà xong thì ghi nhớ thất bại tự bỏ; thất bại lần nữa thì bản mới thay bản cũ. Bản đã có người sửa hay bỏ thì giữ nguyên.
         const { free, id } = store.clearFailure(sessionId);
         if (row.state !== 'failed' || !free || row.projectId === null || row.prOutputJson !== null || offReason(row, snap) !== null || !notesOn(row, snap)) return false;
-        const stop = stopOf(row);
+        const stop = stopOf(db, row);
         const content = { outcome: 'failure' as const, title: '', what: '', why: '', next: '', paths: [], tags: [] };
         store.add({ projectId: row.projectId, sessionId, origin: 'engine', content, stop, stepId: stop.stepId, cardId: store.cardOf(sessionId), id, autoSend: 'ok' });
         return true;

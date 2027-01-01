@@ -1,8 +1,9 @@
 // Ghi nhớ của lần chạy này có được app tự gửi lên trạm không (F15 R37; T-17-100): xét đúng những gì đã vào prompt và ghi lại ngay lúc chạy, vì
 // session có thể được gắn vào thẻ sau khi bước đã chạy. Phần về session (có từ thẻ không, có phải session sửa không) do bên gửi xét.
-import { type AgentStep, stepTakesNotes } from '@aidev/contracts';
+import { type AgentStep, deepStrings, stepTakesNotes, templatePaths } from '@aidev/contracts';
 import type { StepContext } from '@aidev/kernel';
 import type { FirstMessageParts } from './prompt.ts';
+import type { Summary } from './summary.ts';
 
 type With = AgentStep['with'];
 /** `ok`, hoặc tên thứ đầu tiên làm ghi nhớ phải ở lại máy. */
@@ -29,7 +30,6 @@ const PARTS: { readonly [K in keyof Required<FirstMessageParts>]: boolean } = {
   memoryBlock: false, handoff: false, feedback: false, humanFeedback: false, resumeNote: false, unfinished: false, open: false, changes: false,
 };
 
-const TAGS = /\{\{\s*([\w.-]+)\s*\}\}/g;
 const ROOTS: ReadonlySet<string> = new Set(['params', 'session', 'project', 'app']);
 /** Chữ thay vào template chỉ được là đề bài, tham số và trạng thái bước; mọi output của bước khác đều không. */
 const plainTag = (path: string): boolean => ROOTS.has(path.split('.')[0] ?? '') || /^steps\.[^.]+\.status$/.test(path);
@@ -61,15 +61,15 @@ export function notesAutoSend(p: PromptSeen): NotesAutoSend {
   if (p.attachments) return 'attachments';
   if (p.slashCommand) return 'command';
   // Quét cả `with`, không chỉ `prompt`: chữ trong `output_schema` cũng tới AI.
-  const text = `${JSON.stringify(p.raw)}\n${p.promptText ?? ''}`;
-  return [...text.matchAll(TAGS)].every((m) => plainTag(m[1] ?? '')) ? 'ok' : 'output';
+  const tags = [...deepStrings(p.raw).map((s) => s.text), p.promptText ?? ''].map(templatePaths);
+  return tags.every(({ paths, bad }) => bad.length === 0 && paths.every(plainTag)) ? 'ok' : 'output';
 }
 
 /** Khoá ghi vào output của bước có trả ghi nhớ; bước khác → không có gì. */
 export function autoSendField(
-  ctx: StepContext<With>, parts: FirstMessageParts | null, summaryClean: boolean, slashCommand: boolean,
-): { notesAutoSend?: NotesAutoSend } {
+  ctx: StepContext<With>, parts: FirstMessageParts | null, summary: Summary | null, slashCommand: boolean,
+): { notesAutoSend?: NotesAutoSend; notesSawLessons?: true } {
   if (!stepTakesNotes(ctx.config)) return {};
   if (parts === null || ctx.step.loop === 'input') return { notesAutoSend: 'loop' };
-  return { notesAutoSend: notesAutoSend({ raw: ctx.step.with, promptText: ctx.promptText, config: ctx.config, parts, summaryClean, attachments: ctx.attachments !== undefined, slashCommand }) };
+  return { ...(summary?.lessons ? { notesSawLessons: true } : {}), notesAutoSend: notesAutoSend({ raw: ctx.step.with, promptText: ctx.promptText, config: ctx.config, parts, summaryClean: summary?.clean ?? true, attachments: ctx.attachments !== undefined, slashCommand }) };
 }

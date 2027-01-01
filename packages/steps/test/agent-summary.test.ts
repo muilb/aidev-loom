@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { agentStep, type AgentStepConfig } from '../src/index.ts';
 import { NO_GATEWAYS } from './helpers/gateways.ts';
 
-const EMPTY: SessionSummary = { steps: [], checks: [], changeRequests: [], findings: [], files: [], onCard: false };
+const EMPTY: SessionSummary = { steps: [], checks: [], changeRequests: [], findings: [], files: [], lessons: [], onCard: false };
 const TOKEN = `ghp_${'a1B2'.repeat(9)}`;
 
 async function run(summary: AgentStepConfig['summary'], data: Partial<SessionSummary> | Error = {}, over: Partial<StepContext<AgentStepConfig>> = {}, keys: Partial<AgentStepConfig> = {}) {
