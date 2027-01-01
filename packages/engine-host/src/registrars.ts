@@ -13,6 +13,7 @@ import { registerDataCleanupHandlers } from '@aidev/service-data-cleanup';
 import { type DiagnosticsOptions, registerDiagnosticsHandlers } from '@aidev/service-diagnostics';
 import { registerProjectHandlers, type SelfTestPort } from '@aidev/service-project';
 import { registerFindingsHandlers } from '@aidev/service-findings';
+import { registerMemoryNoteHandlers } from '@aidev/service-memory-notes';
 import { createPrStore } from '@aidev/service-pr-feedback';
 import { registerReviewHandlers } from '@aidev/service-review';
 import { registerIterationsViewHandlers } from '@aidev/service-session-rounds';
@@ -222,6 +223,10 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
   // F15: cổng đọc `.aidev/memory/` và danh sách file ở commit cấu hình (T-15-03, T-15-13), DB cho `episodes` / `personal` (T-15-04);
   // `memory.eval.run` (T-15-15).
   const memory: HandlerRegistrar = (r) => registerMemoryWithEval(r, { db: r.services.db, totals: (projectId, from) => memoryTotals(r.services, { projectId, from }), ...(onError ? { onError } : {}), ...(git ? gitMemoryPorts(git.git, r.services.db, onError) : {}) }, git?.git);
+  const notes: HandlerRegistrar = (r) => {
+    const stop = registerMemoryNoteHandlers(r, { every: deps.onClose && repeat });
+    deps.onClose?.(stop);
+  };
   const catalog: HandlerRegistrar = (r) => {
     const shared = deps.catalog ?? engineCatalog({ db: r.services.db, git, workflows, onError });
     // Xem trước Phase 2 (T-02-07): base / cảnh báo `.aidev/` / ràng buộc nhóm qua git cục bộ, Jev của project. `agents`: theo tầng project như `session.create` (AC-02-06).
@@ -251,7 +256,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     // Hàng / thẻ "Cần bạn" (T-09-07, T-09-13): chỉ đọc DB. `session.steps` / `memoryUsage` / `audit.list` / `usage.report` /
     // `session.checks` đăng ký cùng `tree`; `session.diff` cũng vậy khi có git.
     registerApprovalViewHandlers,
-    memory,
+    memory, notes,
     roles,
     ...(deps.decisions ? [deps.decisions] : []),
     ...(deps.guardTest ? [deps.guardTest] : []),

@@ -37,6 +37,8 @@ const SERVICE_DEPS = {
   'workflow-kit': ['workflow-library'],
   // ADR-040: mục lục của repo; đọc git qua cổng do engine-host nối.
   'repo-outline': [],
+  // ADR-043: ghi nhớ tạm và bài học; git đi qua cổng do engine-host nối.
+  'memory-notes': [],
   // ADR-027: phần finding tách từ `review`; hai phần không gọi nhau.
   findings: [],
   config: ['settings', 'config-trust'],

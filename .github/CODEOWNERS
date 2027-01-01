@@ -43,6 +43,7 @@
 /packages/services/memory/            @muilb
 # ADR-018 §4: phần truy xuất memory (T-15-26).
 /packages/services/memory-retrieval/  @muilb
+/packages/services/memory-notes/      @muilb
 # ADR-019 §2: phần nối trạm trong engine và trạm tin (T-17-05).
 /packages/services/board/             @muilb
 # ADR-023: phần gọi trạm tách từ `board`.

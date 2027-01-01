@@ -7,6 +7,7 @@ import {
 import type { Emit } from '@aidev/event-log';
 import type { KernelServices } from '../services.ts';
 import { type SessionRow, requireSessionRow } from './repo.ts';
+import { runtimeOf } from './runtime.ts';
 
 export interface TransitionOptions {
   waitingFor?: WaitingFor;
@@ -58,6 +59,7 @@ export function transitionIn(services: KernelServices, emit: Emit, id: string, t
     type: 'session_state', actor: o.actor ?? 'system', sessionId: id,
     payload: { from: row.state, to, ...(reason ? { reason } : {}), ...(o.waitingFor ? { waitingFor: o.waitingFor } : {}), ...(o.detail ?? {}) },
   });
+  if (to === 'failed' || to === 'succeeded') runtimeOf(services)?.notes?.ended(emit, id);
   return row;
 }
 
