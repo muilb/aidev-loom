@@ -95,7 +95,7 @@ Memory là **tri thức**, không phải danh sách việc hay trạng thái "ai
   ```
   `consolidate` chỉ còn nghĩa bật hay tắt ghi nhớ tạm. Hai tên cũ `session_end@1`, `per_step@1` đều được hiểu là bật, để file cũ và bản app cũ vẫn đọc được. Cách gom nhóm (R12) không chọn ở đây.
 
-  Theo bước (F06, F07): `memory: off` hoặc `memory: { level: lean|standard|deep }`. Mặc định: bật cho `agent` (mọi profile) và `review`; chat có project dùng `lean`. Ràng buộc nhóm (02 §12.1) thắng cấu hình project.
+  Theo bước (F06, F07): `memory: off` hoặc `memory: { level: lean|standard|deep }`. Mặc định: bật cho `agent` (mọi profile) và `review`; chat có project dùng `lean`. `memory: off` của bước **không** tắt phần tiêu đề bài học trong `summary: session` (F06 R21); project tắt memory thì tắt cả phần đó. Ràng buộc nhóm (02 §12.1) thắng cấu hình project.
 
 ### 4.3 Định dạng mục và kho
 ```markdown
@@ -212,7 +212,7 @@ refresh dùng chung, các request khác chờ promise đó… Xem [[auth-moc]].
   ```
   - `notes: true` chỉ là cách viết tắt. Có `output_schema` thì app thêm khoá `notes` vào đó; khuôn tự viết đã có `notes` đúng dạng thì không cần `notes: true`.
   - Người dùng xoá bước, đổi chỗ, đổi vai trò, đổi prompt, thêm khoá khác vào khuôn hay thêm `when` đều được. Workflow nào không có bước này thì app không tự chèn.
-  - **Số lượng**: tối đa 3 ghi nhớ mỗi session, cộng mọi bước, lấy theo thứ tự bước chạy; phần dư bị bỏ và tab Hội thoại ghi rõ. Danh sách rỗng là kết quả bình thường.
+  - **Số lượng**: tối đa 3 ghi nhớ mỗi session, cộng mọi bước, lấy theo thứ tự bước chạy; phần dư bị bỏ và tab Hội thoại ghi rõ đã lưu mấy, bỏ mấy. Danh sách rỗng là kết quả bình thường.
   - **Chạy lại** (vòng lặp, "Chạy tiếp…", "Sửa tiếp"): bản mới của cùng bước thay bản cũ trong cùng session. Ghi nhớ đã có người sửa hoặc bấm "Muốn giữ" thì không bị thay và vẫn tính vào số 3.
   - **Không lưu** từ session con của `fanout` (session cha có `summary: session` gồm kết quả các con) và từ session bắt đầu từ một PR (F10 R20, F17 R21b): bước có `notes: true` là `skipped`, 0 token; bước tự viết khuôn vẫn chạy nhưng app không lưu `notes`.
   - **Workflow có sẵn** (`implement`, `implement-review`) có bước này ở cuối, sau khi tạo PR. **Mặc định bật**, khoảng 3 000–6 000 token vào và tối đa 800 ra mỗi session. Cách tắt:
@@ -225,26 +225,27 @@ refresh dùng chung, các request khác chờ promise đó… Xem [[auth-moc]].
     | cả nhóm | `restrict.memory_proposals: deny` (02 §12.1); không ai bật lại được trên máy mình |
   - **Hỏng thì sao**: `on_fail: ignore` đỡ cả hết hạn mức, mất đăng nhập, chạm budget và AI dừng. PR đã tạo thì session vẫn xong; bước hiện lý do, không có ghi nhớ, và R35 không ghi gì.
 - R35. **Ghi nhớ từ lần thất bại**: session kết thúc `failed` khi **chưa tạo PR** → engine tự tạo **một** ghi nhớ loại `failure`, không gọi AI, gồm: tên bước dừng, mã lý do (`stateReason` hoặc `reason` của bước) và số lần quay lại. App đổi mã thành chữ lúc hiện. "Vì sao" và "Lần sau làm gì" để trống cho người điền.
-  - Chỉ tạo khi workflow có bước ghi nhớ đang bật. Chạy tiếp mà xong thì ghi nhớ này tự bỏ, trừ khi đã có người sửa. Session bị người dùng huỷ thì không tạo.
+  - Chỉ tạo khi workflow có bước ghi nhớ đang bật. Chạy tiếp mà xong thì ghi nhớ này tự bỏ, trừ khi đã có người sửa. Giới hạn đã biết: bản đã lên trạm thì ở lại trạm, nhóm bỏ nó lúc đóng sprint. Session bị người dùng huỷ thì không tạo.
   - Người dùng cũng tự thêm được ghi nhớ bằng tay, từ một session hoặc một thẻ.
 - R36. **Một ghi nhớ gồm**: `outcome` (`success` cách làm tốt, `failure` điều đã hỏng), `title` ≤ 80 ký tự, `what` (chuyện gì), `why` (vì sao), `next` (lần sau làm gì), mỗi ô ≤ 500 ký tự, `paths` ≤ 20, `tags` ≤ 8, và nguồn (thẻ, session, commit, PR) do **engine** điền.
   - Chữ của AI dài quá thì cắt kèm "…"; chữ người gõ quá thì báo, không tự cắt.
   - `paths` do AI viết phải là đường dẫn trong repo và khớp ít nhất một file ở commit của session. Đường dẫn tuyệt đối, có `..`, hoặc thuộc `.aidev/` thì bị bỏ. App không mở file theo các đường dẫn này.
   - Mọi chữ qua bộ che secret **trước khi lưu hoặc gửi đi**, và **khối code** bị bỏ. Chữ thường vẫn có thể nhắc tên hàm hay tên file.
-  - Nhóm cấm hoặc `consolidate: off` → bước có `notes: true` là `skipped`, khoá `notes` của bước khác không được lưu, R35 không chạy. Còn < 5 % budget session → bước cũng `skipped`, ghi `memory_consolidate_skipped {reason: budget}`.
+  - Nhóm cấm hoặc `consolidate: off` → bước có `notes: true` là `skipped`, khoá `notes` của bước khác không được lưu, R35 không chạy. Còn < 5 % budget session → bước cũng `skipped`, ghi `memory_consolidate_skipped {reason: budget}`. Tab Hội thoại có một dòng dưới cùng nói vì sao bước bị bỏ qua (`notes` của `session.steps`). Bước tự viết khuôn vẫn chạy và có trả ghi nhớ mà app không lưu, hoặc app gặp lỗi lúc lưu (`save_failed`, bước vẫn đạt), thì cũng có một dòng nói lý do; danh sách rỗng thì không.
 - R37. **Chỗ để ghi nhớ tạm**: trên **máy này**, hoặc trên **trạm** để cả nhóm xem.
   - **Tự gửi lên trạm** chỉ khi đủ mọi điều sau:
     1. session làm một thẻ trên trạm, không phải session sửa theo góp ý hay từ PR (F17 R50);
     2. bước có `profile: none`;
-    3. bước có `memory: off`;
+    3. bước có `memory: off`. Riêng **tiêu đề** bài học trong `summary: session` (F06 R21) thì được phép, vì lấy từ kho của chính repo ở commit cấu hình của session và đã che khoá. Memory cá nhân, nội dung bài học và nguồn từ session cũ thì không;
     4. bước không có `changes`, không có `continue_session`, không có `skills` hay `project_instructions`;
     5. prompt không có finding và không có lời người duyệt: bước không được nhảy tới từ `on_fail.feedback`, không nhận lời "Yêu cầu sửa", và `summary: session` đã bỏ finding cùng lý do lúc duyệt (F06 R21);
     6. prompt không lấy `steps.<id>.output` của bước nào;
     7. session không có file đính kèm vào prompt, và bước không gọi lệnh `/…` của repo.
+  - File hướng dẫn của vai trò trong repo nằm trong prompt thì vẫn được tự gửi: đó là nội dung nhóm đã có.
   - Xét theo **đúng những gì đã vào prompt ở lần chạy đó**, không xét lại theo workflow hay trạng thái lúc gửi. App ghi kết quả ngay lúc bước chạy, nên session gắn vào thẻ sau khi bước đã chạy vẫn xét đúng.
   - Ghi nhớ R35 của session làm thẻ cũng tự gửi, vì chỉ có tên bước, mã lý do và số đếm. Khoá nào thêm vào bước `agent` sau này mà đưa dữ liệu vào prompt thì mặc định **không** tự gửi, cho tới khi được ghi vào danh sách này.
-  - Mọi trường hợp khác ở lại máy. Người dùng đọc rồi bấm **"Đưa lên trạm"** cho từng ghi nhớ. Người dùng đã sửa chữ hoặc đã bỏ trước khi gửi thì cũng không tự gửi nữa.
-  - Ghi nhớ chưa lên trạm thì app **nói vì sao**: đang chờ gửi, trạm cần cập nhật, trạm không nhận, hoặc điều nào ở trên chưa đủ.
+  - Mọi trường hợp khác ở lại máy. Người dùng đọc rồi bấm **"Đưa lên trạm"** cho từng ghi nhớ. Người dùng đã sửa chữ, đã bỏ hoặc đã chọn thành bài học trước khi gửi thì cũng không tự gửi nữa, và bản cũ đang chờ bị huỷ. Ngay trước khi gửi app hỏi lại: project còn ghép với trạm và còn bật ghi nhớ tạm thì mới tự gửi.
+  - Ghi nhớ chưa lên trạm thì app **nói vì sao**: đang chờ gửi, trạm cần cập nhật, trạm không nhận, project đã tắt ghi nhớ tạm, hoặc điều nào ở trên chưa đủ.
 - R38. **Chọn bài học**: có trạm thì chọn khi đóng sprint (F17 R52). Không có trạm hay không có sprint → tab "Ghi nhớ tạm" ở màn Memory có cùng danh sách và nút **"Chọn bài học"**, dùng lúc nào cũng được; một người quyết.
   - Với mỗi ghi nhớ: giữ, sửa, gộp vào ghi nhớ khác, hoặc bỏ. Hai nhóm **Thành công** và **Thất bại** tách riêng; nhóm nào chưa có bài học thì có dòng nhắc, không chặn.
   - Ghi nhớ thiếu "vì sao" hay "lần sau làm gì" vẫn chọn được và sprint vẫn đóng được, nhưng chưa vào PR cho tới khi điền đủ.
@@ -405,7 +406,7 @@ Thử truy xuất:
 - `kernel`: `MemoryUnit`, `MemorySource`, `MemoryIndex`, `RetrievalStrategy`, `Packer`, `Consolidator`, `MemoryEval`, registry chiến lược; `MemoryService.select(stepCtx)`, phần ghi nhớ và bài học ở package dịch vụ riêng (ADR-043); step type nhận kết quả qua `ctx.memory` (02 §4).
 - Query: `memory.list({projectId, filter, cursor})`, `memory.get({projectId, id})`, `memory.usage({projectId, entryId?, range})`, `memory.notes({projectId, sessionId?, state?, cursor})`, `memory.tryRetrieve({projectId, request, files, level?, strategies?})`, `memory.metrics({projectId, range})`, `memory.lint({projectId})`, `memory.config({projectId})` (cấu hình R14 đã gộp ở commit cấu hình: mặc định ← `.aidev/memory.yaml` ← ghi đè `settings.memory` của project trên máy; kèm cỡ file lõi M0 R1 cho cảnh báo > 8 KB, không trả nội dung; ràng buộc nhóm R36 đọc ở `project.config`; F12 R3b, T-12-33).
 - Command: `memory.note.save / drop / restore / toStation` (sửa và đưa lên trạm gửi kèm số bản `rev` đang thấy, có bản mới hơn → `conflict`), `memory.lessons.preview({projectId, sprintId?, lessons})` → `{batchId, baseSha, files, contentHash, problems, cuts?}` (`cuts`: số tag, đường dẫn, nguồn cũ bị bỏ khi cập nhật mục đã đầy; `sprintId`: lấy ghi nhớ của sprint đó trên trạm; `problems`: bài học chưa dựng được và vì sao; lưu một batch `draft` trên máy này; batch `draft` quá 24 giờ thì xoá), `memory.lessons.createPr({projectId, batchId, contentHash})` → `{branch, commitSha, prUrl, compareUrl?, fallbackReason?}` (lệch → `conflict`; chưa đẩy được → `conflict` lý do `push_failed` kèm tên branch), `memory.lessons.group({projectId, sprintId?, noteIds})` ("Nhờ AI gom nhóm"), `memory.personal.save / remove`, `memory.dataset.add({stepRunId, expected, stale?})`, `memory.eval.run({projectId, strategies, levels?})`.
-- Event (F13): `memory_noted {count, by: agent|engine|user, extra?, stepRunId?}` (`extra`: số bị bỏ vì session đã đủ 3), `memory_lessons_chosen {batchId?, chosen, dropped}`, `memory_committed {sha, entryIds, batchId?}`, `memory_consolidate_skipped {reason, stepRunId?}` (`reason`: `team`, `project`, `from_pr`, `budget`, `no_project`); chỉ có mã và số đếm, session nằm ở cột của event.
+- Event (F13): `memory_noted {count, by: agent|engine|user, extra?, sawLessons?, stepRunId?}` (`extra`: số bị bỏ vì session đã đủ 3; `sawLessons`: prompt của bước có tiêu đề bài học của repo), `memory_lessons_chosen {batchId?, chosen, dropped}`, `memory_committed {sha, entryIds, batchId?}`, `memory_consolidate_skipped {reason, stepRunId?}` (`reason`: `team`, `project`, `from_pr`, `budget`, `no_project`, `save_failed`); chỉ có mã và số đếm, session nằm ở cột của event.
 - CLI: `aidev-cli memory lint`, `aidev-cli memory eval`.
 
 ## 7. Tiêu chí chấp nhận

@@ -196,5 +196,22 @@
   "pending": {
     "creating": "Đang tạo session…",
     "project": "App đang kiểm tra project và lấy bản mới nhất của branch base nếu cần. Bạn có thể mở màn khác, session vẫn được tạo."
+  },
+  "suggest": {
+    "ask": "Ngừng gõ {{seconds, number}} giây, app gửi ô Yêu cầu cùng id, tên, mô tả các workflow đã tin cậy tới Jev ({{host}}) để gợi ý. Khoá và mật khẩu nhận ra được sẽ được che.",
+    "sent": "Đã gửi {{count}}/{{max}} lần.",
+    "full": "Đã gửi {{max}}/{{max}} lần, không gửi thêm cho tới khi mở lại hộp này.",
+    "dayFull": "Hôm nay đã hỏi Jev đủ {{max}} lần, không gợi ý thêm.",
+    "chat": "Đang chọn Chat: không gửi gì tới Jev. Chọn workflow khác để được gợi ý.",
+    "teamDenied": "Nhóm không cho project này dùng Jev, nên không gửi gì tới Jev.",
+    "noKey": "Máy này chưa có khoá Jev nên không gửi gì. Xem cách đặt khoá ở Settings › Jev.",
+    "tooFew": "Project này có dưới {{min}} workflow để gợi ý, nên không gửi gì tới Jev.",
+    "tooMany": "Project này có hơn {{max}} workflow, quá nhiều để gợi ý, nên không gửi gì tới Jev.",
+    "disabled": "Gợi ý đang tắt ở project hoặc do nhóm, nên không gửi gì tới Jev.",
+    "shadow": "Jev đang chỉ ghi lại nên không gợi ý, không gửi gì.",
+    "turnOff": "Tắt gợi ý",
+    "off": "Đã tắt gợi ý cho project này. Bật lại ở Projects › Agent › Jev.",
+    "offFailed": "Chưa lưu được lựa chọn tắt gợi ý (mã {{code}}). Hộp này không gửi gì thêm; bấm lại để lưu.",
+    "chip": "Gợi ý: {{title}} ({{p}})"
   }
 }
