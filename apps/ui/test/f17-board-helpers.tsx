@@ -4,7 +4,7 @@ import { screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { createDevEngine } from '../src/dev/fake-engine.ts';
 import { defaultFakeBoard } from '../src/screens/board/fake-data.ts';
-import type { FakeNotes } from '../src/screens/board/fake-notes.ts';
+import type { FakeNotes } from '../src/screens/board/fake-store.ts';
 import { createFakeBoard } from '../src/screens/board/fake.ts';
 import { FAKE_PROJECT_IDS } from '../src/screens/projects/fake.ts';
 // Màn nạp lười: nạp sẵn để lần mở đầu tiên không tính vào thời gian chờ của test.

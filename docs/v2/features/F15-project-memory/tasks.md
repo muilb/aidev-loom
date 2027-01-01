@@ -48,6 +48,7 @@ Khối memory trong message đầu của bước agent (F06 R1): chỗ đặt kh
 | T-15-39 | Tab "Ghi nhớ tạm" ở màn Memory, "Chọn bài học" khi không có trạm; đổi chữ "Consolidator" ở cài đặt Memory thành bật tắt ghi nhớ tạm. Danh sách và khung chi tiết cuộn riêng, để bấm dòng ở cuối vẫn thấy chi tiết. | R38, R56, F12 R3b; AC-15-34, AC-15-38 | T-15-37, T-15-38 | Cloud 3 | cloud | 1 | todo |
 | T-15-40 | "Nhờ AI gom nhóm", chỉ chạy khi bấm; ba gợi ý của Jev ở màn chọn; dòng mâu thuẫn trong thân bài học | R38, R41, F14; AC-15-14, AC-15-36, AC-14-18 | T-15-39 | Cloud 2 | cloud | 2 | todo |
 | T-15-41 | Bước ghi nhớ bật sẵn trong `implement` và `implement-review`, tham số `ghiNho`; bỏ `memory` ở thẻ duyệt; token của bước vào báo cáo usage; E2E từ session tới PR bài học | R34, R47, F09 R14; AC-15-37, AC-09-13 | T-15-39 | Cloud 1 | cloud | 2 | todo |
+| T-15-42 | Màn hình nói rõ hai trường hợp đang im lặng: workflow tự viết khuôn ghi nhớ mà nhóm hay project đang tắt ghi nhớ, và lưu ghi nhớ bị hỏng (bước vẫn đạt) | R34, R36 | T-15-36, T-17-101 | Cloud 1 | cloud | 2 | todo |
 
 Mọi AC Phase 2 của F15 (AC-15-01…12, 14, 15, 19, 20, 22, 25–31, 35) có trong ít nhất một task ở bảng trên; INV-20 (nửa
 đọc) có task với test tên chứa ID (T-15-18).

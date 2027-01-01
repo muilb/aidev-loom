@@ -39,7 +39,7 @@ it('R50: máy kia đang xem bảng thì được báo ngay khi có ghi nhớ m�
   const { station, a, b, sprintId, send } = await setup();
   const told = vi.spyOn(b.app.engine().router, 'publish');
   await b.app.query('board.get', { projectId: b.projectId, opened: true });
-  const notes = () => told.mock.calls.flatMap(([, events]) => events as { type: string }[]).filter((e) => e.type === 'notes').length;
+  const notes = () => told.mock.calls.flatMap(([, events]) => events as readonly unknown[]).filter((e) => (e as { type?: string }).type === 'notes').length;
   await expect.poll(notes, NEWS).toBe(1);
   await send(a, 'add', { sprintId, content: content('một') });
   await expect.poll(notes, NEWS).toBe(2);

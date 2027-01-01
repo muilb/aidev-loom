@@ -38,6 +38,7 @@ Mỗi task một PR. T-15-31 (#1251) và T-15-34 (#1258) đã vào `int`. Thứ 
 | 6 | T-15-40 | "Nhờ AI gom nhóm" và ba gợi ý của Jev | T-15-39 | Cloud 2 |
 | 6 | T-15-41 | Bật sẵn bước ghi nhớ trong workflow của app, E2E | T-15-39 | Cloud 1 |
 | 6 | T-17-102 | Đóng sprint ba phần, E2E hai app một trạm | T-15-37, T-17-101 | Cloud 3 |
+| 6 | T-15-42 | Màn hình nói khi khuôn ghi nhớ bị tắt, hoặc lưu ghi nhớ bị hỏng | T-15-36, T-17-101 | Cloud 1 |
 
 **Gói `station-board` sắp đầy:** sau T-17-99 còn khoảng 14 dòng là tới trần 1 200. Việc nào của trạm sau đó phải tách gói trước. Gói `kernel` cũng gần đầy: 7 390 trên 8 000 dòng sau T-15-36.
 

@@ -3,7 +3,8 @@
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, expect, it } from 'vitest';
 import { FAKE_MEMBERS, fakeId } from '../src/screens/board/fake-data.ts';
-import { fakeStationNote, type FakeNotes } from '../src/screens/board/fake-notes.ts';
+import { fakeStationNote } from '../src/screens/board/fake-notes.ts';
+import type { FakeNotes } from '../src/screens/board/fake-store.ts';
 import { openBoard, WEB } from './f17-board-helpers.tsx';
 import { installDomStubs } from './shell/helpers.tsx';
 

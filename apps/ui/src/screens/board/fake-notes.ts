@@ -1,7 +1,7 @@
 // Ghi nhớ của sprint ở engine giả của bảng việc (F17 R51, R52; T-17-101): kiểm số bản như trạm thật.
 import type { ApiOutput, MemoryNoteContent, StationNote, StationNoteLog } from '@aidev/contracts';
 import { FAKE_DEVICES, FAKE_MEMBERS, FAKE_NOW, fakeId } from './fake-data.ts';
-import { fail, ME, notFound, type Handlers, type Store } from './fake-store.ts';
+import { fail, ME, notFound, type FakeNotes, type Handlers, type Store } from './fake-store.ts';
 
 export function fakeStationNote(n: number, over: Partial<Omit<StationNote, 'content'>> & { content?: Partial<MemoryNoteContent> } = {}): StationNote {
   const { content, ...rest } = over;
@@ -11,14 +11,6 @@ export function fakeStationNote(n: number, over: Partial<Omit<StationNote, 'cont
     createdAt: FAKE_NOW, updatedAt: FAKE_NOW, ...rest,
     content: { outcome: 'success', title: `Ghi nhớ ${n}`, what: 'Chuyện', why: 'Vì', next: 'Lần sau', paths: [], tags: [], ...content },
   };
-}
-
-export interface FakeNotes {
-  notes?: StationNote[];
-  refused?: number;
-  closedAt?: number | null;
-  /** Trạm chưa nhận ghi nhớ. */
-  old?: boolean;
 }
 
 export function noteHandlers(s: Store, emit: (projectId: string) => void, opts: FakeNotes = {}) {
