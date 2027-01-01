@@ -11,7 +11,7 @@ import { lstat } from 'node:fs/promises';
 import path from 'node:path';
 import {
   type GitClient, type GitWorkspace, assertSubmodulesSafe, captureConfigFile, captureGitDirGroups, createSessionWorktree, enforceGitDirFiles,
-  commitListing, filesWithoutGitDir, gitDirGroups, isPacked, markApplied, pinGit, resumeSessionWorktree, uncommittedFiles,
+  commitListing, filesWithoutGitDir, gitDirGroups, isPacked, markApplied, pinGit, resumeSessionWorktree, uncommittedFiles, watchOrigin,
 } from '@aidev/adapter-git';
 import { pinStartSha } from '@aidev/contracts';
 import type { SessionWorktreePort } from '@aidev/kernel';
@@ -94,6 +94,11 @@ export function sessionWorktreePort(d: WorktreePortDeps): EngineWorktreePort {
     fileStates: async (r) => worktreeFileStates(await changedFiles(r), r.path),
     captureConfig: (r) => gate.ready.then(() => config.capture(r)),
     enforceConfig: (r) => gate.ready.then(() => config.enforce(r)),
+    async watchOrigin(r) {
+      await gate.ready;
+      const settle = await watchOrigin(d.git, { worktree: r.path, gitDir: r.gitDir });
+      return () => config.outside(r, settle);
+    },
     beforeGit: gate.before,
   };
 }

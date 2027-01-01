@@ -1,5 +1,5 @@
 // T-10-28 (F10 R6, R6e; INV-21): thứ tự so tin cậy → làm sạch cây → chạy lệnh tạo PR của project → link kèm lý do.
-import { type OriginAddress, originHash } from '@aidev/adapter-git';
+import { CleanCopyRemoteError, type OriginAddress, originHash } from '@aidev/adapter-git';
 import type { ProcessResult, ProcessRunRequest, WorkspacePin } from '@aidev/contracts';
 import type { SessionGitPort } from '@aidev/kernel';
 import { createRuntimeTrust, prCommand } from '@aidev/service-config';
@@ -88,6 +88,7 @@ describe('engine-host — lệnh tạo PR của project (T-10-28)', () => {
     ['AC-10-71: địa chỉ `origin` khác lúc tạo session', { pin: pinAt('git@khac.example.test:team/app.git') }, 'remote_changed', ['link']],
     ['AC-10-71: session cũ chưa ghi địa chỉ', { pin: pinAt() }, 'remote_changed', ['link']],
     ['không dựng được bản sạch', { copy: () => Promise.reject(new Error('hỏng')) }, 'command_failed', ['copy', 'link']],
+    ['AC-10-73: bản sạch có địa chỉ khác hay remote khác', { copy: () => Promise.reject(new CleanCopyRemoteError('x')) }, 'remote_changed', ['copy', 'link']],
   ])('AC-10-69: %s → lệnh không chạy, link kèm lý do', async (_name, over, fallbackReason, steps) => {
     const t = setup({ trustedEnv: ['T1052_A'], ...over });
     expect(await t.create(ENV_PR)).toEqual({ ...LINK, fallbackReason });

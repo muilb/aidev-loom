@@ -100,6 +100,8 @@ export interface RepoConfigCoordinator {
    * đã khôi phục được giữ lại để lần chụp / so kế tiếp của session đó báo cho dev.
    */
   settle(r: PinnedSnapshot): Promise<{ own: GitConfigChange[]; others: GitConfigChange[] } | null>;
+  /** So của một bước không có agent (`fn`), cùng khoá: thay đổi tìm được thì báo cả cho các lượt agent đang chạy trong repo. */
+  outside(r: Pinned, fn: () => Promise<GitConfigEnforceResult | null>): Promise<GitConfigEnforceResult | null>;
   /** Engine tạo worktree (`fn`): config và gitdir engine vừa ghi không bị coi là của agent đang chạy trong repo. */
   create<T extends { gitDir: string }>(common: string, fn: () => Promise<T>): Promise<T>;
 }
@@ -329,6 +331,14 @@ class RepoConfig {
     });
   }
 
+  outside(fn: () => Promise<GitConfigEnforceResult | null>): Promise<GitConfigEnforceResult | null> {
+    return this.locked(async () => {
+      const res = await fn();
+      if (res && this.turns.size > 0) this.note(res.changes);
+      return res;
+    });
+  }
+
   async create<T extends { gitDir: string }>(fn: () => Promise<T>): Promise<T> {
     const done = (gitDir?: string): Promise<void> =>
       this.locked(async () => {
@@ -362,6 +372,7 @@ export function repoConfigCoordinator(d: RepoConfigDeps): RepoConfigCoordinator 
     capture: (r) => repoOf(commonOf(r.gitDir)).capture(r),
     enforce: (r) => repoOf(commonOf(r.gitDir)).enforce(r),
     settle: (r) => repoOf(commonOf(r.gitDir)).settle(r),
+    outside: (r, fn) => repoOf(commonOf(r.gitDir)).outside(fn),
     create: (common, fn) => repoOf(common).create(fn),
   };
 }

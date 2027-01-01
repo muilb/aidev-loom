@@ -23,6 +23,9 @@ describe('địa chỉ của `origin`', () => {
     expect(await readOrigin(git, repo)).toBeNull();
     await git.run(repo, ['remote', 'add', 'khac', OTHER]);
     expect(await readOrigin(git, repo)).toBeNull();
+    await git.run(repo, ['config', 'remote.origin.prune', 'true']);
+    expect(await readOrigin(git, repo)).toBeNull();
+    await git.run(repo, ['config', '--unset', 'remote.origin.prune']);
     await git.run(repo, ['remote', 'add', 'origin', ORIGIN]);
     expect(await readOrigin(git, repo)).toEqual({ fetch: [ORIGIN], push: [ORIGIN] });
   });

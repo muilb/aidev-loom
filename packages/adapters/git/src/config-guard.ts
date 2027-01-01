@@ -57,7 +57,7 @@ function includeTargets(file: string, entries: RiskyEntries): string[] {
 }
 
 /** File cấu hình toàn cục theo git (`git var GIT_CONFIG_GLOBAL`, git ≥ 2.42); không được thì `~/.gitconfig` + XDG. */
-async function globalConfigFiles(git: GitClient, signal?: AbortSignalLike): Promise<string[]> {
+export async function globalConfigFiles(git: GitClient, signal?: AbortSignalLike): Promise<string[]> {
   const res = await git.run(os.tmpdir(), ['var', 'GIT_CONFIG_GLOBAL'], { signal, okCodes: [0, 1, 128, 129] });
   const listed = res.exitCode === 0 ? res.stdout.split(/\r?\n/).filter((l) => l.trim() !== '') : [];
   if (listed.length > 0) return listed.map((p) => path.normalize(p));

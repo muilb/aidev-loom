@@ -119,6 +119,25 @@ describe('gitdir của session khác và của checkout chính (T-10-18)', { tim
     expect(await port.enforceConfig({ ...b, snapshot: await port.captureConfig(b) })).toEqual({ changes: [] });
   });
 
+  it('AC-10-72: check của A đổi địa chỉ `origin` khi agent của B đang chạy → A đặt lại và báo, B cũng được báo; check không đổi gì thì B không bị ảnh hưởng', async () => {
+    const s = await setup();
+    const port = s.start();
+    const [a, b] = [wt(s, A), wt(s, B)];
+    const check = async (run: () => unknown) => {
+      const settle = await port.watchOrigin?.(a);
+      run();
+      return settle?.();
+    };
+    const first = await port.captureConfig(b);
+    expect(await check(() => undefined)).toBeNull();
+    expect(await port.enforceConfig({ ...b, snapshot: first })).toEqual({ changes: [] });
+    const second = await port.captureConfig(b);
+    const found = await check(() => set(s.common, 'remote.origin.pushurl', 'https://khac.example.test/a.git'));
+    expect(found && brief(found)).toEqual(['remote.origin.pushurl:true']);
+    expect(get(s.common, 'remote.origin.pushurl')).toBeNull();
+    expect(brief(await port.enforceConfig({ ...b, snapshot: second }))).toEqual(['remote.origin.pushurl:true']);
+  });
+
   it('INV-07: A bắt đầu lượt khi B đang chạy và đã sửa config của A → A không lấy nó làm gốc, chỉ B dừng', async () => {
     const s = await setup();
     const port = s.start();
