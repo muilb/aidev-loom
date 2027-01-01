@@ -58,7 +58,7 @@ it('AC-03-10: bật "Theo vòng" → khối mới nhất trước, đúng lý do
   await user.click(await head(2));
   expect(screen.queryByText(/Ghi chú của bạn/)).toBeNull();
   const given = screen.getByText('Đã đưa cho agent 2 vấn đề').nextElementSibling;
-  expect(given?.textContent).toBe('lớn src/validate/email.ts:12 Email thiếu tên miền cấp cao vẫn được nhận. (đã xử lý)nhỏ test/email.test.ts Chưa có test cho email có dấu cách ở cuối.');
+  expect(given?.textContent).toBe('lớn src/validate/email.ts:12 Email thiếu tên miền cấp cao vẫn được nhận. (hiện giờ: đã xử lý)nhỏ test/email.test.ts Chưa có test cho email có dấu cách ở cuối. (hiện giờ: đã xử lý)');
   await user.click(await toggle());
   expect(screen.getByRole('navigation', { name: 'Dải bước' }).querySelector('[data-step="code"]')).not.toBeNull();
 });

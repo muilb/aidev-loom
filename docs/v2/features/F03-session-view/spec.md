@@ -95,7 +95,7 @@ Nhìn một session là biết: đang ở bước nào, agent đang làm gì, c�
     - Giới hạn: bước có `fail_when` mà danh sách finding quá dài, phải cắt bớt (F06 R20), thì finding bị cắt có thể được ghi đã xử lý sớm hơn một vòng.
   - Vòng mở vì người yêu cầu sửa: hiện lời người đó ghi.
   - Bật công tắc thì xoá bộ lọc theo bước (R2). Session mới có một vòng thì không hiện công tắc.
-  - Mới nhất trước, mỗi lúc mở một vòng; các khối cao tối đa 40 % cửa sổ rồi cuộn. Danh sách vấn đề dài thì hiện năm dòng đầu và nút xem thêm. `↺ n/max` nằm ở vòng mới nhất có bước đích.
+  - Mới nhất trước, mỗi lúc mở một vòng; các khối cao tối đa 40 % cửa sổ rồi cuộn. Danh sách vấn đề dài thì hiện năm dòng đầu và nút xem thêm. Trạng thái cạnh từng vấn đề đã đưa cho agent là trạng thái lúc đang xem, nên ghi rõ "hiện giờ: …" để không lẫn với số của vòng. `↺ n/max` nằm ở vòng mới nhất có bước đích.
   - "Diff vòng này" mở tab Thay đổi với đúng commit của vòng, có dòng nói đang xem vòng nào và nút về mọi thay đổi.
 
   Số lần goto đã dùng trên `max_attempts` của từng cặp bước hiện cạnh bước đích (ví dụ `code ↺ 2/3`: đã quay lại 2 lần, còn 1).

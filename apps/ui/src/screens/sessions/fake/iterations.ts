@@ -25,7 +25,7 @@ export function fakeThreeIterations(text = { first: 'Email thiếu tên miền c
     fakeIteration(3, ['code:running'], { opened: { by: 'request_changes', stepId: 'approve', comment: text.comment }, commits: null, checked: false }),
     fakeIteration(2, ['code:passed', 'test:passed', 'review:passed', 'approve:failed'], {
       opened: { by: 'goto', stepId: 'review', comment: null }, findings: { found: 1, resolved: 2, reopened: 0, open: 1, dismissed: 0 },
-      feedback: [fakeFeedback(12, text.first), fakeFeedback(4, text.second, { severity: 'minor', file: 'test/email.test.ts', line: null, state: 'open' })],
+      feedback: [fakeFeedback(12, text.first), fakeFeedback(4, text.second, { severity: 'minor', file: 'test/email.test.ts', line: null })],
     }),
     fakeIteration(1, ['plan:passed', 'code:passed', 'test:passed', 'review:failed'], { findings: { found: 2, resolved: 0, reopened: 0, open: 2, dismissed: 0 } }),
   ];

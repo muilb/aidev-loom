@@ -58,7 +58,7 @@ function Feedback({ items }: { items: readonly IterationFeedback[] }) {
         {shown.map((f) => (
           <li key={f.id}>
             <Severity level={f.severity} /> {f.file !== null && <code><bdi>{findingLocation(f)}</bdi></code>} {visibleCode(f.message)}
-            {f.state !== 'open' && <span className="ss-meta"> ({t(`checks.review.state.${f.state}`)})</span>}
+            {f.state !== 'open' && <span className="ss-meta"> ({t('rounds.now', { state: t(`checks.review.state.${f.state}`) })})</span>}
           </li>
         ))}
       </ul>

@@ -208,6 +208,7 @@
     "asked": "vì bạn yêu cầu sửa",
     "comment": "Ghi chú của bạn: {{text}}",
     "given": "Đã đưa cho agent {{count}} vấn đề",
+    "now": "hiện giờ: {{state}}",
     "moreGiven": "Xem thêm {{count}} vấn đề",
     "found": "{{count}} mới",
     "resolved": "{{count}} đã xử lý",

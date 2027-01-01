@@ -208,6 +208,7 @@
     "asked": "あなたが修正を依頼したため",
     "comment": "あなたのコメント：{{text}}",
     "given": "エージェントに渡した指摘 {{count}} 件",
+    "now": "現在：{{state}}",
     "moreGiven": "さらに {{count}} 件を表示",
     "found": "新規 {{count}}",
     "resolved": "対応済み {{count}}",
