@@ -23,7 +23,7 @@ Rà ngày 2027-01-01, theo `int/p3-board` sau #1255. Nguồn là bảng việc c
 
 | Việc | Người dùng được gì | Mức | Độ lớn |
 |---|---|---|---|
-| T-02-17, rồi T-02-18: gợi ý workflow bằng Jev ở hộp Session mới | Gõ yêu cầu xong thì có gợi ý nên chọn workflow nào. Chỉ project đã bật Jev và bật gợi ý mới thấy | 2 | vừa, hai PR |
+| T-02-17 (engine, có PR), rồi T-02-18: gợi ý workflow bằng Jev ở hộp Session mới | Gõ yêu cầu xong thì có gợi ý nên chọn workflow nào. Chỉ project đã bật Jev và bật gợi ý mới thấy | 2 | vừa, hai PR |
 
 ### 1b. Ghi nhớ tạm và bài học
 
