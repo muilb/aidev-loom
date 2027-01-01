@@ -56,6 +56,12 @@
     height: auto;
   }
 
+  /* Cả màn cuộn chung: mỗi phần cao đúng bằng nội dung, không chia theo tỉ lệ. */
+  .bd-notes > .bd-notes-panes {
+    grid-template-rows: none;
+    align-content: start;
+  }
+
   .bd-notes-panes > * {
     overflow-y: visible;
   }

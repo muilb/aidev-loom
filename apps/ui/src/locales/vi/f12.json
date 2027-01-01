@@ -40,7 +40,6 @@
       "large-repo": "Repo lớn"
     },
     "cancel": "Huỷ",
-    "save": "Lưu",
     "savedForNew": "Đã lưu — áp dụng cho session mới.",
     "saveError": "Không thực hiện được (mã {{code}}).",
     "loadError": "Không đọc được dữ liệu (mã {{code}}).",
@@ -1459,7 +1458,6 @@
     }
   },
   "limits": {
-    "save": "Lưu",
     "parallel": {
       "title": "Chạy song song",
       "maxParallel": "Số session chạy cùng lúc",
