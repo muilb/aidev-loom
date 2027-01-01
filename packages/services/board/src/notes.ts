@@ -1,0 +1,26 @@
+// Nối phần gửi ghi nhớ (ADR-043) vào kết nối, lần giữ thẻ và bản sao bảng của máy này.
+import type { Links } from '@aidev/service-board-claims';
+import { createNoteSender, type NoteSender } from '@aidev/service-board-notes';
+import type { Connection } from '@aidev/service-station-link';
+import type { Mirror } from './mirror.ts';
+import type { BoardDeps, BoardServices } from './ports.ts';
+
+/** `null` = bên gọi không nối bảng ghi nhớ. */
+export function createBoardNotes(services: BoardServices, deps: BoardDeps, { connection, links, mirror, onChange }: { connection: Connection; links: Links; mirror: Mirror; onChange(): void }): NoteSender | null {
+  if (!deps.notes) return null;
+  const sender = createNoteSender(services, {
+    notes: deps.notes.store, onChange,
+    send: (id, command) => connection.use((c) => c.note(id, command)),
+    session: (sessionId) => ({ claim: links.cardOf(sessionId), fromPr: deps.sessions.fixes.ids().includes(sessionId) }),
+    linked: (projectId) => deps.settings.get().joined !== null && (deps.projects.get(projectId)?.linkedId ?? null) !== null,
+    place(projectId, cardId) {
+      const board = mirror.last(projectId);
+      const card = board?.cards.find((c) => c.card.id === cardId)?.card;
+      const sprintId = card?.sprintId ?? board?.sprints.find((s) => s.state === 'open')?.id;
+      return sprintId === undefined ? null : { cardId: card?.id ?? null, sprintId };
+    },
+    onError: (err) => deps.onError?.(err),
+  });
+  deps.notes.attach(sender);
+  return sender;
+}

@@ -30,6 +30,7 @@ function createQueue({ db, now }: Pick<KernelRouter['services'], 'db' | 'now'>) 
     tried: (row: Row): void => void db.prepare('UPDATE board_note_outbox SET tries = tries + 1 WHERE seq = ?').run(row.seq),
     failed: (row: Row, reason: string): void => void db.prepare('UPDATE board_note_outbox SET last_error = ? WHERE seq = ?').run(reason, row.seq),
     remove: (row: Row): void => void db.prepare('DELETE FROM board_note_outbox WHERE seq = ?').run(row.seq),
+    has: (noteId: string): boolean => db.prepare('SELECT 1 AS x FROM board_note_outbox WHERE note_id = ?').get(noteId) !== undefined,
     /** Chữ mới thay chữ chưa gửi lần nào của cùng ghi nhớ. */
     put(noteId: string, input: string): void {
       const changed = db.prepare('UPDATE board_note_outbox SET input_json = ? WHERE note_id = ? AND tries = 0').run(input, noteId).changes;
@@ -135,6 +136,7 @@ export function createNoteOutbox(services: Pick<KernelRouter['services'], 'db' |
       wake();
     },
     forget: queue.forget,
+    has: queue.has,
     /** Vừa nối lại được, hoặc trạm vừa được cập nhật. */
     wake: () => wake(),
     /** Số ghi nhớ còn chờ, và trạm có cần cập nhật không. */

@@ -670,6 +670,9 @@ importers:
       '@aidev/service-board-drafts':
         specifier: workspace:*
         version: link:../board-drafts
+      '@aidev/service-board-notes':
+        specifier: workspace:*
+        version: link:../board-notes
       '@aidev/service-board-plan':
         specifier: workspace:*
         version: link:../board-plan
