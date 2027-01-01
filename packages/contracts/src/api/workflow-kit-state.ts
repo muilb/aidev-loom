@@ -13,7 +13,7 @@ const unique = (list: readonly string[]): boolean => new Set(list).size === list
 export const WorkflowKitRefSchema = z.strictObject({ sessionId: IdSchema, stepRunId: IdSchema, turn: z.number().int().nonnegative() });
 export type WorkflowKitRef = z.infer<typeof WorkflowKitRefSchema>;
 
-/** `todo`: chưa soạn; `draft`: đã có bản nháp trong chat; `saved`: đã lưu thành workflow, không đổi lại nữa; `skipped`: người dùng bỏ qua. */
+/** `todo`: chưa soạn; `draft`: đã có bản nháp trong chat; `saved`: đã lưu thành workflow, không về ba trạng thái kia nữa; `skipped`: người dùng bỏ qua. */
 export const WORKFLOW_KIT_ITEM_STATES = ['todo', 'draft', 'saved', 'skipped'] as const;
 
 export const WorkflowKitProgressSchema = z
@@ -54,7 +54,7 @@ export const workflowKitStateCommands = {
     }),
     oneKit,
   ),
-  /** Đổi trạng thái một mục. Mục đã `saved` thì giữ nguyên; bản trả về là trạng thái đang có. */
+  /** Đổi trạng thái một mục. Mục đã `saved` chỉ nhận một lần lưu khác (`savedAs` mới); bản trả về là trạng thái đang có. */
   'workflow.kitMark': endpoint(WorkflowKitRefSchema.extend({ item: WorkflowKitProgressSchema }), oneKit),
   /** Người dùng chọn làm tiếp dù kit đã đổi: từ đây so với bản hiện tại của các file. */
   'workflow.kitContinue': endpoint(WorkflowKitRefSchema, oneKit),

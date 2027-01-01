@@ -23,7 +23,7 @@ export function createFakeKitStates(first: readonly WorkflowKitState[] = []) {
         return { kit };
       },
       'workflow.kitMark': ({ item, ...ref }: ApiParsedInput<'workflow.kitMark'>): ApiOutput<'workflow.kitMark'> =>
-        put(ref, { items: (find(ref)?.items ?? []).map((i) => (i.id === item.id && i.state !== 'saved' ? item : i)) }),
+        put(ref, { items: (find(ref)?.items ?? []).map((i) => (i.id === item.id && (i.state !== 'saved' || item.state === 'saved') ? item : i)) }),
       'workflow.kitContinue': (ref: ApiParsedInput<'workflow.kitContinue'>): ApiOutput<'workflow.kitContinue'> => put(ref, { changed: [] }),
     },
   };

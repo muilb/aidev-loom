@@ -101,6 +101,8 @@ it('mở lại chat gọi "bắt đầu" lần nữa → giữ việc đã làm;
   await t.mark({ id: 'm1', state: 'saved', savedAs: 'm1' });
   expect(brief(((await t.start()) as { kit: WorkflowKitState }).kit)[0]).toBe('saved:m1');
   expect(brief((await t.mark({ id: 'm1', state: 'todo' })).kit)[0]).toBe('saved:m1');
+  // Lưu lại dưới tên khác, sau khi workflow cũ bị xoá.
+  expect(brief((await t.mark({ id: 'm1', state: 'saved', savedAs: 'ten-moi' })).kit)[0]).toBe('saved:ten-moi');
   await t.start({ turn: 2, items: ['moi'] });
   expect((await t.kits()).map((k) => [k.ref.turn, k.items.length])).toEqual([[1, 5], [2, 1]]);
 });
