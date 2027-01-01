@@ -1,7 +1,7 @@
 // Step type `review` (F07, T-07-09): mỗi reviewer một lượt chỉ đọc có schema, gộp finding, so ngưỡng. Đọc git và finding qua `ctx.review`;
 // vòng đời finding do lõi ghi cùng kết quả bước (02 §10.3).
 import {
-  redactSecrets, REVIEW_LIMITS, REVIEWER_REPLY_JSON_SCHEMA, ReviewerReplySchema, ReviewStepWithSchema, reviewerKey,
+  REDACTED, redactSecrets, REVIEW_LIMITS, REVIEWER_REPLY_JSON_SCHEMA, ReviewerReplySchema, ReviewStepWithSchema, reviewerKey,
   type AgentChoice, type JSONSchema, type ReviewerReply, type ReviewStepOutput, type ReviewStepWith, type StepRunReason,
 } from '@aidev/contracts';
 import type { AgentTurnRequest, AgentTurnResult, StepContext, StepResult, StepType } from '@aidev/kernel';
@@ -41,6 +41,18 @@ async function memoryBlock(ctx: Ctx): Promise<string | null> {
 const clean = (findings: ReviewerReply['findings']): ReviewerReply['findings'] =>
   findings.map((f) => ({ ...f, file: f.file === null ? null : redactSecrets(f.file).slice(0, FILE_MAX), message: redactSecrets(f.message).slice(0, MESSAGE_MAX) }));
 
+/**
+ * Lõi che khoá trước khi trả kết quả, mà chữ thay vào có thể dài hơn chữ gốc: cắt về trần trước khi kiểm khuôn, để finding vốn vừa trần
+ * không làm cả bước sai khuôn. Chữ quá trần mà không có chỗ che thì vẫn để khuôn báo.
+ */
+function fitReply(raw: unknown): unknown {
+  const reply = raw as { findings?: unknown } | null | undefined;
+  if (!Array.isArray(reply?.findings)) return raw;
+  const fit = (v: unknown, max: number) => (typeof v === 'string' && v.includes(REDACTED) ? v.slice(0, max) : v);
+  const findings = reply.findings.map((f: unknown) => (f !== null && typeof f === 'object' && 'message' in f && 'file' in f ? { ...f, file: fit(f.file, FILE_MAX), message: fit(f.message, MESSAGE_MAX) } : f));
+  return { ...reply, findings };
+}
+
 /** Prompt dùng chung cho mọi reviewer của lần chạy, kèm lời báo cho người xem. */
 async function prepare(ctx: Ctx): Promise<{ checkedSha: string; prompt: string; context: ReviewStepOutput['context']; notes: readonly string[]; keep: () => Promise<string>; asksLeft: number }> {
   const { checkedSha, baseSha, round } = await ctx.review.target();
@@ -74,7 +86,7 @@ async function askReviewer(ctx: Ctx, req: AgentTurnRequest): Promise<Answer | Fa
   for (let i = 0; ; i++) {
     const res = await runTurnWithRetry(ctx, attempt, undefined, true);
     if (!res.ok && res.code !== 'schema') return noReply(req.role, res);
-    const check = res.ok ? checkOutput(ReviewerReplySchema, res) : { ok: false as const, issues: [`(gốc): ${res.message}`] };
+    const check = res.ok ? checkOutput(ReviewerReplySchema, { ...res, structured: fitReply(res.structured) }) : { ok: false as const, issues: [`(gốc): ${res.message}`] };
     if (res.ok && check.ok) return { reply: check.structured as ReviewerReply, agent: res.agent };
     const issues = check.ok ? [] : check.issues;
     if (i >= 1 || ctx.signal.aborted) return failed('review_invalid', `${req.role}: kết quả review sai khuôn: ${clipIssues(issues).join('; ')}`);

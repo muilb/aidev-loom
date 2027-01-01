@@ -1,8 +1,8 @@
 // Cài `ReviewPort` của lõi (F09, T-09-03; ADR-014 §2): tạo / đọc bản ghi `approvals`. `engine-host` nối vào
 // `KernelRuntime.review`. Mọi phần ghi là `ReviewWrite` chạy trong transaction của lõi (INV-03); bảng `approvals` của
 // 02 §10.1 không có cột hết hạn / tạo: `expiresAt` nằm trong payload, thời điểm tạo lấy từ ULID (plan F09 §3).
-import { ApprovalPayloadSchema, CHAT_WORKFLOW_ID, type ApprovalPayload, type ApprovalRequestedPayload, type HumanOutcome } from '@aidev/contracts';
-import { newId, type HumanRequest, type ReviewPort, type ReviewWrite } from '@aidev/kernel';
+import { ApprovalPayloadSchema, CHAT_WORKFLOW_ID, type ApprovalPayload, type ApprovalRequestedPayload, type HumanOutcome, redactSecrets } from '@aidev/contracts';
+import { eventText, newId, type HumanRequest, type ReviewPort, type ReviewWrite } from '@aidev/kernel';
 import { submitApproval } from './decide.ts';
 import type { ApprovalRow, ReviewDeps } from './row.ts';
 
@@ -16,7 +16,7 @@ function buildPayload(req: HumanRequest, now: number): ApprovalPayload {
     const review = req.kind === 'plan' || req.kind === 'changes' ? { onChanges: req.onChanges ?? null } : {};
     return ApprovalPayloadSchema.parse({ ...extra, ...review, kind: req.kind, title: req.title, expiresAt });
   }
-  const title = req.question.slice(0, TITLE_MAX);
+  const title = redactSecrets(req.question).slice(0, TITLE_MAX); // che trước khi cắt, để không còn nửa khoá
   const form = (req.kind ?? 'input') === 'input' ? { schema: req.schema } : {};
   return ApprovalPayloadSchema.parse({ title, ...extra, ...form, question: req.question, kind: req.kind ?? 'input', expiresAt: null });
 }
@@ -35,7 +35,7 @@ function newApprovalWrite(now: () => number, at: { sessionId: string; stepRunId:
       .run(approvalId, at.sessionId, at.stepRunId, payload.kind, JSON.stringify(payload));
     // R1: thông báo OS mặc định bật cho approval / input của workflow, tắt cho chat (F04 R2b).
     const event: ApprovalRequestedPayload = {
-      approvalId, kind: payload.kind, stepId: ctx.stepId, title: payload.title, expiresAt: payload.expiresAt, notify: ctx.workflowId !== CHAT_WORKFLOW_ID,
+      approvalId, kind: payload.kind, stepId: ctx.stepId, title: eventText(payload.title), expiresAt: payload.expiresAt, notify: ctx.workflowId !== CHAT_WORKFLOW_ID,
     };
     emit({ type: 'approval_requested', actor: 'system', sessionId: at.sessionId, payload: { ...event } });
     return 'ok';

@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   TURN_NOTES, UsageAccountingError, type AttachmentRef, providerProfile, turnUsage, type AgentChoice, type AgentEvent, type AgentProvider,
-  type AgentRunInput, type TranscriptEntry, type TurnUsage, type UsageBaseline, type DomainEventPayloads,
+  type AgentRunInput, type TranscriptEntry, type TurnUsage, type UsageBaseline, type DomainEventPayloads, redactSecrets,
 } from '@aidev/contracts';
 import { breachMessage } from '../budget/index.ts';
 import { createDenyRules, type SessionGuards } from '@aidev/guard';
@@ -21,7 +21,7 @@ import type { ListedAttachment } from './attachment-port.ts';
 import { sentItems } from './attachments.ts';
 import { buildExcerpt, chatTurns, type ContextResetReason, unseenFiles, withoutUnanswered } from './excerpt.ts';
 import { toolReporter } from './tool-report.ts';
-import { openTranscript, type TranscriptWriter } from './transcript.ts';
+import { openTranscript, redactEvent, type TranscriptWriter } from './transcript.ts';
 import { partialTextStream, type PartialTextEvent, type PartialTextStream } from './partial.ts';
 import { liveTurn } from './live.ts';
 import { sessionPlugin, type TurnPlugin, turnPlugin, withRoleInstructions } from './turn-plugin.ts';
@@ -210,7 +210,7 @@ type EmitDomain = <T extends 'tool_blocked' | 'agent_compacted'>(type: T, p: Dom
 
 function onEvent(d: GatewayDeps, t: TurnRun, e: AgentEvent, emitEvent: EmitDomain): void {
   t.push([t.writer.append(e, d.services.now())], t.partial.closeFor(e));
-  if (e.type === 'tool_blocked') emitEvent('tool_blocked', { stepRunId: d.stepRun.id, tool: e.name, rule: e.rule, reason: e.reason, ...(e.guard ? { guard: e.guard } : {}) });
+  if (e.type === 'tool_blocked') emitEvent('tool_blocked', { stepRunId: d.stepRun.id, tool: e.name, rule: e.rule, reason: redactSecrets(e.reason), ...(e.guard ? { guard: e.guard } : {}) });
   if (e.type === 'compacted') {
     emitEvent('agent_compacted', { stepRunId: d.stepRun.id, trigger: e.trigger, preTokens: e.preTokens, postTokens: e.postTokens ?? null, durationMs: e.durationMs ?? null });
   }
@@ -241,17 +241,20 @@ async function stream(d: GatewayDeps, turns: OpenTurns, t: TurnRun, emitEvent: E
         break;
       }
       if (r.done) break;
-      events.push(r.value);
-      onEvent(d, t, r.value, emitEvent);
+      // Cửa duy nhất nhận chữ của agent: từ đây DB, event, transcript và prompt của bước sau đều nhận bản đã che (INV-12).
+      const e = redactEvent(r.value);
+      events.push(e);
+      onEvent(d, t, e, emitEvent);
+      // Chỉ để đo, không lưu: cần đường dẫn thật mà công cụ đã dùng.
       report(r.value);
-      if (turns.spend(t.open, r.value)) ac.abort('budget');
-      if (r.value.type === 'done' || r.value.type === 'error') {
+      if (turns.spend(t.open, e)) ac.abort('budget');
+      if (e.type === 'done' || e.type === 'error') {
         await it.return?.(undefined);
         break;
       }
     }
   } catch (err) {
-    events.push({ type: 'error', code: 'internal', message: err instanceof Error ? err.message : String(err), retryable: false });
+    events.push(redactEvent({ type: 'error', code: 'internal', message: err instanceof Error ? err.message : String(err), retryable: false }));
   } finally {
     t.partial.finish();
     deadline.dispose();

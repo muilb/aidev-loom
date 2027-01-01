@@ -164,6 +164,19 @@ describe('kernel — workspace của session (T-10-08)', () => {
     expect(seen[0]?.project?.path).toBe('C:/repo/web-shop');
   });
 
+  it('INV-12: khoá trong đường dẫn worktree bị che ở event workspace_created, workspace_json giữ đường dẫn thật', async () => {
+    const wt = worktrees();
+    // Khoá giả dựng lúc chạy để secret-scan không báo nhầm.
+    const dir = `${WT_PATH}/ghp_${'a1B2'.repeat(9)}`;
+    const make = wt.port.create.bind(wt.port);
+    wt.port.create = async (req, ...rest) => ({ ...(await make(req, ...rest)), path: dir });
+    const { h: c } = setup({ wt });
+    const s = await create(c);
+    await c.settle();
+    expect(c.committed.find((e) => e.type === 'workspace_created')?.payload).toMatchObject({ path: `${WT_PATH}/[REDACTED]` });
+    expect(JSON.parse(cols(c, s.id)?.ws ?? 'null')).toMatchObject({ path: dir });
+  });
+
   it('session không có pin (chat có project) → không tạo worktree, không có ctx.workspace', async () => {
     const { h: c, wt, seen } = setup({});
     const s = await create(c, 'chat');

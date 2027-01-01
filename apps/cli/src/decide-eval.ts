@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import { type DecisionEval, EvalInputError, type EvalReport, type PreparedEval } from '@aidev/engine-host';
 import { ArgsError, type EvalArgs } from './args.ts';
+import { plain } from './memory-lint.ts';
 
 const EXIT = { ok: 0, failed: 1, input: 2 } as const;
 const pct = (n: number, of: number): string => (of === 0 ? '—' : `${((n / of) * 100).toFixed(1)} %`);
@@ -49,7 +50,7 @@ export async function evalCommand(evaluator: DecisionEval, args: EvalArgs, io: {
     prepared = evaluator.prepare(args.point, text);
   } catch (err) {
     if (!(err instanceof EvalInputError)) throw err;
-    io.err(JSON.stringify({ error: 'invalid_dataset', message: err.message }));
+    io.err(JSON.stringify({ error: 'invalid_dataset', message: plain(err.message) }));
     return EXIT.input;
   }
   io.err(plan(prepared, args.point));
