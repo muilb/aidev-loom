@@ -85,6 +85,11 @@ function Details({ data }: { data: SessionGitConfigFailure }) {
           <Change key={i} change={c} />
         ))}
       </ul>
+      {gitConfig.droppedOrigin && (
+        <p>
+          {t('gitConfig.droppedOrigin', { urls: gitConfig.droppedOrigin.map(visibleCommand).join(', ') })} {t('gitConfig.droppedOriginHint')}
+        </p>
+      )}
       {gitConfig.truncated === true && <p>{t('gitConfig.truncated', { count: gitConfig.changes.length })}</p>}
       {data.valuesTruncated && <p>{t('gitConfig.valuesTruncated')}</p>}
     </>

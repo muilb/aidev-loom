@@ -2,7 +2,7 @@
 // cây như trước khi chạy check, rồi chạy lệnh. Lệnh lấy từ snapshot, không đọc lại file trong worktree. Không ra PR → link mở trang của host kèm lý do, không thử `gh`.
 // Project khai `pr.env` (T-10-52) → lệnh nhận biến của máy nên chạy từ bản sạch ở commit cấu hình, không chạy trong worktree, và chỉ khi `origin`
 // còn đúng địa chỉ lúc tạo session.
-import { type OriginAddress, originHash } from '@aidev/adapter-git';
+import { CleanCopyRemoteError, type OriginAddress, originHash } from '@aidev/adapter-git';
 import { type PrCommandRequest, type PrCommandResult, createProcessRunner, runPrCommand } from '@aidev/adapter-process';
 import { pinConfigSha, type ProcessRunner, webUrlOf, type WorkspacePin } from '@aidev/contracts';
 import type { CreatePrPortRequest, PinnedWorktree, PrMade, SessionGitPort } from '@aidev/kernel';
@@ -59,9 +59,9 @@ async function runCreate(d: Required<PrCommandDeps>, r: Request, declared: Decla
     if (origin === null) return { fallbackReason: 'command_failed' };
     host = hostOf(webOf(origin));
     done = await runAt(d, r, declared, origin);
-  } catch {
+  } catch (err) {
     r.signal.throwIfAborted();
-    return { fallbackReason: 'command_failed' };
+    return { fallbackReason: err instanceof CleanCopyRemoteError ? 'machine_remote' : 'command_failed' };
   }
   if (!('status' in done)) return done;
   // Link ở máy chủ khác, hoặc remote không suy ra máy chủ: coi như lệnh không trả link (R6e).

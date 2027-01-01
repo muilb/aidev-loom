@@ -104,8 +104,9 @@ export type GitConfigChangeKind = z.infer<typeof GitConfigChangeKindSchema>;
  * `values`: giá trị mới, chỉ với `added` / `changed` của khoá không dễ chứa bí mật (`isSecretGitConfigKey`), vì dev cần
  * thấy agent đặt lệnh gì (vd `filter.x.clean`); khoá bí mật không bao giờ có `values`.
  * `restored`: engine đã đặt lại như lúc chụp. Chỉ có thể với `scope: 'repo'`; không bao giờ với `changed` / `removed`
- * của khoá chỉ lưu băm (không có giá trị cũ để đặt lại) và với `kind: 'file'` (không lưu nội dung file: file mất, hoặc file
+ * của khoá chỉ lưu băm (không có giá trị cũ để đặt lại), trừ khi có `fromMemory`, và với `kind: 'file'` (không lưu nội dung file: file mất, hoặc file
  * `config` mới trong `modules/`, chỉ được báo, dev tự xử lý; review #245).
+ * `fromMemory`: giá trị cũ của khoá dễ chứa bí mật đã được trả lại từ bản app giữ trong bộ nhớ lúc lệnh check chạy (F10 R2b).
  */
 export const GitConfigChangeSchema = z
   .strictObject({
@@ -115,6 +116,7 @@ export const GitConfigChangeSchema = z
     key: z.string().max(1024),
     values: z.array(z.string().max(GIT_CONFIG_SNAPSHOT_LIMITS.value)).min(1).max(GIT_CONFIG_SNAPSHOT_LIMITS.values).optional(),
     restored: z.boolean(),
+    fromMemory: z.literal(true).optional(),
   })
   .refine((c) => (c.kind === 'file' ? c.key === '' : c.kind === 'commondir' ? c.key === 'commondir' : c.key !== ''), {
     message: 'key_mismatch', path: ['key'],
@@ -123,7 +125,7 @@ export const GitConfigChangeSchema = z
     message: 'values_not_allowed', path: ['values'],
   })
   .refine((c) => !(c.restored && c.scope === 'global'), { message: 'global_not_restored', path: ['restored'] })
-  .refine((c) => !(c.restored && (c.kind === 'changed' || c.kind === 'removed') && isSecretGitConfigKey(c.key)), {
+  .refine((c) => !(c.restored && c.fromMemory === undefined && (c.kind === 'changed' || c.kind === 'removed') && isSecretGitConfigKey(c.key)), {
     message: 'hashed_not_restored', path: ['restored'],
   })
   .refine((c) => !(c.restored && c.kind === 'file'), { message: 'file_not_restored', path: ['restored'] });
@@ -133,11 +135,13 @@ export type GitConfigChange = z.infer<typeof GitConfigChangeSchema>;
  * Kết quả `enforceConfig`: `changes` rỗng = không có gì đổi, bước chạy tiếp. Có thay đổi → lõi cho bước fail
  * (`workspace_error`, lý do `git_config_changed`) và lưu kết quả này ở `step_runs.output_json` của step run đó, khoá
  * `gitConfig`, cạnh `gitConfigError` (`GitConfigFailureOutputSchema`). `truncated`: có hơn
- * `GIT_CONFIG_SNAPSHOT_LIMITS.changes` thay đổi, chỉ giữ chừng đó mục đầu.
+ * `GIT_CONFIG_SNAPSHOT_LIMITS.changes` thay đổi, chỉ giữ chừng đó mục đầu. `droppedOrigin` (lệnh check): địa chỉ của `origin` lúc đó mà app vừa bỏ,
+ * không có thông tin đăng nhập, để người dùng đặt lại nếu chính họ đổi.
  */
 export const GitConfigEnforceResultSchema = z.strictObject({
   changes: z.array(GitConfigChangeSchema).max(GIT_CONFIG_SNAPSHOT_LIMITS.changes),
   truncated: z.boolean().optional(),
+  droppedOrigin: z.array(z.string().min(1).max(2000)).min(1).max(8).optional(),
 });
 export type GitConfigEnforceResult = z.infer<typeof GitConfigEnforceResultSchema>;
 
@@ -209,5 +213,6 @@ export function gitConfigFailureView(o: GitConfigFailureOutput): { failure: GitC
     return kept.length > 0 ? { ...c, values: kept } : c;
   });
   const truncated = o.gitConfig.truncated === true || o.gitConfig.changes.length > L.changes;
-  return { failure: { gitConfig: { changes, ...(truncated ? { truncated } : {}) }, gitConfigError }, valuesTruncated };
+  const droppedOrigin = o.gitConfig.droppedOrigin?.map(redactSecrets);
+  return { failure: { gitConfig: { changes, ...(truncated ? { truncated } : {}), ...(droppedOrigin ? { droppedOrigin } : {}) }, gitConfigError }, valuesTruncated };
 }
