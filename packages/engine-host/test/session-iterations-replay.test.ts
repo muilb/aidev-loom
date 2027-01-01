@@ -4,7 +4,7 @@ import { checkCompleted, WorkflowSchema, type ApiOutput, type CheckRunResult, ty
 import type { StepType } from '@aidev/kernel';
 import { chatHarness, PROJECT_ID } from '@aidev/kernel/testing';
 import { createFindingsPort, registerFindingsHandlers } from '@aidev/service-findings';
-import { registerSessionViewHandlers } from '@aidev/service-session-views';
+import { registerIterationsViewHandlers } from '@aidev/service-session-rounds';
 import { expect, it } from 'vitest';
 
 const goto = { goto: 'code', max_attempts: 6, feedback: 'findings' };
@@ -78,7 +78,7 @@ async function play(seed: number, cut = false) {
     ],
     register: (h) => {
       registerFindingsHandlers(h.router);
-      registerSessionViewHandlers(h.router);
+      registerIterationsViewHandlers(h.router);
     },
   });
   try {
