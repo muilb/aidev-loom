@@ -214,6 +214,8 @@ it('thêm, sửa, bỏ, lấy lại: bản cũ hơn thì báo, chữ người g�
   for (const source of ['../x', '/etc/passwd', '.aidev/memory/a.md', 'https://x.example/khong-phai-pr', `docs/ghp_${'a1B2'.repeat(9)}`]) {
     for (const to of [{}, { noteId, rev: 2 }]) expect((await save({ ...to, content, lesson: { source } })).error, source).toMatchObject({ code: 'validation_failed', fieldErrors: { source: 'bad_source' } });
   }
+  // Tóm tắt cũng vậy: chỉ có khối code thì không lưu.
+  for (const to of [{}, { noteId, rev: 2 }]) expect((await save({ ...to, content, lesson: { summary: '```a```' } })).error).toMatchObject({ code: 'validation_failed', fieldErrors: { summary: 'required' } });
   expect((await s.list()).map((n) => [n.rev, n.lesson])).toEqual(expect.arrayContaining([[2, { summary: 'Nhớ gọi X' }], [1, null]]));
   expect((await s.list()).length).toBe(2);
   expect((await save({ content: { ...content, title: '```a```' } })).error).toMatchObject({ fieldErrors: { title: 'required' } });
