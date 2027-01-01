@@ -79,7 +79,7 @@ packages/
     workflow-catalog/ danh mục workflow built-in / project
     diagnostics/      gói chẩn đoán, che secret (§11)
     views/            read model cho UI: cây session (`views/tree`), `chat.list` (đăng ký bằng `registerChatListHandlers`), phần query của màn Audit; chỉ ghi cột hiển thị `title` / `pinned` / `archived`. Không ghi file, không đọc / che secret, không xoá dữ liệu, không ghi event (F13 R4, R6, R9 ở `service-audit`, ADR-014) — điều kiện để ở mức 1 (ADR-013 §2, §5)
-    session-views/    read model của màn session (ADR-035): dải bước, tab Thay đổi, tab Kiểm tra, dòng Memory, lý do dừng vì cấu hình git; chỉ query, cùng điều kiện mức 1 như `views/`
+    session-views/    read model của màn session (ADR-035): dải bước, tab Thay đổi, tab Kiểm tra, dòng Memory, lý do dừng vì cấu hình git; tóm tắt session cho bước `agent` (F06 R21); chỉ đọc, cùng điều kiện mức 1 như `views/`
     session-rounds/   từng vòng của session (F03 R12): vì sao mở vòng, vấn đề đã đưa cho agent, commit, kết quả; chỉ query; tách từ `session-views` (ADR-044)
     memory/           (Phase 2, F15) nguồn memory, lint, cấu hình, snapshot, query của màn Memory; Phase 3 thêm phần ghi vào — cài đặt interface memory của ADR-011
     memory-retrieval/ (F15, ADR-018; tạo ở ba PR chuyển) phần truy xuất tách từ `memory/`: index, chiến lược, nhãn "cần xác minh", `Packer`, `select`, thử truy xuất; chỉ phụ thuộc `contracts`

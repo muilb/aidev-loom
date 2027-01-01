@@ -254,6 +254,7 @@
       "fail_when_value": "fail_when で比べている値は output_schema で許可されていません。",
       "findings_not_used": "output_schema の findings がアプリの形式と異なるため、指摘ごとに分けられません。",
       "changes_no_loop": "loop のある agent ステップでは changes を使えません。",
+      "summary_no_loop": "loop のある agent ステップでは summary を使えません。",
       "changes_needs_worktree": "changes には worktree が必要です。workspace を worktree にしてください。",
       "changes_not_committed": "changes に含まれるのはコミット済みの変更だけですが、前の書き込みステップの後に git.commit がありません。",
       "write_needs_worktree": "ファイルに書き込むステップがあるため、workspace を none にはできません。",

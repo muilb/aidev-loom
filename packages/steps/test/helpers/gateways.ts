@@ -12,4 +12,5 @@ export const NO_GATEWAYS: StepGateways = {
   memory: { select: fail('memory.select') },
   review: { target: fail('review.target'), seen: fail('review.seen'), diff: fail('review.diff'), files: fail('review.files'), open: fail('review.open'), merge: fail('review.merge') },
   artifacts: { write: fail('artifacts.write') },
+  summary: { session: fail('summary.session') },
 };

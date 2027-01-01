@@ -5,7 +5,7 @@
 // vòng đời finding của `service-findings` (`FindingsPort`, T-06-12).
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
-import { AGENT_ROLES, ApiFailure, type AgentRef, type AppSettings, type TreeKillMethod } from '@aidev/contracts';
+import { AGENT_ROLES, ApiFailure, type AgentRef, type AppSettings, type StepGatewayAt, type SummaryGateway, type TreeKillMethod } from '@aidev/contracts';
 import { checkIgnored, createDefaultGit, createGhClient, type GhClient, type GitClient, type GitWorkspace, RepoMutex, withRefView } from '@aidev/adapter-git';
 import { buildChildEnv, createProcessRunner, finishTreeKills, onTreeKillFallback, resolveExecutable, treeKillFallback } from '@aidev/adapter-process';
 import { createGuardScriptHost, type GuardScriptHost } from '@aidev/adapter-process';
@@ -91,6 +91,8 @@ export interface EngineRuntimeOptions {
   sessionGit?: SessionGitPort | undefined;
   /** Phần cấu hình của session (T-08-12: snapshot ràng buộc nhóm / policy / lệnh đã tin cậy, `ctx.checks` kiểm tin cậy). */
   sessionConfig?: Pick<KernelRuntime, 'snapshotSources' | 'snapshotSlots' | 'openPlugin' | 'stepGateways' | 'stepWaits' | 'guardTrust'> | undefined;
+  /** `ctx.summary` (F06 R21, `summaryGateway`); vắng → `unsupported`. */
+  summary?: ((at: StepGatewayAt) => SummaryGateway) | undefined;
   /** Cấu hình agent của project (T-12-20, `projectAgentConfig`); vắng → resolve theo cài đặt app. */
   projectAgents?: ProjectAgentConfig | undefined;
   /** Phạm vi đọc hiệu lực (T-06-49, `effectiveReadScope`); vắng → lõi chỉ cho đọc trong worktree. */
@@ -214,7 +216,7 @@ export function createEngineRuntime(o: EngineRuntimeOptions): EngineRuntime {
     agents: agentResolver(o.providers, settings, o.projectAgents),
     providers: o.providers,
     steps: stepRegistry(BUILTIN_STEP_TYPES),
-    stepGateways: o.sessionConfig?.stepGateways ?? unsupportedStepGateways,
+    stepGateways: (at) => ({ ...(o.sessionConfig?.stepGateways ?? unsupportedStepGateways)(at), ...(o.summary ? { summary: o.summary(at) } : {}) }),
     snapshotSources: { ...o.sessionConfig?.snapshotSources, promptFile: o.promptFile ?? promptSource(o.workflows, undefined), customRoles: customRolesSource(o.providers, settings, o.projectAgents), ...(o.roleInstructions ? { roleInstructions: o.roleInstructions } : {}) },
     ...(o.userTrust ? { userWorkflowGate: o.userTrust.gate } : {}),
     ...(o.sessionConfig?.snapshotSlots ? { snapshotSlots: o.sessionConfig.snapshotSlots } : {}),
