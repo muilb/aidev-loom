@@ -8,7 +8,7 @@ const PR_LINK = /^(https:\/\/.+?)\/(?:-\/)?(?:pull|pulls|pull-requests|pullreque
 
 /** Đường dẫn có trong repo ở commit base, `/` hay `/**` ở cuối thì lấy thư mục. */
 function docSource(text: string, files: readonly string[] | undefined): SourceRef | null {
-  const doc = repoPath(text)?.replace(/(?:\/+\**)+$/, '');
+  const doc = repoPath(text)?.replace(/\/[/*]*$/, '');
   return doc && (files === undefined || files.some((f) => f === doc || f.startsWith(`${doc}/`))) ? { doc } : null;
 }
 
