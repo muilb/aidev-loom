@@ -22,7 +22,7 @@ function userContent(c: MemoryNoteContent): MemoryNoteContent {
 const PURGE_EVERY_MS = 24 * 3_600_000;
 
 /** `every`: hẹn lặp, trả hàm dừng; vắng → chỉ dọn lúc mở app. Trả hàm dừng. */
-export function registerMemoryNoteHandlers(router: KernelRouter, { every }: { every?: ((fn: () => void, ms: number) => () => void) | undefined } = {}): () => void {
+export function registerMemoryNoteHandlers(router: KernelRouter, { every, onError }: { every?: ((fn: () => void, ms: number) => () => void) | undefined; onError?: ((err: unknown) => void) | undefined } = {}): () => void {
   const { services } = router;
   const store = createNoteStore(services);
   const need = (projectId: string, id: string): MemoryNote => store.get(projectId, id) ?? notFound(`ghi nhớ ${id}`);
@@ -55,6 +55,14 @@ export function registerMemoryNoteHandlers(router: KernelRouter, { every }: { ev
   router.handle('memory.note.drop', decide('dropped'));
   router.handle('memory.note.restore', decide('open'));
 
-  store.purge();
-  return every?.(() => store.purge(), PURGE_EVERY_MS) ?? (() => undefined);
+  // Dọn hỏng thì để lần sau, không được chặn app mở.
+  const purge = () => {
+    try {
+      store.purge();
+    } catch (err) {
+      onError?.(err);
+    }
+  };
+  purge();
+  return every?.(purge, PURGE_EVERY_MS) ?? (() => undefined);
 }

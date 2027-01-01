@@ -1,6 +1,8 @@
 // F15 R36: làm sạch chữ của ghi nhớ; đọc `notes` AI trả về.
+import { MemoryNoteSchema } from '@aidev/contracts';
 import { describe, expect, it } from 'vitest';
-import { agentNotes, cleanContent, repoPath } from '../src/clean.ts';
+import { agentNotes, cleanContent } from '../src/clean.ts';
+import { repoPath } from '../src/files/paths.ts';
 
 const note = (over: object = {}) => ({ outcome: 'success' as const, title: 't', what: '', why: '', next: '', paths: [], tags: [], ...over });
 
@@ -37,4 +39,11 @@ it('output không có `notes` → null; mục sai khuôn hay hết tiêu đề t
   expect([undefined, null, {}, { structured: null }, { structured: { notes: 'x' } }].map(agentNotes)).toEqual([null, null, null, null, null]);
   expect(agentNotes({ structured: { notes: [note({ why: null, paths: null }), { title: 'x' }, note({ title: '```a```' })] } })).toEqual([note()]);
   expect(agentNotes({ structured: { notes: [] } })).toEqual([]);
+});
+
+it('R36: mục viết quá dài, quá nhiều tag thì cắt bớt rồi giữ lại, và vừa khuôn đã lưu', () => {
+  const long = { outcome: 'failure', title: 't'.repeat(500), what: 'w'.repeat(5000), why: 'y'.repeat(5000), next: 'n'.repeat(5000), paths: Array.from({ length: 99 }, (_, i) => `src/${i}.ts`), tags: Array.from({ length: 99 }, (_, i) => `${i}${'g'.repeat(200)}`) };
+  const [note] = agentNotes({ structured: { notes: [long] } }) ?? [];
+  expect(MemoryNoteSchema.shape.content.safeParse(note).error).toBeUndefined();
+  expect(note?.title).toMatch(/^t+…$/);
 });

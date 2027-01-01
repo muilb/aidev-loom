@@ -77,6 +77,8 @@ Thêm một bước `agent` ở cuối, AI xem lại cả session và viết t�
       prompt: "Ghi lại điều đáng nhớ cho lần sau. Không có gì thì trả danh sách rỗng."
 ```
 
+Nên để ghi nhớ ở một bước riêng có `on_fail: ignore` như trên: bước đó hỏng thì session vẫn xong. Gắn `notes: true` vào bước viết code thì AI trả sai khuôn là cả bước bị tính hỏng.
+
 - `summary: session` đưa cho AI bản tóm tắt do app dựng: các bước đã chạy, check, lỗi đã thấy, file đã đổi. Không có code.
 - App che khoá, bỏ khối code và tự ghi nguồn trước khi lưu. Ghi nhớ nằm ở máy này và không vào prompt của agent nào.
 - Session làm lại bước thì ghi nhớ mới thay ghi nhớ cũ, trừ cái bạn đã sửa.

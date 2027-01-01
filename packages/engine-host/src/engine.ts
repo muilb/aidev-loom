@@ -30,8 +30,7 @@ import { createEngineRuntime, type EngineGit } from './runtime.ts';
 import type { SnapshotServices } from './snapshots.ts';
 import { builtInWorkflowsDir, yamlWorkflowSource } from './workflows.ts';
 import { workspacePrecheckPort } from './workspace-precheck.ts';
-import { attachMemoryNotes } from './memory-notes.ts';
-import { attachMemory } from './memory-tree.ts';
+import { attachProjectMemory } from './memory-notes.ts';
 import { engineCatalog } from './project-workflows.ts';
 import { userWorkflowTrust } from './user-workflow-trust.ts';
 import { watchedUserWorkflows } from './user-workflows-watch.ts';
@@ -234,8 +233,7 @@ export function startEngine(opts: EngineOptions): Engine {
     const projectAgents = projectAgentConfig(services, { config, appVersion, onError });
     const runtime = withWorkflowRoleCheck(createEngineRuntime({ services, home: opts.aidevHome, providers, onError, projectGate, worktrees, sessionGit, sessionConfig, projectAgents, readScope: effectiveReadScope(services, config), summary: (at) => summaryGateway({ db, git: git?.git, onError }, at), ...ports }), services, projectAgents);
     decisions.attach(runtime);
-    if (git) attachMemory(runtime, { git: git.git, db, aidevHome: opts.aidevHome, onError });
-    attachMemoryNotes(runtime, { services, git: git?.git, onError });
+    attachProjectMemory(runtime, { services, git: git?.git, aidevHome: opts.aidevHome, onError });
     runtime.review = opts.review ?? withDecideOutput(createReviewPort({ services, decisions: decisions.recorder }), services.db);
     // `.aidev/roles.yaml` đổi `base` của vai trò cấp app → `session.create` lỗi `validation_failed` (AC-12-21, T-12-19).
     if (config) runtime.agents = withProjectRoleCheck(runtime.agents, services, projectRolesReader(services, { config }));
