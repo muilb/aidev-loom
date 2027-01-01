@@ -47,6 +47,13 @@ describe('transcript/model (F03 R4)', () => {
     expect(rows[3]).toMatchObject({ name: 'Bash', target: 'npm test', status: 'blocked', blocked: { rule: 'profile.chat' } });
   });
 
+  it('F06 R17: mã phiên của hãng (`provider_session`) không thành dòng, không ngắt khối đang hiện', () => {
+    const said = [entry(S1, 1, { type: 'text', text: 'một' }), entry(S1, 2, { type: 'text', text: 'hai' })];
+    const opened = entry(S1, 1, { type: 'provider_session', sdkSessionId: 'phien-1' });
+    expect(buildRows([opened, ...said])).toEqual(buildRows(said));
+    expect(buildRows([opened])).toEqual([]);
+  });
+
   it('kết quả tool không có call (call ở trang cũ chưa tải) vẫn có dòng riêng', () => {
     const rows = buildRows([entry(S1, 1, { type: 'tool_result', id: 'z', ok: false, summary: 'lỗi' })]);
     expect(rows).toMatchObject([{ kind: 'tool', status: 'failed', resultSummary: 'lỗi' }]);

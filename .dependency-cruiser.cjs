@@ -8,12 +8,14 @@ const TESTKITS = '^packages/providers/(provider|decision)-(testkit|fake)/';
 const SERVICE_DEPS = {
   settings: [],
   // ADR-022: phần dọn worktree / branch tách thành package riêng, không import package dịch vụ nào.
-  project: ['config', 'project-checks', 'project-cleanup'],
+  project: ['config', 'project-checks', 'project-cleanup', 'workspace-precheck'],
   // ADR-029: phần của tab Checks tách từ `project` và `config`; bản ghi project đi qua tham số.
   'project-checks': ['checks-detect', 'config'],
   // ADR-029: bộ dò của đề xuất `checks.yaml`, hàm thuần.
   'checks-detect': [],
   'project-cleanup': [],
+  // ADR-041: phần chốt base và namespace tách từ `project`; bản ghi project đi qua tham số.
+  'workspace-precheck': [],
   agents: ['settings'],
   'workflow-catalog': ['agents'],
   diagnostics: ['settings'],
@@ -29,6 +31,8 @@ const SERVICE_DEPS = {
   'workflow-dry-run': ['workflow-library'],
   // ADR-037: nhập kit, tách từ `workflow-library`; gói đó không import ngược lại.
   'workflow-kit': ['workflow-library'],
+  // ADR-040: mục lục của repo; đọc git qua cổng do engine-host nối.
+  'repo-outline': [],
   // ADR-027: phần finding tách từ `review`; hai phần không gọi nhau.
   findings: [],
   config: ['settings', 'config-trust'],

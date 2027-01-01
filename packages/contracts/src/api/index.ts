@@ -17,6 +17,7 @@ import { prReviewPostCommands, prReviewPostQueries } from './pr-review-post.ts';
 import { prSourceQueries } from './pr-source.ts';
 import { projectCommands, projectQueries } from './project.ts';
 import { reviewQueries } from './review.ts';
+import { repoOutlineQueries } from './repo-outline.ts';
 import { roleCommands, roleQueries } from './roles.ts';
 import { sessionCommands, sessionQueries } from './session.ts';
 import { sessionRunCommands, sessionRunQueries } from './session-run.ts';
@@ -61,6 +62,7 @@ export const ENGINE_QUERIES = {
   ...workflowTrustQueries,
   ...workflowEditQueries,
   ...workflowKitQueries,
+  ...repoOutlineQueries,
   ...appQueries,
   ...decisionQueries,
   ...memoryQueries,

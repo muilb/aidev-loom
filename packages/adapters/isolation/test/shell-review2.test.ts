@@ -74,7 +74,7 @@ describe('cách lọt 4: git rev rỗng; URL trong lệnh git không phải đư
     ['git cat-file -p :0:.env', 'bash', ['read:.env']],
     ['git show HEAD:src/a.ts', 'bash', ['read:src/a.ts']],
     ['git clone https://example.com/a/b.git', 'bash', []],
-    ['git remote add origin https://github.com/a/b.git', 'bash', []],
+    ['git ls-remote https://github.com/a/b.git', 'bash', []],
     ['git fetch https://github.com/a/b.git main', 'bash', []],
   ]);
 });

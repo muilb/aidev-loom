@@ -1,10 +1,21 @@
-// Tiền kiểm F10 khi tạo session (T-10-08, phần `service-project`): namespace `<user>`, chốt base theo Q-F10-1 (fetch có
+// Tiền kiểm F10 khi tạo session (T-10-08): namespace `<user>`, chốt base theo Q-F10-1 (fetch có
 // gộp rồi chốt `baseSha` lúc tạo session; base = commit cấu hình, 02 §3.9), `git lfs` khi commit base dùng LFS (R1e).
 // Fetch được base mặc định của project → ghi lại như `project.fetch` để badge và commit cấu hình ngoài session theo kịp,
 // rồi cổng đọc lại tập lệnh (tin cậy lại, F12 R2b) ở đúng commit đã chốt.
 import { ApiFailure, apiError, type BaseMode, type SessionBase, type SessionCreateBlockReason, type WorkspacePin } from '@aidev/contracts';
 import type { KernelServices, ProjectGatePinned, SessionBasePin } from '@aidev/kernel';
-import type { ProjectRow, ProjectStore } from './store.ts';
+
+/** Phần của bản ghi project mà tiền kiểm đọc. */
+export interface PrecheckProject {
+  id: string;
+  path: string;
+  meta: { remote: string | null; baseBranch: string | null; settings: { namespace: string | null; sparse: readonly string[] | null } };
+}
+
+/** Nơi ghi mốc fetch của project; bên gọi đọc lại bản ghi trong transaction rồi mới ghi. */
+export interface FetchMarks {
+  patch(projectId: string, marks: () => { fetchFailedAt: number | null; lastFetchAt?: number; fetchedBase?: string }): unknown;
+}
 
 /** Base đã chốt (F10 R1, R1c): kết quả `resolveBase` của adapter. */
 export interface PinnedBase {
@@ -68,9 +79,9 @@ const brokenDetails = (r: { dir: string; recent: boolean } | null): Record<strin
 /** Chốt commit base của session sắp tạo (không có base thì không đọc được cấu hình nào). Chỉ đọc git và ghi khoá fetch của project. */
 export async function pinBase(
   services: Pick<KernelServices, 'db' | 'now'>,
-  store: ProjectStore,
+  store: FetchMarks,
   port: WorkspacePrecheckPort,
-  row: ProjectRow,
+  row: PrecheckProject,
   base: SessionBase | undefined,
   /** Fork (F10 R8, T-10-12): base = commit nguồn, không fetch. */
   forkSha?: string,
@@ -99,14 +110,14 @@ export async function pinBase(
 }
 
 /** Đọc namespace; không phụ thuộc commit base nên bên gọi chạy cùng lúc với {@link pinBase}, để hỏi `origin` không cộng thêm thời gian chờ. */
-export async function readNamespace(port: WorkspacePrecheckPort, row: ProjectRow): Promise<NamespaceCheck> {
+export async function readNamespace(port: WorkspacePrecheckPort, row: PrecheckProject): Promise<NamespaceCheck> {
   const user = await port.namespace({ repo: row.path, configured: row.meta.settings.namespace });
   return { user, taken: user === null ? null : await port.namespaceTaken({ repo: row.path, user }) };
 }
 
 /** Phần chỉ session có worktree cần, ở base đã chốt: namespace rồi `git lfs`. Không tạo gì trên đĩa. */
 export async function checkWorkspace(
-  port: WorkspacePrecheckPort, row: ProjectRow, pin: SessionBasePin, namespace: Promise<NamespaceCheck> = readNamespace(port, row),
+  port: WorkspacePrecheckPort, row: PrecheckProject, pin: SessionBasePin, namespace: Promise<NamespaceCheck> = readNamespace(port, row),
 ): Promise<ProjectGatePinned<WorkspacePin>> {
   const { sparse } = row.meta.settings;
   const { user, taken } = await namespace;
