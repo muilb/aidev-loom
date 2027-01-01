@@ -124,7 +124,7 @@ Engine là process con của app (01 §2): app thoát thì engine dừng theo. C
   - Không còn session `running` / `queued` → thoát ngay.
   - Còn → hộp xác nhận liệt kê từng session đang chạy (tiêu đề, bước đang chạy), 3 nút:
     - **Dừng ở ranh giới bước rồi thoát**: mọi session đang chạy được tạm dừng sau khi bước hiện tại xong (như Tạm dừng, F03 R1) → `paused`; session `queued` → `paused` ngay. Trong lúc chờ, hộp hiện "Đang chờ N bước kết thúc…" và vẫn bấm được Thoát ngay.
-    - **Thoát ngay**: engine dừng cả cây tiến trình (≤ 10 s, NFR-05); session đang chạy → `interrupted` (state `failed`, `resumable = true`, 01 §7.2), session `queued` vẫn `queued`.
+    - **Thoát ngay**: engine dừng cả cây tiến trình (≤ 10 s, NFR-05); session đang chạy → `interrupted` (state `failed`, `resumable = true`, 01 §7.2; chỉ còn bước phụ thì session vẫn xong, 02 §3.7), session `queued` vẫn `queued`.
     - **Huỷ**: không thoát.
   - Session `waiting` / `paused` không có tiến trình nào đang chạy → giữ nguyên qua lần khởi động sau, không cần xử lý.
   - Phase 3 (F12 R25): còn bản nháp chưa lưu → hỏi về bản nháp trước. "Ở lại" → không thoát. "Bỏ thay đổi" → đi tiếp theo các quy tắc trên; bấm "Huỷ" ở hộp session → không thoát và bản nháp vẫn còn.
