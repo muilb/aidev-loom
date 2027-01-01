@@ -1,5 +1,5 @@
 # F14 — Quyết định có kiểm soát bằng Jev (decision provider + step `decide`)
-Trạng thái: approved (Owner duyệt 2026-12-09; gồm E1–E4, E6–E9 của spike S10; §6 thêm `decisions.get` và các trường của dòng `decisions.list` cho thẻ quyết định F03 R11, Owner chốt 2026-12-26 (T-03-17), duyệt khi merge PR)   Phase: 2 (nền tảng + `decide` + gợi ý phạm vi), 3 (review, định tuyến workflow, memory)   Liên quan: 01 §3.4, 02 §5b, INV-15..17, F02, F07, F09, F12, F13, F15, ADR-010, spike S10
+Trạng thái: approved (Owner duyệt 2026-12-09; gồm E1–E4, E6–E9 của spike S10; §6 thêm `decisions.get` và các trường của dòng `decisions.list` cho thẻ quyết định F03 R11, Owner chốt 2026-12-26 (T-03-17), duyệt khi merge PR; R9, R12, R19 thêm phần hỏi khi chưa có session (T-02-17), chờ Owner duyệt khi gộp PR)   Phase: 2 (nền tảng + `decide` + gợi ý phạm vi), 3 (review, định tuyến workflow, memory)   Liên quan: 01 §3.4, 02 §5b, INV-15..17, F02, F07, F09, F12, F13, F15, ADR-010, spike S10
 
 ## 1. Mục tiêu
 Tách hai loại việc của AI:
@@ -76,7 +76,7 @@ Mọi chỗ workflow cần "rẽ nhánh theo phán đoán" (việc này thuộc 
 ### 4.3 State gửi đi (dữ liệu rời máy)
 - R9. Jev là dịch vụ ngoài: state gửi đi chứa mô tả task, diff, finding — **tức là code rời khỏi máy**.
   - Bật theo project (`decisions: on|off`, mặc định **off**). Bật thì hỏi xác nhận, giải thích dữ liệu nào được gửi và gửi tới host nào.
-  - Chat không bao giờ gửi tới Jev, trừ khi người dùng bật định tuyến lệnh (R12).
+  - Chat không bao giờ gửi tới Jev. Gợi ý workflow (R12) gửi chữ ở ô Yêu cầu **trước khi** bấm Bắt đầu, nên có công tắc riêng, mặc định tắt, và không gửi khi đang chọn `chat` (F02 R10b, Owner chốt 2027-01-01).
 - R10. State do **engine** dựng từ dữ liệu engine đã có (params, output bước, diff đã commit, finding).
   - Không đọc thêm file ngoài phạm vi đọc (02 §7.3).
   - State qua bộ che secret (INV-12) trước khi gửi.
@@ -106,6 +106,11 @@ Mọi chỗ workflow cần "rẽ nhánh theo phán đoán" (việc này thuộc 
   - Người dùng bấm chip mới đổi workflow đang chọn.
   - Bấm Bắt đầu mới chạy.
   - Không bao giờ tự đổi lựa chọn hay tự tạo session.
+  - Điểm duy nhất được hỏi khi **chưa có session**. Khi nào hỏi, gửi gì, trần số lần: F02 R10b–R10d. Không có bước, nên không có `on_uncertain` và không có memo (R18).
+  - Vẫn ghi một dòng `decisions` với `session_id`, `step_run_id` là null và một event (INV-16), trong một transaction riêng trước khi trả kết quả. Không ghi được → không hiện gợi ý. Đã gửi mà bị huỷ hoặc quá hạn vẫn ghi, với mã lỗi tương ứng. Dòng này không giữ nội dung yêu cầu: không có file state (`state_path` null), và hash của state trộn thêm một giá trị ngẫu nhiên mỗi lần để không dò ngược được. Câu hỏi được lưu chỉ có id, tên, mô tả workflow.
+  - Lỗi của lần hỏi này chỉ lưu mã lỗi, HTTP status và `request-id`, **không lưu lời lỗi** (chặt hơn R8), vì lời lỗi của Jev có thể chép lại yêu cầu.
+  - `decisions.get` trả lý do riêng `not_kept` cho dòng này, thẻ quyết định hiện "Đã gửi tới Jev, app không lưu nội dung." / 「Jev に送信しましたが、内容はアプリに保存していません。」, không dùng câu "không gửi state" của `not_sent`.
+  - Ngưỡng 0.8 của ADR-010 đo trên năm workflow mẫu, trong đó ba cái không có trong app. Phải đo lại bằng Jev thật với danh sách workflow của app trước khi đưa tính năng tới người dùng; Owner quyết lúc chạy. Cần xem riêng `implement` và `implement-review`: hai mô tả gần giống nhau nên Jev có thể chia điểm và không cái nào đạt 0.8.
 - R13. `approval.scope_drift`: badge trên thẻ duyệt.
   - `p ≥ 0.7` → "Có thể vượt phạm vi task" (màu cam).
   - `p ≤ 0.3` → "Đúng phạm vi".
@@ -151,6 +156,7 @@ Mọi chỗ workflow cần "rẽ nhánh theo phán đoán" (việc này thuộc 
   - Mặc định mỗi session ≤ 50 lần gọi.
   - **Ngân sách con** cho nhóm điểm `memory.*`: ≤ 10 lần gọi mỗi session (tính cả vào tổng 50), và ≤ 30 lần mỗi lần mở màn chọn bài học (không thuộc session nào), để memory không lấn các điểm duyệt / review. Chạm trần con → các điểm memory đi theo R7, các điểm khác không bị ảnh hưởng.
   - Chạm trần → mọi quyết định sau đi theo R7.
+  - Lần hỏi không có session (R12) không thuộc ngân sách session nào: có trần riêng ở F02 R10c, và vẫn cộng vào tổng theo ngày/tháng.
   - Settings hiện tổng theo ngày/tháng.
 
 ### 4.7 Đo lường và đổi ngưỡng

@@ -25,7 +25,8 @@ export function argvText(run: unknown): string | null {
 }
 
 /** Lệnh tạo PR của project (F10 R6e), chưa thế giá trị; dùng cả lúc trích để tin cậy lẫn lúc so trước khi chạy. */
-export const prCommand = (create: readonly string[], file: string = CONFIG_FILES.project): TrustCommand => ({ kind: 'pr.create', name: 'pr.create', run: clip(argvText(create) ?? '', 8000), file });
+export const prCommand = (create: readonly string[], file: string = CONFIG_FILES.project, env: readonly string[] = []): TrustCommand =>
+  ({ kind: 'pr.create', name: 'pr.create', run: clip(argvText(create) ?? '', 8000), file, ...(env.length > 0 ? { env: [...env].sort() } : {}) });
 
 /** Trích lệnh từ `checks.yaml` (02 §6.1), `guards.yaml` (02 §7.3) và `pr.create` của `project.yaml` (02 §12.1). Phần không đúng dạng bị bỏ qua. */
 export function extractCommands(docs: readonly { path: string; data: unknown }[]): TrustCommand[] {
@@ -48,8 +49,10 @@ export function extractCommands(docs: readonly { path: string; data: unknown }[]
   }
   const project = docs.find((d) => configFileOf(d.path) === CONFIG_FILES.project);
   const pr = project?.data;
-  const create = isRecord(pr) && isRecord(pr.pr) ? pr.pr.create : undefined;
-  if (Array.isArray(create) && create.length > 0 && create.every((a) => typeof a === 'string')) out.push(prCommand(create, project?.path));
+  const { create, env } = isRecord(pr) && isRecord(pr.pr) ? pr.pr : {};
+  // `env` sai khuôn thì cả file sai schema và không tạo được session (R6b), nên ở đây chỉ cần không vượt trần.
+  const names = Array.isArray(env) ? env.filter((n): n is string => typeof n === 'string' && n !== '').map((n) => clip(n, 100)).slice(0, 10) : [];
+  if (Array.isArray(create) && create.length > 0 && create.every((a) => typeof a === 'string')) out.push(prCommand(create, project?.path, names));
   return sortCommands(out).slice(0, 500);
 }
 
@@ -96,7 +99,7 @@ export function remoteRef(b: string): string {
 
 const cmdKey = (c: TrustCommand) => `${c.kind}\u0000${c.name}\u0000${c.file}`;
 
-/** Diff tập lệnh hiện tại so với tập đã tin cậy (F12 R2b): thêm / đổi (`run` khác) / bỏ. */
+/** Diff tập lệnh hiện tại so với tập đã tin cậy (F12 R2b): thêm / đổi (`run` hay `env` khác) / bỏ. */
 export function trustDiff(projectId: string, trusted: readonly TrustCommand[], current: readonly TrustCommand[]): TrustDiff {
   const before = new Map(trusted.map((c) => [cmdKey(c), c]));
   const after = new Map(current.map((c) => [cmdKey(c), c]));
@@ -105,7 +108,7 @@ export function trustDiff(projectId: string, trusted: readonly TrustCommand[], c
   for (const [k, c] of after) {
     const b = before.get(k);
     if (!b) added.push(c);
-    else if (b.run !== c.run) changed.push({ before: b, after: c });
+    else if (b.run !== c.run || b.env?.join() !== c.env?.join()) changed.push({ before: b, after: c });
   }
   const removed = [...before].filter(([k]) => !after.has(k)).map(([, c]) => c);
   return { projectId, added, changed, removed };
