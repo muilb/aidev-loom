@@ -131,8 +131,10 @@ function Detail({ item, merged = [], onUnmerge, targets = [], onMerge, pick, onR
         <NoteForm note={note} edit={edit} editing={editing} />
       ) : (
         <>
-          <Parts note={note} />
-          <From item={item} />
+          <div className="nt-facts">
+            <Parts note={note} />
+            <From item={item} />
+          </div>
           <div className="nt-actions">
             {editing && editing.locked === undefined && <button ref={button} type="button" className="sh-btn" onClick={() => editing.onDraft(note.id, { rev: note.rev, content: null })}>{t('notes.edit')}</button>}
             {onMerge && <Merge targets={targets} onMerge={onMerge} />}
