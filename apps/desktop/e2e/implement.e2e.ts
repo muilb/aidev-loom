@@ -15,6 +15,7 @@ const PR_URL = 'https://github.example/o/r/pull/41';
 const REQUEST = 'E2E implement: add ok.txt';
 const SCRIPT = `schema: aidev/fake-script@1
 steps:
+  ghi-nho: { text: "không có gì đáng ghi", structured: { notes: [] } }
   plan:
     - text: "Plan E2E: thêm ok.txt, sửa a.ts"
   code:

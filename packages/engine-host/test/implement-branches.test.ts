@@ -89,7 +89,8 @@ function start(w: World, plan: Script) {
     const step = at?.stepId ?? '?';
     const n = (count[step] = (count[step] ?? 0) + 1);
     turns.push({ step, attempt: at?.attempt ?? 0, prompt: input.prompt, ...(input.resumeSessionId ? { resume: input.resumeSessionId } : {}) });
-    const p = plan(step, n, input);
+    // Bước ghi nhớ sau PR (T-15-41) không thuộc nhánh nào ở đây: không có gì đáng ghi.
+    const p = step === 'ghi-nho' ? { structured: { notes: [] } } : plan(step, n, input);
     for (const [f, body] of Object.entries(p.files ?? {})) fs.writeFileSync(path.join(input.cwd, f), body);
     const call: AgentEvent = { type: 'usage', scope: 'call', input: p.tokens ?? 10, output: 0, cacheRead: 0, cacheWrite: 0 };
     if (p.fail) return [{ kind: 'event', event: call }, { kind: 'fail', code: p.fail, message: `giả: ${p.fail}`, ...(p.retryAfterMs ? { retryAfterMs: p.retryAfterMs } : {}) }];
@@ -151,7 +152,7 @@ type Run = ReturnType<typeof start>;
 /** Như UI: cấu hình vai trò về provider giả, đăng ký + tin cậy project, tạo session `implement`. */
 async function begin(w: World, e: Run, extra: { workflowId?: string; params?: object; budget?: object } = {}): Promise<string> {
   const chain = { chain: [{ provider: 'fake', model: 'fake-large' }] };
-  await e.call('command', 'settings.update', { agents: { roles: { planner: chain, implementer: chain } } });
+  await e.call('command', 'settings.update', { agents: { roles: { planner: chain, implementer: chain, assistant: chain } } });
   const reg = await e.call<{ project: { id: string }; trust: { configSha: string; commandsHash: string } }>('command', 'project.register', { path: w.repo });
   await e.call('command', 'project.trust', { projectId: reg.project.id, configSha: reg.trust.configSha, commandsHash: reg.trust.commandsHash });
   const { workflowId = 'implement', ...rest } = extra;
@@ -388,7 +389,9 @@ describe('implement — agent giả đi mọi nhánh phần agent (T-06-39)', ()
     const w = world();
     const file = path.join(w.wf, 'implement.yaml');
     const now = fs.readFileSync(file, 'utf8');
-    fs.writeFileSync(file, now.replace(', on_changes: code }', ' }'));
+    const before = now.replace(', on_changes: code }', ' }').replace(/^ {2}- id: ghi-nho\n(?: {4}.*\n?)+/m, '');
+    expect(before).not.toContain('- id: ghi-nho');
+    fs.writeFileSync(file, before);
     const preview = async (e: Run) => (await e.call<{ workflow: { hash: string } }>('query', 'workflow.preview', { id: 'implement' })).workflow.hash;
     const first = start(w, nth);
     const id = await begin(w, first);
@@ -402,5 +405,7 @@ describe('implement — agent giả đi mọi nhánh phần agent (T-06-39)', ()
     const card = second.engine.services.db.prepare('SELECT payload_json AS p FROM approvals WHERE session_id = ?').get<{ p: string }>(id)?.p ?? '{}';
     expect(JSON.parse(card)).toMatchObject({ onChanges: null });
     expect([await second.approve(id), second.prCreates.length]).toEqual(['succeeded', 1]);
+    // T-15-41: session tạo từ trước không tự có thêm bước ghi nhớ.
+    expect([second.runs(id, 'ghi-nho'), second.of('ghi-nho')]).toEqual([[], []]);
   });
 });

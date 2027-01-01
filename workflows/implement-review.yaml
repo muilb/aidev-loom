@@ -12,6 +12,10 @@ params:
     type: boolean
     default: false
     label: Duyệt plan trước khi code
+  ghiNho:
+    type: boolean
+    default: true
+    label: Ghi nhớ tạm sau khi xong
 workspace: worktree
 budget: { tokens: 2000000, minutes: 90 }
 steps:
@@ -44,6 +48,18 @@ steps:
     on_fail: { goto: code, max_attempts: 3, feedback: findings }
   - id: approve
     uses: approval
-    with: { title: "Duyệt thay đổi", show: [diff, checks, memory], on_changes: code }
+    with: { title: "Duyệt thay đổi", show: [diff, checks], on_changes: code }
   - id: pr
     uses: git.pr
+  - id: ghi-nho
+    uses: agent
+    when: params.ghiNho
+    timeout: 5
+    with:
+      role: assistant
+      profile: none
+      memory: off
+      summary: session
+      prompt_file: prompts/ghi-nho.md
+      notes: true
+    on_fail: ignore

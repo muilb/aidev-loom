@@ -46,6 +46,7 @@ function repoFiles(): Record<string, string> {
     [`${DIR}implement.yaml`]: overrideImplement(),
     [`${DIR}prompts/plan.md`]: read('prompts/plan.md'),
     [`${DIR}prompts/implement.md`]: read('prompts/implement.md'),
+    [`${DIR}prompts/ghi-nho.md`]: read('prompts/ghi-nho.md'),
     [`${DIR}release-notes.yaml`]: RELEASE_NOTES,
     [`${DIR}prompts/release-notes.md`]: 'Tóm tắt các commit từ bản phát hành trước.\n',
   };
@@ -89,11 +90,11 @@ test('F05 R1, R2, AC-05-09: màn Workflows hiện nhóm built-in và project, "g
     await expect(newRow).toContainText('release-notes');
     await expect(newRow).not.toContainText('ghi đè');
 
-    // Xem trước `implement` của project (AC-05-09): 8 bước, `test` ghi "trượt thì quay lại code" tối đa 2 lần, `policy` tự chèn ngay trước `pr`.
+    // Xem trước `implement` của project (AC-05-09): 9 bước, `test` ghi "trượt thì quay lại code" tối đa 2 lần, `policy` tự chèn ngay trước `pr`.
     await projImpl.click();
     await expect(win.getByRole('heading', { level: 2, name: OVERRIDE_TITLE })).toBeVisible();
-    await expect(steps(win).locator('tbody tr')).toHaveCount(8);
-    const ids = ['plan', 'approve-plan', 'code', 'commit', 'test', 'approve', 'policy', 'pr'];
+    await expect(steps(win).locator('tbody tr')).toHaveCount(9);
+    const ids = ['plan', 'approve-plan', 'code', 'commit', 'test', 'approve', 'policy', 'pr', 'ghi-nho'];
     for (const [i, id] of ids.entries()) await expect(stepItem(win, i)).toContainText(id);
     await expect(stepItem(win, 1)).toContainText('Chỉ chạy khi params.approvePlan');
     const testStep = stepItem(win, 4);

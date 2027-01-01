@@ -73,6 +73,7 @@ const PLAN_TEXT = 'Plan: thêm ok.txt, đổi a thành 2';
 const SCRIPT_PASS = `schema: aidev/fake-script@1
 steps:
   plan: { text: "${PLAN_TEXT}" }
+  ghi-nho: { text: "không có gì đáng ghi", structured: { notes: [] } }
   code:
     - text: "đã đổi a.ts và thêm ok.txt"
       files:
@@ -84,6 +85,7 @@ steps:
 const SCRIPT_RETRY = `schema: aidev/fake-script@1
 steps:
   plan: { text: "${PLAN_TEXT}" }
+  ghi-nho: { text: "không có gì đáng ghi", structured: { notes: [] } }
   code:
     - text: "đã đổi a.ts"
       files: { a.ts: "export const a = 2;\\n" }
@@ -217,14 +219,14 @@ describe('M1 (T-06-37): aidev-cli run implement --fake-agent tới PR trên remo
 
     // Mọi bước chạy một lần và pass; `policy` do kernel tự chèn ngay trước `pr`.
     const view = (await cli.api.call('session.steps', { sessionId: s.session })).items;
-    for (const id of ['plan', 'code', 'commit', 'test', 'approve', 'policy', 'pr']) {
+    for (const id of ['plan', 'code', 'commit', 'test', 'approve', 'policy', 'pr', 'ghi-nho']) {
       expect(view.find((x) => x.stepId === id), id).toMatchObject({ state: 'passed', attempts: 1 });
     }
-    expect(view.map((x) => x.stepId).slice(-2)).toEqual(['policy', 'pr']);
+    expect(view.map((x) => x.stepId).slice(-3)).toEqual(['policy', 'pr', 'ghi-nho']);
     expect(view.find((x) => x.stepId === 'policy')?.auto).toBe(true);
 
     // Agent giả: plan nhận đề bài; code nhận đề bài + plan, chưa có khối feedback.
-    expect(turns.map((t) => `${t.stepId}#${t.attempt}`)).toEqual(['plan#1', 'code#1']);
+    expect(turns.map((t) => `${t.stepId}#${t.attempt}`)).toEqual(['plan#1', 'code#1', 'ghi-nho#1']);
     expect(turns[0]?.prompt).toContain(REQUEST);
     expect(turns[1]?.prompt).toContain(REQUEST);
     expect(turns[1]?.prompt).toContain(PLAN_TEXT);
@@ -297,14 +299,14 @@ describe('M1 (T-06-37): aidev-cli run implement --fake-agent tới PR trên remo
     const head = `${where} [${finding?.severity ?? ''}] ${(finding?.message ?? '').replace(/\r?\n/g, ' ').slice(0, 60)}`;
     expect(prompt2).toContain(head.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'));
 
-    // Duyệt, đóng engine (như tắt app) rồi mở engine mới cùng AIDEV_HOME: resume đi qua policy tới PR, không chạy lại agent.
+    // Duyệt, đóng engine (như tắt app) rồi mở engine mới cùng AIDEV_HOME: resume đi qua policy tới PR, không chạy lại agent nào; chỉ còn bước ghi nhớ.
     await approve(cli, s.session);
     await closeEngine(cli);
     const second = await engine(env, SCRIPT_RETRY);
     const r2 = io();
     expect(await runCli(['resume', s.session], second.cli.api, r2.io)).toBe(EXIT_OK);
     expect(lastState(r2.err)).toMatchObject({ state: 'succeeded', prUrl: PR_URL });
-    expect(second.turns).toEqual([]);
+    expect(second.turns.map((t) => `${t.stepId}#${t.attempt}`)).toEqual(['ghi-nho#1']);
     const db2 = second.cli.engine.services.db;
     expect(db2.prepare('SELECT from_step_id AS f, to_step_id AS t, count FROM loop_counters WHERE session_id = ?').all(s.session))
       .toEqual([{ f: 'test', t: 'code', count: 1 }]);

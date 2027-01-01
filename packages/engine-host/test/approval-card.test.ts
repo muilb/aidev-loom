@@ -72,3 +72,19 @@ it('AC-09-15, AC-09-16: lint trượt mà vẫn chạy tiếp, rồi test đạt
   expect(card(x).headSha).not.toBe(first);
   expect(await shown()).toEqual(both);
 });
+
+it('AC-09-13: thẻ `show: [diff, memory]` → có diff, memory không có gì để hiện, không báo lỗi; Duyệt không tạo commit nào', T, async () => {
+  const s = await scenario({
+    files: () => ({}), workflows: { duyet: [agentStep(), commitStep(), { id: 'approve', uses: 'approval', with: { title: 'Duyệt thay đổi', show: ['diff', 'memory'] } }] },
+    agent: () => ({ 'a.ts': 'export const a = 2;\n' }),
+  });
+  const x = await s.create('duyet');
+  expect(await x.settled(), s.errors.join('; ')).toBe('waiting');
+  const payload = JSON.parse(x.pending()?.p ?? '{}') as { show: unknown; headSha: string };
+  expect(payload).toMatchObject({ show: ['diff', 'memory'] });
+  const head = git(x.workspace().path, 'rev-parse', 'HEAD');
+  expect(payload.headSha).toBe(head);
+  await s.call('command', 'approval.decide', { approvalId: x.pending()?.id, decision: 'approve' });
+  expect(await x.settled(), s.errors.join('; ')).toBe('succeeded');
+  expect([git(x.workspace().path, 'rev-parse', 'HEAD'), worktreeStatus(x.workspace().path)]).toEqual([head, '']);
+});

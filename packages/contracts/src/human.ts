@@ -31,7 +31,7 @@ export const ExpiresInSchema = z.string().refine((s) => parseExpiresIn(s) !== nu
 
 // ───────────────────────── Step `approval` ─────────────────────────
 
-/** Khối hiển thị trên thẻ duyệt (spec F09 §4, §5); `memory` là Phase 3 (R14). */
+/** Khối hiển thị trên thẻ duyệt (spec F09 §4, §5); `memory` chỉ còn để đọc workflow cũ, thẻ không hiện gì (R14). */
 export const APPROVAL_SHOW_BLOCKS = ['plan', 'diff', 'checks', 'memory'] as const;
 export const ApprovalShowSchema = z.enum(APPROVAL_SHOW_BLOCKS);
 export type ApprovalShow = z.infer<typeof ApprovalShowSchema>;

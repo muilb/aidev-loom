@@ -40,6 +40,7 @@ function AgentErrors({ errors }: { errors: NonNullable<ApiError['agentErrors']> 
           );
         })}
       </ul>
+      {t('error.agentsFix')}{' '}
       {/* Thiếu cả vai trò khác thì đổi sang workflow không review cũng chưa chắc chạy được. */}
       {Object.keys(errors).every((key) => reviewerOf(key)) && t('error.withoutReview')}
     </div>

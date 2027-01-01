@@ -54,6 +54,7 @@ Mỗi task một PR. T-15-31 (#1251) và T-15-34 (#1258) đã vào `int`. Thứ 
 | T-09-20: thẻ duyệt nói khi không kịp đọc diff | Jev bật mà máy chậm thì mất gợi ý phạm vi, chỉ log có ghi. Có thêm một dòng trên thẻ không? | 2 | nhỏ |
 | T-08-15: trần số dòng đổi với file nhị phân | Ảnh từ khoảng 500 KB có thể vượt trần và cần người duyệt. Giữ như đã chọn, hay cho file nhị phân một trần riêng? | 2 | nhỏ |
 | T-16-57: rút gọn bản build của app và trạm (#921) | PR giữ nháp tới hết sprint. Gộp được chưa? | 2 | nhỏ |
+| Nhãn nhiều thứ tiếng cho tham số và tiêu đề trong file workflow yml (chưa có mã việc) | Nhãn "Ghi nhớ tạm sau khi xong" của `implement` chỉ có tiếng Việt, app tiếng Nhật cũng hiện như vậy. Chờ xếp | 2 | vừa |
 | **T-06-70** (đang làm, Cloud 1): thiếu agent cho vai trò của một bước không bắt buộc (bước đang tắt, hoặc bước khai `on_fail: ignore` như bước ghi nhớ) thì vẫn tạo được session và bỏ qua bước đó | Hôm nay thiếu agent cho một vai trò bất kỳ là không tạo được session. Làm trước T-15-41, và trước khi đưa `int` vào `main` | 2 | vừa |
 | T-10-51: chỉ mục tìm phiên của một PR | Không cần hỏi lúc này. Chỉ làm lại khi có máy thấy chậm, hoặc gộp kèm một migration khác | 2 | xong ở nhánh |
 | Dọn branch **trên máy** | App chỉ dọn branch trên remote (F10 R9); branch trên máy của session và của PR bài học nằm lại mãi. Có làm phần dọn trên máy, chung một luật cho mọi loại branch không? Chưa có mã việc | 2 | vừa |

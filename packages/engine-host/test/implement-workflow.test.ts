@@ -65,26 +65,31 @@ const engines: Engine[] = [];
 afterEach(() => engines.splice(0).forEach((e) => e.close()));
 
 describe('workflows/implement.yaml (T-06-35, 02 §3.1)', () => {
-  it('đúng 02 §3.1: thứ tự bước, when, on_fail, budget, workspace, tham số approvePlan', () => {
+  it('đúng 02 §3.1: thứ tự bước, when, on_fail, budget, workspace, tham số approvePlan, ghiNho', () => {
     const w = implementRaw();
     expect(w).toMatchObject({
       schema: 'aidev/workflow@1',
       id: 'implement',
       input: { request: 'required' },
-      params: { approvePlan: { type: 'boolean', default: false } },
+      params: { approvePlan: { type: 'boolean', default: false }, ghiNho: { type: 'boolean', default: true } },
       workspace: 'worktree',
       budget: { tokens: 2_000_000, minutes: 60 },
     });
     const steps = w['steps'] as { id: string; uses: string; when?: string; on_fail?: unknown; with?: Record<string, unknown> }[];
     expect(steps.map((s) => `${s.id}:${s.uses}`)).toEqual([
-      'plan:agent', 'approve-plan:approval', 'code:agent', 'commit:git.commit', 'test:check', 'approve:approval', 'pr:git.pr',
+      'plan:agent', 'approve-plan:approval', 'code:agent', 'commit:git.commit', 'test:check', 'approve:approval', 'pr:git.pr', 'ghi-nho:agent',
     ]);
     expect(steps[0]?.with).toEqual({ role: 'planner', profile: 'read-only', prompt_file: 'prompts/plan.md' });
     expect(steps[1]).toMatchObject({ when: 'params.approvePlan', with: { show: ['plan'], on_changes: 'plan' } });
     expect(steps[2]?.with).toEqual({ role: 'implementer', profile: 'workspace-write', prompt_file: 'prompts/implement.md' });
     expect(steps[3]?.with).toEqual({ message: '{{session.title}}' });
     expect(steps[4]).toMatchObject({ with: { checks: ['unit'] }, on_fail: { goto: 'code', max_attempts: 3, feedback: 'findings' } });
-    expect(steps[5]?.with).toMatchObject({ show: ['diff', 'checks', 'memory'], on_changes: 'code' });
+    expect(steps[5]?.with).toMatchObject({ show: ['diff', 'checks'], on_changes: 'code' });
+    // F15 R34: mỗi session một lần, không tool, không kèm bài học cũ; hỏng thì session vẫn xong.
+    expect(steps[7]).toMatchObject({
+      when: 'params.ghiNho', on_fail: 'ignore',
+      with: { role: 'assistant', profile: 'none', memory: 'off', summary: 'session', notes: true, prompt_file: 'prompts/ghi-nho.md' },
+    });
     for (const s of steps.filter((x) => x.on_fail === undefined)) expect(s.on_fail, s.id).toBeUndefined();
   });
 
@@ -95,13 +100,13 @@ describe('workflows/implement.yaml (T-06-35, 02 §3.1)', () => {
     const bad: string[] = [];
     const cat = loadCatalog([{ file: 'implement.yaml', data: raw }], (f, r) => bad.push(`${f}: ${r}`));
     expect(bad).toEqual([]);
-    expect(cat.get('implement')?.workflow.steps).toHaveLength(7);
+    expect(cat.get('implement')?.workflow.steps).toHaveLength(8);
   });
 
   it('quy tắc 6: có check trước git.pr, không khai báo policy tay (kernel chèn policy ngay trước pr); thiếu check → workflow thiếu điều kiện', () => {
     const w = implementRaw() as unknown as Workflow;
     const pr = w.steps.findIndex((s) => s.uses === 'git.pr');
-    expect(pr).toBe(w.steps.length - 1);
+    expect(w.steps.slice(pr + 1).map((s) => s.id)).toEqual(['ghi-nho']);
     expect(w.steps.slice(0, pr).some((s) => s.uses === 'check' || s.uses === 'review')).toBe(true);
     expect(w.steps.some((s) => s.uses === 'policy')).toBe(false);
     const manual = { ...w, steps: [...w.steps.slice(0, pr), { id: 'pol', uses: 'policy' }, ...w.steps.slice(pr)] };
@@ -153,7 +158,7 @@ describe('workflows/implement.yaml (T-06-35, 02 §3.1)', () => {
     };
     expect(res.ok).toBe(true);
     const steps = res.output.steps;
-    expect(steps.map((s) => s.id)).toEqual(['plan', 'approve-plan', 'code', 'commit', 'test', 'approve', 'policy', 'pr']);
+    expect(steps.map((s) => s.id)).toEqual(['plan', 'approve-plan', 'code', 'commit', 'test', 'approve', 'policy', 'pr', 'ghi-nho']);
     // approvePlan mặc định false → approve-plan bị gạch; chỉ bước policy lõi chèn có auto.
     expect(steps.filter((s) => s.skipped).map((s) => s.id)).toEqual(['approve-plan']);
     expect(steps.filter((s) => s.auto).map((s) => [s.id, s.uses])).toEqual([['policy', 'policy']]);

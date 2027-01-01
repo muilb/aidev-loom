@@ -1,5 +1,6 @@
 // F15 AC-15-04, 05, 06, 12, 16 đi trọn vòng: engine, git và kho memory thật, provider giả. Từng phần (schema, index, chiến lược, đóng khối)
 // đã có test riêng; ở đây kiểm điều bước agent nhận được. AC-15-16 chỉ cần luật `protected_paths` đang có.
+import { MEMORY_LEVELS, RETRIEVAL_STRATEGY_IDS } from '@aidev/contracts';
 import { describe, expect, it } from 'vitest';
 import { agentStep, checksYaml, checkStep, commitStep, PR_STEP, scenario } from './check-scenario.ts';
 
@@ -78,5 +79,33 @@ describe('memory trong session thật (F15)', () => {
     expect(x.pending()?.kind).toBe('policy_override');
     expect(JSON.parse(x.pending()?.p ?? '{}')).toMatchObject({ violations: [{ rule: 'protected_paths', file: '.aidev/memory/x.md' }] });
     expect([s.remoteRef(x.workspace().branch), s.prCreates]).toEqual(['', []]);
+  });
+
+  it.each(RETRIEVAL_STRATEGY_IDS)('AC-15-37 (INV-20), %s: ghi nhớ tạm khớp mọi tín hiệu → không mức nào đưa nó vào prompt; bài học cùng chỗ thì có', T, async (strategy) => {
+    const DAU = 'GHI-NHO-TAM-KHONG-DUOC-LOT';
+    const note = { outcome: 'success', title: `${DAU} refresh token`, what: `${DAU} sửa auth ở ${TOKEN}`, why: DAU, next: DAU, paths: [TOKEN], tags: ['auth'] };
+    const s = await scenario({
+      files: () => ({
+        [TOKEN]: 'export const t = 0;\n', '.aidev/memory/auth-token.md': entry('auth-token', 'Refresh token phải qua TokenService', AUTH + SOURCES),
+        '.aidev/memory/auth-moc.md': '---\nid: auth-moc\ntitle: Xác thực\nsummary: Mục lục auth\ntype: moc\npaths: [src/auth/**]\n---\n- [[auth-token]] — refresh token\n',
+        '.aidev/memory.yaml': JSON.stringify({ schema: 'aidev/memory@1', retrieval: { active: strategy, shadow: [] } }),
+      }),
+      workflows: {
+        ghi: [agentStep(), commitStep(), { id: 'ghi-nho', uses: 'agent', with: { role: 'assistant', profile: 'none', memory: 'off', prompt: 'ghi lại', notes: true } }],
+        doc: MEMORY_LEVELS.map((l) => read(l, l)),
+      },
+      agent: (t) => (t.step === 'code' ? { [TOKEN]: 'export const t = 1;\n' } : undefined),
+      say: (t) => (t.step === 'ghi-nho' ? { text: 'xong', structured: { notes: [note] } } : undefined),
+    });
+    const a = await s.create('ghi', { request: 'Sửa lỗi refresh token' });
+    expect(await a.settled(), s.errors.join('; ')).toBe('succeeded');
+    expect((await s.call<{ items: unknown[] }>('query', 'memory.notes', { projectId: s.projectId })).items).toHaveLength(1);
+    const b = await s.create('doc', { request: `Sửa lỗi refresh token auth ở ${TOKEN}` });
+    expect(await b.settled(), s.errors.join('; ')).toBe('succeeded');
+    const got = MEMORY_LEVELS.map((l) => s.turns.find((t) => t.step === l));
+    for (const t of got) {
+      expect(block(t?.prompt), t?.step).toContain('auth-token');
+      expect(`${t?.prompt}${t?.system}`, t?.step).not.toContain(DAU);
+    }
   });
 });

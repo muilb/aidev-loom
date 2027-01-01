@@ -11,17 +11,16 @@ const sau = (more: object) => ({ id: 'sau', uses: 'agent', with: { role: 'planne
 const review = (more: object = {}) => ({ id: 'soat', uses: 'review', with: {}, ...more });
 const IGNORE = { on_fail: 'ignore' };
 const X = { x: { type: 'boolean', default: true } };
-const FAKE = { chain: [{ provider: 'fake', model: 'fake-large' }] };
 const NONE = { chain: [{ provider: 'fake', model: 'khong-co' }] };
 
-/** `missing`: các vai trò không còn agent nào dùng được. */
-async function start(steps: readonly object[], missing: readonly string[] = ['assistant'], say?: (t: Turn) => Reply | undefined, params: object = X) {
+/** `missing`: các vai trò không còn agent nào dùng được. `steps` null: dùng workflow có sẵn của app. */
+async function start(steps: readonly object[] | null, missing: readonly string[] = ['assistant'], say?: (t: Turn) => Reply | undefined, params: object = X) {
   const s = await scenario({
-    files: () => checksYaml({ unit: { run: 'git --version', timeout: 60 } }), workflows: { rieng: steps }, params, agent: write, remote: true, ...(say ? { say } : {}),
+    files: () => checksYaml({ unit: { run: 'git --version', timeout: 60 } }), ...(steps ? { workflows: { rieng: steps }, params } : {}), agent: write, remote: true, ...(say ? { say } : {}),
   });
-  await s.call('command', 'settings.update', { agents: { roles: { assistant: FAKE, ...Object.fromEntries(missing.map((r) => [r, NONE])) } } });
+  await s.call('command', 'settings.update', { agents: { roles: Object.fromEntries(missing.map((r) => [r, NONE])) } });
   const refused = async (extra: object = {}): Promise<ApiError | undefined> => (await s.send('command', 'session.create', s.input('rieng', extra))).error;
-  const preview = (params: object = {}) => s.call<WorkflowPreview>('query', 'workflow.preview', { id: 'rieng', projectId: s.projectId, params });
+  const preview = (params: object = {}, id = 'rieng') => s.call<WorkflowPreview>('query', 'workflow.preview', { id, projectId: s.projectId, params });
   const steps_ = async (sessionId: string) => (await s.call<{ items: StepView[] }>('query', 'session.steps', { sessionId })).items;
   return { ...s, refused, preview, steps: steps_ };
 }
@@ -113,7 +112,7 @@ describe('thiếu agent lúc tạo session', { timeout: 120_000 }, () => {
     await roles(NONE);
     const thieu = await s.create('rieng');
     expect(await thieu.settled(), s.errors.join('; ')).toBe('waiting');
-    await roles(FAKE);
+    await roles({ chain: [{ provider: 'fake', model: 'fake-large' }] });
     const before = [snapshot(co.id), snapshot(thieu.id)];
     expect(before.map((b) => 'assistant' in (JSON.parse(b?.a ?? '{}') as object))).toEqual([true, false]);
     for (const x of [co, thieu]) {
@@ -123,5 +122,16 @@ describe('thiếu agent lúc tạo session', { timeout: 120_000 }, () => {
     expect([co.states('phu'), co.states('phu-2')]).toEqual([['1:passed'], ['1:passed']]);
     expect([thieu.states('phu'), thieu.states('phu-2')]).toEqual([['1:skipped:no_agent'], ['1:skipped:no_agent']]);
     expect([snapshot(co.id), snapshot(thieu.id)]).toEqual(before);
+  });
+
+  it.each([[true], [false]])('T-06-70: workflow implement có sẵn, ghiNho = %s, thiếu agent cho vai trò trợ lý → vẫn tạo được PR', async (ghiNho) => {
+    const s = await start(null);
+    expect(unresolved(await s.preview({ ghiNho }, 'implement'))).toEqual(['assistant:bỏ qua được']);
+    const x = await s.create('implement', { params: { ghiNho } });
+    expect(await x.settled(), s.errors.join('; ')).toBe('waiting');
+    await s.call('command', 'approval.decide', { approvalId: x.pending()?.id, decision: 'approve' });
+    await expect.poll(() => x.session()?.state, { timeout: 60_000 }).toBe('succeeded');
+    expect(s.prCreates).toHaveLength(1);
+    expect(x.states('ghi-nho')).toEqual([ghiNho ? '1:skipped:no_agent' : '1:skipped']);
   });
 });
