@@ -5,11 +5,12 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   type AbortSignalLike, PR_CONTENT_LIMITS, PR_CREATE_PLACEHOLDERS, type PR_FALLBACK_REASONS, PrConfigSchema, type ProcessResult, type ProcessRunner,
-  PrUrlInputSchema, REDACTED, redactSecrets,
+  PrUrlInputSchema, redactSecrets,
 } from '@aidev/contracts';
 import { tailUtf8 } from './check-output.ts';
 import { getEnvCI } from './env.ts';
 import { canonicalPath } from './paths.ts';
+import { SECRET_MIN, hideValues, linkHasValue } from './pr-env-mask.ts';
 
 /** Hạn của lệnh tạo PR (R6e). */
 export const PR_COMMAND_TIMEOUT_MS = 120_000;
@@ -17,7 +18,7 @@ export const PR_COMMAND_TIMEOUT_MS = 120_000;
 export interface PrCommandRequest {
   /** `pr.create` đúng như khai báo, chưa thế giá trị. */
   create: readonly string[];
-  /** Worktree của session: thư mục làm việc của lệnh. */
+  /** Thư mục làm việc của lệnh: worktree của session, hoặc bản sạch khi project khai `pr.env` (R6e). */
   worktree: string;
   branch: string;
   baseBranch: string;
@@ -27,6 +28,8 @@ export interface PrCommandRequest {
   /** Tên biến project khai ở `pr.env`. */
   passEnv?: readonly string[];
   neverPassEnv?: readonly string[];
+  /** Trang web của `origin`, đã bỏ phần đăng nhập: giá trị vốn nằm trong đó không làm link bị bỏ. */
+  origin?: string;
   signal?: AbortSignalLike;
   /** Mặc định `PR_COMMAND_TIMEOUT_MS`. */
   timeoutMs?: number;
@@ -60,45 +63,19 @@ function urlOf(stdout: string): string | null {
   return !/[\s\p{C}]/u.test(line) && PrUrlInputSchema.safeParse(line).success ? line : null;
 }
 
-/** Giá trị ngắn hơn chừng này không che chắc được (che `1` hay `true` thì hỏng câu chữ), nên không truyền và coi như chưa có. */
-const SECRET_MIN = 6;
 const envValue = (name: string): string => getEnvCI(process.env, name)?.trim() ?? '';
 /** Máy này có biến đủ để truyền cho lệnh tạo PR không; không trả giá trị. */
 export const prEnvPresent = (name: string): boolean => envValue(name).length >= SECRET_MIN;
 
-/** Các dạng một giá trị có thể bị in ra. Dài trước, để dạng ngắn không xẻ dạng dài. */
-function shapesOf(names: readonly string[]): string[] {
-  const shapes = names.map(envValue).flatMap((v) => {
-    const url = encodeURIComponent(v);
-    return [v, url, url.replace(/%[0-9A-F]{2}/g, (h) => h.toLowerCase()), Buffer.from(v).toString('base64')];
-  });
-  return [...new Set(shapes)].sort((a, b) => b.length - a.length);
-}
-
-/** Lệnh có thể in lại đúng giá trị biến được truyền thêm, không kèm tên biến nên bộ che chung không nhận ra. */
-const hideEnv = (text: string, names: readonly string[]): string => shapesOf(names).reduce((out, v) => out.replaceAll(v, REDACTED), text);
-
-/** Link đi vào DB, event và màn hình: có giá trị của biến ở bất kỳ dạng nào thì bỏ cả link. */
-function leaks(url: string, names: readonly string[]): boolean {
-  let plain = url;
-  try {
-    plain = decodeURIComponent(url);
-  } catch {
-    // Có `%` không phải mã hoá: chỉ so nguyên văn.
-  }
-  const [low, lowPlain] = [url.toLowerCase(), plain.toLowerCase()];
-  return shapesOf(names).some((v) => low.includes(v.toLowerCase()) || lowPlain.includes(v.toLowerCase()));
-}
-
-function resultOf(r: ProcessResult, passEnv: readonly string[]): PrCommandResult {
+function resultOf(r: ProcessResult, secrets: readonly string[], origin: string | undefined): PrCommandResult {
   if (r.outcome === 'aborted') return { status: 'aborted' };
   // Không chạy được: không có stderr của lệnh. `r.error` có thể mang nguyên đối số nên không đưa ra ngoài.
   if (r.outcome === 'spawn_error') return { status: 'failed', reason: 'command_failed' };
   const ok = r.outcome === 'exited' && r.exitCode === 0;
   const url = ok ? urlOf(r.stdout) : null;
-  if (url !== null && !leaks(url, passEnv)) return { status: 'created', url };
+  if (url !== null && !linkHasValue(url, secrets, origin)) return { status: 'created', url };
   // Che trước rồi mới cắt: cắt trước thì khoá bị xẻ đôi, bộ che không nhận ra.
-  const stderrTail = tailUtf8(redactSecrets(hideEnv(r.stderr, passEnv)).trim(), PR_CONTENT_LIMITS.stderrTail);
+  const stderrTail = tailUtf8(redactSecrets(hideValues(r.stderr, secrets)).trim(), PR_CONTENT_LIMITS.stderrTail);
   const reason = r.outcome === 'timeout' ? 'command_timeout' : ok ? 'command_no_url' : 'command_failed';
   return { status: 'failed', reason, ...(stderrTail === '' ? {} : { stderrTail }) };
 }
@@ -134,7 +111,7 @@ async function run(runner: ProcessRunner, req: PrCommandRequest, passEnv: readon
       ...(req.neverPassEnv ? { neverPassEnv: req.neverPassEnv } : {}),
       ...(req.signal ? { signal: req.signal } : {}),
     });
-    return resultOf(result, passEnv);
+    return resultOf(result, passEnv.map(envValue), req.origin);
   } catch {
     // Không ghi được file tạm (đĩa đầy, TEMP không ghi được): lệnh chưa chạy.
     return { status: 'failed', reason: 'command_failed' };

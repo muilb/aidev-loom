@@ -39,7 +39,7 @@ Chỗ thế phải đứng sau một phần chữ trong cùng đối số: `--ti
 
 Muốn thêm nhãn, người review hay để bản nháp thì thêm đối số của công cụ đó, ví dụ `--draft` hoặc `--label=aidev`.
 
-Lệnh chạy trong thư mục làm việc của session. File chưa commit và file git bỏ qua đã được dọn trước đó, nên script riêng của nhóm phải nằm trong repo.
+Lệnh chạy trong thư mục làm việc của session. File chưa commit và file git bỏ qua đã được dọn trước đó, nên script riêng của nhóm phải nằm trong repo. Nhóm dùng `env` thì lệnh chạy từ bản sạch của branch base, xem mục 4.
 
 ## 4. Đăng nhập bằng biến môi trường
 
@@ -61,6 +61,13 @@ pr:
 4. Thoát hẳn app rồi mở lại. App chỉ đọc biến lúc khởi động.
 5. Vào màn Projects, tab **Tổng quan**, dòng **Tạo PR**. Biến phải ghi **đã có trên máy**.
 
+**Lệnh chạy từ bản sạch.** Khi có `env`, app không chạy lệnh trong thư mục của session, mà tạo một bản sạch tạm của branch base, đúng commit mà session bắt đầu từ đó, rồi xoá khi xong. Với `glab` thì không phải làm gì thêm. Với script riêng của nhóm:
+
+- Script chạy là bản đã có ở branch base. Sửa script thì đưa vào branch base trước, session tạo sau đó mới dùng bản mới.
+- Không có `.env`, `node_modules`, submodule và nội dung file LFS. Script nên chỉ dùng thư viện có sẵn, ví dụ `fetch` của Node.
+- Không thấy thay đổi của session. Cần tên branch, tiêu đề hay nội dung PR thì nhận qua chỗ thế ở mục 2.
+- Hook và cấu hình git riêng của repo không áp dụng ở đó. Đăng nhập `glab` riêng cho một repo cũng vậy, nên hãy đăng nhập chung cho máy hoặc dùng biến.
+
 Cần biết thêm:
 
 - Chỉ lệnh tạo PR nhận biến này, và chỉ khi lệnh đã được tin cậy. Agent, check và các bước khác không nhận.
@@ -76,7 +83,7 @@ Branch vẫn ở trên remote và bước tạo PR vẫn đạt. Đầu trang se
 
 | Lý do | Làm gì |
 |---|---|
-| Lệnh chưa được tin cậy | Mở màn Projects, tin cậy project rồi tạo session mới |
+| Lệnh chưa được tin cậy | Mở màn Projects, tin cậy project rồi tạo session mới. Nhóm dùng `env` mà session lấy base là branch `aidev/…` của máy khác thì cũng gặp lý do này: hãy tạo session từ branch base |
 | Lệnh chạy lỗi | Mở **Xem lỗi lệnh in ra**. Thường là chưa cài hoặc chưa đăng nhập công cụ. App nêu tên biến mà máy còn thiếu, nếu có |
 | Lệnh không trả về link PR dùng được | Xem lại mục 3: link ở dòng cuối, `https://`, đúng máy chủ |
 | Lệnh chạy quá giờ | Chạy thử lệnh đó trong terminal, xem nó có đang hỏi gì không |

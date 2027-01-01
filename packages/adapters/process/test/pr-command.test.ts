@@ -189,6 +189,17 @@ describe('runPrCommand: biến ở pr.env (T-10-52, AC-10-66, AC-10-68)', () => 
     expect(JSON.stringify(r)).not.toMatch(/eng-123/);
   });
 
+  it('AC-10-70: biến là tên máy chủ của `origin` → vẫn nhận link', async () => {
+    process.env[KEY] = 'git.example.test';
+    expect(await make(print(`${URL_OK}\n`), [], { passEnv: [KEY], origin: 'https://git.example.test/team/app' }).run()).toEqual({ status: 'created', url: URL_OK });
+  });
+
+  it('quá hạn giữa lúc in giá trị → đoạn đã in bị che', async () => {
+    process.env[KEY] = 'khoarieng-123';
+    const script = "process.stderr.write('đang gửi khoarieng-1');setInterval(()=>{},1000);";
+    expect(await make(script, [], { passEnv: [KEY], timeoutMs: 5_000 }).run()).toEqual({ status: 'failed', reason: 'command_timeout', stderrTail: `đang gửi ${REDACTED}` });
+  });
+
   it('biến thiếu, quá ngắn để che hoặc bị app cấm → không truyền, lệnh vẫn chạy; lệnh lỗi thì nêu tên', async () => {
     Object.assign(process.env, { [KEY]: 'khoarieng-123', AIDEV_T1052_SHORT: 'abc' });
     const env = [KEY, 'AIDEV_T1052_SHORT', 'AIDEV_T1052_NONE'];

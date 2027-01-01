@@ -73,7 +73,7 @@
       "noCommands": "Không có lệnh nào được khai báo.",
       "commandsWarn": "Các lệnh này sẽ chạy trên máy bạn với quyền của tài khoản bạn.",
       "env": "Nhận biến môi trường của máy:",
-      "envOnly": "Chỉ lệnh tạo PR nhận, agent và các bước khác không nhận.",
+      "envOnly": "Chỉ lệnh tạo PR nhận, agent và các bước khác không nhận. Lệnh chạy từ bản sạch của branch base, không dùng file đã sửa trong session.",
       "noEnv": "Không nhận biến môi trường nào.",
       "kind": {
         "check.run": "check {{name}}:",

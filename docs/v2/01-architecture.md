@@ -381,6 +381,7 @@ Chi tiết ở F14 §4.4.
      artifacts/…                   output của step (diff, báo cáo check, findings)
      decisions/<decisionId>.json   state đã gửi tới Jev (đã che secret)
   worktrees/<sessionId>/           git worktree của session
+  pr-command/pr-*/                 (F10 R6e) bản sạch tạm cho lệnh tạo PR có `pr.env`; xoá khi lệnh xong
   logs/main-YYYYMMDD.log           log kỹ thuật của main (JSON lines); Phase 1 gồm cả stdout / stderr của engine
   logs/engine-YYYYMMDD.log         log kỹ thuật của engine (xoay vòng)
 ```

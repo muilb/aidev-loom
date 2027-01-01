@@ -54,7 +54,7 @@ describe('Màn tin cậy lại (T-12-27)', () => {
     await setup([pr(['GITLAB_TOKEN'])], [pr(['CI_JOB', 'GITLAB_TOKEN'])]);
     const changed = await screen.findByRole('region', { name: 'Đổi (1)' });
     const hints = [...changed.querySelectorAll('.pj-hint')].map((h) => h.textContent).filter((text) => text?.includes('biến môi trường'));
-    expect(hints).toEqual(['GITLAB_TOKEN', 'CI_JOB, GITLAB_TOKEN'].map((names) => `Nhận biến môi trường của máy: ${names}Chỉ lệnh tạo PR nhận, agent và các bước khác không nhận.`));
+    expect(hints).toEqual(['GITLAB_TOKEN', 'CI_JOB, GITLAB_TOKEN'].map((names) => `Nhận biến môi trường của máy: ${names}Chỉ lệnh tạo PR nhận, agent và các bước khác không nhận. Lệnh chạy từ bản sạch của branch base, không dùng file đã sửa trong session.`));
     expect([...changed.querySelectorAll('mark')].map((m) => m.textContent)).toEqual(['CI_JOB']);
   });
 
