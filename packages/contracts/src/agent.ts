@@ -300,6 +300,11 @@ export interface ProviderSessionFiles {
 export type Usage4 = Pick<UsageEvent, 'input' | 'output' | 'cacheRead' | 'cacheWrite'>;
 export const ZERO_USAGE: Readonly<Usage4> = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 
+/** "cache N %" của thẻ lượt và event cuối lượt (F06 R14): `cacheRead / input` (`input` đã gồm cache, 02 §5); lượt không có input → null. */
+export function cachePercent(u: Pick<Usage4, 'input' | 'cacheRead'>): number | null {
+  return u.input > 0 ? Math.round((u.cacheRead / u.input) * 100) : null;
+}
+
 /** Mốc của phiên mà kernel lưu sau mỗi lượt: token + chi phí cộng dồn (nếu provider báo). */
 export type UsageBaseline = Usage4 & { costUsd?: number };
 
