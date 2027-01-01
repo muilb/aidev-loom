@@ -387,7 +387,7 @@ Thử truy xuất:
   - `memory_notes` (thay `memory_proposals`): ghi nhớ tạm của máy này (R36), trạng thái, số bản, id trên trạm nếu đã gửi.
   - `memory_batches(id PK, project_id FK, station_sprint_id?, decided_by?, decided_at?, base_sha, content_hash, note_ids_json, branch?, pr_url?, state, created_at)`: tạo ở trạng thái `draft` khi bấm "Xem trước", đổi trạng thái khi bấm "Tạo PR" (R39). `decided_by`, `decided_at`, `branch` trống khi còn `draft`.
   - `memory_commits`: `session_id` và `approval_id` thành không bắt buộc, thêm `batch_id`; đúng một trong hai kiểu (session kèm phiếu, hoặc batch).
-  - **Migration**: một migration, lấy số trống kế tiếp lúc code (sau 018). Bỏ `memory_proposals` và dựng lại `memory_commits`; hai bảng này từ migration 003 chưa có bản app nào ghi, nên không mất dữ liệu.
+  - **Migration 019**. Bỏ `memory_proposals` và dựng lại `memory_commits`; hai bảng này từ migration 003 chưa có bản app nào ghi, nên không mất dữ liệu.
   - `memory_eval_runs(id PK, project_id FK, strategies_json, dataset_hash, metrics_json, created_at)`.
   - `workflow_snapshots.memory_tree_hash` → `memory_versions_json`.
 - `kernel`: `MemoryUnit`, `MemorySource`, `MemoryIndex`, `RetrievalStrategy`, `Packer`, `Consolidator`, `MemoryEval`, registry chiến lược; `MemoryService.select(stepCtx)`, phần ghi nhớ và bài học ở package dịch vụ riêng (ADR-043); step type nhận kết quả qua `ctx.memory` (02 §4).
