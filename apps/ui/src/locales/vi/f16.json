@@ -91,7 +91,6 @@
   },
   "oldData": {
     "label": "Bản sao dữ liệu cũ",
-    "copying": "Đang chép dữ liệu cũ trước khi cập nhật. Lần mở này lâu hơn bình thường, đừng tắt aidev.",
     "notKept": "Ổ đĩa không đủ chỗ hoặc không ghi được, nên lần cập nhật này aidev không giữ được bản sao dữ liệu cũ. App vẫn dùng bình thường, nhưng bạn không quay lại được bản aidev trước.",
     "dismiss": "Đóng thông báo"
   },

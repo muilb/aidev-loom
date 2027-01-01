@@ -1,19 +1,19 @@
-// Dòng báo ở khung khi engine bị ngắt (F16 R29) hoặc mở lâu vì đang chép dữ liệu cũ (R32): mọi cửa sổ (chính, project, cửa sổ phụ session) cùng một dòng. Chỉ vẽ:
+// Dòng báo ở khung khi engine bị ngắt (F16 R29): mọi cửa sổ (chính, project, cửa sổ phụ session) cùng một dòng. Chỉ vẽ:
 // trạng thái và "Thử lại" lấy từ `useEngineConnection()`. Engine chạy lại → tự mất. Không có bridge → không bao giờ hiện.
 import { useTranslation } from 'react-i18next';
 import { useEngineConnection } from '../engine/connection.tsx';
 
-const TEXT = { restarting: 'engineDown.restarting', gave_up: 'engineDown.gaveUp', data_too_new: 'engineDown.dataTooNew', copying: 'oldData.copying' } as const;
+const TEXT = { restarting: 'engineDown.restarting', gave_up: 'engineDown.gaveUp', data_too_new: 'engineDown.dataTooNew' } as const;
 
 export function EngineDownBanner() {
   const { t } = useTranslation('f16');
   const { banner, restart } = useEngineConnection();
   if (banner === null) return null;
-  const stopped = banner === 'gave_up' || banner === 'data_too_new';
+  const stopped = banner !== 'restarting';
   return (
-    <section className={stopped ? 'shell-banner shell-banner-error' : 'shell-banner'} aria-label={t(banner === 'copying' ? 'oldData.label' : 'engineDown.label')}>
+    <section className={stopped ? 'shell-banner shell-banner-error' : 'shell-banner'} aria-label={t('engineDown.label')}>
       <span className="shell-banner-mark" aria-hidden="true">
-        {stopped ? '⛔' : banner === 'copying' ? '⏳' : '⚠'}
+        {stopped ? '⛔' : '⚠'}
       </span>
       <p className="shell-banner-text" role={stopped ? 'alert' : 'status'}>
         {t(TEXT[banner])}

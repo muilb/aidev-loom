@@ -239,6 +239,22 @@ describe('T-12-72 — khung chờ lúc mở app', () => {
     expect(screen.getByText('app đã mở')).toBeTruthy();
   });
 
+  it('AC-16-30: engine lâu vì đang chép dữ liệu cũ → khung chờ nói đúng việc đó, không mời tải lại; chạy được thì app mở', async () => {
+    const engine = createFakeEngine();
+    let answer = (_: string): void => undefined;
+    const ready = new Promise<string>((done) => (answer = done));
+    render(<Alone><Boot ready={ready} bridge={engine.engine}>{(v) => <p>{v}</p>}</Boot></Alone>);
+    expect(screen.getByRole('status').textContent).toBe('Đang mở aidev…');
+    vi.useFakeTimers();
+    act(() => engine.setConnection({ state: 'starting', generation: 1, copyingOldData: true }));
+    act(() => void vi.advanceTimersByTime(SLOW_MS));
+    expect(screen.getByRole('status').textContent).toMatch(/^Đang chép dữ liệu cũ trước khi cập nhật/);
+    expect(screen.queryByRole('button')).toBeNull();
+    act(() => engine.setConnection({ state: 'ready', generation: 1 }));
+    await act(async () => answer('app đã mở'));
+    expect(screen.getByText('app đã mở')).toBeTruthy();
+  });
+
   it('T-16-71: màn hình thật hiện thì báo đã vẽ xong một lần; khung chờ và màn lỗi thì không', async () => {
     let answer = (_v: string) => {};
     const view = render(<Alone><Boot ready={new Promise<string>((r) => (answer = r))}>{(v) => <p>{v}</p>}</Boot></Alone>);
