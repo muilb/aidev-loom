@@ -2,11 +2,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { acExcerpt, fillTemplate, findTask, promptHash, taskIdFromTitle } from '../approver/input.ts';
+import { acExcerpt, fillTemplate, findTask, promptHash } from '../approver/input.ts';
 import { agrees, formatRow, graduation, parseRows, type LogRow } from '../approver/log.ts';
 import { checkVerdict, extractJson, parseVerdict, type ApproverVerdict } from '../approver/verdict.ts';
 import { loadConfig } from '../approver/index.ts';
 import { spawnSpec } from '../approver/spawn.ts';
+import { taskIdFromTitle } from '../lib/task-id.ts';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev-approver-'));
 afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
@@ -90,6 +91,16 @@ describe('Approver input', () => {
     expect(acExcerpt(tmp, t?.acs ?? [])).toBe('- AC-06-01: Given a\n- AC-06-03: Given c');
     expect(fillTemplate('<t>{{task}}</t>{{missing}}', { task: 'X' })).toBe('<t>X</t>');
     expect(promptHash('a')).toHaveLength(64);
+  });
+
+  it('mã task có ba chữ số cuối: tìm đúng dòng của nó, không nhầm với mã hai chữ số gần giống', () => {
+    const dir = path.join(tmp, 'ba-so');
+    fs.mkdirSync(path.join(dir, 'features/F17-board'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'features/F17-board/tasks.md'), '| T-17-10 | mười | AC-17-10 | — | ready |\n| T-17-100 | một trăm | AC-17-20 | — | ready |\n');
+    const acs = (title: string) => findTask(dir, taskIdFromTitle(title) ?? '')?.acs;
+    expect(acs('T-17-100: một trăm')).toEqual(['AC-17-20']);
+    expect(acs('Gom T-17-10 và việc khác')).toEqual(['AC-17-10']);
+    expect(['T-17-1000: x', 'T-17-1: x', 'T-17-10a: x'].map(taskIdFromTitle)).toEqual([undefined, undefined, undefined]);
   });
 
   it('config của repo ở mode shadow, chưa uỷ quyền mức nào', () => {
