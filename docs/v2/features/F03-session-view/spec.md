@@ -93,6 +93,8 @@ Nhìn một session là biết: đang ở bước nào, agent đang làm gì, c�
     - Vòng chưa chạy xong bước kiểm nào (`check`, `review`, bước có `fail_when`) thì ghi "chưa kiểm lại", không ghi số.
   - Vòng mở vì người yêu cầu sửa: hiện lời người đó ghi.
   - Bật công tắc thì xoá bộ lọc theo bước (R2). Session mới có một vòng thì không hiện công tắc.
+  - Mới nhất trước, mỗi lúc mở một vòng; các khối cao tối đa 40 % cửa sổ rồi cuộn. Danh sách vấn đề dài thì hiện năm dòng đầu và nút xem thêm. `↺ n/max` nằm ở vòng mới nhất có bước đích.
+  - "Diff vòng này" mở tab Thay đổi với đúng commit của vòng, có dòng nói đang xem vòng nào và nút về mọi thay đổi.
 
   Số lần goto đã dùng trên `max_attempts` của từng cặp bước hiện cạnh bước đích (ví dụ `code ↺ 2/3`: đã quay lại 2 lần, còn 1).
 - R13. **Tab Kiểm tra › Findings**: bảng finding của session (không phải từng lần chạy).

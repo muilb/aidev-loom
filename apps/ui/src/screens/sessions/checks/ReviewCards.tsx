@@ -5,6 +5,7 @@ import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { intlLocale, isLanguage } from '../../../i18n/i18n.ts';
 import { visibleCode, visibleName } from '../common/visibleText.ts';
+import { Severity } from '../../../components/Severity.tsx';
 import { CopyText } from '../../../components/CopyText.tsx';
 import { Counts, Unseen } from '../../pr-review/Summary.tsx';
 import { copyable } from '../../pr-review/copyable.ts';
@@ -40,7 +41,7 @@ function FindingRow({ f, diff }: { f: ReviewFindingView; diff: OpenDiff }) {
   const message = visibleCode(f.message);
   return (
     <tr>
-      <td className={`ck-sev ck-sev-${f.severity}`}>{t(`checks.severity.${f.severity}`)}</td>
+      <Severity as="td" level={f.severity} />
       <td className="ck-loc"><Location f={f} diff={diff} /></td>
       <td className="ck-msg">{f.state === 'dismissed' ? <s>{message}</s> : message}</td>
       <td>{t(`checks.review.state.${f.state}`)}</td>

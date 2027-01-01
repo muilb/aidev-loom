@@ -10,7 +10,7 @@ import { toApiError } from '../../../engine/transport.ts';
 import { visibleCode, visibleName } from '../common/visibleText.ts';
 import { diffFileCount, diffTotals, FILE_STATUS_SYMBOL, hunkBodyLines, hunkLineKinds, hunkLineNumbers } from './model.ts';
 import { useOpenFiles } from './useOpenFiles.ts';
-import { useFileHunks, type DiffList } from './useSessionDiff.ts';
+import { useFileHunks, useRangeDiff, type DiffList, type DiffRange } from './useSessionDiff.ts';
 import './changes.css';
 
 /** File cần mở ngay (bấm từ thẻ duyệt, thẻ reviewer): object mới cho mỗi lần bấm. */
@@ -22,12 +22,13 @@ interface HunksProps {
   onSettled: (path: string) => void;
   /** Dòng của bản mới cần cuộn tới (F07 §5); dòng không có trong diff thì thôi. */
   target: OpenFile;
+  range: DiffRange | undefined;
 }
 
-function Hunks({ sessionId, file, onSettled, target }: HunksProps) {
+function Hunks({ sessionId, file, onSettled, target, range }: HunksProps) {
   const { t } = useTranslation('f03');
   const hitLine = useRef<HTMLSpanElement>(null);
-  const q = useFileHunks(sessionId, file);
+  const q = useFileHunks(sessionId, file, range);
   const done = !q.isFetching;
   useEffect(() => {
     if (done) onSettled(file);
@@ -64,9 +65,10 @@ interface FileRowProps {
   f: DiffFileView;
   openFile: OpenFile;
   files: ReturnType<typeof useOpenFiles>;
+  range: DiffRange | undefined;
 }
 
-function FileRow({ sessionId, f, openFile, files }: FileRowProps) {
+function FileRow({ sessionId, f, openFile, files, range }: FileRowProps) {
   const { t } = useTranslation('f03');
   const open = files.isOpen(f.path);
   const { open: openPath } = files;
@@ -105,20 +107,42 @@ function FileRow({ sessionId, f, openFile, files }: FileRowProps) {
       </button>
       {open && (
         <div id={bodyId} className="cg-body">
-          <Hunks sessionId={sessionId} file={f.path} onSettled={files.settled} target={hit} />
+          <Hunks sessionId={sessionId} file={f.path} onSettled={files.settled} target={hit} range={range} />
         </div>
       )}
     </li>
   );
 }
 
-export function ChangesTab({ sessionId, diff, openFile = null }: { sessionId: Id; diff: UseQueryResult<DiffList>; openFile?: OpenFile }) {
+/** Thay đổi của riêng một vòng (F03 R12), mở từ "Diff vòng này". */
+export function RoundChanges({ sessionId, range, onLeave }: { sessionId: Id; range: DiffRange; onLeave: () => void }) {
+  const { t } = useTranslation('f03');
+  const diff = useRangeDiff(sessionId, range);
+  return (
+    <>
+      <p className="cg-range" role="status">
+        {t('rounds.viewing', { n: range.iteration })}
+        <button type="button" className="sh-btn" onClick={onLeave}>{t('rounds.viewAll')}</button>
+      </p>
+      <ChangesTab sessionId={sessionId} diff={diff} range={range} />
+    </>
+  );
+}
+
+interface ChangesTabProps {
+  sessionId: Id;
+  diff: UseQueryResult<DiffList>;
+  openFile?: OpenFile;
+  range?: DiffRange;
+}
+
+export function ChangesTab({ sessionId, diff, openFile = null, range }: ChangesTabProps) {
   const { t } = useTranslation('f03');
   const files = useOpenFiles(diff.data?.files);
   // Làm mới lỗi tạm thời sau khi đã có danh sách: giữ danh sách cũ, báo lỗi phía trên.
   const error = diff.error ? <p className="cg-error" role="alert">{t('changes.loadFailed', { code: toApiError(diff.error).code })}</p> : null;
   if (!diff.data) return error ?? <p role="status">{t('common:status.loading')}</p>;
-  if (diff.data.files.length === 0) return error ?? <p className="cg-note">{t('changes.empty')}</p>;
+  if (diff.data.files.length === 0) return error ?? <p className="cg-note">{t(range ? 'rounds.noChange' : 'changes.empty')}</p>;
   const total = diffTotals(diff.data.files);
   return (
     <div className="cg">
@@ -135,9 +159,9 @@ export function ChangesTab({ sessionId, diff, openFile = null }: { sessionId: Id
           {t('changes.closeAll')}
         </button>
       </div>
-      <ul className="cg-list" aria-label={t('changes.listLabel')}>
+      <ul className="cg-list" aria-label={range ? t('rounds.listLabel', { n: range.iteration }) : t('changes.listLabel')}>
         {diff.data.files.map((f) => (
-          <FileRow key={f.path} sessionId={sessionId} f={f} openFile={openFile} files={files} />
+          <FileRow key={f.path} sessionId={sessionId} f={f} openFile={openFile} files={files} range={range} />
         ))}
       </ul>
       {diff.data.moreFiles > 0 && <p className="cg-note">{t('changes.moreFiles', { count: diff.data.moreFiles })}</p>}

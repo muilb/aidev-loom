@@ -197,6 +197,30 @@
       "cancelled": "đã huỷ"
     }
   },
+  "rounds": {
+    "switch": "Theo vòng",
+    "label": "Các vòng, mới nhất trước",
+    "name": "Vòng {{n}}",
+    "first": "chạy lần đầu",
+    "failed": "vì {{step}} trượt",
+    "asked": "vì bạn yêu cầu sửa",
+    "comment": "Ghi chú của bạn: {{text}}",
+    "given": "Đã đưa cho agent {{count}} vấn đề",
+    "moreGiven": "Xem thêm {{count}} vấn đề",
+    "found": "{{count}} mới",
+    "resolved": "{{count}} đã xử lý",
+    "open": "{{count}} còn mở",
+    "dismissed": "{{count}} bỏ qua",
+    "unchecked": "chưa kiểm lại",
+    "clean": "không có vấn đề",
+    "change": "Thay đổi",
+    "noCommit": "chưa có commit",
+    "diff": "Diff vòng này",
+    "viewing": "Đang xem thay đổi của vòng {{n}}.",
+    "viewAll": "Xem mọi thay đổi",
+    "noChange": "Vòng này không đổi file nào.",
+    "listLabel": "File thay đổi trong vòng {{n}}"
+  },
   "gitConfig": {
     "title": "Bước {{step}} dừng vì cấu hình git",
     "changed": "Cấu hình git bị đổi trong lúc agent chạy, nên bước dừng lại.",
