@@ -109,7 +109,7 @@ it.skipIf(NO_AGENT)('R52: máy khác đang tạo PR → chờ; quá 15 phút th�
   const [p, q] = [await B.see(lesson), await C.see(lesson)];
   const device = station.db().prepare("SELECT d.id FROM devices d JOIN members m ON m.id = d.member_id WHERE m.name = 'Bình'").get<{ id: string }>()?.id;
   station.db().prepare('UPDATE notes SET making_json = ? WHERE id = ?').run(JSON.stringify({ deviceId: device, until: station.now() + 900_000 }), lesson.noteId);
-  expect((await C.why(q))?.reason).toBe('pr_taken');
+  expect(await C.why(q)).toMatchObject({ reason: 'pr_taken', details: { deviceId: device } });
   expect(c.app.engine().services.db.prepare('SELECT state FROM memory_batches').all()).toEqual([{ state: 'draft' }]);
 
   // Máy đang giữ không đẩy được: có mã lỗi riêng, và máy kia làm được ngay.
@@ -127,6 +127,28 @@ it.skipIf(NO_AGENT)('R52: máy khác đang tạo PR → chờ; quá 15 phút th�
   expect((await C.make(q)).prUrl).toBe(PR_URL);
   // Máy kia đã có PR thì máy này không còn gì để làm tiếp.
   expect(await B.unfinished()).toBe(0);
+});
+
+it.skipIf(NO_AGENT)('R52: sửa bài học lúc có máy đang tạo PR → bị từ chối kèm đúng máy đó, chữ trên trạm còn nguyên; có PR rồi thì kèm link', OPTS, async () => {
+  const { station, c, choice, lesson, B, C } = await setup();
+  await B.decide(choice);
+  const p = await B.see(lesson);
+  const save = async () => {
+    const input = { projectId: c.projectId, noteId: lesson.noteId, expectedRev: 1, content: { ...content('một'), why: 'chữ mới' } };
+    return (await c.app.engine().dispatch({ apiVersion: 1, id: 'x', kind: 'command', name: 'board.note.save', input } as never) as { error?: ApiError }).error;
+  };
+  const device = station.db().prepare("SELECT d.id FROM devices d JOIN members m ON m.id = d.member_id WHERE m.name = 'Bình'").get<{ id: string }>()?.id;
+  let during: ApiError | undefined;
+  let commands = 0;
+  // Lệnh thứ nhất của B giữ việc, lệnh thứ hai báo link: C sửa đúng ở giữa.
+  station.gate.pass = async ({ req }, next) => {
+    if (req.method === 'POST' && req.url === '/v1/notes/commands' && ++commands === 2) during = await save();
+    return next();
+  };
+  expect((await B.make(p)).prUrl).toBe(PR_URL);
+  expect(during).toMatchObject({ code: 'conflict', reason: 'pr_taken', details: { deviceId: device } });
+  expect(await save()).toMatchObject({ code: 'conflict', reason: 'pr_taken', details: { prUrl: PR_URL } });
+  expect((await C.read()).find((n) => n.id === lesson.noteId)?.content.why).toBe('vì thế');
 });
 
 it.skipIf(NO_AGENT)('F15 R39: đẩy hỏng rồi người khác sửa chữ trên trạm → bấm lại không ra chữ cũ, lần dở thôi hiện; xem lại thì PR có chữ mới', OPTS, async () => {

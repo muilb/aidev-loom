@@ -11,6 +11,7 @@ import { useNoteGroups } from '../../../components/notes/useNoteGroups.ts';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { toApiError } from '../../../engine/transport.ts';
 import { toNote, toRows } from '../notes/notes-model.ts';
+import { useRefusalText } from '../notes/useRefusalText.ts';
 import { useNoteCommands, useSprintNotes, useStationDrafts } from '../notes/useSprintNotes.ts';
 import { decidedPick, decision, holdOpen } from './lessons-model.ts';
 import { useClosing } from './useClosing.tsx';
@@ -27,7 +28,7 @@ export interface CloseViewProps {
 }
 export type ClosePart = 'cards' | 'lessons' | 'preview';
 const NO_EDITS: LessonEdits = new Map();
-const NOTE_ERRORS = ['note_changed', 'already_decided', 'pr_taken'] as const;
+const NOTE_ERRORS = ['note_changed', 'already_decided'] as const;
 /** Trạm từ chối vì chính phần đang hiện đã cũ. */
 class Stale extends Error {
   readonly reason = 'note_changed';
@@ -83,8 +84,9 @@ export function useCloseView({ projectId, board, sprint, what, readOnly, onClose
   const { busy, working } = useWorking();
   const commands = useNoteCommands(projectId);
   const reviewed = (note: Parameters<typeof review>[1]) => setPick((old) => old && review(old, note));
-  const editing = useStationDrafts(projectId, sprint.id, commands, reviewed);
-  const ai = useNoteGroups({ projectId, sprintId: sprint.id, notes: rows, pick: held ? null : pick, setPick, save: commands.save });
+  const refusal = useRefusalText(board);
+  const editing = { ...useStationDrafts(projectId, sprint.id, commands, reviewed), explain: refusal };
+  const ai = useNoteGroups({ projectId, sprintId: sprint.id, notes: rows, pick: held ? null : pick, setPick, save: commands.save, explain: refusal });
   const closing = useClosing(projectId, board, sprint, what === 'close');
   const onStation = q.data?.sprint?.notes;
   useSeen(useMemo(() => onStation?.map((n) => toNote(n, projectId)), [onStation, projectId]), setPick);
@@ -122,7 +124,7 @@ export function useCloseView({ projectId, board, sprint, what, readOnly, onClose
   });
 
   return {
-    parts, part, go, pick, setPick, rows, held, state: pick && pickState(pick, rows, edits), edits, setEdits, openId, setOpenId, editing, ai, closing, made, setMade, busy, readOnly,
+    parts, part, go, pick, setPick, rows, held, state: pick && pickState(pick, rows, edits), edits, setEdits, openId, setOpenId, editing, ai, closing, made, setMade, refusal, busy, readOnly,
     loading: q.isPending && q.fetchStatus !== 'idle',
     /** Sprint không có ghi nhớ nào: không có gì để chọn, cũng không có gì bị ai chốt mất. */
     empty: onStation?.length === 0,
@@ -142,7 +144,7 @@ export function useCloseView({ projectId, board, sprint, what, readOnly, onClose
     explain: (err: unknown) => {
       const reason = err instanceof Stale ? err.reason : toApiError(err).reason;
       const known = NOTE_ERRORS.find((r) => r === reason);
-      return known && t(`close.error.${known}`);
+      return known ? t(`close.error.${known}`) : refusal(err);
     },
   };
 }

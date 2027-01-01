@@ -8,11 +8,14 @@ import { SourceField } from './LessonFields.tsx';
 import { charsLeft, LESSON_PARTS, looksLikeSource, NEW_NOTE, type NoteDraft } from './lesson-pick.ts';
 import { shown, useNoteText } from './note-text.ts';
 
+export type Explain = (err: unknown) => string | undefined;
 /** Do `useNoteDrafts` tạo. */
 export interface NoteEditing {
   /** Câu nói vì sao lúc này không lưu được: khoá nút Lưu, vẫn giữ ô và chữ đang gõ. Chưa mở ô sửa thì không mở được. */
   locked?: string | undefined;
   drafts: Readonly<Record<string, NoteDraft>>;
+  /** Câu cho lỗi của riêng nơi gọi; undefined = dùng câu chung. */
+  explain?: Explain | undefined;
   /** null = đóng ô sửa. */
   onDraft(noteId: string, draft: NoteDraft | null): void;
   /** Lưu xong thì tự đóng ô sửa, trừ khi đã gõ tiếp. Trả lỗi thì chữ đang gõ vẫn còn. */
@@ -63,7 +66,7 @@ export function NoteForm({ note, edit, editing }: { note: MemoryNote; edit: Note
     } catch (err) {
       const { code, fieldErrors } = toApiError(err);
       const field = (['paths', 'source'] as const).find((f) => fieldErrors?.[f] !== undefined);
-      if (field === undefined || (field === 'source' && note.id !== NEW_NOTE)) setError(t('notes.saveFailed', { code }));
+      if (field === undefined || (field === 'source' && note.id !== NEW_NOTE)) setError(editing.explain?.(err) ?? t('notes.saveFailed', { code }));
       else setRefused(field);
     } finally {
       setBusy(false);
