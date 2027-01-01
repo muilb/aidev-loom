@@ -16,6 +16,7 @@ import { tempHome } from './helpers.ts';
 const engines: Engine[] = [];
 afterEach(() => {
   engines.splice(0).forEach((e) => e.close());
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
 
@@ -56,6 +57,10 @@ interface Opts {
   deny?: boolean;
   /** Ngân sách `decisions.calls` = 0. */
   noCalls?: boolean;
+  /** Dùng Jev thật, chưa đặt khoá; mọi lần gọi mạng bị đếm. */
+  noKey?: boolean;
+  /** Chạy ngay trước khi bước duyệt hỏi, sau khi đã quyết có đọc diff không. */
+  beforeAsk?: (at: { ok(name: string, input: unknown): Promise<unknown>; projectId: string; db: Engine['services']['db'] }) => unknown;
   /** File bước giả commit; `null` = không commit gì. */
   files?: Record<string, string> | null;
   maxStateChars?: number;
@@ -73,17 +78,19 @@ async function run(o: Opts = {}) {
     schema: 'aidev/workflow@1', id: 'w1', title: 'W', input: { request: 'required' }, workspace: 'worktree',
     steps: [
       { id: 'code', uses: 'input', with: { question: 'x', schema: { a: { type: 'string' } } } },
-      { id: 'approve', uses: 'approval', with: { title: 'Duyệt thay đổi', show: ['diff'] } },
+      { id: 'approve', uses: 'approval', with: { title: 'Duyệt thay đổi', show: ['diff'], on_changes: 'code' } },
       { id: 'after', uses: 'input', when: 'steps.approve.output.scopeDrift', with: { question: 'x', schema: { a: { type: 'string' } } } },
     ],
   }));
   const fake = createFakeDecisionProvider({ byQuestion: { scope_drift: { p: 0.9 } }, ...o.fake });
   const ran: (string | undefined)[] = [];
+  const net = { calls: 0 };
+  if (o.noKey) vi.stubEnv('TYPESAFE_API_KEY', '');
   const note = (args: readonly string[]) => void ran.push(gitSubcommand(args));
   const spied: GitClient = { run: (dir, args, x) => (note(args), real.git.run(dir, args, x)), out: (dir, args, x) => (note(args), real.git.out(dir, args, x)) };
   const engine = startEngine({
     aidevHome: home, keyring: { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: randomBytes(32).toString('hex') }] }, providers: createProviderRegistry(), git: { ...real, git: spied, gh: null },
-    workflowsDir, onError: (e) => errors.push(e), decisionProvider: fake,
+    workflowsDir, onError: (e) => errors.push(e), ...(o.noKey ? { jevFetch: () => (net.calls++, Promise.reject(new Error('không được gọi mạng'))) } : { decisionProvider: fake }),
   });
   engines.push(engine);
   const { db } = engine.services;
@@ -91,12 +98,13 @@ async function run(o: Opts = {}) {
   if (!rt) throw new Error('chưa gắn runtime');
   const { steps } = rt;
   let committedAt = 0;
+  let codes = 0;
   const code: StepType = {
     id: 'input', parseConfig: (r) => r, defaults: { timeoutMin: 1, resumable: true, writes: false },
     run: (ctx) => {
       const dir = ctx.workspace?.path ?? '';
-      if (o.noCalls) db.prepare(`UPDATE sessions SET budget_json = json_set(budget_json, '$.decisions', json_object('calls', 0, 'memoryCalls', 0))`).run();
-      if (o.files !== null) {
+      if (o.noCalls || ++codes > 1) db.prepare(`UPDATE sessions SET budget_json = json_set(budget_json, '$.decisions', json_object('calls', 0, 'memoryCalls', 0))`).run();
+      if (o.files !== null && codes < 2) {
         write(dir, o.files ?? { 'src/form.ts': 'export const email = 1;\n' });
         o.change?.(dir);
         git(dir, 'add', '-A');
@@ -115,6 +123,11 @@ async function run(o: Opts = {}) {
   };
   const { project } = await ok<{ project: { id: string } }>('project.register', { path: repo() });
   await ok('project.update', { projectId: project.id, settings: { decisions: { mode: o.mode ?? 'on', shadow: o.shadow ?? false } } });
+  const decide = rt.decide;
+  if (o.beforeAsk && decide) rt.decide = (at) => {
+    const g = decide(at);
+    return { recordHuman: (...a) => g.recordHuman(...a), ask: async (...a) => (await o.beforeAsk?.({ ok, projectId: project.id, db }), g.ask(...a)) };
+  };
   if (o.maxStateChars) await ok('settings.update', { decisions: { maxStateChars: o.maxStateChars } });
   if (o.deny) {
     const team = rt.snapshotSources?.team;
@@ -132,11 +145,14 @@ async function run(o: Opts = {}) {
   const waited = Date.now() - committedAt;
   const card = db.prepare('SELECT id, state, decision, payload_json AS p FROM approvals').all<{ id: string; state: string; decision: string | null; p: string }>();
   return {
-    engine, errors, fake, ok, ran, state, waited, card: card[0], cards: card.length, payload: JSON.parse(card[0]?.p ?? '{}') as { scopeDrift: unknown; headSha: string },
+    engine, errors, fake, net, ok, ran, state, waited, card: card[0], cards: card.length, payload: JSON.parse(card[0]?.p ?? '{}') as { scopeDrift: unknown; headSha: string },
     sent: fake.requests.map((r) => String(r.state)), rows: () => db.prepare(`SELECT id, point, cause, source, label, error_code AS code, state_path AS file FROM decisions`).all<Record<string, string | null>>(),
     steps: () => db.prepare('SELECT step_id AS id, state, output_json AS o FROM step_runs ORDER BY rowid').all<{ id: string; state: string; o: string | null }>(),
   };
 }
+
+/** Số lệnh git đọc nội dung thay đổi. */
+const read = (e: { ran: readonly (string | undefined)[] }) => e.ran.filter((c) => c === 'diff' || c === 'pack-objects' || c === 'index-pack').length;
 
 describe('approval.scope_drift trong engine (T-14-10)', () => {
   it('AC-09-08 (engine), AC-14-25, INV-15: p 0.9 → payload có gợi ý, thẻ vẫn pending; duyệt xong output của bước không có gợi ý nên `when` không đọc được', async () => {
@@ -163,7 +179,6 @@ describe('approval.scope_drift trong engine (T-14-10)', () => {
   }, 60_000);
 
   it('T-14-19, F09 R10: project tắt Jev hay nhóm cấm → không chạy git để đọc diff, vẫn có dòng `disabled`; Jev bật → vẫn đọc', async () => {
-    const read = (e: { ran: readonly (string | undefined)[] }) => e.ran.filter((c) => c === 'diff' || c === 'pack-objects' || c === 'index-pack').length;
     for (const o of [{ mode: 'off' }, { deny: true }] satisfies Opts[]) {
       const off = await run(o);
       expect(read(off)).toBe(0);
@@ -172,6 +187,41 @@ describe('approval.scope_drift trong engine (T-14-10)', () => {
     }
     expect(read(await run())).toBeGreaterThan(0);
   }, 120_000);
+
+  it('T-08-38: danh sách file và patch đọc trong một repo tạm: nạp object một lần', async () => {
+    const { ran } = await run();
+    expect(ran.filter((c) => c === 'pack-objects' || c === 'index-pack')).toEqual(['pack-objects', 'index-pack']);
+    expect(ran.filter((c) => c === 'diff')).toHaveLength(4);
+  }, 60_000);
+
+  it('T-08-38, R19, AC-14-04: hết lượt hay chưa có khoá → không đọc diff, bản ghi vẫn nói đúng lý do', async () => {
+    const spent = await run({ noCalls: true });
+    expect([read(spent), spent.rows()[0]]).toMatchObject([0, { cause: 'budget', code: null }]);
+    const e = await run({ noKey: true });
+    expect([read(e), e.rows()[0], e.net.calls]).toMatchObject([0, { cause: 'error', code: 'auth' }, 0]);
+    expect(e.card).toMatchObject({ state: 'pending' });
+  }, 120_000);
+
+  it.each<[string, Opts, string]>([
+    ['bật Jev', { mode: 'off', beforeAsk: ({ ok, projectId }) => ok('project.update', { projectId, settings: { decisions: { mode: 'on', shadow: false } } }) }, 'disabled'],
+    ['thêm lượt', { noCalls: true, beforeAsk: ({ db }) => db.prepare("UPDATE sessions SET budget_json = json_set(budget_json, '$.decisions.calls', 50)").run() }, 'budget'],
+    ['đặt khoá', { noKey: true, beforeAsk: () => vi.stubEnv('TYPESAFE_API_KEY', 'khoa-gia') }, 'error'],
+  ])('T-08-38: %s ngay sau khi đã bỏ qua diff → không gửi câu hỏi thiếu diff', async (_n, o, cause) => {
+    const e = await run(o);
+    expect([read(e), e.fake.asks, e.net.calls]).toEqual([0, 0, 0]);
+    expect(e.rows()).toMatchObject([{ cause }]);
+    expect(e.payload.scopeDrift).toBeNull();
+  }, 60_000);
+
+  it('T-08-38, R18: hết lượt nhưng bước này đã có câu trả lời → vẫn đọc diff và dùng lại câu cũ', async () => {
+    const e = await run();
+    await e.ok('approval.decide', { approvalId: e.card?.id, decision: 'request_changes', comment: 'xem lại' });
+    const cards = () => e.engine.services.db.prepare('SELECT payload_json AS p FROM approvals ORDER BY rowid').all<{ p: string }>();
+    await vi.waitFor(() => expect(cards()).toHaveLength(2), { timeout: 40_000, interval: 20 });
+    expect(e.rows().map((x) => [x['source'], x['cause']])).toEqual([['jev', null], ['memo', null]]);
+    expect(JSON.parse(cards()[1]?.p ?? '{}')).toMatchObject({ scopeDrift: { probability: 0.9 } });
+    expect(e.fake.asks).toBe(1);
+  }, 90_000);
 
   it.each<[string, Opts, number, string | null]>([
     ['AC-09-09, AC-14-06: project tắt Jev', { mode: 'off' }, 0, 'disabled'],
@@ -253,12 +303,12 @@ describe('file nhạy cảm trong repo (02 §7.3)', () => {
   });
 });
 
-describe('scopeDiffPort khi Jev tắt (T-14-19)', () => {
+describe('scopeDiffPort khi Jev không trả lời được (T-14-19)', () => {
   it('tắt, hay không đọc được cài đặt → null, không lệnh git nào; bật → đi tiếp tới bước đọc worktree', async () => {
     let calls = 0;
     const count = () => (calls++, Promise.reject(new Error('không được chạy git')));
     const db = { prepare: () => ({ get: () => undefined }) } as never;
-    const port = (isOn: () => boolean | Promise<boolean>) => scopeDiffPort(db, { run: count, out: count }, 'S', { isOn })('a', 'b', new AbortController().signal);
+    const port = (willAnswer: () => boolean | Promise<boolean>) => scopeDiffPort(db, { run: count, out: count }, 'S', { willAnswer })('a', 'b', new AbortController().signal);
     expect(await port(() => false)).toBeNull();
     expect(await port(() => Promise.reject(new Error('cài đặt hỏng')))).toBeNull();
     expect(calls).toBe(0);

@@ -209,7 +209,7 @@ Mục 1, 2, 4 cần sửa 02 §11, §12 (câu hỏi Q2, Q3); phiên spec sửa 0
 - Gọi GC trước khi lấy mốc: bật `--expose-gc` ngay trong test bằng `v8.setFlagsFromString` + `vm.runInNewContext('gc')`.
   Mốc gồm `heapUsed + external + arrayBuffers` và `rss` của `process.memoryUsage()`.
 - Lấy mẫu mỗi 25 ms bằng `setInterval` (chạy được vì job nhường event loop giữa các lô) và tại mỗi lần báo tiến độ;
-  lấy đỉnh trừ mốc. Khẳng định cả hai số dưới ngưỡng của AC (100 MB cho verify, 50 MB cho xuất) và in ra log để theo dõi.
+  lấy đỉnh trừ mốc. `heapUsed` gồm cả rác chưa dọn, nên mẫu vượt ngưỡng thì gọi GC rồi đo lại: còn vượt mới tính (T-13-29). Khẳng định cả hai số dưới ngưỡng của AC (100 MB cho verify, 50 MB cho xuất) và in ra log để theo dõi.
 - Cùng test kiểm tiến độ tăng dần tới `total`, huỷ giữa chừng (job `cancelled`, không có kết quả, file tạm của bản xuất
   bị xoá), và engine vẫn trả lời một query khác trong lúc job chạy.
 - Timeout riêng cho hai file này: dựng 1 000 000 event mất cỡ chục giây, coverage làm chậm thêm.

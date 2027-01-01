@@ -267,6 +267,7 @@
     }
   },
   "send": {
+    "hasNotes": "Sprint này có {{count}} ghi nhớ. Chọn bài học ngay, hoặc chọn sau ở \"Ghi nhớ\" trong {{days}} ngày.",
     "area": "Đưa kế hoạch đi",
     "open": "Đưa {{count}} thẻ sang \"Sẵn sàng\"…",
     "offline": "Nối lại trạm rồi mới đưa đi được.",
@@ -435,7 +436,36 @@
     "sprintClose": "Đóng sprint",
     "moved": "{{from}} → {{to}}"
   },
+  "close": {
+    "cards": "Thẻ chưa xong",
+    "lessons": "Bài học",
+    "preview": "Xem trước",
+    "steps": "Các phần",
+    "choose": "Chọn bài học",
+    "later": "Đóng sprint, chọn sau",
+    "prLater": "Đóng sprint, tạo PR sau",
+    "pr": "Đóng sprint và tạo PR",
+    "decideLater": "Chốt, tạo PR sau",
+    "decidePr": "Chốt và tạo PR",
+    "makePr": "Tạo PR bài học",
+    "sum": "Đã chọn {{count}} · {{left}} ghi nhớ còn lại bị xoá sau {{days}} ngày",
+    "sumClosed": "Đã chọn {{count}} · {{left}} ghi nhớ còn lại bị xoá ngày {{date}}",
+    "has": "Sprint này có {{count}} ghi nhớ. Chọn bài học bây giờ, hoặc đóng sprint rồi chọn sau.",
+    "noNotes": "Chưa tải được ghi nhớ của sprint. Vẫn đóng được; chọn bài học sau ở \"Ghi nhớ\".",
+    "closed": "{{name}} đã đóng.",
+    "closedByOther": "{{name}} đã được máy khác đóng.",
+    "fixNext": "Sprint sau còn thiếu tên hoặc ngày. Điền ở phần \"Thẻ chưa xong\".",
+    "chooseTitle": "Bài học của {{name}}",
+    "error": {
+      "note_changed": "Có ghi nhớ vừa đổi ở nơi khác nên chưa chốt. Xem lại rồi bấm lần nữa.",
+      "already_decided": "Người khác vừa chốt bài học của sprint này. Danh sách đang hiện bản mới.",
+      "pr_taken": "Máy khác đang tạo PR bài học, hoặc đã có PR."
+    }
+  },
   "notes": {
+    "toPr": "{{count}} bài học đã chốt, chưa có PR.",
+    "making": "Một máy khác đang tạo PR cho {{count}} bài học.",
+    "lessonPr": "PR bài học:",
     "open": "Ghi nhớ",
     "openCount": "Ghi nhớ ({{count}})",
     "title": "Ghi nhớ của {{sprint}}",
@@ -446,7 +476,7 @@
     "unwant": "Bỏ \"Muốn giữ\"",
     "stationOld": "Trạm cần cập nhật thì mới giữ được ghi nhớ của sprint.",
     "refused": "Đã đủ chỗ nên trạm không nhận {{count}} ghi nhớ.",
-    "closed": "Sprint đã đóng. Ghi nhớ không được chọn sẽ bị xoá sau {{days}} ngày kể từ lúc đóng.",
+    "closed": "Sprint đã đóng. Ghi nhớ không được chọn sẽ bị xoá ngày {{date}}.",
     "offline": "Đang mất kết nối nên chưa tải được ghi nhớ.",
     "loadError": "Không tải được ({{code}}).",
     "failed": "Chưa gửi được ({{code}}).",

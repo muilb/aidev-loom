@@ -21,7 +21,7 @@ afterEach(() => void vi.restoreAllMocks());
 const TIMEOUT = 180_000;
 const YAML = 'schema: aidev/checks@1\r\nchecks:\n  unit: { run: git --version, timeout: 60 }\n';
 const WORKFLOWS = builtInWorkflowsDir({ isPackaged: false, resourcesPath: '' }) as string;
-const IMPLEMENT = Object.fromEntries(['implement.yaml', 'prompts/plan.md', 'prompts/implement.md'].map((f) => [f, fs.readFileSync(path.join(WORKFLOWS, f), 'utf8')]));
+const IMPLEMENT = Object.fromEntries(['implement.yaml', 'prompts/plan.md', 'prompts/implement.md', 'prompts/ghi-nho.md'].map((f) => [f, fs.readFileSync(path.join(WORKFLOWS, f), 'utf8')]));
 
 /** Agent giả: bước sửa code ghi một file, bước chỉ đọc thì không. */
 const codes: typeof echoScript = (input) => {

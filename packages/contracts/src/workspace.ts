@@ -70,6 +70,10 @@ export function isOwnBranch(branch: string, user: string): boolean {
 export const MEMORY_BRANCH_RE = /^aidev\/([a-z0-9](?:[a-z0-9-]{0,18}[a-z0-9])?)\/memory-([1-9][0-9]{0,8})$/;
 export const isOwnMemoryBranch = (branch: string, user: string): boolean => MEMORY_BRANCH_RE.exec(branch)?.[1] === user;
 
+/** Branch mà "Dọn branch trên remote" liệt kê và xoá được (R9): của session, hoặc của PR bài học. */
+export const CleanupBranchSchema = z.string().refine((b) => AIDEV_BRANCH_RE.test(b) || MEMORY_BRANCH_RE.test(b));
+export const isOwnCleanupBranch = (branch: string, user: string): boolean => isOwnBranch(branch, user) || isOwnMemoryBranch(branch, user);
+
 // ───────────────────────── `sessions.workspace_json` (F10 §6) ─────────────────────────
 
 /** `baseRef`: `origin/<baseBranch>` (mặc định, sau fetch) hoặc `<baseBranch>` (base local, R1). */
@@ -275,8 +279,9 @@ export interface RemoteBranch {
  * là lý do git trả về (vd `push_rejected`). `branch_moved`: branch trên remote không còn ở sha mong đợi (đã tiến sau
  * khi liệt kê) → không xoá. `pr_open` / `pr_unknown`: PR đang mở / không đọc được trạng thái PR. `session_active`: branch
  * của session chưa kết thúc. `too_recent`: không có PR mà session kết thúc chưa đủ N ngày (hoặc không biết session).
+ * `base_branch`: là branch base của project.
  */
-export const REMOTE_BRANCH_DELETE_ERRORS = ['branch_moved', 'pr_open', 'pr_unknown', 'session_active', 'too_recent'] as const;
+export const REMOTE_BRANCH_DELETE_ERRORS = ['branch_moved', 'pr_open', 'pr_unknown', 'session_active', 'too_recent', 'base_branch'] as const;
 export type RemoteBranchDeleteError = (typeof REMOTE_BRANCH_DELETE_ERRORS)[number];
 
 /** Kết quả xoá branch trên remote theo từng branch (R9); branch đã không còn trên remote tính là đã xoá. */

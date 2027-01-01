@@ -628,7 +628,7 @@
       "result": "Kết quả dọn",
       "branches": "Dọn branch trên remote",
       "cleanBranches": "Dọn branch trên remote…",
-      "branchesHint": "Chỉ branch {{prefix}}* của bạn có PR đã merge / đóng, hoặc không có PR và session kết thúc quá {{days}} ngày.",
+      "branchesHint": "Chỉ branch {{prefix}}* của bạn có PR đã merge / đóng, hoặc không có PR và session kết thúc quá {{days}} ngày. Branch bài học chỉ hiện khi PR đã merge. Branch có commit mới hơn PR đã merge và branch base của project không hiện.",
       "noBranches": "Không có branch nào cần dọn.",
       "pickBranches": "Chọn branch để xoá",
       "tooManyBranches": "Chọn tối đa {{max}} branch mỗi lần xoá.",
@@ -649,7 +649,8 @@
         "pr_open": "PR đang mở",
         "pr_unknown": "không đọc được trạng thái PR",
         "session_active": "session chưa kết thúc",
-        "too_recent": "session kết thúc chưa đủ số ngày"
+        "too_recent": "session kết thúc chưa đủ số ngày",
+        "base_branch": "đang là branch base của project"
       }
     },
     "openWindow": "Mở project trong cửa sổ mới"

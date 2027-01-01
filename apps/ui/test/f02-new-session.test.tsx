@@ -215,7 +215,7 @@ describe('NewSessionDialog (T-02-03)', () => {
     const env = setup({ unresolvedRoles: ['assistant'] });
     await openDialog(env);
     await env.user.type(requestBox(), 'hỏi');
-    expect(await screen.findByText('Không có agent dùng được cho vai trò: assistant.')).toBeTruthy();
+    expect(await screen.findByText('Không có agent dùng được cho vai trò: assistant. Vào Settings › Agent để chọn agent khác cho vai trò đó, hoặc đăng nhập agent đang dùng.')).toBeTruthy();
     expect(startButton().getAttribute('aria-disabled')).toBe('true');
     expect(screen.getByText(/bỏ qua claude \/ sonnet: chưa đăng nhập/)).toBeTruthy();
     expect(screen.getByText('Mức A — agent có quyền như tài khoản của bạn')).toBeTruthy();
@@ -242,7 +242,7 @@ describe('NewSessionDialog (T-02-03)', () => {
     await openDialog(env, { workflowId: 'explain', request: 'x' });
     const line = (await screen.findByText(/reviewer 1 của bước soat/)).textContent;
     expect(line).toBe('reviewer 1 của bước soat (reviewer): claude / claude-sonnet-xbỏ qua codex / default: chưa đăng nhậpbỏ qua claude / opus: trùng với agent khác (đa dạng)');
-    expect(screen.getByText('Không có agent dùng được cho vai trò: reviewer 2 của bước soat (security-reviewer).')).toBeTruthy();
+    expect(screen.getByText('Không có agent dùng được cho vai trò: reviewer 2 của bước soat (security-reviewer). Vào Settings › Agent để chọn agent khác cho vai trò đó, hoặc đăng nhập agent đang dùng.')).toBeTruthy();
     expect(startButton().getAttribute('aria-disabled')).toBe('true');
   });
 
@@ -262,6 +262,7 @@ describe('NewSessionDialog (T-02-03)', () => {
     expect([...alert.querySelectorAll('li')].map((x) => x.textContent)).toEqual([
       'reviewer 2 của bước soatbỏ qua claude / opus: trùng với agent khác (đa dạng)', ...(onlyReviewer ? [] : ['vai trò plannerbỏ qua codex / default: chưa đăng nhập']),
     ]);
+    expect(alert.textContent).toContain('Vào Settings › Agent để chọn agent khác cho vai trò đó');
     expect(alert.textContent?.includes('Muốn chạy ngay thì chọn workflow không có bước review.')).toBe(onlyReviewer);
   });
 

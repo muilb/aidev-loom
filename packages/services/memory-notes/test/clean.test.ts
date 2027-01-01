@@ -1,7 +1,7 @@
 // F15 R36: làm sạch chữ của ghi nhớ; đọc `notes` AI trả về.
-import { MemoryNoteSchema } from '@aidev/contracts';
+import { MEMORY_ENTRY_LIMITS, MemoryNoteSchema } from '@aidev/contracts';
 import { describe, expect, it } from 'vitest';
-import { agentNotes, cleanContent } from '../src/clean.ts';
+import { agentNotes, cleanContent, userLesson } from '../src/clean.ts';
 import { repoPath } from '@aidev/service-memory-lessons';
 
 const note = (over: object = {}) => ({ outcome: 'success' as const, title: 't', what: '', why: '', next: '', paths: [], tags: [], ...over });
@@ -54,4 +54,17 @@ it('R36: mục viết quá dài, quá nhiều tag thì cắt bớt rồi giữ l
   const [note] = agentNotes({ structured: { notes: [long] } }) ?? [];
   expect(MemoryNoteSchema.shape.content.safeParse(note).error).toBeUndefined();
   expect(note?.title).toMatch(/^t+…$/);
+});
+
+it('F15 R36: ô "Tóm tắt" của bài học được làm sạch như các ô chữ khác; ô không gửi thì để nguyên', () => {
+  const key = `ghp_${'a1B2'.repeat(9)}`;
+  const saved = userLesson({ id: 'mot-bai', summary: `  Gọi \`\`\`x\`\`\` qua ${key}  trước ` });
+  expect(saved.id).toBe('mot-bai');
+  expect(saved.summary).not.toContain('ghp_');
+  expect(saved.summary).toMatch(/^Gọi qua \S.* trước$/);
+  // Che xong dài hơn trần thì cắt, không để lộ phần nào.
+  const max = MEMORY_ENTRY_LIMITS.summaryChars;
+  const long = userLesson({ summary: `${'a '.repeat(max / 2 - 21)}${key}` }).summary ?? '';
+  expect([long.length <= max, long.includes('ghp_')]).toEqual([true, false]);
+  expect(userLesson({ source: 'src/a.ts' })).toEqual({ source: 'src/a.ts' });
 });

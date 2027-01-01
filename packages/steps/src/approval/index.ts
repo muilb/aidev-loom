@@ -24,7 +24,7 @@ const SCOPE_DRIFT_QUESTION: Question = {
   },
 };
 
-/** Văn bản diff đã commit `from..to` để hỏi phạm vi, đã bỏ nội dung file nhạy cảm; rỗng = không có gì đổi; `null` = Jev tắt nên không đọc. */
+/** Văn bản diff đã commit `from..to` để hỏi phạm vi, đã bỏ nội dung file nhạy cảm; rỗng = không có gì đổi; `null` = Jev tắt, hết lượt hay chưa có khoá nên không đọc. */
 export type ScopeDiffPort = (from: string, to: string, signal: AbortSignal) => Promise<string | null>;
 /** Khai tạm trên `ctx.checks`: `CheckGateway` / `StepContextPorts` của contracts chưa có cổng này. `engine-host` cài. */
 export type ScopeDiffCapable = CheckRunner & { scopeDiff?: ScopeDiffPort };
@@ -68,7 +68,7 @@ export async function scopeDriftOf(ctx: StepContext<ApprovalWith>, headSha: stri
       onUncertain: 'safe',
       subject: { type: 'step_run', id: ctx.stepRunId },
     }, ctx.signal);
-    // Không có diff: hỏi chỉ để có dòng "Jev tắt". Jev vừa được bật giữa hai lần đọc cài đặt thì câu trả lời cũng không dùng được.
+    // Không có diff: hỏi chỉ để có bản ghi vì sao không hỏi được (nơi cấp `scopeDiff` giữ cho lần hỏi này không gửi gì).
     if (diff === null || out.kind !== 'decided' || out.answer?.type !== 'noul') return null;
     const p = out.answer.p;
     if (!IdSchema.safeParse(out.decisionId).success || !Number.isFinite(p) || p < 0 || p > 1) return null;

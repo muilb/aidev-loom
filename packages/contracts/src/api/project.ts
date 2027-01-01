@@ -8,7 +8,7 @@ import { CheckNameSchema, CheckRunResultSchema, CHECK_LIMITS } from '../checks.t
 import { ChecksFileViewSchema } from './checks-view.ts';
 import { ChecksDraftRunSchema, checksDraftCommands, checksDraftQueries } from './checks-draft.ts';
 import { CommitShaSchema, TrustCommandSchema, TrustInfoSchema, TrustStateSchema } from './trust.ts';
-import { AidevBranchSchema, BranchUserSchema, REMOTE_BRANCH_PR_STATES } from '../workspace.ts';
+import { AidevBranchSchema, BranchUserSchema, CleanupBranchSchema, REMOTE_BRANCH_PR_STATES } from '../workspace.ts';
 
 const sha256 = z.string().regex(/^[0-9a-f]{64}$/);
 const count = z.number().int().nonnegative();
@@ -217,16 +217,16 @@ export const CLEANUP_DEFAULT_DAYS = 30;
 
 /**
  * `project.remoteBranches` (R9): chỉ `aidev/<user>/*` của chính dev, kèm trạng thái PR (qua `gh`) và session nếu biết.
- * Handler lọc theo `AIDEV_BRANCH_RE`: branch lạ trong namespace (vd `aidev/<user>/wip`) không hiện, không xoá qua app.
+ * Handler lọc theo `isOwnCleanupBranch`: branch lạ trong namespace (vd `aidev/<user>/wip`) không hiện, không xoá qua app.
  * Chỉ trả branch được chọn để xoá: PR `merged` / `closed`, hoặc `none` và session đã kết thúc quá `olderThanDays` ngày
- * (mặc định `CLEANUP_DEFAULT_DAYS`); PR `open` / `unknown` không hiện.
+ * (mặc định `CLEANUP_DEFAULT_DAYS`); PR `open` / `unknown` không hiện. Branch của PR bài học chỉ hiện khi PR `merged`.
  */
 export const ProjectRemoteBranchesInputSchema = z.strictObject({
   projectId: IdSchema,
   olderThanDays: z.number().int().min(1).max(CLEANUP_LIMITS.maxDays).optional(),
 });
 export const RemoteBranchViewSchema = z.strictObject({
-  branch: AidevBranchSchema,
+  branch: CleanupBranchSchema,
   sha: CommitShaSchema,
   pr: z.enum(REMOTE_BRANCH_PR_STATES),
   sessionId: IdSchema.nullable(),
@@ -250,8 +250,8 @@ export const ProjectRemoteBranchesOutputSchema = z.strictObject({
 export const ProjectDeleteRemoteBranchesInputSchema = z
   .strictObject({
     projectId: IdSchema,
-    branches: z.array(AidevBranchSchema).min(1).max(CLEANUP_LIMITS.maxDeleteBranches),
-    expectedShas: z.record(AidevBranchSchema, CommitShaSchema).optional(),
+    branches: z.array(CleanupBranchSchema).min(1).max(CLEANUP_LIMITS.maxDeleteBranches),
+    expectedShas: z.record(CleanupBranchSchema, CommitShaSchema).optional(),
     olderThanDays: z.number().int().min(1).max(CLEANUP_LIMITS.maxDays).optional(),
   })
   .refine((v) => v.expectedShas === undefined || Object.keys(v.expectedShas).every((b) => v.branches.includes(b)), {
@@ -259,8 +259,8 @@ export const ProjectDeleteRemoteBranchesInputSchema = z
     path: ['expectedShas'],
   });
 export const ProjectDeleteRemoteBranchesOutputSchema = z.strictObject({
-  deleted: z.array(AidevBranchSchema).max(CLEANUP_LIMITS.maxDeleteBranches),
-  failed: z.array(z.strictObject({ branch: AidevBranchSchema, error: z.string().max(2000) })).max(CLEANUP_LIMITS.maxDeleteBranches),
+  deleted: z.array(CleanupBranchSchema).max(CLEANUP_LIMITS.maxDeleteBranches),
+  failed: z.array(z.strictObject({ branch: CleanupBranchSchema, error: z.string().max(2000) })).max(CLEANUP_LIMITS.maxDeleteBranches),
 });
 
 // ───────────────────────── Dung lượng (F12 R3d, T-12-32) ─────────────────────────

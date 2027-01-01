@@ -22,7 +22,7 @@ const engines: Engine[] = [];
 afterEach(() => engines.splice(0).forEach((e) => e.close()));
 
 /** `gh` giả (Q8): `pr list` trả danh sách PR cố định; lệnh khác lỗi. */
-function fakeGh(prs: { headRefName: string; state: string }[]): GhClient {
+function fakeGh(prs: { headRefName: string; headRefOid?: string; state: string }[]): GhClient {
   const res = (exitCode: number, stdout = ''): ProcessResult => ({ outcome: 'exited', exitCode, stdout, stderr: '', durationMs: 1 }) as ProcessResult;
   return { run: async (_cwd, args) => (args[0] === 'pr' && args[1] === 'list' ? res(0, JSON.stringify(prs)) : res(1)) };
 }
@@ -46,7 +46,7 @@ async function setup() {
   const home = tempHome();
   const mutex = new RepoMutex();
   const gh = fakeGh([
-    { headRefName: 'aidev/dev/1-merged', state: 'MERGED' },
+    { headRefName: 'aidev/dev/1-merged', headRefOid: base, state: 'MERGED' },
     { headRefName: 'aidev/dev/2-open', state: 'OPEN' },
     { headRefName: 'aidev/other/1-x', state: 'MERGED' },
   ]);
@@ -153,6 +153,20 @@ describe('engine-host dọn dẹp (T-10-13, git thật + remote bare + gh giả)
     });
     const heads = git(s.remote, 'for-each-ref', '--format=%(refname:short)', 'refs/heads').split('\n').sort();
     expect(heads).toEqual(['aidev/dev/2-open', 'aidev/other/1-x', 'main']);
+  }, 120_000);
+
+  it('T-10-76, AC-10-19: đẩy thêm commit lên branch session sau khi PR gộp → không hiện, không xoá được, dù session kết thúc đã lâu', async () => {
+    const s = await setup();
+    const branch = 'aidev/dev/1-merged';
+    addSession(s.engine, s.projectId, 1, { path: path.join(s.home, 'mất'), branch, baseSha: s.base }, NOW - 40 * DAY);
+    const list = async () => ((await s.call('query', 'project.remoteBranches', { projectId: s.projectId })).output as unknown as { items: { branch: string }[] }).items.map((i) => i.branch);
+    expect(await list()).toEqual([branch]);
+
+    git(s.repo, 'commit', '-q', '--allow-empty', '-m', 'thêm sau khi gộp');
+    git(s.repo, 'push', '-q', 'origin', `HEAD:refs/heads/${branch}`);
+    expect(await list()).toEqual([]);
+    expect(await s.call('command', 'project.deleteRemoteBranches', { projectId: s.projectId, branches: [branch] })).toMatchObject({ ok: true, output: { deleted: [], failed: [{ branch, error: 'pr_unknown' }] } });
+    expect(git(s.remote, 'rev-parse', `refs/heads/${branch}`)).toBe(git(s.repo, 'rev-parse', 'HEAD'));
   }, 120_000);
 
   it('T-10-44: thư mục tạo dở của session không còn trong dữ liệu hiện trong danh sách; có file lạ thì để nguyên, dọn file rồi thì gỡ được', async () => {

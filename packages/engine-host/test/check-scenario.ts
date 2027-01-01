@@ -191,7 +191,7 @@ export async function scenario(o: ScenarioOptions) {
     if (!r.ok) throw new Error(`${name}: ${JSON.stringify(r.error)}`);
     return r.output as R;
   };
-  await call('command', 'settings.update', { agents: { roles: { planner: CHAIN, implementer: CHAIN, reviewer: REVIEWERS } } });
+  await call('command', 'settings.update', { agents: { roles: { planner: CHAIN, implementer: CHAIN, assistant: CHAIN, reviewer: REVIEWERS } } });
   const projectId = (await call<{ project: { id: string } }>('command', 'project.register', { path: repo })).project.id;
   /** Dev xem rồi tin cậy tập lệnh ở commit cấu hình hiện tại. */
   const trust = async () => {

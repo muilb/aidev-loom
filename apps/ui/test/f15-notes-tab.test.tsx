@@ -83,6 +83,21 @@ it('R37: mỗi lý do chưa lên trạm là một câu, không hiện mã; đang
   expect(screen.getByText('Đã lên trạm, cả nhóm xem được.')).toBeTruthy();
 });
 
+it('R38: chọn ghi nhớ đã lên trạm ở Memory → không vào PR, nói chọn ở đâu; ghi nhớ khác vẫn vào; chỉ có nó thì không tạo PR được', async () => {
+  const t = await open({ notes: [note(1), note(2, { onStation: true })] });
+  const WHERE = 'Đã lên trạm nên chọn ở Bảng việc: lúc đóng sprint, hoặc ở màn Ghi nhớ của sprint đã đóng';
+  await t.user.click(button('Chọn bài học'));
+  for (const n of [1, 2]) await t.user.click(screen.getByRole('checkbox', { name: new RegExp(`Bài ${n}$`) }));
+  await t.user.click(button('Xem trước'));
+  expect(within(await screen.findByRole('region', { name: 'Chưa vào PR được (1)' })).getByText(WHERE)).toBeTruthy();
+  await waitFor(() => expect(button('Tạo PR').disabled).toBe(false));
+  await t.user.click(button('Quay lại'));
+  await t.user.click(screen.getByRole('checkbox', { name: /Bài 1$/ }));
+  await t.user.click(button('Xem trước'));
+  expect((await screen.findAllByText(WHERE)).length).toBeGreaterThan(0);
+  expect(button('Tạo PR').disabled).toBe(true);
+});
+
 it('R37: "Đưa lên trạm" gửi đúng bản đã đọc rồi chuyển sang chờ gửi; không có sprint đang mở thì nói rõ', async () => {
   let fail = true;
   const t = await open({ notes: [note(1, { hold: 'edited', rev: 3 })] });
@@ -175,7 +190,7 @@ it('AC-15-34, AC-15-38: bài thiếu ô hay thiếu nguồn được chỉ đún
 it('R39: bỏ dấu một bài thì PR chỉ có bài còn lại, bài kia vẫn hiện để chọn lại; file có ký tự ẩn không đánh dấu sẵn', async () => {
   const t = await open({ notes: [note(1), note(2), note(3, { content: { why: 'x\u202ey' } })] });
   await t.preview('Bài 1', 'Bài 2', 'Bài 3');
-  const box = (n: number) => screen.getByRole<HTMLInputElement>('checkbox', { name: `Đưa vào PR: lesson-${n}` });
+  const box = (n: number) => screen.getByRole<HTMLInputElement>('checkbox', { name: `Đưa vào PR: bai-${n}` });
   expect([box(1).checked, box(2).checked, box(3).checked]).toEqual([true, true, false]);
   await t.user.click(box(1));
   await waitFor(() => expect(button('Tạo PR').disabled).toBe(false));
@@ -183,8 +198,8 @@ it('R39: bỏ dấu một bài thì PR chỉ có bài còn lại, bài kia vẫn
   // Trang mục lục là bản sẽ vào PR: không kể bài đã bỏ dấu.
   await t.user.click(screen.getByRole('button', { name: /^auth-moc/ }));
   const moc = screen.getByRole('heading', { name: '.aidev/memory/auth-moc.md' }).parentElement?.textContent;
-  expect(moc).toContain('[[lesson-2]]');
-  expect(moc).not.toContain('[[lesson-1]]');
+  expect(moc).toContain('[[bai-2]]');
+  expect(moc).not.toContain('[[bai-1]]');
   await t.user.click(button('Tạo PR'));
   await screen.findByRole('link', { name: /pull\/815/ });
   expect([1, 2, 3].map((n) => t.at(n).state)).toEqual(['open', 'chosen', 'open']);
@@ -390,10 +405,10 @@ it('R39: bỏ dấu hết thì nói không còn bài học nào, không báo đa
   expect([building(), screen.queryByText(NOTHING)]).toEqual([1, null]); // chưa dựng xong thì chưa nói là không còn
   give();
   await waitFor(() => expect(button('Tạo PR').disabled).toBe(false));
-  for (const n of [1, 2]) await t.user.click(screen.getByRole('checkbox', { name: `Đưa vào PR: lesson-${n}` }));
+  for (const n of [1, 2]) await t.user.click(screen.getByRole('checkbox', { name: `Đưa vào PR: bai-${n}` }));
   await screen.findByText(NOTHING);
   expect([building(), button('Tạo PR').disabled, screen.getByText('0 file sẽ vào PR') !== null]).toEqual([0, true, true]);
-  await t.user.click(screen.getByRole('checkbox', { name: 'Đưa vào PR: lesson-2' }));
+  await t.user.click(screen.getByRole('checkbox', { name: 'Đưa vào PR: bai-2' }));
   await waitFor(() => expect(button('Tạo PR').disabled).toBe(false));
   expect(screen.queryByText(NOTHING)).toBeNull();
 });
@@ -436,7 +451,7 @@ it('R39: "Tạo PR sau" hỏng giữa chừng thì cái đã lưu không bị co
   } });
   await t.preview('Bài 1', 'Bài 2');
   for (const n of [1, 2]) {
-    await t.user.click(screen.getByRole('button', { name: new RegExp(`^lesson-${n}`) }));
+    await t.user.click(screen.getByRole('button', { name: new RegExp(`^bai-${n}`) }));
     await t.user.type(screen.getByLabelText('Tóm tắt'), ' thêm');
   }
   await t.user.click(button('Tạo PR sau'));

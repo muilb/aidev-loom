@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// T-06-70: bước bị bỏ qua vì chưa có agent cho vai trò → một dòng dưới hội thoại, đúng bước đang lọc.
+// T-06-70, T-15-45: bước bị bỏ qua vì chưa có agent cho vai trò, hay chưa chạy xong vì app đóng → một dòng dưới hội thoại, đúng bước đang lọc.
 import type { StepView } from '@aidev/contracts';
 import { cleanup, screen } from '@testing-library/react';
 import { afterEach, beforeAll, expect, it } from 'vitest';
@@ -16,13 +16,14 @@ const S1 = fakeId(201);
 const STEPS: StepView[] = [
   fakeStep('code', { run: 1, state: 'passed', attempts: 1 }),
   fakeStep('docs', { run: 2, state: 'skipped', attempts: 1 }),
+  fakeStep('ghi-nho', { run: 4, state: 'failed', attempts: 1, cutShort: true }),
   fakeStep('tom-tat', { run: 3, state: 'skipped', attempts: 1, noAgent: 'assistant' }),
 ];
 
 it.each([
-  ['vi', 'Bước tom-tat bị bỏ qua vì chưa có agent cho vai trò assistant.', /^Bước docs/],
-  ['ja', '役割 assistant のエージェントがないため、ステップ tom-tat はスキップされました。', /ステップ docs/],
-] as const)('%s: nói bước nào, vai trò nào; bước bỏ qua vì điều kiện thì không có dòng; lọc bước khác thì ẩn', async (lng, line, other) => {
+  ['vi', 'Bước tom-tat bị bỏ qua vì chưa có agent cho vai trò assistant.', 'App đã đóng trước khi bước ghi-nho chạy xong. Các bước chính đã xong nên session vẫn hoàn tất.', /^Bước docs/],
+  ['ja', '役割 assistant のエージェントがないため、ステップ tom-tat はスキップされました。', 'ステップ ghi-nho が完了する前にアプリが終了しました。主なステップは完了しているため、セッションは完了扱いです。', /ステップ docs/],
+] as const)('%s: nói bước nào, vai trò nào; bước bỏ qua vì điều kiện thì không có dòng; lọc bước khác thì ẩn', async (lng, line, cut, other) => {
   const show = (stepRunId?: string) => {
     const engine = createFakeEngine();
     registerFakeTranscript(engine, new Map([[S1, fakeTranscript(S1, 1)]]));
@@ -30,9 +31,10 @@ it.each([
   };
   const all = show();
   expect(await screen.findByText(line)).toBeTruthy();
+  expect(screen.getByText(cut)).toBeTruthy();
   expect(screen.queryByText(other)).toBeNull();
   all.unmount();
   show(fakeId(1, '01R'));
   await screen.findAllByText(/./);
-  expect(screen.queryByText(line)).toBeNull();
+  expect([screen.queryByText(line), screen.queryByText(cut)]).toEqual([null, null]);
 });

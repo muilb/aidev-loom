@@ -109,6 +109,10 @@ params:
     type: boolean
     default: false
     label: Duyệt plan trước khi code
+  ghiNho:
+    type: boolean
+    default: true
+    label: Ghi nhớ tạm sau khi xong
 workspace: worktree               # none | worktree
 budget: { tokens: 2_000_000, minutes: 60 }
 steps:
@@ -137,6 +141,18 @@ steps:
     with: { title: "Duyệt thay đổi", show: [diff, checks], on_changes: code }   # "Yêu cầu sửa" → chạy lại code kèm nhận xét, tối đa 3 lần
   - id: pr
     uses: git.pr
+  - id: ghi-nho
+    uses: agent
+    when: params.ghiNho           # F15 R34: bật sẵn, tắt được lúc tạo session
+    timeout: 5
+    with:
+      role: assistant
+      profile: none
+      memory: off
+      summary: session
+      prompt_file: prompts/ghi-nho.md
+      notes: true
+    on_fail: ignore               # hỏng thì session vẫn xong, PR đã tạo
 ```
 
 **`implement-review`** (built-in, Phase 3, F07): như `implement`, thêm bước `review` giữa `test` và `approve`. `implement` giữ nguyên và vẫn là workflow cho máy chỉ có một model.
@@ -247,7 +263,8 @@ Ngữ pháp tối thiểu: `<đường.dẫn>` (truthy) | `not <đường.dẫn>
 - Bộ đếm `max_attempts` theo cặp (bước fail, đích), lưu ở bảng `loop_counters` và tăng **cùng transaction** với quyết định goto. Resume, crash hay restart không bao giờ reset bộ đếm (INV-18). Hết lượt → xử lý như `stop`.
 - **Bước soát không cho ra kết quả** (hết giờ, mất mạng, tiến trình AI chết; bước `review`, hoặc bước `agent` có `fail_when`): bước báo `cutOff`, `on_fail.goto` không nhảy lùi mà chạy lại chính bước đó, vẫn cùng vòng. Mỗi lần chạy lại tính một lượt vào bộ đếm của cặp (bước fail, đích). Tiến trình AI chết thì `continue` xử lý như `stop`. Chi tiết: F07 R3b.
 - **`on_fail: ignore`** (bước phụ, chỉ bước `agent`): bước không cho ra kết quả vì **bất cứ lý do nào**, kể cả hết hạn mức, mất đăng nhập, model không có, tiến trình AI chết, hết giờ hay chạm budget → bước `failed` kèm lý do, session đi tiếp; là bước cuối thì session vẫn xong. `continue` không đỡ được các trường hợp đó. Bước agent phía sau vẫn chịu đủ luật budget và đăng nhập của nó.
-  - Người dùng huỷ hay tạm dừng, và app bị tắt giữa chừng, vẫn theo luật chung.
+  - Người dùng huỷ hay tạm dừng vẫn theo luật chung.
+  - App bị tắt giữa bước phụ: còn bước chính phía sau thì vẫn theo luật chung (`interrupted`, chạy tiếp được). Mọi bước chính đã xong thì lúc mở lại app, session thành `succeeded`, không gọi AI lại. Bước đang chạy là `failed: interrupted`, bước phụ phía sau không có lần chạy nào; `session.steps` đánh dấu các bước này bằng `cutShort` và tab Hội thoại nói rõ. Cấu hình git của lượt dở vẫn được so trước; có thay đổi thì session `failed: workspace_error` (INV-21).
   - Lúc tạo session mà vai trò của bước chưa có agent thì session vẫn tạo được, tới bước đó thì bỏ qua (§7.2).
   - Guard `.aidev/` chưa được tin cậy (INV-21) hay cấu hình git bị đổi trong lúc chạy vẫn dừng session, vì cần người xem.
   - Bước ghi file, bước có `fail_when`, hoặc bước mà bước sau lấy output → không dùng được `ignore` (lỗi validate).

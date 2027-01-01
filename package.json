@@ -19,7 +19,7 @@
     "test:merged": "node scripts/merged-check.ts",
     "i18n": "node scripts/i18n-check.ts",
     "trace": "node scripts/trace-check.ts --phase 2",
-    "trace:feature": "node scripts/trace-check.ts --feature F17 --later AC-17-65,AC-17-66,AC-17-67",
+    "trace:feature": "node scripts/trace-check.ts --feature F17",
     "stray": "node scripts/stray-dirs.ts",
     "secrets": "node scripts/secret-scan.ts",
     "audit:prod": "pnpm audit --prod --audit-level high",

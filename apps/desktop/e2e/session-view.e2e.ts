@@ -26,6 +26,7 @@ const CANCEL_MAX_MS = 10_000;
 
 const SCRIPT = `schema: aidev/fake-script@1
 steps:
+  ghi-nho: { text: "không có gì đáng ghi", structured: { notes: [] } }
   plan:
     - text: "Plan E2E: sửa a.ts"
   code:

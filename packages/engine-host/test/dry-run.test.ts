@@ -56,9 +56,9 @@ describe('engine-host: chạy thử workflow (T-05-26)', () => {
 
   it('AC-05-05: workflow implement có sẵn, test trượt 2 lần → quay lại code rồi đi tiếp tới pr', async () => {
     const yaml = fs.readFileSync(path.resolve(import.meta.dirname, '../../../workflows/implement.yaml'), 'utf8');
-    const prompts = ['prompts/plan.md', 'prompts/implement.md'].map((p) => ({ path: p, text: fs.readFileSync(path.resolve(import.meta.dirname, '../../../workflows', p), 'utf8') }));
+    const prompts = ['prompts/plan.md', 'prompts/implement.md', 'prompts/ghi-nho.md'].map((p) => ({ path: p, text: fs.readFileSync(path.resolve(import.meta.dirname, '../../../workflows', p), 'utf8') }));
     const r = await boot().run(yaml, { fail: { test: 2 } }, prompts);
-    expect(r.path).toBe('plan✓ approve-plan- code✓ commit✓ test✕ code✓ commit✓ test✕ code✓ commit✓ test✓ approve✓ policy✓ pr✓');
+    expect(r.path).toBe('plan✓ approve-plan- code✓ commit✓ test✕ code✓ commit✓ test✕ code✓ commit✓ test✓ approve✓ policy✓ pr✓ ghi-nho✓');
     expect(r.runs.filter((x) => x.stepId === 'test').map((x) => x.attempt)).toEqual([1, 2, 3]);
     expect(r.end.state).toBe('succeeded');
   });

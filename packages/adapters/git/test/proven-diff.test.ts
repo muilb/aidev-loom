@@ -4,12 +4,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-  RepoObjectError, commitListing, commitsBetween, filePatch, isAncestorOf, parseNumstat, parseRaw, rangePatch, readDiff, showFile, sweepDiffStores, type GitClient,
+  RepoObjectError, commitListing, commitsBetween, filePatch, isAncestorOf, parseNumstat, parseRaw, readDiff, showFile, sweepDiffStores, type GitClient,
 } from '../src/index.ts';
 import { DIFF_FILE_BYTES, STALE_STORE_MS, sameChanges } from '../src/proven-diff.ts';
 import { objectHash } from '../src/tree-hash.ts';
 import { initRepo, makeKit, tmp, write } from './helpers.ts';
 import { dropLoose, putLoose, raw, store } from './object-store.ts';
+import { rangePatch } from './range-patch.ts';
 
 const { git } = makeKit();
 /** Kho tạm mà các lệnh git đã dùng. */

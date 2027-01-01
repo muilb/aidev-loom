@@ -36,7 +36,7 @@ describe('đóng sprint', () => {
       { projectId: WEB, sprintId: OPEN, next: expect.objectContaining({ name: 'Sprint 4' }), toBacklog: [fakeId('C', 12)], toNext: [fakeId('C', 9), fakeId('C', 11)] },
     ]);
     expect((await screen.findByRole('button', { name: /^Sprint 4/ })).getAttribute('aria-current')).toBe('true');
-    expect(screen.getByText('Màn tìm kiếm')).toBeTruthy();
+    expect(await screen.findByText('Màn tìm kiếm')).toBeTruthy();
     expect(screen.queryByText('Đổi màu nút')).toBeNull();
   });
 

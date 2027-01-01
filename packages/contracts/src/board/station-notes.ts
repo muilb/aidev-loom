@@ -29,6 +29,16 @@ const MAX = STATION_NOTE_LIMITS.sprint;
 const ids = z.array(IdSchema).min(1).max(MEMORY_NOTE_LIMITS.lessons);
 const content = MemoryNoteSchema.shape.content;
 
+export const StationNoteDecideSchema = z.strictObject({
+  sprintId: IdSchema,
+  chosen: z.array(seen.extend({ merged: z.array(seen).max(MEMORY_NOTE_LIMITS.merged) })).max(MEMORY_NOTE_LIMITS.lessons),
+  dropped: z.array(seen).max(MAX),
+}).refine((d) => {
+  const all = [...d.chosen.flatMap((c): Seen[] => [c, ...c.merged]), ...d.dropped].map((n) => n.noteId);
+  return all.length > 0 && new Set(all).size === all.length;
+}, { message: 'duplicate_note' });
+export type StationNoteDecide = z.infer<typeof StationNoteDecideSchema>;
+
 export const STATION_NOTE_COMMANDS = {
   /**
    * Gửi một ghi nhớ từ máy lên, hoặc thêm bằng tay. `noteId` do app cấp: gửi lại không tạo bản thứ hai; bước chạy lại thì gửi cùng mã với chữ
@@ -47,14 +57,7 @@ export const STATION_NOTE_COMMANDS = {
    * Chốt. Ghi nhớ không nêu ở đây thì để nguyên, chốt sau được: có thể nó vừa tới lúc người chốt đang bấm. Một ghi nhớ chỉ chốt được một lần.
    * `merged`: các ghi nhớ gộp vào bài học này.
    */
-  'notes.decide': z.strictObject({
-    sprintId: IdSchema,
-    chosen: z.array(seen.extend({ merged: z.array(seen).max(MEMORY_NOTE_LIMITS.merged) })).max(MEMORY_NOTE_LIMITS.lessons),
-    dropped: z.array(seen).max(MAX),
-  }).refine((d) => {
-    const all = [...d.chosen.flatMap((c): Seen[] => [c, ...c.merged]), ...d.dropped].map((n) => n.noteId);
-    return all.length > 0 && new Set(all).size === all.length;
-  }, { message: 'duplicate_note' }),
+  'notes.decide': StationNoteDecideSchema,
   /** Giữ việc tạo PR cho máy này, để hai máy không cùng tạo. Gửi lại từ cùng máy thì gia hạn. */
   'lessons.begin': z.strictObject({ noteIds: ids }),
   /** `prUrl` null = không tạo được, nhường cho máy khác (R52). */
