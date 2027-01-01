@@ -33,7 +33,7 @@ it('AC-06-60: bước cuối nhận các bước đã chạy, check, finding, y�
 });
 
 it('AC-06-60: session làm thẻ: bước `notes: true` không thấy finding và lý do lúc duyệt, bước thường trong cùng session vẫn thấy', { timeout: 60_000 }, async () => {
-  const GHI = { id: 'ghi-nho', uses: 'agent', with: { role: 'assistant', profile: 'none', memory: 'off', prompt: 'ghi lại', summary: 'session', notes: true }, on_fail: 'ignore' };
+  const GHI = { id: 'ghi-nho', uses: 'agent', with: { role: 'planner', profile: 'none', memory: 'off', prompt: 'ghi lại', summary: 'session', notes: true }, on_fail: 'ignore' };
   const s = await scenario({
     files: () => checksYaml({ unit: { run: 'git --version', timeout: 60 } }),
     workflows: { rieng: [agentStep(), DUYET, KE, GHI] },
