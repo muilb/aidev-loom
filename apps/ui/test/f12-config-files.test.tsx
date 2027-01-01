@@ -44,7 +44,7 @@ it('AC-12-54: có cả hai đuôi → nêu hai tên và nói đang dùng file n�
   };
   expect(await shown([both('local')])).toEqual([line]);
   expect(await shown([both('local'), both('team')])).toEqual([line]);
-  expect(await shown([use('.aidev/guards.yaml', 'local'), both('team')])).toEqual([line.replace('.yml', '.yml (bản nhóm)')]);
+  expect(await shown([use('.aidev/guards.yaml', 'local'), both('team')])).toEqual([line.replace('.yml', '.yml (Bản nhóm)')]);
   expect((await shown([both('local')], 'ja'))[0]).toContain('guards.yaml');
 });
 
