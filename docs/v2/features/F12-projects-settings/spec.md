@@ -239,7 +239,7 @@ Nhóm **Chung** của Settings (ngôn ngữ, theme, nhãn icon, hành vi đóng 
 - AC-12-51 (INV-04): Sửa file hướng dẫn khi session đang chạy, rồi dừng và chạy tiếp → session vẫn dùng nội dung cũ.
 - AC-12-52: File có `{{session.title}}` và dòng bắt đầu bằng `/plan` → agent nhận nguyên văn, không thay chữ, không chạy lệnh.
 - AC-12-53: Vai trò không khai `instructions` → prompt và snapshot giống hệt trước khi có mục này.
-- AC-12-54 (R2, INV-21, Phase 3): Repo chỉ có `.aidev/guards.yml` → guard có hiệu lực như `guards.yaml`, lệnh của nó phải được tin cậy trước khi chạy, tab Bảo mật ghi `guards.yml`. Có cả hai đuôi → dùng `guards.yaml`, tab Bảo mật nêu tên hai file; `guards.yaml` hỏng → báo lỗi của nó, không dùng `guards.yml`. Đã tin cậy rồi đổi tên `guards.yaml` thành `guards.yml`, lệnh y nguyên → không phải tin cậy lại; sửa lệnh → phải tin cậy lại. Năm file còn lại cùng luật.
+- AC-12-54 (R2, INV-21, Phase 3): Repo chỉ có `.aidev/guards.yml` → guard có hiệu lực như `guards.yaml`, lệnh của nó phải được tin cậy trước khi chạy, tab Bảo mật ghi `guards.yml`. Có cả hai đuôi → dùng `guards.yaml`, tab Bảo mật nêu tên hai file; `guards.yaml` hỏng → báo lỗi của nó, không dùng `guards.yml`. Đã tin cậy rồi đổi tên `guards.yaml` thành `guards.yml`, lệnh y nguyên → phải tin cậy lại một lần. Năm file còn lại cùng luật.
 - AC-12-55 (F08 R16, Phase 3): Thư mục repo đã có `.aidev/checks.yml` → "Lưu vào thư mục repo" từ chối, nêu tên `checks.yml`, không tạo `checks.yaml`.
 
 ## 8. Câu hỏi mở

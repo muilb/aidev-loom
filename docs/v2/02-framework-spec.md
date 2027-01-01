@@ -283,7 +283,7 @@ Một repo có thể có nhiều dev cùng làm, mỗi người một bản aide
 - **Đuôi của file cấu hình** (T-05-67): sáu file `project`, `checks`, `guards`, `policy`, `roles`, `memory` trong `.aidev/` nhận cả `.yaml` lẫn `.yml` (chữ thường). Tài liệu viết `<tên>.yaml` là nói về file đang dùng, dù đuôi nào.
   - Ở một commit, có `<tên>.yaml` thì dùng file đó, không có mới dùng `<tên>.yml`. Chọn riêng cho từng commit: bản nhóm đặt `.yaml`, commit cấu hình đặt `.yml` thì mỗi bên đọc file của mình rồi hợp như dưới đây.
   - Có cả hai → dùng `.yaml`, bỏ `.yml`, màn hình nêu tên hai file và nói đang dùng file nào. `.yaml` hỏng, quá lớn hay là thư mục → báo lỗi của chính nó, không chuyển sang `.yml`.
-  - Giới hạn cỡ, luật loại ràng buộc / chức năng, phiên bản schema (§3.9b) và tin cậy (INV-21) áp như nhau cho hai đuôi. Màn tin cậy ghi tên file thật. Khi so với tập đã tin cậy thì hai đuôi là một file: đổi đuôi mà lệnh y nguyên thì không phải tin cậy lại, lệnh đổi thì phải.
+  - Giới hạn cỡ, luật loại ràng buộc / chức năng, phiên bản schema (§3.9b) và tin cậy (INV-21) áp như nhau cho hai đuôi. Tập đã tin cậy ghi tên file thật, như file workflow: đổi đuôi thì phải tin cậy lại một lần, dù lệnh y nguyên. Có cả hai đuôi thì chỉ lệnh trong file đang dùng được đưa ra tin cậy và được chạy.
   - App ghi file cấu hình thì ghi vào file đang dùng, không tạo file cùng tên khác đuôi.
   - Repo đang có sẵn file `.yml` mà app bản cũ bỏ qua: từ bản này luật trong đó có hiệu lực, và lệnh trong đó phải được tin cậy trước khi chạy. Máy còn dùng bản cũ vẫn bỏ qua file đó; nhóm khai `requires` trong `project.yaml` (không phải `.yml`) để chặn bản cũ.
 - **Cấu hình nhóm** = bản `.aidev/` ở `origin/<baseBranch>`. Khi commit cấu hình khác bản nhóm (base local, fork, branch tính năng):
