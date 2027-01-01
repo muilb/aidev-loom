@@ -181,6 +181,7 @@ it('F15 R38, R52: nhờ AI gom nhóm ở màn này gửi cả ghi nhớ trên tr
   };
   await ask();
   await r.user.click(await screen.findByRole('button', { name: 'Xem gợi ý' }));
+  expect(screen.getByText(/Tách ra thì chữ cũ trở lại\. Bấm Quay lại bảng, chốt bài học, đóng sprint hoặc đóng app thì không/)).toBeTruthy();
   await r.user.click(button('Nhận'));
   await screen.findByText('Đã nhận');
   expect(at()).toEqual(content);

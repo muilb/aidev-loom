@@ -49,7 +49,7 @@ export function useNoteGroups({ projectId, sprintId, notes, pick, setPick, save 
     else setPick((old) => old && unmerge(old, id));
   };
   return {
-    api, ...live, targetOf, accept, undo, unmergeFrom,
+    api, ...live, targetOf, accept, undo, unmergeFrom, inSprint: sprintId !== undefined,
     skip: (g: NoteGroup) => api.put(g, null),
     /** Cái đang nằm trong cái khác thì không gửi riêng. Ở tab Ghi nhớ tạm, cái đã lên trạm thì chọn ở Bảng việc, gộp ở đó cũng không vào PR được. */
     sendable: notes.filter((n) => n.note.state === 'open' && (sprintId !== undefined || !n.note.onStation) && !inside.has(n.note.id)),
