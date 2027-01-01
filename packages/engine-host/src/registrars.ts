@@ -58,6 +58,7 @@ import { prHeadsInUse } from './pr-heads.ts';
 import { sessionDiffDeps } from './session-diff.ts';
 import { openedPrompts } from './workflow-opened.ts';
 import { projectConfigCheck } from './workflow-project-check.ts';
+import { type SuggestJev, workflowSuggestRegistrar } from './workflow-suggest.ts';
 import { type CheckedWorkflowFiles, previewPromptText, projectTrust, registerWorkflowTrustHandlers } from './workflow-trust.ts';
 
 export const ANCHORS_FILE = path.join('logs', 'audit-anchors.log');
@@ -88,6 +89,8 @@ export interface RegistrarDeps {
   diagnostics?: DiagnosticsOptions;
   /** `decisions.*`, `decision.test` (T-14-11, `createDecisions`); vắng → `unsupported`. */
   decisions?: HandlerRegistrar;
+  /** `workflow.suggest` (F02 R10); vắng, hoặc vắng git → `unsupported`. */
+  suggest?: SuggestJev | undefined;
   /** `guard.test` ("Thử guard", F12 R17, T-12-26); vắng → `unsupported`. */
   guardTest?: HandlerRegistrar;
   /** Self-test check (`project.selfTestChecks`, F08 R7, T-08-09): worktree tạm ở HEAD, cùng runner (khoá `exclusive`) với check của session; vắng → `unsupported`. */
@@ -236,6 +239,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
       appVersion, ghLogin: deps.ghLogin, userTrusted: deps.userTrust?.trusted,
     }) : { trusted: async (req) => (await deps.userTrust?.trusted(req)) === true };
     registerWorkflowCatalogHandlers(r, { catalog: shared, baseSha: preview.baseSha?.bind(preview) });
+    if (git && deps.suggest) workflowSuggestRegistrar({ jev: deps.suggest, catalog: shared, preview, onError, onClose: deps.onClose })(r);
     registerWorkflowPreviewHandler(r, {
       catalog: shared, preview,
       agents: agentConfig(r),

@@ -240,7 +240,7 @@ export function startEngine(opts: EngineOptions): Engine {
     attachRuntime(services, runtime);
     // Việc cần dừng khi tắt engine (job nền của service-audit, F13 R4: job dở bị bỏ).
     const closers: (() => void)[] = [workflow.stopWatch, () => closing.abort()];
-    for (const register of opts.registrars ?? handlerRegistrars({ ...ports, beforeGit: worktrees?.beforeGit, diagnostics, decisions: decisions.register, selfTest: checks && git?.workspace ? selfTestPort({ git: git.git, mutex: git.mutex, workspace: git.workspace, aidevHome: opts.aidevHome, checks }) : undefined, guardTest: (r) => registerGuardTestHandler(r, runtime, wired?.guardTest), stationKey: opts.stationKey, onError, dispatch: host.dispatch, onClose: (stop) => closers.push(stop) })) register(host.router);
+    for (const register of opts.registrars ?? handlerRegistrars({ ...ports, beforeGit: worktrees?.beforeGit, diagnostics, decisions: decisions.register, suggest: decisions.suggest, selfTest: checks && git?.workspace ? selfTestPort({ git: git.git, mutex: git.mutex, workspace: git.workspace, aidevHome: opts.aidevHome, checks }) : undefined, guardTest: (r) => registerGuardTestHandler(r, runtime, wired?.guardTest), stationKey: opts.stationKey, onError, dispatch: host.dispatch, onClose: (stop) => closers.push(stop) })) register(host.router);
     closers.push(decisions.start());
     // Push ban đầu `slots` lấy số liệu thật của scheduler (A) khi bộ máy session đã bật (02 §11).
     const sessions = sessionEngine(host.router);
