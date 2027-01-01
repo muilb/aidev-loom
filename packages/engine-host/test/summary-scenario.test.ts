@@ -52,3 +52,45 @@ it('AC-06-60: session làm thẻ: bước `notes: true` không thấy finding v�
   expect(promptOf('ghi-nho')).toContain('- code (agent): passed, chạy 2 lần');
   expect(promptOf('ghi-nho')).not.toMatch(/đổi tên hàm|Finding|Người duyệt/);
 });
+
+const muc = (type: string, title: string, paths: string, body = 'Nội dung bí mật của bài.', status = 'active') => `---
+schema: aidev/memory@1
+id: ID
+type: ${type}
+title: ${title}
+summary: Tóm tắt của ${title}
+paths: [${paths}]
+status: ${status}
+created: 2026-12-01
+verified: 2026-12-01
+---
+${body}
+`;
+const kho = (items: Record<string, string>) => Object.fromEntries(Object.entries(items).map(([id, text]) => [`.aidev/memory/${id}.md`, text.replace('id: ID', `id: ${id}`)]));
+const KHO = kho({
+  'src-moc': muc('moc', 'Trang src', 'src/**', '- [[bai-mot]]\n- [[bai-bo]]'),
+  'lesson-moc': muc('moc', 'Bài học của nhóm', '', '- [[bai-hai]]\n- [[bai-khac]]'),
+  'bai-mot': muc('howto', 'Gọi qua TokenService', ''),
+  'bai-hai': muc('pitfall', 'Chạy lại test hai lần', 'src/*.ts'),
+  'bai-khac': muc('howto', 'Chuyện của phần docs', 'docs/**'),
+  'bai-bo': muc('howto', 'Cách làm đã bỏ', '', 'x', 'deprecated'),
+});
+
+it.each([
+  ['bật', {}, true],
+  ['tắt', { '.aidev/memory.yaml': JSON.stringify({ schema: 'aidev/memory@1', enabled: false }) }, false],
+] as const)('F06 R21: memory của project %s → tóm tắt %#: tiêu đề bài học đã có về file vừa đổi, không có nội dung bài, không có bài của phần khác hay bài đã bỏ', { timeout: 60_000 }, async (_ten, them, co) => {
+  const s = await scenario({
+    files: () => ({ ...KHO, ...them }),
+    workflows: { rieng: [agentStep(), commitStep(), { ...KE, with: { ...KE.with, memory: 'off' } }] },
+    agent: (t): Record<string, string> | undefined => (t.step === 'code' ? { 'src/lan-1.ts': 'export {};\n' } : undefined),
+  });
+  const x = await s.create('rieng');
+  expect(await x.settled(), s.errors.join('; ')).toBe('succeeded');
+  const prompt = s.turns.find((t) => t.step === 'ke')?.prompt ?? '';
+  expect(prompt).toContain('- A src/lan-1.ts (+1 −0)');
+  const phan = 'Bài học đã có trong kho về phần này:\n- Gọi qua TokenService\n- Chạy lại test hai lần';
+  if (co) expect(prompt).toContain(phan);
+  else expect(prompt).not.toContain('Bài học đã có');
+  expect(prompt).not.toMatch(/phần docs|đã bỏ|bí mật|Trang src/);
+});

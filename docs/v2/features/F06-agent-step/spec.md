@@ -117,8 +117,8 @@ with:
 
 ### 4.3 Lượt, cache và context
 - R21. **Tóm tắt session** (`summary: off | session`, mặc định `off`): app đưa vào prompt một bản tóm tắt dựng từ dữ liệu có sẵn, không gọi AI. Dùng được cho mọi bước `agent`, ví dụ viết mô tả PR hay ghi nhớ (F15 R34).
-  - Gồm: tiêu đề và yêu cầu, từng bước chạy mấy lần và kết quả, file đã đổi kèm số dòng, tên check và đạt hay trượt, finding và cách xử lý, lý do của mỗi lần "Yêu cầu sửa". **Không có code.** Mỗi bước một dòng, theo lần chạy mới nhất; không gồm chính bước đang nhận tóm tắt. Mỗi phần có chỗ riêng nên danh sách file dài không đẩy mất yêu cầu sửa. Không đọc được git thì bước **vẫn chạy**, tóm tắt ghi "không đọc được danh sách file".
-  - Làm sau: kết quả các session con (cùng `fanout`, Phase 4) và tiêu đề các mục trong trang mục lục liên quan (cùng phần lưu ghi nhớ, T-15-36).
+  - Gồm: tiêu đề và yêu cầu, từng bước chạy mấy lần và kết quả, file đã đổi kèm số dòng, tên check và đạt hay trượt, finding và cách xử lý, lý do của mỗi lần "Yêu cầu sửa", tiêu đề bài học đã có trong kho về các file đã đổi (mục ở trang mục lục có `paths` khớp, hoặc mục mà chính nó có `paths` khớp). **Không có code.** Mỗi bước một dòng, theo lần chạy mới nhất; không gồm chính bước đang nhận tóm tắt. Mỗi phần có chỗ riêng nên danh sách file dài không đẩy mất yêu cầu sửa. Kho bài học đọc ở commit cấu hình của session; project tắt memory hay không đọc được kho thì không có phần này. Không đọc được git thì bước **vẫn chạy**, tóm tắt ghi "không đọc được danh sách file".
+  - Làm sau: kết quả các session con (cùng `fanout`, Phase 4).
   - **Session làm một thẻ trên trạm** và bước có khoá `notes` (viết tắt `notes: true`, hoặc khuôn tự viết đúng dạng): bỏ finding và lý do lúc duyệt, vì kết quả có thể rời máy (F15 R37).
   - Là dữ liệu, nằm trong khung dữ liệu, đã che khoá, tối đa 4 000 token ước lượng; vượt thì cắt và ghi rõ. Không dùng với `loop: input`.
 - R12. **Điều khiển lượt**:
