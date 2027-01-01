@@ -72,6 +72,9 @@
       "commands": "Lệnh sẽ chạy trên máy",
       "noCommands": "Không có lệnh nào được khai báo.",
       "commandsWarn": "Các lệnh này sẽ chạy trên máy bạn với quyền của tài khoản bạn.",
+      "env": "Nhận biến môi trường của máy:",
+      "envOnly": "Chỉ lệnh tạo PR nhận, agent và các bước khác không nhận. Lệnh chạy từ bản sạch của branch base, không dùng file đã sửa trong session.",
+      "noEnv": "Không nhận biến môi trường nào.",
       "kind": {
         "check.run": "check {{name}}:",
         "check.setup": "check {{name}} (setup):",
@@ -165,9 +168,14 @@
           "gh": "gh",
           "link": "chỉ có link"
         },
+        "env": {
+          "present": "đã có trên máy",
+          "missing": "chưa có trên máy, hãy đặt biến rồi mở lại app"
+        },
         "fallback": {
           "gh": "Máy chưa cài gh, hoặc gh chạy không tạo được PR (ví dụ chưa đăng nhập), thì app chỉ đưa link.",
-          "command": "Lệnh chưa được tin cậy, chạy lỗi, quá giờ hoặc không in link PR dùng được thì app chỉ đưa link."
+          "command": "Lệnh chưa được tin cậy, chạy lỗi, quá giờ hoặc không in link PR dùng được thì app chỉ đưa link.",
+          "env": "Lệnh có nhận biến: địa chỉ remote đã đổi từ lúc tạo session thì app cũng chỉ đưa link."
         },
         "guessed": "App đoán loại host theo địa chỉ remote.",
         "unreadable": "Không đọc được file project trong .aidev/."

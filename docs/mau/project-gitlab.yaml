@@ -12,3 +12,5 @@ pr:
     - --description-file={body_file}
     - --push=false
     - --yes
+  # Công cụ lấy token từ biến môi trường thì thêm tên biến ở đây, không ghi giá trị. Xem mục 4 của hướng dẫn.
+  # env: [GITLAB_TOKEN]

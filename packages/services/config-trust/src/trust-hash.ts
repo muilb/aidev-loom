@@ -9,8 +9,8 @@ export function sortCommands(commands: readonly TrustCommand[]): TrustCommand[] 
   return [...commands].sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
 }
 
-/** SHA-256 hex của tập lệnh (chỉ các trường quyết định hành vi: kind, name, run, file). */
+/** SHA-256 hex của tập lệnh (chỉ các trường quyết định hành vi: kind, name, run, file, env). Lệnh không có `env` cho đúng hash cũ, nên không phải tin cậy lại. */
 export function commandsHash(commands: readonly TrustCommand[]): string {
-  const canonical = JSON.stringify(sortCommands(commands).map((c) => [c.kind, c.name, c.run, c.file]));
+  const canonical = JSON.stringify(sortCommands(commands).map((c) => [c.kind, c.name, c.run, c.file, ...(c.env ? [c.env] : [])]));
   return createHash('sha256').update(canonical, 'utf8').digest('hex');
 }

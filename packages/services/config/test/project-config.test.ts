@@ -192,6 +192,14 @@ describe('service-config — `pr` của project.config (F10 R6b, R6e, §6; T-10-
     expect(await prOf(at({ create }))).toEqual({ host: 'auto', resolvedHost: 'github', method: 'command', create });
   });
 
+  it('AC-10-68: pr.env → tên kèm có hay chưa có trên máy, không có giá trị; không biết thì coi như chưa có', async () => {
+    const docs = { '.aidev/project.yaml': { schema: 'aidev/project@1', pr: { create: ['glab'], env: ['GITLAB_TOKEN', 'CI_JOB'] } } };
+    const git = fakeGit({ 'origin/main': { sha: TEAM, docs: {} }, main: { sha: LOCAL, docs } });
+    const read = async (envPresent?: (name: string) => boolean) => (await projectConfig({ git, project: () => project, envPresent }, 'p')).pr?.env;
+    expect(await read((n) => n === 'GITLAB_TOKEN')).toEqual([{ name: 'GITLAB_TOKEN', present: true }, { name: 'CI_JOB', present: false }]);
+    expect(await read()).toEqual([{ name: 'GITLAB_TOKEN', present: false }, { name: 'CI_JOB', present: false }]);
+  });
+
   it('không phải ràng buộc: lấy nguyên khối ở commit cấu hình, không hợp với bản nhóm', async () => {
     expect(await prOf(at({ host: 'other' }), {}, at({ host: 'gitlab', create: ['glab'] }))).toEqual({ host: 'other', resolvedHost: 'other', method: 'link' });
     expect((await prOf({}, {}, at({ host: 'gitlab' })))?.host).toBe('auto');

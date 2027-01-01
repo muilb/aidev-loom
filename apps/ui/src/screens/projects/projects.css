@@ -292,6 +292,7 @@ fieldset.sh-card > legend {
   unicode-bidi: bidi-override;
 }
 
+.pj-env mark,
 .pj-cmd mark {
   background: transparent;
   color: inherit;
