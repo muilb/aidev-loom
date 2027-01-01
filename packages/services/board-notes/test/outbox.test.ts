@@ -24,7 +24,7 @@ function setup() {
   // Như migration 019, 020; package dịch vụ không import adapters/store, ở đó có test với DB thật.
   db.exec(`PRAGMA foreign_keys = ON; CREATE TABLE memory_notes (id TEXT PRIMARY KEY);
     CREATE TABLE board_note_outbox (seq INTEGER PRIMARY KEY AUTOINCREMENT, command_id TEXT NOT NULL UNIQUE, note_id TEXT NOT NULL REFERENCES memory_notes(id) ON DELETE CASCADE,
-      input_json TEXT NOT NULL, created_at INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0, last_error TEXT);`);
+      input_json TEXT NOT NULL, by_user INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0, last_error TEXT);`);
   const local = (n: number) => db.prepare('INSERT INTO memory_notes (id) VALUES (?)').run(id(n));
   const s = { seen: new Set<string>(), notes: new Map<string, string>(), calls: [] as string[], old: false, fail: {} as Record<string, unknown>, allowed: true as boolean | null, hold: null as Promise<void> | null, refuse: null as 'limit_reached' | null, lost: false, sent: [] as string[], refused: [] as string[], changes: 0 };
   const start = (): NoteOutbox => {
