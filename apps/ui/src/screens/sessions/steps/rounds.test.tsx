@@ -49,7 +49,7 @@ it('AC-03-10: bật "Theo vòng" → khối mới nhất trước, đúng lý do
   const list = await screen.findByRole('list', { name: 'Các vòng, mới nhất trước' });
   const text = within(list).getAllByText(/^Vòng \d$/).map((x) => x.closest('button')).map((b) => b?.textContent);
   expect(text).toHaveLength(3);
-  expect(text[0]).toContain('Vòng 3vì bạn yêu cầu sửa▶đang chạy: code↺ 2/3vòng 2/3·chưa chạy: test·chưa chạy: review·chưa chạy: approvechưa kiểm lại');
+  expect(text[0]).toContain('Vòng 3vì bạn yêu cầu sửa▶đang chạy: code↺ 2/3vòng 2/3·chưa chạy: test·chưa chạy: review·chưa chạy: approve1 còn mở · chưa kiểm lại');
   expect(text[1]).toMatch(/Vòng 2vì review trượt.*✕trượt: approve1 mới · 2 đã xử lý · 1 còn mở$/);
   expect(text[2]).toMatch(/Vòng 1chạy lần đầu.*2 mới · 2 còn mở$/);
   expect(list.textContent?.match(/↺/g)).toHaveLength(1);

@@ -22,7 +22,7 @@ export function fakeIteration(n: number, steps: readonly `${string}:${SessionIte
 /** Ba vòng của workflow `implement` giả: review trượt, rồi người yêu cầu sửa và agent đang chạy lại. */
 export function fakeThreeIterations(text = { first: 'Email thiếu tên miền cấp cao vẫn được nhận.', second: 'Chưa có test cho email có dấu cách ở cuối.', comment: 'đổi câu báo lỗi cho dễ hiểu hơn.' }): SessionIteration[] {
   return [
-    fakeIteration(3, ['code:running'], { opened: { by: 'request_changes', stepId: 'approve', comment: text.comment }, commits: null, checked: false }),
+    fakeIteration(3, ['code:running'], { opened: { by: 'request_changes', stepId: 'approve', comment: text.comment }, commits: null, checked: false, findings: { found: 0, resolved: 0, reopened: 0, open: 1, dismissed: 0 } }),
     fakeIteration(2, ['code:passed', 'test:passed', 'review:passed', 'approve:failed'], {
       opened: { by: 'goto', stepId: 'review', comment: null }, findings: { found: 1, resolved: 2, reopened: 0, open: 1, dismissed: 0 },
       feedback: [fakeFeedback(12, text.first), fakeFeedback(4, text.second, { severity: 'minor', file: 'test/email.test.ts', line: null })],
