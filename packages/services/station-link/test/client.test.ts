@@ -1,7 +1,7 @@
 // T-17-14: gọi trạm qua HTTPS đã ghim chứng chỉ (F17 R2, R2b, R33; plan F17 §4).
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readStationCert, StationClient } from '../src/index.ts';
-import { outgoing, outgoingJoin } from '../src/outgoing.ts';
+import { outgoing, outgoingJoin, outgoingNote } from '../src/outgoing.ts';
 import { HELLO, fakeStation, json, testCert } from './station.ts';
 
 const COMMENT = outgoing('card.comment', { cardId: '01J0000000000000000000000A', text: 'x' });
@@ -105,5 +105,38 @@ describe('T-17-14 — yêu cầu và phiên bản', () => {
       const s = await station(answering(answer, status));
       expect(await problem(client(s.address, s.cert).command(ID, COMMENT))).toEqual(expected);
     }
+  });
+});
+
+describe('T-17-100 — gửi ghi nhớ', () => {
+  const NOTE = outgoingNote('note.add', {
+    noteId: ID, sprintId: ID, cardId: ID, origin: 'agent', stop: null, commit: null, prUrl: null,
+    content: { outcome: 'success', title: `dùng ${KEY}`, what: '', why: '', next: '', paths: [], tags: [] },
+  });
+
+  it('AC-17-64: trạm cũ không nói nhận ghi nhớ → không gửi gì, và lệnh của thẻ vẫn đi', async () => {
+    const s = await station((r, res) => json(res, r.path === '/v1/hello' ? HELLO : { ok: true, seq: 1, result: {} }));
+    const c = client(s.address, s.cert);
+    expect(await c.note(ID, NOTE)).toBeNull();
+    expect(new Set(s.paths())).toEqual(new Set(['/v1/hello']));
+    await problem(c.command(ID, COMMENT));
+    expect(s.paths().at(-1)).toBe('/v1/commands');
+  });
+
+  it('R50: trạm vừa cập nhật mà kết nối chưa đứt lần nào → lần gửi sau nhận ra ngay', async () => {
+    let hello: object = HELLO;
+    const s = await station((r, res) => json(res, r.path === '/v1/hello' ? hello : { ok: true, notes: [] }));
+    const c = client(s.address, s.cert);
+    expect(await c.note(ID, NOTE)).toBeNull();
+    hello = { ...HELLO, features: ['notes'] };
+    expect(await c.note(ID, NOTE)).toEqual({ ok: true, notes: [] });
+  });
+
+  it('trạm mới → gửi đúng đường riêng, chữ đã che khoá; trạm từ chối thì trả lý do, không ném', async () => {
+    const no = { ok: false, error: { code: 'limit_reached' }, notes: [] };
+    const s = await station(answering(no, 200, { ...HELLO, features: ['notes'] }));
+    expect(await client(s.address, s.cert).note(ID, NOTE)).toEqual(no);
+    expect(s.seen.at(-1)).toMatchObject({ path: '/v1/notes/commands', body: { commandId: ID, name: 'note.add', input: { noteId: ID } } });
+    expect(JSON.stringify(s.seen.map((x) => x.body))).not.toContain(KEY);
   });
 });

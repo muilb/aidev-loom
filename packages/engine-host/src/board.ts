@@ -3,6 +3,7 @@ import { withRefView } from '@aidev/adapter-git';
 import { API_VERSION, ApiFailure, type ApiName, apiError, type ApiOutput, type ApiParsedInput, DEFAULT_BOARD_SETTINGS, type ExpectedWorkflow, type PrContinues, samePr, type Workflow } from '@aidev/contracts';
 import { forkSession, type HandlerRegistrar, runtimeOf } from '@aidev/kernel';
 import { type BoardDeps, registerBoardHandlers, type ReworkPort, type SessionPort } from '@aidev/service-board';
+import { createNoteStore, type NoteStation } from '@aidev/service-memory-notes';
 import { createPrStore } from '@aidev/service-pr-feedback';
 import { createProjectStore } from '@aidev/service-project';
 import { createSettingsStore } from '@aidev/service-settings';
@@ -162,11 +163,13 @@ export interface BoardWiring {
   onStopAll(): void;
   /** PR của lần sửa; hỏi lúc dùng vì phần góp ý đăng ký sau. `null` = máy không đọc được PR nào. */
   rework(): ReworkPort | null;
+  /** Phần gửi ghi nhớ lên trạm, cho lệnh `memory.note.*`. */
+  onNotes(station: NoteStation): void;
   onClose: ((stop: () => void) => void) | undefined;
   onError: ((err: unknown) => void) | undefined;
 }
 
-export function boardRegistrar({ key, dispatch, onEdited, onStopAll, rework, onClose, onError }: BoardWiring): HandlerRegistrar {
+export function boardRegistrar({ key, dispatch, onEdited, onStopAll, rework, onNotes, onClose, onError }: BoardWiring): HandlerRegistrar {
   return (r) => {
     const settings = createSettingsStore(r.services);
     const projects = createProjectStore(r.services.db);
@@ -174,6 +177,7 @@ export function boardRegistrar({ key, dispatch, onEdited, onStopAll, rework, onC
     const rt = runtimeOf(r.services);
     const continuePr: ContinuePort | undefined = rt && (async (input, continues) => (await forkSession(r.services, rt, r.publish.bind(r), input, { sha: continues.sha, continues })).id);
     const stop = registerBoardHandlers(r, {
+      notes: { store: createNoteStore(r.services), attach: onNotes },
       pr: { look: async (id) => (await rework()?.look(id)) ?? null, refresh: async (id, maxAgeMs) => rework()?.refresh(id, maxAgeMs) },
       key, settings: { get: () => settings.get().board ?? DEFAULT_BOARD_SETTINGS, write: (patch) => settings.writeBoard(patch), onEdited },
       workflow: workflowPort(dispatch), sessions: sessionPort(dispatch, () => settings.get().budget.session.tokens, { ids: () => feedback.fixSessions(), stopStarting: onStopAll }, continuePr), onError,

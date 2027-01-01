@@ -63,7 +63,7 @@ export function createStart({ events }: BoardServices, deps: BoardDeps, { links,
     // Số bản này là bản đã so ở trên: thẻ vừa bị sửa thì trạm từ chối, nên agent không bao giờ nhận chữ chưa được nhận.
     const claim = await claims.take(at, input.request ?? '', () => returned(projectId, cardId, b.epoch));
     const { token } = claim;
-    links.open({ token, projectId, cardId });
+    links.open({ token, projectId, cardId, sprintId: found.card.sprintId });
     let sessionId: string;
     try {
       sessionId = await deps.sessions.create(input, work.forkFrom, work.continues);

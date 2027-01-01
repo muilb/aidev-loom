@@ -84,6 +84,7 @@ describe('size-check', () => {
       'packages/services/station-link': 1000,
       'packages/services/board-take': 500,
       'packages/services/board-claims': 600,
+      'packages/services/board-notes': 400,
       'packages/services/board-plan': 500,
       'packages/services/board-drafts': 400,
       'packages/services/pr-feedback': 600,

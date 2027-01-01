@@ -1,12 +1,18 @@
 // Chỗ duy nhất tạo nội dung gửi lên trạm (F17 R30, INV-23): che secret trong mọi chữ, rồi kiểm schema kín của `station-api.ts`.
 // `StationClient` chỉ nhận kiểu tạo ở đây, nên nơi khác không gửi thẳng được.
 import {
-  ApiFailure, apiError, JoinInputSchema, redactSecrets, STATION_COMMANDS, type StationCommandInput, type StationCommandName, zodFieldErrors,
+  ApiFailure, apiError, JoinInputSchema, redactSecrets, STATION_COMMANDS, STATION_NOTE_COMMANDS, type StationCommandInput, type StationCommandName,
+  type StationNoteCommandInput, type StationNoteCommandName, zodFieldErrors,
 } from '@aidev/contracts';
 
 declare const made: unique symbol;
 export interface OutgoingCommand {
   readonly name: StationCommandName;
+  readonly input: unknown;
+  readonly [made]: true;
+}
+export interface OutgoingNote {
+  readonly name: StationNoteCommandName;
   readonly input: unknown;
   readonly [made]: true;
 }
@@ -55,6 +61,11 @@ export function storedCommand(json: string): OutgoingCommand {
   const { name, input } = stored(json);
   if (name === undefined || !Object.hasOwn(STATION_COMMANDS, name)) throw new ApiFailure(apiError('invalid_input', 'Không có lệnh này', { reason: 'unknown_command' }));
   return outgoing(name, input);
+}
+
+/** Lệnh về ghi nhớ (R50): cùng cách che và kiểm, khuôn kín ở `station-notes.ts`. */
+export function outgoingNote<N extends StationNoteCommandName>(name: N, input: StationNoteCommandInput<N>): OutgoingNote {
+  return { name, input: checked<unknown>(STATION_NOTE_COMMANDS[name].safeParse(redactAll(input))) } as OutgoingNote;
 }
 
 /** Mã mời là thứ duy nhất không qua bộ che: trạm cần đúng mã đó. */

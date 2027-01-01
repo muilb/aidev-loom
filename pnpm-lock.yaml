@@ -670,6 +670,9 @@ importers:
       '@aidev/service-board-drafts':
         specifier: workspace:*
         version: link:../board-drafts
+      '@aidev/service-board-notes':
+        specifier: workspace:*
+        version: link:../board-notes
       '@aidev/service-board-plan':
         specifier: workspace:*
         version: link:../board-plan
@@ -703,6 +706,18 @@ importers:
       '@aidev/service-board-plan':
         specifier: workspace:*
         version: link:../board-plan
+      '@aidev/service-station-link':
+        specifier: workspace:*
+        version: link:../station-link
+
+  packages/services/board-notes:
+    dependencies:
+      '@aidev/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
+      '@aidev/kernel':
+        specifier: workspace:*
+        version: link:../../kernel
       '@aidev/service-station-link':
         specifier: workspace:*
         version: link:../station-link

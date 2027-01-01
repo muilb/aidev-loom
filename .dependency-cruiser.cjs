@@ -50,11 +50,13 @@ const SERVICE_DEPS = {
   // ADR-043 §7: ghi nhớ tạm và bài học; đọc kho bằng bộ đọc của `memory`, gói đó không import ngược lại.
   'memory-notes': ['memory', 'memory-retrieval'],
   // ADR-019 §2: cổng tạo session, tin cậy, provider đi qua port do engine-host nối.
-  board: ['station-link', 'board-claims', 'board-take', 'board-plan', 'board-drafts'],
+  board: ['station-link', 'board-claims', 'board-notes', 'board-take', 'board-plan', 'board-drafts'],
   // ADR-024: phần máy tự lấy thẻ tách từ `board`; chỉ đọc trạng thái nối và cách phân loại lỗi.
   'board-take': ['station-link'],
   // ADR-026: phần giữ thẻ và báo trạm tách từ `board`; bảng việc và lần nhận đi qua cổng.
   'board-claims': ['station-link'],
+  // ADR-043 §7: gửi ghi nhớ lên trạm; nội dung ghi nhớ và lần giữ thẻ đi qua cổng.
+  'board-notes': ['station-link'],
   // ADR-031: bản nháp kế hoạch sprint và lần đưa đi; bảng và cửa gửi đi qua cổng.
   'board-plan': ['station-link'],
   // ADR-033: tạo nhiều thẻ từ danh sách nháp, dùng phần gửi theo loạt của `board-plan`; gói đó không import ngược lại.

@@ -77,13 +77,14 @@ export function createNotesPort({ services: { db }, store, files, onError }: Not
       return null;
     });
     const ready = await Promise.all(notes.map(async (n) => ({ ...n, paths: n.paths.length > 0 ? await usableNotePaths(n.paths, at?.files ?? []) : [] })));
+    const autoSend = (output as { notesAutoSend?: string } | null)?.notesAutoSend;
     return (emit) => {
       // Transaction lồng (SAVEPOINT): ghi dở thì chỉ bỏ phần ghi nhớ, không bỏ kết quả của bước.
       const count = orElse(null, () => db.tx(() => {
-        store.clearStep(row.id, step.id);
+        const old = store.clearStep(row.id, step.id);
         const save = ready.slice(0, Math.max(0, MEMORY_NOTE_LIMITS.perSession - store.kept(row.id)));
-        const from = { projectId, sessionId: row.id, stepRunId, origin: 'agent' as const, stepId: step.id, cardId: store.cardOf(row.id), commit: at?.commit ?? null };
-        for (const n of save) store.add({ ...from, content: n });
+        const from = { projectId, sessionId: row.id, stepRunId, origin: 'agent' as const, stepId: step.id, cardId: store.cardOf(row.id), commit: at?.commit ?? null, autoSend };
+        save.forEach((n, i) => store.add({ ...from, content: n, id: old[i] }));
         return save.length;
       }));
       if (count === null) return;
@@ -110,11 +111,11 @@ export function createNotesPort({ services: { db }, store, files, onError }: Not
       const saved = orElse(false, () => db.tx(() => {
         const { row, snap } = open(sessionId);
         // Chạy tiếp mà xong thì ghi nhớ thất bại tự bỏ; thất bại lần nữa thì bản mới thay bản cũ. Bản đã có người sửa hay bỏ thì giữ nguyên.
-        const free = store.clearFailure(sessionId);
+        const { free, id } = store.clearFailure(sessionId);
         if (row.state !== 'failed' || !free || row.projectId === null || row.prOutputJson !== null || offReason(row, snap) !== null || !notesOn(row, snap)) return false;
         const stop = stopOf(row);
         const content = { outcome: 'failure' as const, title: '', what: '', why: '', next: '', paths: [], tags: [] };
-        store.add({ projectId: row.projectId, sessionId, origin: 'engine', content, stop, stepId: stop.stepId, cardId: store.cardOf(sessionId) });
+        store.add({ projectId: row.projectId, sessionId, origin: 'engine', content, stop, stepId: stop.stepId, cardId: store.cardOf(sessionId), id, autoSend: 'ok' });
         return true;
       }));
       if (saved) orElse(undefined, () => void emit({ type: 'memory_noted', actor: 'system', sessionId, payload: { count: 1, by: 'engine' } }));

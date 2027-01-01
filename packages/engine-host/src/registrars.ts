@@ -14,7 +14,7 @@ import { prEnvPresent } from '@aidev/adapter-process';
 import { type DiagnosticsOptions, registerDiagnosticsHandlers } from '@aidev/service-diagnostics';
 import { registerProjectHandlers, type SelfTestPort } from '@aidev/service-project';
 import { registerFindingsHandlers } from '@aidev/service-findings';
-import { registerMemoryNoteHandlers } from '@aidev/service-memory-notes';
+import { type NoteStation, registerMemoryNoteHandlers } from '@aidev/service-memory-notes';
 import { createPrStore } from '@aidev/service-pr-feedback';
 import { registerReviewHandlers } from '@aidev/service-review';
 import { registerIterationsViewHandlers } from '@aidev/service-session-rounds';
@@ -187,13 +187,13 @@ function trustRegistrars({ git, catalog, userTrust, onError }: RegistrarDeps): H
 const outlineRegistrars = ({ git }: RegistrarDeps): HandlerRegistrar[] => (git ? [(r) => registerRepoOutlineHandlers(r, repoOutlinePort({ git: git.git, db: r.services.db }))] : []);
 
 /** Ghi nhớ tạm (F15 R35, T-15-36): chỉ dọn định kỳ khi có chỗ đăng ký việc dừng. PR bài học (R39, T-15-37) cần git và `<AIDEV_HOME>`. */
-const notesRegistrar = ({ git, ghLogin, diagnostics, onClose, onError }: RegistrarDeps, appVersion: string | undefined): HandlerRegistrar => (r) => {
+const notesRegistrar = ({ git, ghLogin, diagnostics, onClose, onError }: RegistrarDeps, appVersion: string | undefined, station: () => NoteStation | null): HandlerRegistrar => (r) => {
   const closing = new AbortController();
   const home = diagnostics?.home?.root;
   const lessons = git?.workspace && home
     ? lessonGit(r.services, { git, workspace: git.workspace, config: gitConfigReader(git, onError ?? (() => {})), ghLogin, aidevHome: home, appVersion, neverPassEnv: () => diagnostics.secretEnvKeys ?? [], signal: closing.signal })
     : undefined;
-  const stop = registerMemoryNoteHandlers(r, { every: onClose && repeat, onError, git: lessons });
+  const stop = registerMemoryNoteHandlers(r, { every: onClose && repeat, onError, git: lessons, station });
   onClose?.(() => (closing.abort(), stop()));
 };
 
@@ -236,7 +236,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
   const diag: HandlerRegistrar = (r) => registerDiagnosticsHandlers(r, diagnostics ?? {});
   // Góp ý trên PR (F10 R12, T-10-37): cần workspace git dùng chung; chỉ đọc nền khi có chỗ đăng ký việc dừng.
   let stops = 0;
-  let rework: ReworkPort | null = null;
+  let [rework, noteStation]: [ReworkPort | null, NoteStation | null] = [null, null];
   const prFeedback: HandlerRegistrar[] = git?.workspace
     ? [prFeedbackRegistrar({ workspace: git.workspace, cardInReview: cardInReview(dispatch), stops: () => stops, onRework: (port) => (rework = port), every: deps.onClose && repeat, onError, onClose: deps.onClose })]
     : [];
@@ -272,11 +272,11 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     // Hàng / thẻ "Cần bạn" (T-09-07, T-09-13): chỉ đọc DB. `session.steps` / `memoryUsage` / `audit.list` / `usage.report` /
     // `session.checks` đăng ký cùng `tree`; `session.diff` cũng vậy khi có git.
     registerApprovalViewHandlers,
-    memory, notesRegistrar(deps, appVersion),
+    memory, notesRegistrar(deps, appVersion, () => noteStation),
     roles,
     ...(deps.decisions ? [deps.decisions] : []),
     ...(deps.guardTest ? [deps.guardTest] : []),
-    ...(deps.stationKey ? [boardRegistrar({ key: deps.stationKey, dispatch, onEdited: (f) => (boardEdited = f), onStopAll: () => void stops++, rework: () => rework, onClose: deps.onClose, onError })] : []),
+    ...(deps.stationKey ? [boardRegistrar({ key: deps.stationKey, dispatch, onEdited: (f) => (boardEdited = f), onStopAll: () => void stops++, rework: () => rework, onNotes: (s) => (noteStation = s), onClose: deps.onClose, onError })] : []),
     ...prFeedback, ...prReview,
     // audit đứng cuối (test audit-wiring lấy registrar cuối).
     auditRegistrar(deps),
