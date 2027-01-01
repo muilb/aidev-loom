@@ -52,7 +52,7 @@ Sau đó workflow **chạy tự động**, chỉ dừng ở các điểm cần n
 
   Chặn (nút Bắt đầu vô hiệu, có lý do): project cần tin cậy lại (F12 R2b), `requires` không thoả, thiếu danh tính git cho workflow có bước ghi file.
 
-  Workflow có bước `check` mà repo chưa có `.aidev/checks.yaml` (F08 R6) → lỗi kèm liên kết "Mở tab Checks" của đúng project, nơi có nút "Đề xuất từ repo" (F08 R12; Phase 3).
+  Workflow có bước `check` mà repo chưa có `.aidev/checks.yaml` (F08 R6) → lỗi kèm liên kết "Mở tab Checks" của đúng project, nơi có nút "Đề xuất từ repo" (F08 R12; Phase 3). Repo dùng `checks.yml` thì coi là đã có (02 §3.9).
 - R7b. **Bắt đầu từ** (Phase 3, F10 R17–R20): ở cột phải, trên dòng base, chọn "Branch base" (mặc định) hoặc "Một PR đang mở". Chọn PR từ danh sách PR đang mở của project (lọc theo số, tiêu đề, người viết) hoặc dán link, số PR. Đã chọn PR thì:
   - dòng base ghi PR, người viết, commit cuối, số commit và số file; ô chọn base ẩn đi, vì commit và điểm so do PR quyết định (F10 R18);
   - dưới ô yêu cầu có phần "Nội dung từ PR" hiện đúng chữ sẽ gửi, bỏ chọn được từng mục (F10 R19);
