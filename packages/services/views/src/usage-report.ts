@@ -201,7 +201,8 @@ export function memoryTotals({ db }: Pick<KernelServices, 'db'>, scope: MemoryTo
  */
 export function usageMemory(services: KernelServices, from: number, to: number, budgetTokens: number): UsageReport['memory'] {
   const { decisionCalls: _calls, ...m } = memoryTotals(services, { from, to });
-  const inBudget = m.injectTokensEst + m.readTokensEst + m.consolidateTokens;
+  // Lượt gom nhóm không nằm trong `budgetTokens` nên cũng không vào tỉ lệ.
+  const inBudget = m.injectTokensEst + m.readTokensEst + m.consolidateTokens - groupTokens(services.db, { from, to });
   return { ...m, shareOfBudgetTokens: budgetTokens > 0 ? Math.min(1, inBudget / budgetTokens) : null };
 }
 

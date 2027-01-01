@@ -81,7 +81,7 @@ describe('khoá notes trong khuôn trả lời của bước (R34)', () => {
 
 describe('lệnh, query và event (§6)', () => {
   it('đủ tên của §6', () => {
-    for (const c of ['memory.note.save', 'memory.note.drop', 'memory.note.restore', 'memory.note.toStation', 'memory.lessons.preview', 'memory.lessons.createPr', 'memory.lessons.group']) expect(apiKind(c), c).toBe('command');
+    for (const c of ['memory.note.save', 'memory.note.drop', 'memory.note.restore', 'memory.note.toStation', 'memory.lessons.preview', 'memory.lessons.createPr', 'memory.lessons.group', 'memory.lessons.groupStop']) expect(apiKind(c), c).toBe('command');
     expect(apiKind('memory.notes')).toBe('query');
     expect(ENGINE_QUERIES['memory.notes'].input.parse({ projectId: ID })).toEqual({ projectId: ID, limit: 100 });
   });

@@ -32,8 +32,17 @@ describe('câu hỏi', () => {
     const dai = '長'.repeat(MEMORY_NOTE_LIMITS.text);
     const p = groupPrompt(Array.from({ length: 100 }, (_, i) => note(i + 1, { title: '題'.repeat(80), what: dai, why: dai, next: dai })));
     expect(rows(p)).toHaveLength(100);
-    expect(p.length).toBeLessThan(75_000);
+    expect(p.length).toBeLessThan(62_000);
     expect(String(rows(p)[99]?.['what'])).toMatch(/^長{100,}…$/);
+  });
+});
+
+describe('trần chữ tính sau khi thoát ký tự', () => {
+  it.each(['&', '<', '"', '\n'])('100 ghi nhớ đầy ký tự %j', (c) => {
+    const dai = c.repeat(MEMORY_NOTE_LIMITS.text);
+    const p = groupPrompt(Array.from({ length: 100 }, (_, i) => note(i + 1, { title: 't', what: dai, why: dai, next: dai })));
+    expect(rows(p)).toHaveLength(100);
+    expect([p.length > 40_000, p.length < 62_000]).toEqual([true, true]);
   });
 });
 
@@ -58,6 +67,14 @@ describe('câu trả lời', () => {
   it('ghi nhớ ở hai nhóm → nhóm sau bị bỏ; nhóm không còn tiêu đề hay sai khuôn cũng bỏ', () => {
     expect(readGroups({ groups: [group([1, 2]), group([2, 3])] }, notes)?.map((g) => g.noteIds)).toEqual([['n1', 'n2']]);
     expect(readGroups({ groups: [group([1, 2], { title: '```\ncode\n```' }), { notes: 'x' }, group([1, 3])] }, notes)?.map((g) => g.noteIds)).toEqual([['n1', 'n3']]);
+  });
+
+  it('nhóm đông nhất bằng trần của một bài học; quá trần thì bỏ', () => {
+    const max = MEMORY_NOTE_LIMITS.merged + 1;
+    const many = Array.from({ length: max + 1 }, (_, i) => note(i + 1));
+    const ns = many.map((_, i) => i + 1);
+    expect(readGroups({ groups: [group(ns)] }, many)).toEqual([]);
+    expect(readGroups({ groups: [group(ns.slice(0, max))] }, many)?.[0]?.noteIds).toHaveLength(max);
   });
 
   it('không có nhóm nào là câu trả lời đúng; sai khuôn cả khối thì null', () => {

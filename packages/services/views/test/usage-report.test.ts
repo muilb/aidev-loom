@@ -376,6 +376,10 @@ describe('usage.report phần Jev + cột Memory (F13 R7, F15 R47–R48, T-13-09
     expect(empty.jev.byPoint).toEqual([]);
     expect(empty.memory).toEqual({ injectTokensEst: 0, readTokensEst: 0, consolidateTokens: 0, decisionTokens: 0, shareOfBudgetTokens: null });
     addTurns(x, [{ session: S1, provider: 'claude', at: T0, input: 100, output: 10, cacheRead: 0, cacheWrite: 0, cost: null }]);
+    // Lượt gom nhóm nằm ngoài token của agent: có ở số token, không kéo tỉ lệ lên.
+    x.db.prepare("INSERT INTO memory_group_runs VALUES ('g', ?, 'claude', 'm', 300, 30, 0, 0, NULL, ?)").run(P1, T0);
+    addMemoryUsage(x, [{ kind: 'injected', mode: 'active', tokens: 11, at: T0 }]);
+    expect((await fullReport(x, 'day', T0, T0 + DAY)).memory).toMatchObject({ consolidateTokens: 330, shareOfBudgetTokens: 0.1 });
     addMemoryUsage(x, [{ kind: 'injected', mode: 'active', tokens: 5000, at: T0 }]);
     expect((await fullReport(x, 'day', T0, T0 + DAY)).memory.shareOfBudgetTokens).toBe(1);
   });

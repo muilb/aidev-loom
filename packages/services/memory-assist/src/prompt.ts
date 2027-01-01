@@ -6,7 +6,7 @@ import { z } from 'zod';
 
 export interface NoteGroup { noteIds: string[]; content: MemoryNoteContent }
 
-/** Trần chữ của mọi ghi nhớ cộng lại: nhiều ghi nhớ thì mỗi ô gửi đi ngắn hơn, không bỏ ghi nhớ nào. */
+/** Trần chữ của khung ghi nhớ gửi đi, tính sau khi đã thoát ký tự: nhiều ghi nhớ thì mỗi ô gửi đi ngắn hơn, không bỏ ghi nhớ nào. */
 const NOTES_CHARS = 60_000;
 
 const cut = (s: string, max: number): string => (s.length <= max ? s : `${s.slice(0, max - 1).replace(/[\uD800-\uDBFF]$/, '')}…`);
@@ -30,12 +30,15 @@ const titleOf = ({ content, stop }: MemoryNote): string =>
 
 /** Ghi nhớ đi theo số thứ tự, không theo mã: AI chép số ngắn ít sai hơn. Không gửi nguồn, thẻ hay tên người. */
 export function groupPrompt(notes: readonly MemoryNote[]): string {
-  const max = Math.min(MAX.text, Math.floor((NOTES_CHARS / notes.length - MAX.title) / 3));
-  const text = (s: string) => cut(redactSecrets(s), max);
-  const rows = notes.map((n, i) => JSON.stringify({
-    n: i + 1, outcome: n.content.outcome, title: redactSecrets(titleOf(n)), what: text(n.content.what), why: text(n.content.why), next: text(n.content.next),
-  }));
-  return `${RULES}\n\nThe notes, one JSON object per line:\n${frameData('memory_notes', rows.join('\n'))}`;
+  const safe = notes.map((n) => ({ outcome: n.content.outcome, title: redactSecrets(titleOf(n)), what: redactSecrets(n.content.what), why: redactSecrets(n.content.why), next: redactSecrets(n.content.next) }));
+  const framed = (max: number) => frameData('memory_notes', safe.map((s, i) => JSON.stringify({ n: i + 1, ...s, what: cut(s.what, max), why: cut(s.why, max), next: cut(s.next, max) })).join('\n'));
+  let max: number = MAX.text;
+  let block = framed(max);
+  while (block.length > NOTES_CHARS && max > 1) {
+    max = Math.max(1, Math.floor(max * Math.min(0.9, NOTES_CHARS / block.length)));
+    block = framed(max);
+  }
+  return `${RULES}\n\nThe notes, one JSON object per line:\n${block}`;
 }
 
 const str = (description: string) => ({ type: 'string', description });
