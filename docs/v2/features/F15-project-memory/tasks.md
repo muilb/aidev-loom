@@ -36,6 +36,7 @@ Khối memory trong message đầu của bước agent (F06 R1): chỗ đặt kh
 | T-15-27 | Tách phần truy xuất memory, bước 2 (ADR-018 §5): chuyển index (`index-store`, `index-view`, `indexes`), chiến lược (`score`, `navigate`, `shadow`) và `verify` sang `service-memory-retrieval`; `engine-host` đổi import. Không đổi hành vi. Đã xong: `service-memory` 1 710 / 3 000, gói mới 1 217 / 2 400; test của `verify` chuyển ở bước 3 vì dùng `packMemory` | — (ADR-018) | T-15-26 | H | duet | 2 | done |
 | T-15-28 | Tách phần truy xuất memory, bước 3 (ADR-018 §5): chuyển `packer`, `select` (kèm `MemorySnapshotConfig`), `try-retrieve`; đo lại `pnpm size`. Không đổi hành vi. Đã xong: `service-memory` 1 280 / 3 000, gói mới 1 653 / 2 400 | — (ADR-018) | T-15-27 | H | duet | 2 | done |
 | T-15-29 | Memory: nút "Lọc" gom bộ lọc, lỗi kho thành một dòng. Đã xong (#722) | F15 R55, R18 | T-16-49, T-16-52 | Cloud 2 | — | 1 | done |
+| T-15-30 | Ghi nhớ tạm và bài học: khoá `notes`, `summary: session`, `on_fail: ignore`, bảng và migration, PR bài học, tab Ghi nhớ tạm (ADR-043). Chia nhỏ sau khi Owner duyệt đặc tả và có plan | F15 R34–R41, F06 R21; AC-15-17, AC-15-18, AC-15-21, AC-15-23, AC-15-24, AC-15-34, AC-15-36 … AC-15-41, AC-06-60, AC-09-13 | — (ADR-043) | — | cloud | 2 | todo |
 
 Mọi AC Phase 2 của F15 (AC-15-01…12, 14, 15, 19, 20, 22, 25–31, 35) có trong ít nhất một task ở bảng trên; INV-20 (nửa
 đọc) có task với test tên chứa ID (T-15-18).

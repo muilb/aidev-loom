@@ -25,7 +25,7 @@ Một khung cố định cho mọi màn của app: biết mình đang ở đâu,
   | Sessions (mặc định) | Sessions | Cây session (F01) | Session đang mở (F03), danh sách chat (F04), trang trống có nút "Session mới" |
   | Workflows | Workflows | Danh sách workflow theo nguồn (F05 R1) | Editor + xem trước + dry-run (F05) |
   | Projects | Projects | Danh sách project kèm badge (F12 R22) | Chi tiết project theo tab (F12 R23) |
-  | Memory | Memory | Danh sách mục, kèm ô tìm và bộ lọc: loại, tag, trạng thái, "cần xác minh", "mâu thuẫn", "có thể bỏ", "mồ côi" (F15 R55) | Mục đang chọn / đề xuất / thử truy xuất / chất lượng & chi phí (F15) |
+  | Memory | Memory | Danh sách mục, kèm ô tìm và bộ lọc: loại, tag, trạng thái, "cần xác minh", "mâu thuẫn", "có thể bỏ", "mồ côi" (F15 R55) | Mục đang chọn / ghi nhớ tạm / thử truy xuất / chất lượng & chi phí (F15) |
   | Audit | Audit | Bộ lọc: project, session, loại event, actor, thời gian (F13 R5) | Event, usage, xác minh chuỗi (F13) |
   | Bảng việc (Phase 3) | Bảng việc | Project, sprint, bộ lọc "Việc của tôi" (F17 §5) | Bảng năm cột, chi tiết thẻ; chưa nối trạm thì hướng dẫn nối (F17) |
   | *(dưới cùng)* **Cần bạn** + badge số | Cần bạn | — (ẩn sidebar) | Hàng approval / input / quyết định chờ người, cũ nhất trước (R6) |
@@ -43,7 +43,7 @@ Một khung cố định cho mọi màn của app: biết mình đang ở đâu,
 
 ### 4.3 Cần bạn
 - R6. Badge = số approval + input + quyết định `on_uncertain: human` đang `pending` (subscribe `approvals`), cập nhật ≤ 1 s.
-  - Màn Cần bạn: mỗi dòng gồm loại (duyệt plan / duyệt thay đổi / override policy / input / quyết định / đề xuất memory), session, project, thời gian chờ, hạn (nếu có). Bấm → mở session ở màn Sessions, cuộn tới đúng thẻ.
+  - Màn Cần bạn: mỗi dòng gồm loại (duyệt plan / duyệt thay đổi / override policy / input / quyết định), session, project, thời gian chờ, hạn (nếu có). Bấm → mở session ở màn Sessions, cuộn tới đúng thẻ.
   - Cùng số đếm hiện trên icon app ở taskbar Windows (overlay badge).
 
 ### 4.4 Thanh trạng thái
