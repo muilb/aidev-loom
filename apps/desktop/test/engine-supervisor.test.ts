@@ -31,7 +31,7 @@ function fakeLink(keyring: AuditKeyring | null) {
   } as unknown as EngineLink;
   return {
     link, keyring, topics, order,
-    ready: () => ((state = 'ready'), order.push('ready'), markReady(READY)),
+    ready: (r: EngineReady = READY) => ((state = 'ready'), order.push('ready'), markReady(r)),
     die: (end: EngineEnd = 'exited') => ((state = 'failed'), markClosed(end)),
     push: (topic: Topic, events: unknown[]) => topics.get(topic)?.(events),
   };
@@ -139,6 +139,20 @@ describe('T-04-35 — supervisor engine (F16 R29)', () => {
     expect(t.sup.connection()).toEqual({ state: 'down', generation: 1, cause: 'fatal', restarting: false, problem: 'data_too_new' });
     await vi.advanceTimersByTimeAsync(60_000);
     expect(t.links).toHaveLength(1);
+  });
+
+  it('AC-16-31: engine báo không giữ được dữ liệu cũ → ghi lúc đó, còn qua lần engine mở lại; engine không báo thì không có', async () => {
+    const t = setup();
+    t.last().ready({ ...READY, oldDataNotKept: true });
+    await flush();
+    const at = Date.now();
+    expect(t.sup.connection()).toEqual({ state: 'ready', generation: 1, oldDataNotKeptAt: at });
+    t.last().die();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(t.sup.connection()).toEqual({ state: 'starting', generation: 2 });
+    t.last().ready();
+    await flush();
+    expect(t.sup.connection()).toEqual({ state: 'ready', generation: 2, oldDataNotKeptAt: at });
   });
 
   it('chạy đủ 60 s sau ready rồi mới chết → không tính liên tiếp; chết sớm thì tính', async () => {

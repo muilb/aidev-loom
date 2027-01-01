@@ -31,6 +31,8 @@ export interface EngineReady {
   pid: number;
   startupMs: number;
   audit: AuditKeyStatus;
+  /** Vừa nâng cấu trúc dữ liệu mà không giữ được bản cũ (F16 R32). */
+  oldDataNotKept?: true | undefined;
 }
 
 export type EngineState = 'starting' | 'ready' | 'failed' | 'stopped';
@@ -286,8 +288,8 @@ class EngineLinkImpl implements EngineLink {
         this.auditState = msg.audit;
         if (this.current !== 'starting') return;
         this.current = 'ready';
-        this.log('engine:ready', { pid: msg.pid, startupMs: msg.startupMs, audit: msg.audit, apiVersion: msg.apiVersion });
-        this.settle?.resolve({ pid: msg.pid, startupMs: msg.startupMs, audit: msg.audit });
+        this.log('engine:ready', { pid: msg.pid, startupMs: msg.startupMs, audit: msg.audit, apiVersion: msg.apiVersion, ...(msg.oldDataNotKept ? { oldDataNotKept: true } : {}) });
+        this.settle?.resolve({ pid: msg.pid, startupMs: msg.startupMs, audit: msg.audit, oldDataNotKept: msg.oldDataNotKept });
         return;
       case 'audit':
         this.auditState = msg.audit;

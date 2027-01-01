@@ -83,6 +83,8 @@ export const EngineStatusSchema = z.discriminatedUnion('type', [
     startupMs: z.number().int().nonnegative(),
     /** Trạng thái khoá audit; khác `ok` → UI báo lỗi khoá audit (AC-13-09, AC-13-11). */
     audit: AuditKeyStatusSchema,
+    /** Vừa nâng cấu trúc dữ liệu mà không chép được dữ liệu cũ (F16 R32). */
+    oldDataNotKept: z.literal(true).optional(),
   }),
   z.strictObject({ type: z.literal('audit'), audit: AuditKeyStatusSchema }),
   /** Engine không khởi động được (DB hỏng, schema mới hơn app…); `message` đã che secret. */

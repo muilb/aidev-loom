@@ -4,7 +4,7 @@ import {
   API_VERSION, type EngineInitParsed, EngineInitSchema, type EngineStatus, MainControlSchema, redactSecrets,
 } from '@aidev/contracts';
 import { e2eDeps } from './e2e-deps.ts';
-import { type Engine, type EngineOptions, startEngine } from './engine.ts';
+import { type Engine, type EngineOptions, keepOldData, startEngine } from './engine.ts';
 import { createProviders } from './providers.ts';
 import { safeMessage } from './router.ts';
 import { type StationKeyChannel, type StationKeyPort, stationKeyChannel } from './station-key.ts';
@@ -80,15 +80,17 @@ export function runUtilityProcess(parent: ParentPortLike, opts: UtilityOptions =
     const { aidevHome, keyring, forkedAt } = parsed.data;
     stationKey = stationKeyChannel(parsed.data.stationKey, (m) => parent.postMessage(m));
     opts.onStationKey?.(stationKey);
+    let kept: Awaited<ReturnType<typeof keepOldData>>;
     try {
       const deps = await runtimeDeps(parsed.data, opts.engine, onError, () => engine);
+      kept = await keepOldData({ ...opts.engine, aidevHome, onError });
       engine = startEngine({ ...opts.engine, ...deps, aidevHome, keyring, stationKey, onError });
     } catch (err) {
       return fatal(err);
     }
     engine.connect(electronPortTransport(port));
     const startupMs = Math.max(0, Math.round(now() - forkedAt));
-    parent.postMessage({ type: 'ready', apiVersion: API_VERSION, pid: process.pid, startupMs, audit: engine.audit() });
+    parent.postMessage({ type: 'ready', apiVersion: API_VERSION, pid: process.pid, startupMs, audit: engine.audit(), ...(kept === 'failed' ? { oldDataNotKept: true as const } : {}) });
   }
 
   function control(data: unknown): void {

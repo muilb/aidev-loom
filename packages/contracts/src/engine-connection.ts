@@ -35,12 +35,15 @@ export const EngineConnectionSchema = z
     restarting: z.boolean().optional(),
     /** Chỉ khi `down` vì `fatal` và main không tự mở lại. Vắng = không biết rõ nguyên nhân. */
     problem: z.enum(ENGINE_DOWN_PROBLEMS).optional(),
+    /** Chỉ khi `ready`: lúc app nâng dữ liệu mà không giữ được bản cũ (F16 R32). Còn tới khi thoát app; màn hình nhớ giá trị này khi người dùng đã đóng dòng báo. */
+    oldDataNotKeptAt: z.number().int().nonnegative().optional(),
   })
   .refine((c) => [c.cause, c.restarting].every((v) => (v !== undefined) === (c.state === 'down')), {
     message: 'cause_restarting_only_when_down',
     path: ['state'],
   })
-  .refine((c) => c.problem === undefined || (c.cause === 'fatal' && c.restarting === false), { message: 'problem_only_when_given_up', path: ['problem'] });
+  .refine((c) => c.problem === undefined || (c.cause === 'fatal' && c.restarting === false), { message: 'problem_only_when_given_up', path: ['problem'] })
+  .refine((c) => c.oldDataNotKeptAt === undefined || c.state === 'ready', { message: 'old_data_only_when_ready', path: ['oldDataNotKeptAt'] });
 export type EngineConnection = z.infer<typeof EngineConnectionSchema>;
 
 /**

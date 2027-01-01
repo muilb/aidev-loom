@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
+import { MIGRATIONS, openStore } from '@aidev/adapter-store';
 import { createEngineClient, type EngineStatus, EngineStatusSchema } from '@aidev/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -94,6 +95,29 @@ describe('engine-host utilityProcess (parentPort + MessagePort)', () => {
     fs.mkdirSync(path.join(home, 'aidev.db'));
     b.send(init(home), [electronPair()[0]]);
     await vi.waitFor(() => expect(b.statuses[0]).toMatchObject({ type: 'fatal', code: 'store_open_failed' }));
+  });
+
+  it('AC-16-30, AC-16-31: dữ liệu cấu trúc cũ → chép vào `backup` rồi mới nâng; không chép được thì vẫn `ready` và báo `oldDataNotKept`', async () => {
+    const start = async (home: string) => {
+      const { parent, statuses, send } = fakeParent();
+      const errors: unknown[] = [];
+      runUtilityProcess(parent, { engine: { git: null }, exit: () => undefined, onError: (e) => errors.push(e) });
+      send(init(home), [electronPair()[0]]);
+      await vi.waitFor(() => expect(statuses[0]?.type).toBe('ready'));
+      send({ type: 'shutdown' });
+      await vi.waitFor(() => expect(statuses.at(-1)?.type).toBe('stopped'));
+      return { ready: statuses[0], errors };
+    };
+    const [kept, notKept] = [tempHome(), tempHome()];
+    for (const home of [kept, notKept]) openStore(path.join(home, 'aidev.db'), MIGRATIONS.slice(0, 16)).close();
+    expect((await start(kept)).ready).not.toHaveProperty('oldDataNotKept');
+    expect(fs.readdirSync(path.join(kept, 'backup'))).toEqual([expect.stringMatching(/^aidev-v16-.*Z\.db$/)]);
+
+    fs.writeFileSync(path.join(notKept, 'backup'), 'không phải thư mục');
+    const first = await start(notKept);
+    expect([first.ready, first.errors.length]).toEqual([expect.objectContaining({ oldDataNotKept: true }), expect.any(Number)]);
+    expect(first.errors.length).toBeGreaterThan(0);
+    expect((await start(notKept)).ready).not.toHaveProperty('oldDataNotKept');
   });
 
   it('T-06-41: env E2E sai (kịch bản provider giả không có) → fatal lúc khởi động, không chạy tiếp với provider khác', async () => {
