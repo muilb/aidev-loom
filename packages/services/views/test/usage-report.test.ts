@@ -342,6 +342,14 @@ describe('usage.report phần Jev + cột Memory (F13 R7, F15 R47–R48, T-13-09
     const turns = x.db.prepare("SELECT COUNT(*) AS n FROM agent_turns t JOIN step_runs r ON r.id = t.step_run_id WHERE r.step_id <> 'code'").get<{ n: number }>();
     expect([all.decisionCalls, all.decisionTokens, turns?.n, all.consolidateTokens]).toEqual([d?.n, d?.t, 0, 0]);
     expect(all.consolidateTokens + all.decisionTokens).toBe(157);
+    // Lượt "Nhờ AI gom nhóm" (R38) không thuộc session: chỉ có ở số của project và toàn máy, trong khoảng thời gian.
+    const run = x.db.prepare("INSERT INTO memory_group_runs VALUES (?, ?, 'claude', 'm', ?, ?, ?, 0, ?, ?)");
+    run.run('g1', P1, 1000, 100, 500, null, T0);
+    run.run('g2', P1, 10, 1, 0, 'quota', T0 + DAY);
+    expect(memoryTotals(x.services, { projectId: P1 })).toEqual({ ...p1, consolidateTokens: 650 + 11 });
+    expect(memoryTotals(x.services, { projectId: P1, to: T0 + 1 }).consolidateTokens).toBe(650);
+    expect(memoryTotals(x.services, {}).consolidateTokens).toBe(661);
+    for (const at of [{ sessionId: S1 }, { stepRunId: `run-${S1}` }]) expect(memoryTotals(x.services, at).consolidateTokens).toBe(0);
   });
 
   it('khoảng tính cả mốc `to` cho `decisions` và `memory_usage`; ngay sau `to` bị bỏ (review #263)', async () => {

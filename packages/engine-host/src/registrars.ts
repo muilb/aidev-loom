@@ -52,6 +52,7 @@ import { type EngineGit, treeKillState } from './runtime.ts';
 import { previewPorts, projectPlugin } from './preview.ts';
 import { gitMemoryPorts } from './memory-tree.ts';
 import { registerMemoryWithEval } from './memory-eval.ts';
+import { memoryGroupRegistrar } from './memory-group.ts';
 import { engineCatalog } from './project-workflows.ts';
 import { prFeedbackRegistrar } from './pr-feedback.ts';
 import { prReviewRegistrar } from './pr-review.ts';
@@ -201,7 +202,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
   const homeRoot = diagnostics?.home?.root;
   // Cấu hình agent của project (T-12-20): một port cho `agents.resolve`, Xem trước và kiểm chuỗi lúc lưu (AC-06-11, T-06-32).
   const appVersion = diagnostics?.versions?.['app'] === 'unknown' ? undefined : diagnostics?.versions?.['app'];
-  const agentConfig = (r: KernelRouter) => projectAgentConfig(r.services, { config: git ? gitConfigReader(git, onError ?? (() => {})) : undefined, appVersion, onError });
+  const agentConfig = (r: Pick<KernelRouter, 'services'>) => projectAgentConfig(r.services, { config: git ? gitConfigReader(git, onError ?? (() => {})) : undefined, appVersion, onError });
   const project: HandlerRegistrar = git
     ? (r) => registerProjectHandlers(r, {
       onError,
@@ -266,7 +267,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     // Hàng / thẻ "Cần bạn" (T-09-07, T-09-13): chỉ đọc DB. `session.steps` / `memoryUsage` / `audit.list` / `usage.report` /
     // `session.checks` đăng ký cùng `tree`; `session.diff` cũng vậy khi có git.
     registerApprovalViewHandlers,
-    memory, notesRegistrar(deps, () => noteStation),
+    memory, notesRegistrar(deps, () => noteStation), ...(homeRoot ? [memoryGroupRegistrar({ home: homeRoot, agents: agentConfig, onError, onClose: deps.onClose })] : []),
     roles,
     ...(deps.decisions ? [deps.decisions] : []),
     ...(deps.guardTest ? [deps.guardTest] : []),
