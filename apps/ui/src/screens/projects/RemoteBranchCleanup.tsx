@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
 import { useCleanupFormats } from './cleanup-format.ts';
+import { useOriginBlocked } from '../../components/useOriginBlocked.ts';
 
 type Shown = { branch: string; sha: string };
 
@@ -33,6 +34,7 @@ export function BranchCleanup({ projectId, days }: { projectId: string; days: nu
   const f = useCleanupFormats();
   const engine = useEngine();
   const qc = useQueryClient();
+  const originBlocked = useOriginBlocked();
   const input = { projectId, olderThanDays: days };
   const branches = useQuery({ queryKey: ['project.remoteBranches', input], queryFn: () => engine.call('project.remoteBranches', input), refetchOnWindowFocus: false });
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
@@ -45,6 +47,7 @@ export function BranchCleanup({ projectId, days }: { projectId: string; days: nu
         expectedShas: Object.fromEntries(shown.map((s) => [s.branch, s.sha])),
         olderThanDays: days,
       }),
+    onError: (err) => toApiError(err).reason === 'remote_changed' && originBlocked(),
     onSuccess: async () => {
       setConfirm(null);
       setPicked(new Set());

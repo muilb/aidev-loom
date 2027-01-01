@@ -165,6 +165,31 @@ describe('service-project — projects.health Phase 2 (F12 R22; T-12-44)', () =>
     expect(changes.at(-1)?.changes).toEqual({ origin: { before: 'fetch: https://example.com/r.git; push: https://example.com/r.git', after: 'fetch: https://new.example.com/team/r.git; push: https://new.example.com/team/r.git' } });
   });
 
+  it('AC-10-71: origin đổi nữa giữa lúc hiện và lúc bấm → conflict, địa chỉ cần hỏi là địa chỉ mới nhất; trả origin về địa chỉ cũ → hết hỏi', async () => {
+    env = kernelEnv();
+    const repo = fakeRepo();
+    const first = { fetch: ['https://example.com/r.git'], push: ['https://example.com/r.git'] };
+    repo.add(A, { origin: first });
+    registerProjectHandlers(env.router, { repo });
+    const { id } = (await env.call('project.register', { path: A })).project;
+    const store = createProjectStore(env.services.db);
+    const shown = { fetch: first.fetch, push: ['https://example.com/me/r.git'] };
+    repo.add(A, { origin: shown });
+    await env.call('projects.health', { projectId: id });
+    const latest = { fetch: first.fetch, push: ['https://example.com/khac/r.git'] };
+    repo.add(A, { origin: latest });
+    expect(await env.callError('project.confirmOrigin', { projectId: id, ...shown })).toMatchObject({ code: 'conflict', reason: 'origin_changed' });
+    expect(store.get(id)?.meta).toMatchObject({ origin: first, originToConfirm: latest });
+    repo.add(A, { origin: first });
+    expect(await env.callError('project.confirmOrigin', { projectId: id, ...latest })).toMatchObject({ reason: 'origin_changed' });
+    expect(store.get(id)?.meta).toMatchObject({ origin: first, originToConfirm: null });
+    repo.add(A, { origin: shown });
+    await env.call('projects.health', { projectId: id });
+    repo.add(A, { origin: first });
+    expect((await env.call('projects.health', { projectId: id })).items[0]?.originToConfirm).toBeUndefined();
+    expect(store.get(id)?.meta.originToConfirm).toBeNull();
+  });
+
   it('có remote mà không có branch base (HEAD rời, remote không báo branch mặc định) → không có gì để fetch, không bật badge mãi', async () => {
     env = kernelEnv();
     const repo = fakeRepo();

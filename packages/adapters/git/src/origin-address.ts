@@ -1,6 +1,7 @@
 // Địa chỉ mà git thật sự dùng cho `origin` (F10 R6e, T-10-52): đã tính `pushurl`, `url.*.insteadOf`, `url.*.pushInsteadOf` của mọi file cấu hình.
 // Session chỉ giữ bản băm, vì địa chỉ có thể kèm thông tin đăng nhập (như ảnh chụp cấu hình git, R2b).
 import { createHash } from 'node:crypto';
+import { keepsProfile } from '@aidev/contracts';
 import type { GitClient, GitRunOptions } from './git.ts';
 
 export { originIsRepo, originMatches } from '@aidev/contracts';
@@ -11,8 +12,9 @@ export interface OriginAddress {
   push: string[];
 }
 
-/** Bỏ `user:pass@` khỏi URL remote (INV-12), kể cả dạng `tên::vùng://` (như CodeCommit). */
+/** Bỏ `user:pass@` khỏi URL remote (INV-12), kể cả dạng `tên::vùng://`; tên profile của CodeCommit giữ nguyên (`keepsProfile`). */
 export function stripCredentials(url: string): string {
+  if (keepsProfile(url)) return url;
   return url.replace(/^((?:[a-z][\w+.-]*::)?[a-z][a-z0-9+.-]*:\/\/)[^@/]*@/i, '$1');
 }
 

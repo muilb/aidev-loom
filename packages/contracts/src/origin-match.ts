@@ -11,12 +11,18 @@ export type OriginAddresses = z.infer<typeof OriginAddressesSchema>;
 
 interface At { fetch: readonly string[]; push: readonly string[] }
 
-/** Bỏ `user:pass@` đứng ngay sau `scheme://`. */
-const bare = (url: string): string => url.replace(/^((?:[a-z][\w+.-]*::)?[a-z][a-z0-9+.-]*:\/\/)[^@/]*@/i, '$1').replace(/[\\/]+$/, '');
+/**
+ * Địa chỉ CodeCommit (`codecommit://profile@repo`, `codecommit::vùng://profile@repo`): phần trước `@` là tên profile AWS, không phải mật khẩu, và profile
+ * khác có thể là tài khoản khác. Giữ nguyên khi ghi, khi so và khi hiện.
+ */
+export const keepsProfile = (url: string): boolean => /^codecommit(?:::[a-z0-9-]+)?:\/\/[\w.-]+@[^@/:?#\s]+$/i.test(url);
+
+/** Bỏ `user:pass@` đứng ngay sau `scheme://`, trừ tên profile của CodeCommit. */
+const bare = (url: string): string => (keepsProfile(url) ? url : url.replace(/^((?:[a-z][\w+.-]*::)?[a-z][a-z0-9+.-]*:\/\/)[^@/]*@/i, '$1')).replace(/[\\/]+$/, '');
 
 /**
  * Cùng một repo: so theo `repoKey` (https, ssh, có hay không `.git`, có hay không thông tin đăng nhập là như nhau). Địa chỉ trên máy hay địa chỉ không
- * tách được (kể cả dạng `codecommit::vùng://profile@repo`) thì phải giống hệt sau khi bỏ đăng nhập đứng sau `scheme://`, trừ dấu `/` ở cuối.
+ * tách được thì phải giống hệt sau khi bỏ đăng nhập đứng sau `scheme://` (CodeCommit: cả tên profile), trừ dấu `/` ở cuối.
  */
 export function sameRepo(a: string, b: string): boolean {
   // `tên::vùng://…` có dáng `máy:đường` của git nhưng không phải: chỉ tách theo máy với địa chỉ không có `://`, hay có `https`, `http`, `ssh`.

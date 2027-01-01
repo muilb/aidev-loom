@@ -1,4 +1,5 @@
 // Địa chỉ remote app lưu và hiện chỉ gồm máy và đường dẫn, không bao giờ mang thông tin đăng nhập (INV-12). git đọc địa chỉ thật từ cấu hình của repo.
+import { keepsProfile } from '@aidev/contracts';
 import type { OriginRecord } from './repo-port.ts';
 
 const SCHEME = /^((?:[a-z][\w+.-]*::)?([a-z][a-z0-9+.-]*):\/\/)(.*)$/is;
@@ -26,11 +27,11 @@ export function redactRemote(url: string | null): string | null {
   return scp === undefined ? url : `git@${scp}`;
 }
 
-/** Nơi lấy về và nơi đẩy lên đã ghi nhận của `origin` (F10 R5), đưa về dạng gọn như `remote`. Dữ liệu sai dạng (sửa tay) → null, coi như chưa ghi nhận. */
+/** Nơi lấy về và nơi đẩy lên đã ghi nhận của `origin` (F10 R5), đưa về dạng gọn như `remote`, trừ tên profile của CodeCommit. Dữ liệu sai dạng (sửa tay) → null, coi như chưa ghi nhận. */
 export function redactOrigin(v: unknown): OriginRecord | null {
   const o = (typeof v === 'object' && v !== null ? v : {}) as { fetch?: unknown; push?: unknown };
   const list = (a: unknown): string[] | null =>
-    Array.isArray(a) && a.length > 0 && a.every((x) => typeof x === 'string') ? [...new Set(a.map((x: string) => redactRemote(x) ?? x))] : null;
+    Array.isArray(a) && a.length > 0 && a.every((x) => typeof x === 'string') ? [...new Set(a.map((x: string) => (keepsProfile(x) ? x : (redactRemote(x) ?? x))))] : null;
   const [fetch, push] = [list(o.fetch), list(o.push)];
   return fetch && push ? { fetch, push } : null;
 }

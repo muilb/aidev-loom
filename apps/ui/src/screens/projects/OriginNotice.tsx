@@ -29,11 +29,9 @@ export function OriginNotice({ project, ask }: { project: Project; ask: NonNulla
   const qc = useQueryClient();
   const confirm = useProjectCommand('project.confirmOrigin');
   const reason = confirm.isError ? toApiError(confirm.error).reason : undefined;
-  const onConfirm = () =>
-    void confirm.mutateAsync({ projectId: project.id, ...ask.now }).then(
-      () => Promise.all(['projects.list', 'projects.health'].map((k) => qc.invalidateQueries({ queryKey: [k] }))),
-      () => undefined,
-    );
+  // Thành công hay origin vừa đổi nữa đều đọc lại: engine đã ghi địa chỉ mới, khung hiện ngay để bấm lại.
+  const reread = () => Promise.all(['projects.list', 'projects.health'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+  const onConfirm = () => void confirm.mutateAsync({ projectId: project.id, ...ask.now }).then(reread, reread);
   return (
     <section className="sh-card" aria-label={t('projects.originNotice.title')}>
       <strong className="pj-warn">

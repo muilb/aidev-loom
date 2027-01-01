@@ -24,10 +24,12 @@ export async function withOriginCheck(db: KernelServices['db'], store: ProjectSt
   return db.tx(() => store.patch(row.id, () => patch)) ?? row;
 }
 
-/** Người dùng xác nhận đúng địa chỉ đã hiện; đọc lại ngay lúc bấm, khác thì không ghi gì. */
+/** Người dùng xác nhận đúng địa chỉ đã hiện; đọc lại ngay lúc bấm, khác thì không ghi làm mốc, chỉ cập nhật địa chỉ cần hỏi. */
 export async function confirmOrigin(services: Pick<KernelServices, 'db' | 'events'>, store: ProjectStore, repo: RepoInspector, row: ProjectRow, input: ApiInput<'project.confirmOrigin'>): Promise<ProjectRow> {
   const now = redactOrigin(await repo.origin?.(row.path).catch(() => null));
   if (now === null || !same(now, { fetch: input.fetch, push: input.push })) {
+    // Ghi địa chỉ vừa đọc để màn hình hiện ngay và bấm lại được (hay tắt ô nếu origin đã về địa chỉ cũ).
+    await withOriginCheck(services.db, store, repo, row);
     throw projectFail('conflict', 'Địa chỉ origin đã đổi từ lúc hiện. Mở lại trang project rồi xác nhận lại.', { reason: 'origin_changed' });
   }
   return services.events.transact((emit) => {

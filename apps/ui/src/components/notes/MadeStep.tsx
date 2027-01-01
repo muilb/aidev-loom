@@ -7,6 +7,7 @@ import { shown } from './note-text.ts';
 import { PrLink } from '../PrLink.tsx';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError, type EngineTransport } from '../../engine/transport.ts';
+import { useOriginBlocked } from '../useOriginBlocked.ts';
 import type { Explain } from './NoteForm.tsx';
 import type { Batch } from './usePreview.ts';
 
@@ -42,17 +43,19 @@ export async function createLessonsPr(engine: EngineTransport, projectId: string
     const { reason, details } = toApiError(err);
     if (reason !== 'push_failed') throw err;
     const branch = details?.['branch'];
-    return { batch, unpushed: typeof branch === 'string' ? branch : '' };
+    return { batch, unpushed: typeof branch === 'string' ? branch : '', ...(details?.['cause'] === 'remote_changed' && { cause: 'remote_changed' as const }) };
   }
 }
 
 export function MadeStep({ projectId, made, explain, onMade, onDone }: { projectId: string; made: Made; explain?: Explain; onMade(made: Made): void; onDone(): void }) {
   const { t } = useTranslation('f15');
   const engine = useEngine();
+  const originBlocked = useOriginBlocked();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const box = useRef<HTMLElement>(null);
   useEffect(() => void box.current?.focus(), []);
+  useEffect(() => void (made.cause === 'remote_changed' && originBlocked()), [made, originBlocked]);
   const again = async () => {
     setBusy(true);
     setError(null);
@@ -60,7 +63,9 @@ export function MadeStep({ projectId, made, explain, onMade, onDone }: { project
       onMade({ batch: made.batch, out: await engine.call('memory.lessons.createPr', { projectId, ...made.batch }) });
     } catch (err) {
       const { code, details } = toApiError(err);
-      setError(details?.['cause'] === 'remote_changed' ? t('notes.make.remoteChanged') : explain?.(err) ?? t('notes.make.failed', { code }));
+      const changed = details?.['cause'] === 'remote_changed';
+      if (changed) originBlocked();
+      setError(changed ? t('notes.make.remoteChanged') : explain?.(err) ?? t('notes.make.failed', { code }));
     } finally {
       setBusy(false);
     }

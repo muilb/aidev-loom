@@ -68,3 +68,13 @@ it.each([
   expect(originMatches({ fetch: [raw], push: [raw] }, kept ?? { fetch: [], push: [] })).toBe(true);
   expect(originMatches({ fetch: [raw], push: ['codecommit::ap-northeast-1://dev-profile@khac'] }, kept ?? { fetch: [], push: [] })).toBe(false);
 });
+
+it('F10 R5: CodeCommit giữ tên profile khi ghi; profile khác (có thể là tài khoản AWS khác) là địa chỉ khác', () => {
+  const raw = 'codecommit::ap-northeast-1://dev-profile@app';
+  const kept = redactOrigin({ fetch: [raw], push: [raw] }) ?? { fetch: [], push: [] };
+  expect(kept).toEqual({ fetch: [raw], push: [raw] });
+  expect(originMatches({ fetch: [raw], push: ['codecommit::ap-northeast-1://prod-profile@app'] }, kept)).toBe(false);
+  expect(originMatches({ fetch: [raw], push: ['codecommit::ap-northeast-1://app'] }, kept)).toBe(false);
+  // Dạng có `:` trước `@` không phải profile: vẫn bỏ như thông tin đăng nhập.
+  expect(redactOrigin({ fetch: ['codecommit://an:pw@app'], push: ['codecommit://an:pw@app'] })).toEqual({ fetch: ['codecommit://app'], push: ['codecommit://app'] });
+});
