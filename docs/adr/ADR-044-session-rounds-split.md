@@ -18,7 +18,7 @@ Bổ sung: ADR-035 và bảng trần ADR-014 §4, mỗi chỗ một hàng cho pa
 ## Quyết định
 1. Package mới `packages/services/session-rounds`, tên npm `@aidev/service-session-rounds`, trần **400** dòng. Chỉ import `contracts` và API công khai của `kernel`.
 2. Hai gói không import nhau. `engine-host` gọi thêm `registerIterationsViewHandlers`; trước đây `registerSessionViewHandlers` đăng ký hộ.
-3. **Gói mới ở mức rủi ro 2** như các package dịch vụ khác, dù code dời từ gói mức 1. Lý do: gói này tự che khoá trong lời người và lời finding, mà ADR-035 §6 yêu cầu phần tự che khoá nằm ở gói mức 2. Vì ở mức 2 nên không cần test "chỉ đọc" của `session-views`.
+3. **Gói mới ở mức rủi ro 2** như các package dịch vụ khác, dù code dời từ gói mức 1. Lý do: gói này tự che khoá trong lời người và lời finding, mà ADR-035 §6 yêu cầu phần tự che khoá nằm ở gói mức 2. Vì ở mức 2 nên không cần test "chỉ đọc" của `session-views`. Gói vẫn chỉ đọc: cùng một test với ADR-035 §5 quét cả hai gói.
 4. Hành vi không đổi: cùng câu truy vấn, cùng dữ liệu trả về, cùng lỗi.
 
 ## Hệ quả
