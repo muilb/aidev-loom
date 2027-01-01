@@ -9,12 +9,6 @@ export const newKey = (sprintId: string): string => `${NEW_NOTE}:${sprintId}`;
 
 const empty = { stop: null, lesson: null, onStation: true, decidedAt: null } as const;
 
-export const blankNote = (projectId: string, id: string): MemoryNote => ({
-  ...empty, id, projectId, origin: 'user', state: 'open', rev: 1, edited: false, createdAt: 0,
-  content: { outcome: 'success', title: '', what: '', why: '', next: '', paths: [], tags: [] },
-  source: { sessionId: null, stepId: null, cardId: null, commit: null, prUrl: null },
-});
-
 export const toNote = (n: StationNote, projectId: string): MemoryNote => ({
   ...empty, id: n.id, projectId, origin: n.origin, state: n.state, rev: n.rev, edited: n.edited, content: n.content, stop: n.stop, lesson: n.lesson,
   source: { sessionId: null, stepId: null, cardId: n.cardId, commit: n.commit, prUrl: n.prUrl }, createdAt: n.createdAt, decidedAt: n.decidedAt,
