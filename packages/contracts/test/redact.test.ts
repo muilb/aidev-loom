@@ -1,6 +1,6 @@
 // Bộ che secret (02 §5, INV-12): khoá dính liền chữ / số / `_` phía trước hoặc phía sau vẫn bị che; từ thường thì không.
 import { describe, expect, it } from 'vitest';
-import { REDACTED, redactSecrets } from '../src/index.ts';
+import { REDACTED, redactSecrets, redactStablePrefix } from '../src/index.ts';
 import { TOKENS as KEYS } from './secret-samples.ts';
 
 // Secret giả ghép lúc chạy để cổng secret-scan không bắt nhầm.
@@ -92,12 +92,27 @@ describe('redactSecrets — khoá dính chữ (INV-12)', () => {
   it.each([
     ['password=string1', 'password=[REDACTED]'], ['password=stringent', 'password=[REDACTED]'], ['password=String', 'password=[REDACTED]'], ['PASSWORD=NULL', 'PASSWORD=[REDACTED]'],
     ['password=string)hunter22', 'password=[REDACTED]'], ['token=null-abcd', 'token=[REDACTED]'], ['token=true1234', 'token=[REDACTED]'], ['password: "string"', 'password: "[REDACTED]"'],
-    ["secret: 'object'", "secret: '[REDACTED]'"], ['token=string|hunter22', 'token=[REDACTED]'], ['token: string.repeat(2)', 'token: [REDACTED]'],
+    ["secret: 'object'", "secret: '[REDACTED]'"], ['token=string|hunter22', 'token=[REDACTED]'], ['token=null|1234', 'token=[REDACTED]'], ['token: string.repeat(2)', 'token: [REDACTED]'],
     ['open(token: string) password=hunter22', 'open(token: string) password=[REDACTED]'], ['{token:string,password:hunter22}', '{token:string,password:[REDACTED]'],
   ])('INV-12: chỉ giống tên kiểu, hay nằm trong dấu nháy → vẫn che: %s', (input, expected) => {
     expect(redactSecrets(input)).toBe(expected);
     expect(redactSecrets(expected)).toBe(expected);
   });
+
+  it.each([
+    ['const password: string = "hunter22";', 'const password: string = "[REDACTED]";'], ["token: string|null = 'abcd1234'", "token: string|null = '[REDACTED]'"],
+    ['(password:string="hunter22", n = 1) =>', '(password:string="[REDACTED]", n = 1) =>'], ['apiKey: string | undefined =\n  `abcd1234`;', 'apiKey: string | undefined =\n  `[REDACTED];'],
+    ['password: (string | null) = "hunter22"', 'password: [REDACTED] | null) = "[REDACTED]"'], ['token: Secret<string> = "abcd1234"', 'token: [REDACTED] = "[REDACTED]"'],
+    ['password: str = "hunter22"', 'password: str = "[REDACTED]"'], ["API_TOKEN: &'static str = \"abcd1234\"", "API_TOKEN: &'static str = \"[REDACTED]\""], ['password: string = hunter22', 'password: string = [REDACTED]'],
+    ['password: string = "null"', 'password: string = "[REDACTED]"'],
+  ])('INV-12: khai báo có kiểu kèm giá trị → lọc giá trị: %s', (input, expected) => {
+    expect(redactSecrets(input)).toBe(expected);
+    expect(redactSecrets(expected)).toBe(expected);
+    for (let n = 0; n <= input.length; n++) expect(expected.startsWith(redactStablePrefix(input.slice(0, n)))).toBe(true);
+  });
+
+  it.each(['let token: string | null = null;', 'password: string = ""', '(token: string) => "abcd1234"', 'token: string; const x = "abcd1234"', 'token: string, name = "abcd1234"', 'if (a) token: string == "abcd1234"'])(
+    'khai báo có kiểu mà không có giá trị của nó → giữ nguyên: %s', (text) => expect(redactSecrets(text)).toBe(text));
 
   it.each(['p', 'o', 'u', 's', 'r'])('INV-12: khoá GitHub dạng gh%s_ → bị che, đứng riêng hay dính chữ trước', (kind) => {
     const key = j('gh', kind, '_', 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8');

@@ -36,16 +36,19 @@ const PEM_PATTERNS: readonly RegExp[] = [
 // `Bearer` / `Basic` dính chữ cái phía trước (`nonbasic …`) là văn xuôi, không phải header → chỉ chặn chữ cái.
 const BEARER_PATTERN = /(?<![A-Za-z])(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi;
 // Không neo đầu: tên biến có tiền tố (`GITHUB_ACCESS_TOKEN`, `DB_PASSWORD`, `userPassword`) vẫn bị che giá trị.
-export const ASSIGNMENT_PATTERN =
-  /((?:api[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|token|secret(?:[_-]?key)?|password|passwd)["']?\s*[:=]\s*["']?)[^\s"',;]{4,}/gi;
+export const SECRET_NAMES = 'api[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|token|secret(?:[_-]?key)?|password|passwd';
+const SECRET_VALUE = `[^\\s"',;]{4,}`;
+const ASSIGNMENT_PATTERN = new RegExp(`((?:${SECRET_NAMES})["']?\\s*[:=]\\s*["']?)${SECRET_VALUE}`, 'gi');
+/** Khai báo có kiểu kèm giá trị (`password: string = "…"`): giá trị đứng sau `=`. Chạy sau mẫu trên, nên kiểu có thể đã thành `[REDACTED]`. */
+const TYPED_ASSIGNMENT_PATTERN = new RegExp(`((?:${SECRET_NAMES})["']?[?!]?\\s*:[\\w$.&|*?'<>[\\] \\t]{1,100}(?:\\)[ \\t]*)?=(?![=>])\\s*["'\`]?)${SECRET_VALUE}`, 'gi');
 
 /**
  * Khai báo kiểu trong code (`token: string)`, `password: string|null;`) không phải giá trị bí mật. Danh sách đóng, viết thường đúng kiểu. Giá
  * trị phải mở đầu bằng tên kiểu, và ngoài dấu câu của code chỉ gồm tên kiểu: có thêm chữ, số hay dấu nháy nào thì vẫn che.
  */
 const TYPE_NAME = /^(?:string|number|boolean|undefined|null|unknown|never|void|object|true|false)$/;
-const isTypeOnly = (assignment: string): boolean =>
-  assignment.replace(/^[^:=]*[:=]\s*/, '').split(/[()[\]{}<>|&:?=]+/).every((word, i) => (i > 0 && word === '') || TYPE_NAME.test(word));
+const isTypeOnly = (value: string): boolean =>
+  value.split(/[()[\]{}<>|&:?=]+/).every((word, i) => (i > 0 && word === '') || TYPE_NAME.test(word));
 
 /**
  * Thông tin đăng nhập trong địa chỉ `scheme://tên:mật-khẩu@máy` hay `scheme://token@máy`: che phần giữa `://` và `@`, giữ
@@ -119,7 +122,8 @@ const PASSES: readonly Pass[] = [
   ...PEM_PATTERNS.map((re) => patternPass(re, () => REDACTED)),
   tokenPass,
   patternPass(BEARER_PATTERN, (_m, kind = '') => `${kind} ${REDACTED}`),
-  patternPass(ASSIGNMENT_PATTERN, (m, key = '') => (m.endsWith(REDACTED) || isTypeOnly(m) ? m : `${key}${REDACTED}`)),
+  patternPass(ASSIGNMENT_PATTERN, (m, key = '') => (m.endsWith(REDACTED) || isTypeOnly(m.replace(/^[^:=]*[:=]\s*/, '')) ? m : `${key}${REDACTED}`)),
+  patternPass(TYPED_ASSIGNMENT_PATTERN, (m, key = '') => (isTypeOnly(m.replace(/^[^=]*=\s*/, '')) ? m : `${key}${REDACTED}`)),
 ];
 
 const applyPasses = (text: string): string => PASSES.reduce((out, pass) => applySpans(out, pass(out)), text);
