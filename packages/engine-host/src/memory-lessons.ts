@@ -2,10 +2,10 @@
 // đẩy và tạo PR theo F10 R6. Không có session và worktree nào; thư mục project đang mở không bị đụng.
 import path from 'node:path';
 import {
-  assertTreePaths, existingPrOf, type GhLoginReader, type GitClient, type GitWorkspace, hasOrigin, listPathsAt, memoryBranchName, readDiff, readOrigin, readTreeFiles, withCleanCopy, WorkspaceError,
+  assertTreePaths, existingPrOf, type GhLoginReader, type GitClient, type GitWorkspace, hasOrigin, listPathsAt, memoryBranchName, originIsRepo, readDiff, readOrigin, readTreeFiles, withCleanCopy, WorkspaceError,
 } from '@aidev/adapter-git';
 import { createProcessRunner, runPrCommand } from '@aidev/adapter-process';
-import { ApiFailure, apiError, type GitIdentity, type PrConfig, repoKey, type SessionCreateBlockReason } from '@aidev/contracts';
+import { ApiFailure, apiError, type GitIdentity, type PrConfig, type SessionCreateBlockReason } from '@aidev/contracts';
 import type { KernelServices } from '@aidev/kernel';
 import { type ConfigGitPort, createRuntimeTrust, createTeamConstraints, prCommand, readPolicy } from '@aidev/service-config';
 import { MEMORY_DIR, MEMORY_STORE_LIMITS } from '@aidev/service-memory';
@@ -106,8 +106,8 @@ function byCommand(d: LessonGitDeps, { trust }: Ctx, p: Project, pr: PrConfig & 
     trusted: trust.isTrusted(r.projectId, prCommand(pr.create, prFile, env)),
     origin: () => readOrigin(git, p.path, { signal }), signal,
     async run(origin) {
-      // Lệnh có nhận biến của máy: `origin` phải còn là repo lúc thêm project.
-      if (env.length > 0 && repoKey(origin.fetch[0] ?? null) !== repoKey(p.remote)) return { fallbackReason: 'remote_changed' };
+      // Lệnh có nhận biến của máy: mọi nơi lấy về và đẩy lên của `origin` phải còn là repo lúc thêm project.
+      if (env.length > 0 && !originIsRepo(origin, p.remote)) return { fallbackReason: 'remote_changed' };
       const commonDir = path.resolve(p.path, await git.out(p.path, ['rev-parse', '--git-common-dir']));
       const { branch, title, body, sha } = r;
       return withCleanCopy(git, { commonDir, sha, parent: path.join(d.aidevHome, PR_COPY_DIR), branch, baseBranch: p.baseBranch, origin, signal }, (worktree) =>

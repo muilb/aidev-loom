@@ -1,6 +1,6 @@
 // T-10-52 (F10 R6e, AC-10-71): địa chỉ git thật sự dùng cho `origin`, và bản băm giữ cùng session.
 import { beforeEach, describe, expect, it } from 'vitest';
-import { type GitClient, originHash, readOrigin, shownAddress } from '../src/index.ts';
+import { type GitClient, originHash, originIsRepo, readOrigin, shownAddress } from '../src/index.ts';
 import { initRepo, makeKit, tmp } from './helpers.ts';
 
 const ORIGIN = 'https://git.example.test/team/app.git';
@@ -62,5 +62,26 @@ describe('địa chỉ của `origin`', () => {
     const at = { fetch: ['https://dev:matkhau@git.example.test/a.git'], push: [ORIGIN] };
     expect(originHash(BASE, at)).toMatch(/^[0-9a-f]{64}$/);
     expect(originHash(BASE, at)).not.toBe(originHash('b'.repeat(40), at));
+  });
+
+  it.each<[string, string[]]>([
+    ['pushurl', ['remote.origin.pushurl', OTHER]],
+    ['thêm một url', ['--add', 'remote.origin.url', OTHER]],
+    ['insteadOf', ['url.https://khac.example.test/.insteadOf', 'https://git.example.test/']],
+    ['pushInsteadOf', ['url.https://khac.example.test/.pushInsteadOf', 'https://git.example.test/']],
+  ])('PR bài học: đổi %s sang repo khác → `origin` không còn là repo lúc thêm project', async (_name, args) => {
+    await git.run(repo, ['remote', 'add', 'origin', ORIGIN]);
+    const same = async (remote: string | null): Promise<boolean> => originIsRepo((await readOrigin(git, repo)) ?? { fetch: [], push: [] }, remote);
+    expect([await same(ORIGIN), await same('git@git.example.test:team/app'), await same('ssh://git@git.example.test/team/app.git')]).toEqual([true, true, true]);
+    expect([await same(OTHER), await same(null)]).toEqual([false, false]);
+    await git.run(repo, ['config', ...args]);
+    expect(await same(ORIGIN)).toBe(false);
+  });
+
+  it('PR bài học: địa chỉ trên máy phải giống hệt, kể cả nơi đẩy lên', () => {
+    const local = 'C:\\kho\\app.git';
+    expect(originIsRepo({ fetch: [local], push: [local] }, local)).toBe(true);
+    expect(originIsRepo({ fetch: [local], push: ['C:\\kho\\khac.git'] }, local)).toBe(false);
+    expect(originIsRepo({ fetch: [local], push: [local] }, 'C:\\kho\\khac.git')).toBe(false);
   });
 });

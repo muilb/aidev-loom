@@ -1,6 +1,7 @@
 // Địa chỉ mà git thật sự dùng cho `origin` (F10 R6e, T-10-52): đã tính `pushurl`, `url.*.insteadOf`, `url.*.pushInsteadOf` của mọi file cấu hình.
 // Session chỉ giữ bản băm, vì địa chỉ có thể kèm thông tin đăng nhập (như ảnh chụp cấu hình git, R2b).
 import { createHash } from 'node:crypto';
+import { repoKey } from '@aidev/contracts';
 import type { GitClient, GitRunOptions } from './git.ts';
 
 export interface OriginAddress {
@@ -27,6 +28,16 @@ export function shownAddress(url: string): string | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * Mọi nơi lấy về và đẩy lên của `origin` đều là repo `remote`. So theo `repoKey`, nên https, ssh, có hay không `.git` là như nhau; địa chỉ trên máy
+ * thì phải giống hệt. `remote` null = không có gì để so.
+ */
+export function originIsRepo({ fetch, push }: OriginAddress, remote: string | null): boolean {
+  if (remote === null) return false;
+  const key = repoKey(remote);
+  return [...fetch, ...push].every((url) => (key === null ? url === remote : repoKey(url) === key));
 }
 
 export const sameOrigin = (a: OriginAddress | null, b: OriginAddress | null): boolean => JSON.stringify([a?.fetch, a?.push]) === JSON.stringify([b?.fetch, b?.push]);

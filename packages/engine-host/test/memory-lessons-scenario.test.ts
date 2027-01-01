@@ -280,6 +280,20 @@ console.log('${MR}');\n`;
     expect(s.prCreates).toEqual([]);
   });
 
+  it('lệnh nhận biến của máy, `origin` có thêm địa chỉ của repo khác → không chạy, lý do remote_changed', OPTS, async () => {
+    let log = '';
+    const s = await setup({
+      files: (root) => ((log = path.join(root, 'log.jsonl')), {
+        ...KHO, 'pr.mjs': script(log), '.aidev/project.yaml': JSON.stringify({ schema: 'aidev/project@1', pr: { host: 'gitlab', create: ['node', 'pr.mjs'], env: ['NHOM_PR_TOKEN'] } }),
+      }),
+    });
+    const khac = path.join(s.root, 'khac.git');
+    git(s.root, 'init', '-q', '--bare', khac);
+    git(s.repo, 'config', '--add', 'remote.origin.url', khac);
+    expect(await s.make(await s.see({ noteId: await s.add('một') }))).toMatchObject({ fallbackReason: 'remote_changed' });
+    expect(readLog(log)).toEqual([]);
+  });
+
   it('INV-21: lệnh ở base khác lệnh đã tin cậy → không chạy', OPTS, async () => {
     const { s, log } = await boot(false);
     expect(await s.make(await s.see({ noteId: await s.add('một') }))).toMatchObject({ prUrl: null, fallbackReason: 'untrusted_command' });
