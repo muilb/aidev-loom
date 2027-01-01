@@ -232,6 +232,12 @@ it('R23: lần sửa → xem bản workflow ở commit của session trước v�
   const port = sessionPort(dispatch, () => 1, { ids: () => [], stopStarting: () => undefined });
   // Agent được xét với đúng tham số của thẻ.
   expect(seen.find(([name]) => name === 'workflow.preview')?.[1]).toEqual({ id: 'implement', projectId: 'p', params: { approvePlan: true } });
+  // Lần sửa của thẻ cỡ S không có tham số nào; tham số trùng tên mà không phải kiểu đúng / sai thì không gửi, kể cả thẻ cỡ M.
+  const paramsOf = async (size: 'S' | 'M') => ((await workflowPort(dispatch)('p', 'implement', 'S1', size)) as { params: object }).params;
+  expect(await paramsOf('S')).toEqual({});
+  workflow.params.approvePlan.type = 'string';
+  expect(await paramsOf('M')).toEqual({});
+  seen.splice(0, seen.length, ...seen.slice(0, 1));
   const input = { workflowId: 'implement', title: 'Việc', request: 'x', params: {}, budget: { tokens: 5 }, expectedWorkflow: { source: 'project' as const, hash: 'f'.repeat(64) } };
   expect(await port.create({ projectId: 'p', ...input }, 'S1', null)).toBe('S2');
   // Sửa tiếp trong PR đang review không đi qua lệnh của màn hình (F10 R8b); máy chưa nối phần đó thì báo, không âm thầm mở PR mới.
