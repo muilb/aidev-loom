@@ -3,6 +3,7 @@
 import { type AgentStep, deepStrings, stepTakesNotes, templatePaths } from '@aidev/contracts';
 import type { StepContext } from '@aidev/kernel';
 import type { FirstMessageParts } from './prompt.ts';
+import type { Summary } from './summary.ts';
 
 type With = AgentStep['with'];
 /** `ok`, hoặc tên thứ đầu tiên làm ghi nhớ phải ở lại máy. */
@@ -66,9 +67,9 @@ export function notesAutoSend(p: PromptSeen): NotesAutoSend {
 
 /** Khoá ghi vào output của bước có trả ghi nhớ; bước khác → không có gì. */
 export function autoSendField(
-  ctx: StepContext<With>, parts: FirstMessageParts | null, summaryClean: boolean, slashCommand: boolean,
-): { notesAutoSend?: NotesAutoSend } {
+  ctx: StepContext<With>, parts: FirstMessageParts | null, summary: Summary | null, slashCommand: boolean,
+): { notesAutoSend?: NotesAutoSend; notesSawLessons?: true } {
   if (!stepTakesNotes(ctx.config)) return {};
   if (parts === null || ctx.step.loop === 'input') return { notesAutoSend: 'loop' };
-  return { notesAutoSend: notesAutoSend({ raw: ctx.step.with, promptText: ctx.promptText, config: ctx.config, parts, summaryClean, attachments: ctx.attachments !== undefined, slashCommand }) };
+  return { ...(summary?.lessons ? { notesSawLessons: true } : {}), notesAutoSend: notesAutoSend({ raw: ctx.step.with, promptText: ctx.promptText, config: ctx.config, parts, summaryClean: summary?.clean ?? true, attachments: ctx.attachments !== undefined, slashCommand }) };
 }

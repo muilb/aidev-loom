@@ -11,7 +11,8 @@ const finding = { severity: 'major', file: 'a.ts', line: 1, message: 'lỗi', st
 
 type Over = Partial<StepContext<AgentStepConfig>>;
 /** `seen`: điều đã ghi vào output của lần chạy. */
-async function seen(keys: Partial<AgentStepConfig> = {}, over: Over = {}, summary: Partial<SessionSummary> = {}): Promise<unknown> {
+const seen = async (...at: Parameters<typeof output>) => (await output(...at)).notesAutoSend;
+async function output(keys: Partial<AgentStepConfig> = {}, over: Over = {}, summary: Partial<SessionSummary> = {}): Promise<{ notesAutoSend?: unknown; notesSawLessons?: unknown }> {
   const config = { ...OK, ...keys } as AgentStepConfig;
   const step: AgentStep = { id: 'ghi', uses: 'agent', with: config };
   const calls: AgentTurnRequest[] = [];
@@ -28,7 +29,7 @@ async function seen(keys: Partial<AgentStepConfig> = {}, over: Over = {}, summar
   };
   const r = await agentStep.run(ctx);
   expect([r.status, calls.length]).toEqual(['passed', 1]);
-  return r.status === 'passed' ? (r.output as { notesAutoSend?: unknown }).notesAutoSend : null;
+  return r.status === 'passed' ? (r.output as object) : {};
 }
 
 it('AC-17-64: bước chỉ thấy đề bài thì được tự gửi; bước không trả ghi nhớ thì không ghi gì', async () => {
@@ -69,4 +70,12 @@ it('AC-17-64: tóm tắt xét theo chữ thật đã vào prompt, không theo vi
   expect(await seen({ summary }, {}, { findings: [finding] })).toBe('summary');
   expect(await seen({ summary }, {}, { changeRequests: ['x'] })).toBe('summary');
   expect(await seen({ summary }, {}, { ...said, onCard: true })).toBe('ok');
+});
+
+it('R37: prompt có tiêu đề bài học của repo thì vẫn tự gửi, và bước ghi lại điều đó', async () => {
+  const lessons = ['Token hết hạn'];
+  expect(await output({ summary: 'session' }, {}, { lessons })).toMatchObject({ notesAutoSend: 'ok', notesSawLessons: true });
+  expect((await output({ summary: 'session' })).notesSawLessons).toBeUndefined();
+  expect((await output({}, {}, { lessons })).notesSawLessons).toBeUndefined();
+  expect((await output({ summary: 'session', notes: false }, {}, { lessons })).notesSawLessons).toBeUndefined();
 });
