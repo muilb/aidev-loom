@@ -22,7 +22,7 @@ const reason = (fn: () => unknown): unknown => {
   return null;
 };
 
-it.each([['an@nhom.example', 'an'], ['An', 'An'], ['@nhom.example', 'member'], ['  ', 'member'], ['An an@nhom.example', 'An an']])('tên người chốt `%s` vào kho thành `%s`, không có địa chỉ email', (name, shown) => {
+it.each([['an@nhom.example', 'an'], ['An', 'An'], ['@nhom.example', 'member'], ['  ', 'member'], ['An an@nhom.example', 'An an'], ['an＠nhom.example', 'an']])('tên người chốt `%s` vào kho thành `%s`, không có địa chỉ email', (name, shown) => {
   const d = stationDesk(id(1), sprint([note(1)], name), true);
   expect(d.decided({ noteId: id(1) })).toEqual({ by: shown, at: 5 });
   // Chưa chốt thì tính theo máy này, ngày của lần xem trước.

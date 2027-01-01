@@ -33,6 +33,7 @@ async function setup(agent?: () => Answer) {
         const r = await s.app.engine().dispatch({ apiVersion: 1, id: 'x', kind: 'command', name: 'memory.lessons.createPr', input: { projectId: s.projectId, batchId: p.batchId, contentHash: p.contentHash } } as never) as { error?: ApiError };
         return r.error;
       },
+      edit: (noteId: string, expectedRev: number, why: string) => s.app.command('board.note.save', { projectId: s.projectId, noteId, expectedRev, content: { ...content('một'), why } }),
       decide: (input: object) => s.app.command<ApiOutput<'board.notes.decide'>>('board.notes.decide', { ...at, ...input }),
       unfinished: async () => (await s.app.query<ApiOutput<'memory.lessons.unfinished'>>('memory.lessons.unfinished', at)).items.length,
     };
@@ -42,6 +43,14 @@ async function setup(agent?: () => Answer) {
   return { station, a, b, c, sprintId, notes, choice, lesson, B: on(b), C: on(c) };
 }
 const links = (station: Station) => station.db().prepare('SELECT lesson_pr_url AS url, making_json IS NOT NULL AS making FROM notes ORDER BY rowid').all<{ url: string | null; making: number }>().map((r) => [r.url, r.making]);
+/** Máy này không đẩy được lên remote, tới khi gọi hàm trả về. */
+function blockPush(s: Seat): () => void {
+  const repo = s.app.engine().services.db.prepare('SELECT path FROM projects WHERE id = ?').get<{ path: string }>(s.projectId)?.path ?? '';
+  const url = git(repo, 'remote', 'get-url', 'origin').trim();
+  const to = (u: string) => void git(repo, 'remote', 'set-url', '--push', 'origin', u);
+  to(`${url}-khong-co`);
+  return () => to(url);
+}
 /** Trạm đã làm nhưng máy không nhận được câu trả lời, hoặc không tới được trạm: bỏ mọi lệnh ghi nhớ sau `skip` lệnh đầu. */
 const cut = (station: Station, skip: number) => {
   station.gate.pass = ({ req, res }, next) => (req.method === 'POST' && req.url === '/v1/notes/commands' && skip-- <= 0 ? (res.destroy(), Promise.resolve()) : next());
@@ -80,14 +89,53 @@ it.skipIf(NO_AGENT)('R52: máy khác đang tạo PR → chờ; quá 15 phút th�
   expect(c.app.engine().services.db.prepare('SELECT state FROM memory_batches').all()).toEqual([{ state: 'draft' }]);
 
   // Máy đang giữ không đẩy được: có mã lỗi riêng, và máy kia làm được ngay.
-  const remote = b.app.engine().services.db.prepare('SELECT path FROM projects WHERE id = ?').get<{ path: string }>(b.projectId)?.path ?? '';
-  const url = git(remote, 'remote', 'get-url', 'origin').trim();
-  git(remote, 'remote', 'set-url', '--push', 'origin', `${url}-khong-co`);
+  blockPush(b);
   expect((await B.why(p))?.reason).toBe('push_failed');
   expect([links(station)[0], await B.unfinished()]).toEqual([[null, 0], 1]);
   // Không nêu sprint thì chỉ trả các lần chọn từ ghi nhớ của máy này.
   expect((await b.app.query<ApiOutput<'memory.lessons.unfinished'>>('memory.lessons.unfinished', { projectId: b.projectId })).items).toEqual([]);
+  // Làm tiếp lần dở cũng phải giữ việc trên trạm trước.
+  const other = station.db().prepare("SELECT d.id FROM devices d JOIN members m ON m.id = d.member_id WHERE m.name <> 'Bình'").get<{ id: string }>()?.id;
+  const making = station.db().prepare('UPDATE notes SET making_json = ? WHERE id = ?');
+  making.run(JSON.stringify({ deviceId: other, until: station.now() + 900_000 }), lesson.noteId);
+  expect((await B.why(p))?.reason).toBe('pr_taken');
+  making.run(null, lesson.noteId);
   expect((await C.make(q)).prUrl).toBe(PR_URL);
+  // Máy kia đã có PR thì máy này không còn gì để làm tiếp.
+  expect(await B.unfinished()).toBe(0);
+});
+
+it.skipIf(NO_AGENT)('F15 R39: đẩy hỏng rồi người khác sửa chữ trên trạm → bấm lại không ra chữ cũ, lần dở thôi hiện; xem lại thì PR có chữ mới', OPTS, async () => {
+  const { station, b, choice, lesson, B, C } = await setup();
+  await B.decide(choice);
+  const old = await B.see(lesson);
+  const unblock = blockPush(b);
+  expect((await B.why(old))?.reason).toBe('push_failed');
+  expect(await B.unfinished()).toBe(1);
+  await C.edit(lesson.noteId, 1, 'chữ mới');
+  unblock();
+  expect((await B.why(old))?.reason).toBe('lessons_changed');
+  expect([links(station)[0], await B.unfinished()]).toEqual([[null, 0], 0]);
+  const now = await B.see(lesson);
+  expect(now.files.at(-1)?.text).toContain('chữ mới');
+  expect((await B.make(now)).prUrl).toBe(PR_URL);
+});
+
+it.skipIf(NO_AGENT)('F15 R39: người khác sửa đúng lúc máy này sắp giữ việc → không có commit nào, nhường việc và báo phải xem lại', OPTS, async () => {
+  const { station, b, choice, lesson, B, C } = await setup();
+  await B.decide(choice);
+  const p = await B.see(lesson);
+  let edited = false;
+  station.gate.pass = async ({ req }, next) => {
+    if (!edited && req.method === 'POST' && req.url === '/v1/notes/commands') {
+      edited = true;
+      await C.edit(lesson.noteId, 1, 'chữ mới');
+    }
+    return next();
+  };
+  expect((await B.why(p))?.reason).toBe('lessons_changed');
+  expect([edited, links(station)[0], await B.unfinished()]).toEqual([true, [null, 0], 0]);
+  expect(b.app.engine().services.db.prepare('SELECT state FROM memory_batches').all()).toEqual([{ state: 'draft' }]);
 });
 
 it.skipIf(NO_AGENT)('R52: có PR mà trạm chưa nhận được link → vẫn báo có PR; mở lại app thì link lên trạm, không có PR thứ hai', OPTS, async () => {

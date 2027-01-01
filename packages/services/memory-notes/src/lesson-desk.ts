@@ -35,8 +35,8 @@ export function localDesk(store: NoteStore, station: NoteStation | null, project
   };
 }
 
-/** Tên thành viên do người quản trạm đặt. Có `@` thì chỉ lấy phần trước, để không có email nào vào kho; máy nào dựng cũng ra cùng một tên. */
-const publicName = (name: string): string => name.split('@')[0]?.trim() || 'member';
+/** Tên thành viên do người quản trạm đặt. Có `@` (kể cả dấu toàn khổ) thì chỉ lấy phần trước, để không có email nào vào kho; máy nào dựng cũng ra cùng một tên. */
+const publicName = (name: string): string => name.split(/[@＠﹫]/u)[0]?.trim() || 'member';
 
 /** Ghi nhớ đã chốt phải đúng như trên trạm: cùng ghi nhớ gốc, cùng các ghi nhớ gộp vào. */
 function matches(l: MemoryLesson, all: readonly StationNote[]): boolean {
