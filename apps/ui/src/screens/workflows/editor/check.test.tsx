@@ -7,7 +7,7 @@ import { EditorView } from '@codemirror/view';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { installDomStubs, renderShellApp } from '../../../../test/shell/helpers.tsx';
+import { installDomStubs, preloadEditor, renderShellApp } from '../../../../test/shell/helpers.tsx';
 import { createFakeEngine, type FakeHandlers } from '../../../dev/fake-engine.ts';
 import { createFakeNewSession } from '../../../dialogs/new-session/fake.ts';
 import { createFakeProjects, defaultFakeProjects, FAKE_PROJECT_IDS } from '../../projects/fake.ts';
@@ -23,6 +23,7 @@ const YAML = [
   '  - id: sau', '    uses: approval', '',
 ].join('\n');
 
+beforeAll(preloadEditor, 20_000);
 beforeAll(() => {
   installDomStubs();
   Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
