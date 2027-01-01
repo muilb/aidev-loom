@@ -78,5 +78,93 @@
       "moc_missing_entry": "MOC に項目なし",
       "duplicate_title": "タイトルの重複"
     }
+  },
+  "notes": {
+    "group": {
+      "success": "成功 ({{count}})",
+      "failure": "失敗 ({{count}})"
+    },
+    "outcome": {
+      "success": "成功",
+      "failure": "失敗"
+    },
+    "none": {
+      "success": "成功の教訓がまだ選ばれていません。このまま進めます。",
+      "failure": "失敗の教訓がまだ選ばれていません。このまま進めます。"
+    },
+    "part": {
+      "what": "何が起きたか",
+      "why": "なぜか",
+      "next": "次はどうするか"
+    },
+    "state": {
+      "chosen": "教訓になりました",
+      "dropped": "破棄済み"
+    },
+    "choose": "教訓として選ぶ: {{title}}",
+    "wanted": "{{count}} 人が残したい",
+    "wantedBy": "残したい人",
+    "late": "遅れて到着",
+    "changed": "変更あり",
+    "missing": "未記入: {{parts}}",
+    "mergedCount": "{{count}} 件を統合",
+    "empty": "未記入です。すべて記入すると PR に入ります。",
+    "stopped": "セッションが途中で停止",
+    "stoppedAt": "ステップ {{step}} で停止",
+    "stopWhy": "理由: {{why}}。",
+    "stopWhyLoops": "理由: {{why}}。前のステップに {{count}} 回戻りました。",
+    "from": "出どころ",
+    "byHand": "ユーザーが追加",
+    "edit": "編集",
+    "merge": "別のメモに統合…",
+    "mergedTitle": "ここに統合したメモ",
+    "unmerge": "統合を解除",
+    "changedHint": "このメモは他の人が変更しました。確定する前に読み直してください。",
+    "reviewed": "読み直した",
+    "kind": "種類",
+    "title": "タイトル",
+    "tooLong": "現在 {{count}} 文字です。最大 {{max}} 文字です。",
+    "bytesLeft": "3 つの欄の合計で残り約 {{count}} バイトです。",
+    "bytesOver": "3 つの欄が上限を約 {{count}} バイト超えています。短くするとプレビューできます。",
+    "newer": "このメモには新しい版があります。入力中の内容は残っています。",
+    "keepMine": "確認した、自分の内容で保存",
+    "save": "保存",
+    "cancel": "キャンセル",
+    "saveFailed": "保存できませんでした ({{code}})。入力中の内容は残っています。",
+    "files": "書き込むファイル ({{count}})",
+    "notReady": "まだ PR に入れられません ({{count}})",
+    "take": "PR に入れる: {{file}}",
+    "change": {
+      "added": "新規",
+      "modified": "変更"
+    },
+    "index": "目次ページ",
+    "hidden": "隠し文字あり",
+    "id": "ファイル名",
+    "idAuto": "アプリが付けます",
+    "idBad": "半角の英小文字、数字、ハイフンだけ使えます。",
+    "summary": "要約",
+    "summaryNeeded": "1 行の要約が必要です。",
+    "type": {
+      "convention": "規約",
+      "decision": "決定事項",
+      "pitfall": "避けること",
+      "howto": "やり方",
+      "domain": "業務知識"
+    },
+    "action": {
+      "label": "書き込み方",
+      "new": "新しい項目を追加",
+      "update": "既存の項目を更新",
+      "supersede": "既存の項目を置き換え",
+      "deprecate": "既存の項目を廃止にする",
+      "entry": "既存の項目"
+    },
+    "source": {
+      "label": "情報源",
+      "hint": "このメモには情報源がありません。PR のリンクかリポジトリ内のパスを追加してください。文字として保存するだけで、リンクは開きません。",
+      "example": "https://…/pull/812 または docs/auth.md",
+      "bad": "https で始まる PR のリンクか、リポジトリ内のパスが必要です。"
+    }
   }
 }
