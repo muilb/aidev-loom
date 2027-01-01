@@ -9,8 +9,8 @@ import {
   type ProviderSessionFiles, TERMINAL_STATES,
 } from '@aidev/contracts';
 import { type KernelServices, listTurnFiles, newId, transcriptDir, type TurnFile } from '@aidev/kernel';
+import { yieldLoop } from '@aidev/service-audit';
 import { createSettingsStore } from '@aidev/service-settings';
-import { yieldLoop } from './verify.ts';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Transcript của session kết thúc quá số ngày này thì nén (R9, cố định). */

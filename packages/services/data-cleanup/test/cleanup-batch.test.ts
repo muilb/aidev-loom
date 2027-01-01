@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { AuditJobEventSchema } from '@aidev/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CLEANUP_BATCH, registerAuditHandlers } from '../src/index.ts';
+import { CLEANUP_BATCH, registerAuditHandlers } from './helpers/with-jobs.ts';
 import { providers, sessionFiles, setup } from './helpers/cleanup.ts';
 
 type Setup = ReturnType<typeof setup>;
