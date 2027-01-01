@@ -152,7 +152,7 @@ Phần này cần quyền ghi vào `aidev-thu`. Không có thì ghi "chưa thử
 
 - PR từ bản fork, PR có submodule hoặc file LFS, PR trên 1 000 file: đã có test tự động với `gh` giả, chưa có PR thật để thử.
 - Dòng "AI có thể chưa xem hết … file" khi phần thay đổi quá dài: đã có test tự động. Thử thật thì tốn nhiều token nên không làm ở đây.
-- Đăng nhận xét lên PR: thuộc phần sau (T-10-64).
+- Đăng nhận xét lên PR: có [bài riêng](thu-tay-dang-nhan-xet-pr.md), làm sau bài này.
 - Workflow có sẵn **Review một PR**: đang ẩn. Bỏ ẩn rồi thì làm lại bước 11 với workflow đó.
 
 ## Kết quả

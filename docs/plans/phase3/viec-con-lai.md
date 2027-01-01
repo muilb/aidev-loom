@@ -59,7 +59,7 @@ Code đã xong, còn phần chạy thử. Các bài thử có dùng AI sẽ tố
 | Việc | Cần gì | Ghi vào đâu |
 |---|---|---|
 | T-10-42: thử `gh` thật, vòng sửa theo góp ý trên PR | Một repo thử trên GitHub | [thu-tay-gop-y-pr.md](thu-tay-gop-y-pr.md) |
-| T-10-66: review, đăng nhận xét, đọc lại rồi giao sửa | Một repo thử trên GitHub, tài khoản Claude, và lời Owner cho đăng lên PR thật | phần bắt đầu từ PR: [thu-tay-bat-dau-tu-pr.md](thu-tay-bat-dau-tu-pr.md); phần đăng chưa có bài thử |
+| T-10-66: review, đăng nhận xét, đọc lại rồi giao sửa | Một repo thử trên GitHub, tài khoản Claude, và lời Owner cho đăng lên PR thật | phần bắt đầu từ PR: [thu-tay-bat-dau-tu-pr.md](thu-tay-bat-dau-tu-pr.md); phần đăng: [thu-tay-dang-nhan-xet-pr.md](thu-tay-dang-nhan-xet-pr.md) |
 | T-07-22: Claude sửa, Codex review trên Windows | Tài khoản Claude và Codex | thư mục này |
 | T-02-19: đo lại ngưỡng gợi ý workflow với danh sách workflow của app, sau T-02-17 | Khoá Jev, 64 câu mẫu trở lên | ADR-010 |
 | T-05-58: soạn workflow từ quy trình và kit thật | Tài khoản Claude, một kit thật | thư mục này |
