@@ -7,7 +7,7 @@ import { reread } from '../../engine/reread.ts';
 import { useReturn } from '../../shell/useScreenReturn.ts';
 
 const STATUS_KEY = ['board.status', {}] as const;
-const MISSED = new Set(['board.status', 'board.get', 'board.drafts.get']);
+const MISSED = new Set(['board.status', 'board.get', 'board.drafts.get', 'board.notes']);
 
 /**
  * Đọc lại mọi thứ dựng từ bảng; vắng `projectId` = mọi project. Có `cardId` thì bình luận và lịch sử chỉ đọc lại của thẻ đó. Nút của lệnh
@@ -65,6 +65,7 @@ function listen(engine: EngineTransport, qc: QueryClient): () => void {
   });
   const offBoard = engine.subscribe('board', (events) => {
     for (const e of events) {
+      if (e.type === 'notes') for (const name of ['board.notes', 'board.note.log']) void reread(qc, [name, { projectId: e.projectId }]);
       if (e.type === 'plan') void reread(qc, ['board.plan.get', { projectId: e.projectId }]);
       if (e.type === 'drafts') void reread(qc, ['board.drafts.get', { projectId: e.projectId, source: e.source }]);
     }

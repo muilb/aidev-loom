@@ -203,10 +203,15 @@
       "updateHint": "Nội dung cũ của mục đó sẽ được thay toàn bộ bằng bài học này.",
       "deprecateHint": "Chỉ đánh dấu bỏ mục đó. Bài học này không được ghi vào kho."
     },
+    "paths": {
+      "hint": "Không bắt buộc. Mỗi dòng một file, thư mục hay mẫu trong repo, ví dụ src/auth/**.",
+      "over": "Tối đa {{max}} đường dẫn, mỗi đường dẫn {{chars}} ký tự.",
+      "bad": "Có đường dẫn không dùng được. Chỉ nhận đường dẫn trong repo, không có .. và không nằm trong .aidev/."
+    },
     "source": {
       "label": "Nguồn",
       "hint": "Ghi nhớ này chưa có nguồn. Thêm link PR hoặc đường dẫn trong repo. App chỉ lưu chữ, không mở link.",
-      "addHint": "Không bắt buộc, nhưng cần có mới tạo PR bài học được. Link PR hoặc đường dẫn trong repo. App chỉ lưu chữ, không mở link.",
+      "addHint": "Không bắt buộc. Chưa ghi file nào ở \"Áp dụng cho\" thì cần có nguồn mới tạo PR bài học được: link PR hoặc đường dẫn trong repo. App chỉ lưu chữ, không mở link.",
       "example": "https://…/pull/812 hoặc docs/auth.md",
       "bad": "Cần link PR bắt đầu bằng https, hoặc đường dẫn trong repo."
     },
@@ -280,6 +285,8 @@
     "back": "Quay lại",
     "make": {
       "building": "Đang dựng bản xem trước…",
+      "nothing": "Không còn bài học nào để đưa vào PR.",
+      "unsaved": "Còn chữ chưa lưu ở {{count}} ghi nhớ. Bản xem trước dùng chữ đã lưu.",
       "previewFailed": "Chưa dựng được bản xem trước ({{code}}).",
       "later": "Tạo PR sau",
       "create": "Tạo PR",
@@ -300,6 +307,7 @@
       "sent": "Đã lên trạm, cả nhóm xem được.",
       "send": "Đưa lên trạm",
       "noOpenSprint": "Trạm chưa có sprint nào đang mở để nhận ghi nhớ này.",
+      "notOpen": "Ghi nhớ này vừa thành bài học hoặc vừa bị bỏ, nên không đưa lên trạm nữa.",
       "why": {
         "queued": "Đang chờ gửi lên trạm.",
         "stationOld": "Trạm cần cập nhật mới nhận được ghi nhớ. Cập nhật xong thì app tự gửi.",

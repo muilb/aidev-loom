@@ -1,12 +1,13 @@
 // Tab "Ghi nhớ tạm" của màn Memory (F15 R37, R38, R56; T-15-39): ghi nhớ của máy này theo trạng thái, "Đưa lên trạm", và "Chọn bài học" không cần
 // trạm hay sprint.
 import { MEMORY_NOTE_LIMITS, MEMORY_NOTE_STATES, type MemoryNote } from '@aidev/contracts';
-import { useEffect, useId, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
+import { useEffect, useId, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { useTranslation } from 'react-i18next';
 import { choose, draftToFill, NEW_NOTE, mergedNotes, mergeInto, mergeTargets, pickState, review, startPick, unmerge, type LessonEdits, type Pick, type PickNote } from '../../../components/notes/lesson-pick.ts';
 import { GroupAsk, GroupList } from '../../../components/notes/GroupNotes.tsx';
 import { NoteDetail } from '../../../components/notes/NoteDetail.tsx';
 import { NoteList } from '../../../components/notes/NoteList.tsx';
+import { useFocusPane, useFocusStep } from '../../../components/notes/useFocus.ts';
 import { useNoteDrafts } from '../../../components/notes/useNoteDrafts.ts';
 import { toApiError } from '../../../engine/transport.ts';
 import { useShell } from '../../../shell/context.tsx';
@@ -32,7 +33,8 @@ function States({ value, onChange }: { value: MemoryNote['state']; onChange(next
 }
 
 /** Nút riêng của màn này trong khung chi tiết. */
-function Actions({ note, commands, onDone }: { note: MemoryNote; commands: ReturnType<typeof useNoteCommands>; onDone(): void }) {
+/** `onGone`: ghi nhớ vừa được chọn hay bỏ ở nơi khác. Nó rời danh sách đang mở cùng khung này, nên câu báo nằm ở màn. */
+function Actions({ note, commands, onDone, onGone }: { note: MemoryNote; commands: ReturnType<typeof useNoteCommands>; onDone(): void; onGone(): void }) {
   const { t } = useTranslation('f15');
   const { navigate } = useShell();
   const [error, setError] = useState<string | null>(null);
@@ -45,7 +47,8 @@ function Actions({ note, commands, onDone }: { note: MemoryNote; commands: Retur
       await work();
     } catch (err) {
       const { code, reason } = toApiError(err);
-      setError(reason === 'no_open_sprint' ? t('notes.station.noOpenSprint') : t('notes.actionFailed', { code }));
+      if (reason === 'not_open') onGone();
+      else setError(reason === 'no_open_sprint' ? t('notes.station.noOpenSprint') : t('notes.actionFailed', { code }));
     } finally {
       setBusy(false);
     }
@@ -117,21 +120,6 @@ function useSeen(notes: readonly MemoryNote[] | undefined, setPick: Dispatch<Set
   }, [notes, setPick]);
 }
 
-/**
- * Đưa con trỏ vào khung chi tiết (NFR-09). Có `id` thì chờ tới lúc đúng ghi nhớ đó hiện ra: ghi nhớ vừa thêm vào danh sách muộn hơn một nhịp, đưa
- * con trỏ sớm thì nó nằm ở khung sắp mất.
- */
-function useFocusDetail(box: RefObject<HTMLDivElement | null>, shown: string | null): (id?: string) => void {
-  const want = useRef<{ id: string | undefined } | null>(null);
-  const [, again] = useState(0);
-  useEffect(() => {
-    if (!want.current || (want.current.id ?? shown) !== shown) return;
-    want.current = null;
-    box.current?.querySelector<HTMLElement>('.nt-detail')?.focus();
-  });
-  return (id) => ((want.current = { id }), again((n) => n + 1));
-}
-
 type Step = { at: 'view' } | { at: 'choose' } | { at: 'preview' } | { at: 'made'; made: Made };
 
 export function NotesTab({ projectId }: { projectId: string }) {
@@ -141,20 +129,21 @@ export function NotesTab({ projectId }: { projectId: string }) {
   const [pick, setPick] = useState<Pick | null>(null);
   const [edits, setEdits] = useState<LessonEdits>(NO_EDITS);
   const [openId, setOpenId] = useState<string | null>(null);
-  const [kept, setKept] = useState(false);
+  const [told, setTold] = useState<'kept' | 'gone' | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const q = useNotes(projectId, filter);
   const notes: readonly PickNote[] = (q.data ?? []).map((note) => ({ note }));
   const commands = useNoteCommands(projectId);
-  const focusDetail = useFocusDetail(box, openId !== null && notes.some((n) => n.note.id === openId) ? openId : null);
-  const editing = useTabDrafts(projectId, commands, setPick, (id) => (setOpenId(id), focusDetail(id)));
   const ai = useTabGroups(projectId, notes, pick, setPick, commands);
   const choosing = step.at === 'choose' && pick !== null;
   const item = notes.find((n) => n.note.id === openId);
-  const adding = openId === NEW_NOTE && filter === 'open' && !choosing ? editing.drafts[NEW_NOTE] : undefined;
   const state = pick && pickState(pick, notes, edits);
+  const focusDetail = useFocusPane(box, openId === GROUPS ? GROUPS : item ? item.note.id : null);
+  useFocusStep(step.at, box);
+  const editing = useTabDrafts(projectId, commands, setPick, (id) => (setOpenId(id), focusDetail(id)));
+  const adding = openId === NEW_NOTE && filter === 'open' && !choosing ? editing.drafts[NEW_NOTE] : undefined;
   /** Đang gõ dở thì mở lại đúng chỗ đó. */
-  const add = () => (editing.drafts[NEW_NOTE] ?? editing.onDraft(NEW_NOTE, { rev: 1, content: null }), setOpenId(NEW_NOTE), setKept(false));
+  const add = () => (editing.drafts[NEW_NOTE] ?? editing.onDraft(NEW_NOTE, { rev: 1, content: null }), setOpenId(NEW_NOTE), setTold(null));
   const close = () => (ai.api.clear(), setStep({ at: 'view' }), setPick(null), setEdits(NO_EDITS));
   useSeen(q.data, setPick);
 
@@ -163,6 +152,7 @@ export function NotesTab({ projectId }: { projectId: string }) {
     return (
       <PreviewStep
         projectId={projectId} notes={notes} pick={pick} edits={edits} onEdits={setEdits} commands={commands}
+        drafts={editing.drafts} onSaved={(note) => setPick((old) => old && review(old, note))}
         onBack={() => setStep({ at: 'choose' })}
         onEditNote={(id) => {
           const note = notes.find((n) => n.note.id === id)?.note;
@@ -170,24 +160,24 @@ export function NotesTab({ projectId }: { projectId: string }) {
           setOpenId(id);
           setStep({ at: 'choose' });
         }}
-        onLater={() => (close(), setKept(true))}
+        onLater={() => (close(), setTold('kept'))}
         onMade={(made) => { void commands.again(); setStep({ at: 'made', made }); }}
       />
     );
   }
   return (
-    <div ref={box} className="mm-step">
+    <div ref={box} className="mm-step" tabIndex={-1} role="group" aria-label={t(choosing ? 'notes.start' : 'notes.tab.notes')}>
       <div className="mm-foot-row">
-        {choosing ? <h2 className="mm-step-title">{t('notes.start')}</h2> : <States value={filter} onChange={(s) => (setFilter(s), setOpenId(null), setKept(false))} />}
-        {!choosing && filter === 'open' && <OpenButtons some={notes.length > 0} onAdd={add} onStart={() => (setPick(startPick(notes)), setStep({ at: 'choose' }), setKept(false))} />}
+        {choosing ? <h2 className="mm-step-title">{t('notes.start')}</h2> : <States value={filter} onChange={(s) => (setFilter(s), setOpenId(null), setTold(null))} />}
+        {!choosing && filter === 'open' && <OpenButtons some={notes.length > 0} onAdd={add} onStart={() => (setPick(startPick(notes)), setStep({ at: 'choose' }), setTold(null))} />}
       </div>
       {!choosing && filter === 'dropped' && <p className="mm-hint">{t('notes.dropHint', { days: MEMORY_NOTE_LIMITS.droppedDays })}</p>}
-      {kept && <p role="status">{t('notes.make.kept')}</p>}
+      {told && <p role={told === 'gone' ? 'alert' : 'status'}>{t(told === 'gone' ? 'notes.station.notOpen' : 'notes.make.kept')}</p>}
       <ListState q={q} state={filter} />
       {(notes.length > 0 || adding) && (
         <div className="nt-panes">
           <div>
-            <NoteList notes={notes} openId={openId} onOpen={setOpenId} {...(choosing ? { pick, onChoose: (id, on) => setPick(choose(pick, id, on)) } : {})} />
+            <NoteList notes={notes} openId={openId} onOpen={(id) => (setOpenId(id), setTold(null))} {...(choosing ? { pick, onChoose: (id, on) => setPick(choose(pick, id, on)) } : {})} />
             {q.hasNextPage && <button type="button" className="sh-btn" aria-disabled={q.isFetchingNextPage} onClick={() => !q.isFetchingNextPage && void q.fetchNextPage()}>{t('list.loadMore')}</button>}
             {choosing && <GroupAsk api={ai.api} notes={ai.sendable} found={ai.groups.length} gone={ai.gone} onShow={() => (setOpenId(GROUPS), focusDetail())} />}
           </div>
@@ -196,7 +186,7 @@ export function NotesTab({ projectId }: { projectId: string }) {
             <NoteDetail
               item={item}
               editing={item.note.state === 'open' ? editing : undefined}
-              actions={<Actions key={item.note.id} note={item.note} commands={commands} onDone={() => (setOpenId(null), focusDetail())} />}
+              actions={<Actions key={item.note.id} note={item.note} commands={commands} onDone={() => (setOpenId(null), focusDetail())} onGone={() => (setTold('gone'), setOpenId(null), focusDetail())} />}
               {...(choosing ? {
                 pick, merged: mergedNotes(pick, notes, item.note.id), targets: mergeTargets(pick, notes, item.note.id),
                 onUnmerge: (id: string) => setPick(unmerge(pick, id)), onReviewed: (n: MemoryNote) => setPick(review(pick, n)),

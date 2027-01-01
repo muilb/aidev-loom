@@ -54,7 +54,7 @@ function groupHandlers(group: Ask): Pick<Handlers, 'memory.lessons.group' | 'mem
   };
 }
 
-export function createFakeNotes({ notes: start = defaultFakeNotes(), pr = () => ({}), group = fakeGroups }: FakeNotesOptions = {}): { handlers: Handlers; notes(): MemoryNote[] } {
+export function createFakeNotes({ notes: start = defaultFakeNotes(), pr = () => ({}), group = fakeGroups }: FakeNotesOptions = {}): { handlers: Handlers; notes(): MemoryNote[]; put(n: MemoryNote): void } {
   const notes = new Map(start.map((n) => [n.id, n]));
   const batches = new Map<string, { input: Preview; hash: string }>();
   const need = (id: string): MemoryNote => {
@@ -85,6 +85,7 @@ export function createFakeNotes({ notes: start = defaultFakeNotes(), pr = () => 
   };
   return {
     notes: () => [...notes.values()],
+    put: (n) => void put(n),
     handlers: {
       'memory.notes': ({ projectId, state, cursor, limit }) => {
         const rows = [...notes.values()].filter((n) => n.projectId === projectId && (state === undefined || n.state === state)).sort((a, b) => b.createdAt - a.createdAt);
@@ -92,6 +93,7 @@ export function createFakeNotes({ notes: start = defaultFakeNotes(), pr = () => 
         return { items: rows.slice(from, from + limit), nextCursor: from + limit < rows.length ? String(from + limit) : null };
       },
       'memory.note.save': (i) => {
+        if (i.content.paths.some((p) => p.split('/').includes('..'))) throw new ApiFailure(apiError('validation_failed', 'đường dẫn', { fieldErrors: { paths: 'not_in_repo' } }));
         if (!('noteId' in i)) return put(fakeNote(fakeNoteId(900 + notes.size), { origin: 'user', edited: true, source: NO_SOURCE, content: i.content, lesson: i.lesson ?? null, createdAt: 1000 + notes.size }));
         const n = need(i.noteId);
         fresh(n, i.rev);
@@ -101,6 +103,7 @@ export function createFakeNotes({ notes: start = defaultFakeNotes(), pr = () => 
       'memory.note.restore': ({ noteId }) => put({ ...need(noteId), state: 'open', decidedAt: null }),
       'memory.note.toStation': ({ noteId, rev }) => {
         const n = need(noteId);
+        if (n.state !== 'open') throw new ApiFailure(apiError('conflict', 'đã chọn hay đã bỏ', { reason: 'not_open' }));
         fresh(n, rev);
         return put({ ...n, hold: 'queued' });
       },
