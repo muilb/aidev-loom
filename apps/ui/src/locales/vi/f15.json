@@ -80,6 +80,41 @@
     }
   },
   "notes": {
+    "ai": {
+      "ask": "Nhờ AI gom nhóm",
+      "send": "Gửi loại, tiêu đề và ba ô chữ của {{count}} ghi nhớ cho {{provider}} / {{model}} để tìm ghi nhớ trùng nhau. Khoá và mật khẩu nhận ra được sẽ được che. Tốn token.",
+      "noAgent": "Chưa có AI nào dùng được để gom nhóm. Xem ở Settings › Agent.",
+      "agentError": "Chưa biết sẽ gửi cho AI nào ({{code}}).",
+      "running": "AI đang gom nhóm…",
+      "stop": "Dừng",
+      "stopped": "Đã dừng. Không ghi nhớ nào thay đổi.",
+      "none": "AI không thấy ghi nhớ nào trùng nhau.",
+      "show": "Xem gợi ý",
+      "found": "Có {{count}} gợi ý.",
+      "title": "Gợi ý gom nhóm",
+      "from": "Ghi nhớ gốc",
+      "to": "Chữ gộp đề nghị",
+      "accept": "Nhận",
+      "acceptHint": "Nhận thì chữ này thay chữ của \"{{title}}\", các ghi nhớ còn lại gộp vào đó. Tách ra thì chữ cũ trở lại.",
+      "acceptFailed": "Chưa làm được ({{code}}). Thử lại.",
+      "accepted": "Đã nhận",
+      "skip": "Bỏ qua",
+      "gone": "Đã bỏ {{count}} gợi ý vì ghi nhớ trong đó vừa đổi.",
+      "error": {
+        "busy": "Project này đang có một lượt gom nhóm khác. Đợi xong rồi bấm lại.",
+        "noAgent": "Không còn AI nào dùng được. Chưa gửi gì.",
+        "agentChanged": "AI sẽ dùng vừa đổi nên chưa gửi gì. Xem lại tên AI rồi bấm lại.",
+        "closing": "App đang đóng nên đã dừng gom nhóm.",
+        "notes": "Có ghi nhớ vừa được chọn hoặc bỏ ở nơi khác. Bấm lại để gửi danh sách mới.",
+        "auth": "AI chưa đăng nhập. Xem ở Settings › Agent.",
+        "quota": "Tài khoản AI đã hết hạn mức.",
+        "rateLimited": "AI đang giới hạn tốc độ. Thử lại sau ít phút.",
+        "model": "Không dùng được model này. Chọn model khác ở Settings › Agent.",
+        "timeout": "AI trả lời quá lâu nên đã dừng.",
+        "badAnswer": "AI trả lời sai khuôn nên app đã bỏ. Bấm lại để thử.",
+        "other": "Không gom nhóm được ({{code}}). Bấm lại để thử."
+      }
+    },
     "add": "Thêm ghi nhớ",
     "group": {
       "success": "Thành công ({{count}})",

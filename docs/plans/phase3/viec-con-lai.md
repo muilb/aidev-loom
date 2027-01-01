@@ -35,6 +35,7 @@ Mỗi task một PR. T-15-31 (#1251) và T-15-34 (#1258) đã vào `int`. Thứ 
 | 5 | T-17-101 | "Ghi nhớ (n)" trong sprint | T-15-38, T-17-100 | Cloud 3 |
 | 6 | T-15-40 | "Nhờ AI gom nhóm" và ba gợi ý của Jev | T-15-39 | Cloud 2 |
 | 6 | T-15-43 | Thêm ghi nhớ bằng tay khi không có trạm | T-15-39 | Cloud 3 |
+| 6 | T-15-44 | Nút "Nhờ AI gom nhóm" ở màn chọn bài học | T-15-40, T-15-43 | Cloud 3 |
 | 6 | T-15-41 | Bật sẵn bước ghi nhớ trong workflow của app, E2E | T-15-39 | Cloud 1 |
 | 6 | T-17-102 | Đóng sprint ba phần, E2E hai app một trạm | T-15-37, T-17-101 | Cloud 3 |
 

@@ -4,8 +4,9 @@ import { ApiFailure, apiError, type ApiOutput, type ApiParsedInput, type MemoryN
 import { hiddenCount } from '../../../components/hidden-chars.ts';
 import { FAKE_PROJECT_IDS } from '../../projects/fake.ts';
 
-type Names = 'memory.notes' | 'memory.note.save' | 'memory.note.drop' | 'memory.note.restore' | 'memory.note.toStation' | 'memory.lessons.preview' | 'memory.lessons.createPr';
-type Handlers = { [K in Names]: (i: ApiParsedInput<K>) => ApiOutput<K> };
+type Names = 'memory.notes' | 'memory.note.save' | 'memory.note.drop' | 'memory.note.restore' | 'memory.note.toStation' | 'memory.lessons.preview' | 'memory.lessons.createPr' | 'memory.lessons.group' | 'memory.lessons.groupStop';
+type Handlers = { [K in Exclude<Names, 'memory.lessons.group'>]: (i: ApiParsedInput<K>) => ApiOutput<K> } & { 'memory.lessons.group': (i: Group) => Promise<ApiOutput<'memory.lessons.group'>> };
+type Group = ApiParsedInput<'memory.lessons.group'>;
 type Preview = ApiParsedInput<'memory.lessons.preview'>;
 
 const NO_SOURCE: MemoryNote['source'] = { sessionId: null, stepId: null, cardId: null, commit: null, prUrl: null };
@@ -25,12 +26,35 @@ export function fakeNote(id: string, { content, ...o }: Partial<Omit<MemoryNote,
 export interface FakeNotesOptions {
   notes?: MemoryNote[];
   /** Kết quả của `createPr`; ném lỗi để thử đẩy hỏng. */
+  /** Câu trả lời của AI; ném lỗi để thử từng mã. */
+  group?: (i: Group) => ApiOutput<'memory.lessons.group'>['groups'] | Promise<ApiOutput<'memory.lessons.group'>['groups']>;
   pr?: (batchId: string) => Partial<ApiOutput<'memory.lessons.createPr'>>;
 }
 
 const hex = (text: string, size: number) => [...text].reduce((h, c) => (Math.imul(h, 31) + (c.codePointAt(0) ?? 0)) >>> 0, 7).toString(16).padStart(8, '0').repeat(8).slice(0, size);
 
-export function createFakeNotes({ notes: start = defaultFakeNotes(), pr = () => ({}) }: FakeNotesOptions = {}): { handlers: Handlers; notes(): MemoryNote[] } {
+type Ask = NonNullable<FakeNotesOptions['group']>;
+function groupHandlers(group: Ask): Pick<Handlers, 'memory.lessons.group' | 'memory.lessons.groupStop'> {
+  let stop: (() => void) | null = null;
+  return {
+    'memory.lessons.group': async (i) => {
+      if (stop) throw new ApiFailure(apiError('conflict', 'bận', { reason: 'busy' }));
+      const stopped = new Promise<never>((_, no) => (stop = () => no(new ApiFailure(apiError('conflict', 'dừng', { reason: 'stopped' })))));
+      try {
+        return { groups: await Promise.race([group(i), stopped]), agent: i.agent };
+      } finally {
+        stop = null;
+      }
+    },
+    'memory.lessons.groupStop': () => {
+      const stopped = stop !== null;
+      stop?.();
+      return { stopped };
+    },
+  };
+}
+
+export function createFakeNotes({ notes: start = defaultFakeNotes(), pr = () => ({}), group = fakeGroups }: FakeNotesOptions = {}): { handlers: Handlers; notes(): MemoryNote[] } {
   const notes = new Map(start.map((n) => [n.id, n]));
   const batches = new Map<string, { input: Preview; hash: string }>();
   const need = (id: string): MemoryNote => {
@@ -95,9 +119,17 @@ export function createFakeNotes({ notes: start = defaultFakeNotes(), pr = () => 
         for (const l of batch.input.lessons) for (const id of [l.noteId, ...(l.merged ?? [])]) put({ ...need(id), state: 'chosen', decidedAt: 2 });
         return { branch: 'aidev/an/memory-1', commitSha: 'c'.repeat(40), prUrl: 'https://git.example.com/web-shop/pull/815', ...out };
       },
+      ...groupHandlers(group),
     },
   };
 }
+
+/** Gom hai ghi nhớ mẫu về token; danh sách không có đủ cả hai thì không có nhóm nào. */
+const fakeGroups = ({ noteIds }: Group): ApiOutput<'memory.lessons.group'>['groups'] => {
+  const both = [fakeNoteId(4), fakeNoteId(5)];
+  if (!both.every((id) => noteIds.includes(id))) return [];
+  return [{ noteIds: both, content: { outcome: 'failure', title: 'Token hết hạn hoặc bị dùng hai lần', what: 'Hai tab cùng refresh thì một tab bị đăng xuất; form mất chữ khi token hết hạn.', why: 'Mỗi tab gọi thẳng endpoint và form không giữ bản nháp.', next: 'Luôn gọi qua TokenService, và giữ bản nháp trước khi gọi.', paths: ['src/auth/token.ts'], tags: ['auth'] } }];
+};
 
 /** Ghi nhớ mẫu của `web-shop`: đủ hai nhóm, một cái thiếu "Vì sao", một cái gõ tay chưa có nguồn, một cái engine tự ghi. */
 export function defaultFakeNotes(): MemoryNote[] {

@@ -1,6 +1,7 @@
 // Lệnh và query của ghi nhớ tạm và bài học (F15 §6, R34–R41, ADR-043). Chỉ khai báo: engine nhận lệnh ở T-15-36, T-15-37, T-15-40, T-17-100;
 // trước đó router trả `unsupported`. Ghi nhớ trên trạm đi qua `board.*`; `sprintId` ở đây nghĩa là lấy ghi nhớ của sprint đó trên trạm.
 import { z } from 'zod';
+import { AgentRefSchema } from '../agent.ts';
 import { PrUrlSchema } from '../board/card.ts';
 import { CursorSchema, IdSchema, limitSchema, pageSchema } from '../common.ts';
 import { MEMORY_NOTE_LIMITS, MEMORY_NOTE_STATES, MemoryLessonEditSchema, MemoryNoteContentSchema, MemoryNoteSchema } from '../memory-notes.ts';
@@ -85,6 +86,8 @@ export const MemoryLessonsPrOutputSchema = z.strictObject({
 /** "Nhờ AI gom nhóm" (R38, R41): mỗi nhóm là các ghi nhớ trùng nhau và chữ gộp gợi ý. Không đổi ghi nhớ nào. */
 export const MemoryLessonsGroupOutputSchema = z.strictObject({
   groups: z.array(z.strictObject({ noteIds: noteIds(2, MEMORY_NOTE_LIMITS.merged + 1), content: MemoryNoteContentSchema })).max(MEMORY_NOTE_LIMITS.lessons),
+  /** AI đã trả lời. */
+  agent: AgentRefSchema.pick({ provider: true, model: true }),
 });
 
 export const memoryNoteQueries = {
@@ -100,5 +103,7 @@ export const memoryNoteCommands = {
   'memory.lessons.preview': endpoint(LessonsPreviewInputSchema, MemoryLessonsPreviewOutputSchema),
   /** Dựng lại mọi file rồi so với `contentHash`; lệch → `conflict`, mời xem lại (R39). */
   'memory.lessons.createPr': endpoint(z.strictObject({ projectId: IdSchema, batchId: IdSchema, contentHash: hex64 }), MemoryLessonsPrOutputSchema),
-  'memory.lessons.group': endpoint(z.strictObject({ projectId: IdSchema, sprintId: IdSchema.optional(), noteIds: noteIds(2, MEMORY_NOTE_LIMITS.lessons) }), MemoryLessonsGroupOutputSchema),
+  'memory.lessons.group': endpoint(z.strictObject({ projectId: IdSchema, sprintId: IdSchema.optional(), noteIds: noteIds(2, MEMORY_NOTE_LIMITS.lessons), agent: AgentRefSchema.pick({ provider: true, model: true }) }), MemoryLessonsGroupOutputSchema),
+  /** Dừng lượt gom nhóm của project; `stopped` false = không có lượt nào đang chạy. */
+  'memory.lessons.groupStop': endpoint(z.strictObject({ projectId: IdSchema }), z.strictObject({ stopped: z.boolean() })),
 } as const;

@@ -4,6 +4,7 @@ import { MEMORY_NOTE_LIMITS, MEMORY_NOTE_STATES, type MemoryNote } from '@aidev/
 import { useEffect, useId, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { useTranslation } from 'react-i18next';
 import { choose, draftToFill, NEW_NOTE, mergedNotes, mergeInto, mergeTargets, pickState, review, startPick, unmerge, type LessonEdits, type Pick, type PickNote } from '../../../components/notes/lesson-pick.ts';
+import { GroupAsk, GroupList } from '../../../components/notes/GroupNotes.tsx';
 import { NoteDetail } from '../../../components/notes/NoteDetail.tsx';
 import { NoteList } from '../../../components/notes/NoteList.tsx';
 import { useNoteDrafts } from '../../../components/notes/useNoteDrafts.ts';
@@ -14,8 +15,11 @@ import { PreviewStep } from './PreviewStep.tsx';
 import { NewNote } from './NewNote.tsx';
 import { StationLine } from './Station.tsx';
 import { useNoteCommands, useNotes } from './useNotes.ts';
+import { useTabGroups } from './useTabGroups.ts';
 
 const NO_EDITS: LessonEdits = new Map();
+/** Khung bên phải đang hiện các gợi ý gom nhóm thay vì một ghi nhớ. */
+const GROUPS = 'groups';
 
 function States({ value, onChange }: { value: MemoryNote['state']; onChange(next: MemoryNote['state']): void }) {
   const { t } = useTranslation('f15');
@@ -103,6 +107,16 @@ function useTabDrafts(projectId: string, commands: ReturnType<typeof useNoteComm
   });
 }
 
+/** Ghi nhớ tải thêm hay vừa có sau lúc mở màn: lấy bản đầu tiên thấy được làm mốc. */
+function useSeen(notes: readonly MemoryNote[] | undefined, setPick: Dispatch<SetStateAction<Pick | null>>) {
+  useEffect(() => {
+    setPick((old) => {
+      const fresh = old ? (notes ?? []).filter((n) => !old.seen.has(n.id)) : [];
+      return old && fresh.length > 0 ? { ...old, seen: new Map([...old.seen, ...fresh.map((n) => [n.id, n.rev] as const)]) } : old;
+    });
+  }, [notes, setPick]);
+}
+
 type Step = { at: 'view' } | { at: 'choose' } | { at: 'preview' } | { at: 'made'; made: Made };
 
 export function NotesTab({ projectId }: { projectId: string }) {
@@ -119,20 +133,15 @@ export function NotesTab({ projectId }: { projectId: string }) {
   const commands = useNoteCommands(projectId);
   const focusDetail = () => requestAnimationFrame(() => box.current?.querySelector<HTMLElement>('.nt-detail')?.focus());
   const editing = useTabDrafts(projectId, commands, setPick, (id) => (setOpenId(id), focusDetail()));
+  const ai = useTabGroups(projectId, notes, pick, setPick, commands);
   const choosing = step.at === 'choose' && pick !== null;
   const item = notes.find((n) => n.note.id === openId);
   const adding = openId === NEW_NOTE && filter === 'open' && !choosing ? editing.drafts[NEW_NOTE] : undefined;
   const state = pick && pickState(pick, notes, edits);
   /** Đang gõ dở thì mở lại đúng chỗ đó. */
   const add = () => (editing.drafts[NEW_NOTE] ?? editing.onDraft(NEW_NOTE, { rev: 1, content: null }), setOpenId(NEW_NOTE), setKept(false));
-  const close = () => (setStep({ at: 'view' }), setPick(null), setEdits(NO_EDITS));
-  // Ghi nhớ tải thêm hay vừa có sau lúc mở màn: lấy bản đầu tiên thấy được làm mốc.
-  useEffect(() => {
-    setPick((old) => {
-      const fresh = old ? (q.data ?? []).filter((n) => !old.seen.has(n.id)) : [];
-      return old && fresh.length > 0 ? { ...old, seen: new Map([...old.seen, ...fresh.map((n) => [n.id, n.rev] as const)]) } : old;
-    });
-  }, [q.data]);
+  const close = () => (ai.api.clear(), setStep({ at: 'view' }), setPick(null), setEdits(NO_EDITS));
+  useSeen(q.data, setPick);
 
   if (step.at === 'made') return <MadeStep projectId={projectId} made={step.made} onMade={(made) => setStep({ at: 'made', made })} onDone={close} />;
   if (step.at === 'preview' && pick) {
@@ -165,8 +174,10 @@ export function NotesTab({ projectId }: { projectId: string }) {
           <div>
             <NoteList notes={notes} openId={openId} onOpen={setOpenId} {...(choosing ? { pick, onChoose: (id, on) => setPick(choose(pick, id, on)) } : {})} />
             {q.hasNextPage && <button type="button" className="sh-btn" aria-disabled={q.isFetchingNextPage} onClick={() => !q.isFetchingNextPage && void q.fetchNextPage()}>{t('list.loadMore')}</button>}
+            {choosing && <GroupAsk api={ai.api} notes={ai.sendable} found={ai.groups.length} gone={ai.gone} onShow={() => (setOpenId(GROUPS), focusDetail())} />}
           </div>
-          {adding ? <NewNote projectId={projectId} draft={adding} editing={editing} /> : item ? (
+          {choosing && openId === GROUPS && ai.groups.length > 0 ? <GroupList {...ai} notes={notes} onAccept={ai.accept} onUndo={(g) => ai.undo(g).then(() => void focusDetail())} onSkip={(g) => (ai.skip(g), focusDetail())} />
+            : adding ? <NewNote projectId={projectId} draft={adding} editing={editing} /> : item ? (
             <NoteDetail
               item={item}
               editing={item.note.state === 'open' ? editing : undefined}

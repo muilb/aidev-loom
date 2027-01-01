@@ -49,6 +49,7 @@ Khối memory trong message đầu của bước agent (F06 R1): chỗ đặt kh
 | T-15-40 | "Nhờ AI gom nhóm", chỉ chạy khi bấm; ba gợi ý của Jev ở màn chọn; dòng mâu thuẫn trong thân bài học | R38, R41, F14; AC-15-14, AC-15-36, AC-14-18 | T-15-39 | Cloud 2 | cloud | 2 | todo |
 | T-15-41 | Bước ghi nhớ bật sẵn trong `implement` và `implement-review`, tham số `ghiNho`; bỏ `memory` ở thẻ duyệt; token của bước vào báo cáo usage; E2E từ session tới PR bài học | R34, R47, F09 R14; AC-15-37, AC-09-13 | T-15-39 | Cloud 1 | cloud | 2 | todo |
 | T-15-43 | Thêm ghi nhớ bằng tay ở tab "Ghi nhớ tạm" khi không có trạm: dùng lại ô sửa và phần thêm nguồn của T-15-38 | R35, R56; AC-15-42 | T-15-39 | Cloud 3 | cloud | 1 | todo |
+| T-15-44 | Nút "Nhờ AI gom nhóm" ở màn chọn bài học: nói trước gửi gì và cho AI nào, nút Dừng, gợi ý hiện cạnh bản gốc, nhận từng nhóm và tách ra được, mỗi lỗi một câu. Viết thành component dùng chung để màn Đóng sprint (T-17-102) dùng lại | R38, R41; AC-15-37 (phần màn hình) | T-15-40, T-15-43 | Cloud 3 | cloud | 1 | todo |
 
 Mọi AC Phase 2 của F15 (AC-15-01…12, 14, 15, 19, 20, 22, 25–31, 35) có trong ít nhất một task ở bảng trên; INV-20 (nửa
 đọc) có task với test tên chứa ID (T-15-18).
