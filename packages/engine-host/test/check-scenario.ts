@@ -111,10 +111,11 @@ function turnEvents(input: AgentRunInput, { text, until, tools = [], structured,
   return [...(until ? [{ kind: 'until' as const, ready: until }] : []), ...events.map((event): FakeStep => ({ kind: 'event', event }))];
 }
 
-/** Git thật, riêng câu hỏi địa chỉ của `origin` trả `url`. */
+/** Git thật, riêng câu hỏi địa chỉ của `origin` (`remote get-url`, `config --get remote.origin.url`) trả `url`. */
+const asksOrigin = (args: readonly string[]): boolean => args.includes('get-url') || (args.includes('--get') && args.includes('remote.origin.url'));
 const withOrigin = (git: GitClient, url: string | undefined): GitClient => url === undefined ? git : {
-  run: async (cwd, args, opts) => ({ ...(await git.run(cwd, args, opts)), ...(args.includes('get-url') ? { stdout: `${url}\n` } : {}) }),
-  out: (cwd, args, opts) => (args.includes('get-url') ? Promise.resolve(url) : git.out(cwd, args, opts)),
+  run: async (cwd, args, opts) => ({ ...(await git.run(cwd, args, opts)), ...(asksOrigin(args) ? { stdout: `${url}\n` } : {}) }),
+  out: (cwd, args, opts) => (asksOrigin(args) ? Promise.resolve(url) : git.out(cwd, args, opts)),
 };
 
 function buildRepo(root: string, files: Files, remote: boolean): { repo: string; bare: string } {

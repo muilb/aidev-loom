@@ -53,7 +53,7 @@ export function createPrDelivery(d: PrDeliveryDeps) {
   const pushInto = async (at: PinnedWorktree, continues: PrContinues, target: Target): Promise<Delivered> => {
     const { user, checkedSha } = target;
     const { prUrl: url, branch } = continues;
-    await d.git.pushContinued({ ...at, continues, user, checkedSha, lfs: ws.lfs, signal: d.signal });
+    await d.git.pushContinued({ ...at, sessionId: row.id, continues, user, checkedSha, lfs: ws.lfs, signal: d.signal });
     const block = blockFor(target);
     const bodyUpdated = await updateBlock(at, url, block);
     return {
@@ -66,7 +66,7 @@ export function createPrDelivery(d: PrDeliveryDeps) {
     const { user, checkedSha } = target;
     const { branch, baseBranch } = ws;
     const block = blockFor(target);
-    const pushed = await d.git.push({ ...at, branch, user, checkedSha, lfs: ws.lfs, signal: d.signal });
+    const pushed = await d.git.push({ ...at, sessionId: row.id, branch, user, checkedSha, lfs: ws.lfs, signal: d.signal });
     const content = { title: redactSecrets(row.title), body: block.text };
     const { file: prFile, ...declared } = (d.snap.slots.pr ?? {}) as { file?: string };
     const pr = d.snap.slots.pr === undefined ? undefined : PrConfigSchema.parse(declared);

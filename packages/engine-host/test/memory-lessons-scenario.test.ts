@@ -280,7 +280,7 @@ console.log('${MR}');\n`;
     expect(s.prCreates).toEqual([]);
   });
 
-  it('lệnh nhận biến của máy, `origin` có thêm địa chỉ của repo khác → không chạy, lý do remote_changed', OPTS, async () => {
+  it('`origin` có thêm địa chỉ của repo khác → không đẩy gì lên repo nào, không chạy lệnh, báo cách sửa', OPTS, async () => {
     let log = '';
     const s = await setup({
       files: (root) => ((log = path.join(root, 'log.jsonl')), {
@@ -290,7 +290,9 @@ console.log('${MR}');\n`;
     const khac = path.join(s.root, 'khac.git');
     git(s.root, 'init', '-q', '--bare', khac);
     git(s.repo, 'config', '--add', 'remote.origin.url', khac);
-    expect(await s.make(await s.see({ noteId: await s.add('một') }))).toMatchObject({ fallbackReason: 'remote_changed' });
+    const r = await s.sendPr(await s.see({ noteId: await s.add('một') }));
+    expect(r.error).toMatchObject({ reason: 'push_failed', message: expect.stringMatching(/origin.*khác địa chỉ app đã ghi nhận.*trả origin về địa chỉ cũ/) as string });
+    expect([git(khac, 'for-each-ref'), git(s.root, 'ls-remote', path.join(s.root, 'remote.git'), 'refs/heads/aidev/*')]).toEqual(['', '']);
     expect(readLog(log)).toEqual([]);
   });
 

@@ -32,12 +32,13 @@ export function shownAddress(url: string): string | null {
 
 /**
  * Mọi nơi lấy về và đẩy lên của `origin` đều là repo `remote`. So theo `repoKey`, nên https, ssh, có hay không `.git` là như nhau; địa chỉ trên máy
- * thì phải giống hệt. `remote` null = không có gì để so.
+ * thì phải giống hệt, trừ dấu `/` ở cuối. `remote` null = không có gì để so.
  */
-export function originIsRepo({ fetch, push }: OriginAddress, remote: string | null): boolean {
+export function originIsRepo({ fetch, push }: { fetch: readonly string[]; push: readonly string[] }, remote: string | null): boolean {
   if (remote === null) return false;
   const key = repoKey(remote);
-  return [...fetch, ...push].every((url) => (key === null ? url === remote : repoKey(url) === key));
+  const local = (url: string): string => url.replace(/[\\/]+$/, '');
+  return [...fetch, ...push].every((url) => (key === null ? local(url) === local(remote) : repoKey(url) === key));
 }
 
 export const sameOrigin = (a: OriginAddress | null, b: OriginAddress | null): boolean => JSON.stringify([a?.fetch, a?.push]) === JSON.stringify([b?.fetch, b?.push]);

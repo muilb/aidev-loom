@@ -14,6 +14,7 @@ import { createProjectStore } from '@aidev/service-project';
 import { createSettingsStore } from '@aidev/service-settings';
 import { evaluatePolicy } from '@aidev/steps';
 import { gitMemoryTree } from './memory-tree.ts';
+import { lessonOriginExpect } from './origin-expect.ts';
 import { PR_COPY_DIR } from './pr-clean-copy.ts';
 import { runDeclared, webOf } from './pr-command.ts';
 import type { EngineGit } from './runtime.ts';
@@ -176,7 +177,7 @@ export function lessonGit(services: KernelServices, d: LessonGitDeps): LessonGit
     async push({ projectId, branch, sha }) {
       const p = project(projectId);
       if (!(await hasOrigin(git, p.path))) return false;
-      await workspace.pushCommit({ repo: p.path, remote: 'origin', branch, user: branch.split('/')[1] ?? '', checkedSha: sha, signal });
+      await workspace.pushCommit({ repo: p.path, remote: 'origin', branch, user: branch.split('/')[1] ?? '', checkedSha: sha, expectOrigin: lessonOriginExpect(p.remote), signal });
       return true;
     },
     openPr: (r) => openPr(d, ctx, r),
