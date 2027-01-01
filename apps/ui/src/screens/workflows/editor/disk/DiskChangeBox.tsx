@@ -52,8 +52,17 @@ export function DiskChangeBox({ state, save, onResolved }: DiskChangeBoxProps) {
         open={comparing}
         versions={versions}
         onClose={() => setComparing(false)}
-        onLoad={choose(load)}
-        onKeep={choose(keep)}
+        words="disk"
+        actions={() => (
+          <>
+            <button type="button" className="sh-btn" onClick={choose(load)}>
+              {t('disk.load')}
+            </button>
+            <button type="button" className="sh-btn" onClick={choose(keep)}>
+              {t('disk.keep')}
+            </button>
+          </>
+        )}
         onReturnFocus={() => (compare.current ? compare.current.focus() : onResolved())}
       />
     </>

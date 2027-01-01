@@ -1,7 +1,7 @@
 // Đính kèm của yêu cầu trong hộp thoại Session mới (F18 R3, R5, R10, R11, R20). Phần nhận file và các ô: `components/attachments`.
-import { ATTACHMENT_FROM_PR, type AttachmentRef, type ProviderStatus, type WorkflowPreview } from '@aidev/contracts';
+import { ATTACHMENT_FROM_PR, type ProviderStatus, type WorkflowPreview } from '@aidev/contracts';
 import { useEffect } from 'react';
-import { attachmentReceivers, copiedItem, imagesEstimate, readyOnes, useAttachments, useFileInput, withoutImages, type AttachmentItem } from '../../components/attachments/index.ts';
+import { attachmentReceivers, copiedItem, imagesEstimate, readyOnes, useAttachments, useFileInput, withoutImages, type AttachmentItem, type Prefilled } from '../../components/attachments/index.ts';
 import { useProviders } from '../../screens/settings/hooks.ts';
 import type { Draft } from './draft.ts';
 import type { AttachmentBlock } from './model.ts';
@@ -10,8 +10,8 @@ const NO_PROVIDERS: readonly ProviderStatus[] = [];
 
 export interface RequestAttachmentsInput {
   draft: Draft;
-  /** Đính kèm của session chạy lại: chép sẵn vào ô nhập (R20). */
-  copied: readonly AttachmentRef[];
+  /** Có sẵn trong ô nhập: đính kèm của session chạy lại (R20), hay file app soạn. */
+  copied: readonly Prefilled[];
   /** Workflow có nhận yêu cầu (R5). Không nhận thì các ô được giữ lại nhưng không hiện, không gửi. */
   accepts: boolean;
   isChat: boolean;
