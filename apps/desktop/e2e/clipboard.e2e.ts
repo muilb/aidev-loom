@@ -32,7 +32,8 @@ async function canCopyOnly(app: ElectronApplication, p: Page, text: string): Pro
   await focus(app, p);
   await app.evaluate(({ clipboard }) => clipboard.clear());
   expect(await write(p, text)).toBe('ok');
-  expect(await clipboardText(app)).toBe(text);
+  // T-16-77: trên Windows, lần đọc đầu có lúc chưa ra chữ Unicode và Electron trả bản ANSI hỏng dấu. Đọc lại tới khi đúng từng ký tự.
+  await expect.poll(() => clipboardText(app)).toBe(text);
   // Chiều ngược lại: trang không đọc được clipboard, dù chính nó vừa ghi.
   expect(await read(p)).toMatch(/^NotAllowedError: .*permission denied/i);
 }
