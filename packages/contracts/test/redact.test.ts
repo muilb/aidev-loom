@@ -84,7 +84,7 @@ describe('redactSecrets — khoá dính chữ (INV-12)', () => {
 
   it.each([
     'function open(token: string) {', 'function open(token: string): void {', 'const f = (password: string|null) => 1;', '{ token: string; apiKey: string[] }', 'type A = { secret: unknown }',
-    'claimToken: number,', 'Promise<{ token: string }>', '(token:string)=>{', 'password: undefined', 'token: null }', 'secret: true', 'wait.token : null;',
+    'claimToken: number,', 'Promise<{ token: string }>', '(token:string)=>{', 'password: undefined', 'token: null }', 'secret: true', 'wait.token : null;', 'tài liệu: `token: string`, `(apiKey: string)`.',
   ])('khai báo kiểu không phải bí mật, giữ nguyên cả dấu ngoặc: %s', (text) => {
     expect(redactSecrets(text)).toBe(text);
   });
@@ -101,7 +101,7 @@ describe('redactSecrets — khoá dính chữ (INV-12)', () => {
 
   it.each([
     ['const password: string = "hunter22";', 'const password: string = "[REDACTED]";'], ["token: string|null = 'abcd1234'", "token: string|null = '[REDACTED]'"],
-    ['(password:string="hunter22", n = 1) =>', '(password:string="[REDACTED]", n = 1) =>'], ['apiKey: string | undefined =\n  `abcd1234`;', 'apiKey: string | undefined =\n  `[REDACTED];'],
+    ['(password:string="hunter22", n = 1) =>', '(password:string="[REDACTED]", n = 1) =>'], ['apiKey: string | undefined =\n  `abcd1234`;', 'apiKey: string | undefined =\n  `[REDACTED]`;'],
     ['password: (string | null) = "hunter22"', 'password: [REDACTED] | null) = "[REDACTED]"'], ['token: Secret<string> = "abcd1234"', 'token: [REDACTED] = "[REDACTED]"'],
     ['password: str = "hunter22"', 'password: str = "[REDACTED]"'], ["API_TOKEN: &'static str = \"abcd1234\"", "API_TOKEN: &'static str = \"[REDACTED]\""], ['password: string = hunter22', 'password: string = [REDACTED]'],
     ['password: string = "null"', 'password: string = "[REDACTED]"'],
@@ -110,6 +110,54 @@ describe('redactSecrets — khoá dính chữ (INV-12)', () => {
     expect(redactSecrets(expected)).toBe(expected);
     for (let n = 0; n <= input.length; n++) expect(expected.startsWith(redactStablePrefix(input.slice(0, n)))).toBe(true);
   });
+
+  const QUOTED = [
+    ["'password' => 'hunter22'", "'password' => '[REDACTED]'"], ['password := "hunter22"', 'password := "[REDACTED]"'], ['var password string = "hunter22"', 'var password string = "[REDACTED]"'],
+    ['if password == "hunter22" {', 'if password == "[REDACTED]" {'], ['secret !== `hunter22`', 'secret !== `[REDACTED]`'], ['token ||= ("hunter22")', 'token ||= ("[REDACTED]")'],
+    ['"password": "ab,cd;ef\'gh"', '"password": "[REDACTED]"'], ['token:Secret="hunter22"', 'token:[REDACTED]"[REDACTED]"'], ['password: Map(x) = "hunter22"', 'password: [REDACTED] = "[REDACTED]"'],
+    ['token = ["hunter22", "xy", \'ab]cd1234\'];', 'token = ["[REDACTED]", "xy", \'[REDACTED]\'];'], ['token: string[] = [\n  "hunter22",\n  "x y",\n  "abcd1234",\n], a = ["public99"]', 'token: string[] = [\n  "[REDACTED]",\n  "x y",\n  "[REDACTED]",\n], a = ["public99"]'],
+    ['token:abcd1234=`hunter22', 'token:[REDACTED]'], ['password=hunter22[REDACTED]', 'password=[REDACTED]'],
+  ] as const;
+
+  it.each(QUOTED)('INV-12: chuỗi có nháy sau mọi dấu nối, cả trong danh sách → lọc: %s', (input, expected) => {
+    expect(redactSecrets(input)).toBe(expected);
+    expect(redactSecrets(expected)).toBe(expected);
+    for (let n = 0; n <= input.length; n++) expect(expected.startsWith(redactStablePrefix(input.slice(0, n)))).toBe(true);
+  });
+
+  it.each([
+    ['if (token === "password: hunter22") return', 'if (token === "[REDACTED] [REDACTED]") return'], ['secret: "password: hunter22"', 'secret: "[REDACTED] [REDACTED]"'],
+    ['token: ["apiKey = abcd1234"]', 'token: ["[REDACTED] = [REDACTED]"]'], ['{"token":[{"id":7,"password":13572468,"user":"mui"}]}', '{"token":[{"id":7,"password":[REDACTED],"user":"mui"}]}'],
+    ["secret => 'password' => 'hunter22'", "secret => '[REDACTED]' => '[REDACTED]'"], ["password = 'it\\'s12345'", "password = '[REDACTED]'"], ['password:Secret="mypassword"', 'password:[REDACTED]"[REDACTED]"'],
+  ])('INV-12: cách gán nằm trong giá trị của cách gán khác → cả hai cùng lọc: %s', (input, expected) => {
+    expect(redactSecrets(input)).toBe(expected);
+    expect(redactSecrets(expected)).toBe(expected);
+  });
+
+  it('JSON, kể cả JSON nằm trong JSON, lọc xong vẫn đọc lại được và chỉ đổi giá trị', () => {
+    const R = REDACTED;
+    const cases = [
+      [{ password: 'C:\\khoa\\', user: 'mui' }, { password: R, user: 'mui' }], [{ secret: 'a"bc\\"12', id: 7 }, { secret: R, id: 7 }], [{ token: ['abcd1\\', 'x', '"efgh2'], user: 'mui' }, { token: [R, 'x', R], user: 'mui' }],
+      [{ text: 'const password: Secret = "abcd1\\\\";\nrun("x")' }, { text: `const password: ${R} = "${R}";\nrun("x")` }], [{ text: 'token = ["x", `http://h/?token=abcd1`]' }, { text: `token = ["x", \`${R}\`]` }], [{ text: 'mở "h?token=abcd1234" nhé' }, { text: `mở "h?token=${R}" nhé` }],
+      [{ text: "apiKey => 'it\\'s12345', user" }, { text: `apiKey => '${R}', user` }], [{ text: 'password="abcd1234"' }, { text: `password="${R}"` }],
+    ] as const;
+    for (const [input, expected] of cases) {
+      const text = JSON.stringify(input);
+      expect(JSON.parse(redactSecrets(text)), text).toEqual(expected);
+      expect(JSON.parse(redactSecrets(JSON.stringify({ line: text }))), text).toEqual({ line: JSON.stringify(expected) });
+    }
+  });
+
+  it('INV-12: cùng chữ đó nằm trong JSON, một hay hai lớp nháy → cũng lọc', () => {
+    for (const [input] of QUOTED) for (const text of [JSON.stringify(input), JSON.stringify(JSON.stringify({ input }))]) expect(redactSecrets(text), text).not.toMatch(/hunter22|cd1234|cd;ef/);
+    expect(redactSecrets(JSON.stringify(JSON.stringify({ password: 'hun"ter22', user: 'mui' })))).toBe(JSON.stringify(JSON.stringify({ password: REDACTED, user: 'mui' })));
+    expect(redactSecrets(JSON.stringify('const password:string="hunter22";\nrun()'))).toBe(JSON.stringify(`const password:string="${REDACTED}";\nrun()`));
+  });
+
+  it.each([
+    'token := readToken()', 'password == input', 'token => token.trim()', "if (typeof token === 'string')", '"token": {"type": "string"}', 'password: "", user: "abcd1234"', 'password policy: "strict"',
+    'token = [a, b]; x = ["abcd1234"]', 'secret name: "abcd1234"',
+  ])('biểu thức, tên kiểu và chữ không phải giá trị → giữ nguyên: %s', (text) => expect(redactSecrets(text)).toBe(text));
 
   it.each(['let token: string | null = null;', 'password: string = ""', '(token: string) => "abcd1234"', 'token: string; const x = "abcd1234"', 'token: string, name = "abcd1234"', 'if (a) token: string == "abcd1234"'])(
     'khai báo có kiểu mà không có giá trị của nó → giữ nguyên: %s', (text) => expect(redactSecrets(text)).toBe(text));
