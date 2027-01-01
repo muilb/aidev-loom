@@ -38,12 +38,20 @@ Mỗi task một PR. T-15-31 (#1251) và T-15-34 (#1258) đã vào `int`. Thứ 
 
 **Gói `station-board` sắp đầy:** sau T-17-99 còn khoảng 14 dòng là tới trần 1 200. Việc nào của trạm sau đó phải tách gói trước. Gói `kernel` cũng gần đầy: 7 390 trên 8 000 dòng sau T-15-36.
 
+### 1c. Gợi ý phạm vi trên thẻ duyệt
+
+| Việc | Người dùng được gì | Mức | Độ lớn |
+|---|---|---|---|
+| T-14-19 (#1289, đang review): Jev tắt thì không đọc diff | Thẻ duyệt hiện sớm hơn, tới 5 giây trên máy chậm | 2 | nhỏ |
+| T-08-38: bớt lệnh git của một lần đọc diff. Làm sau đợt ba và đợt bốn | Máy chậm ít mất gợi ý phạm vi hơn | 2 | nhỏ |
+
 ## 2. Chờ Owner quyết
 
 | Việc | Câu cần hỏi | Mức | Độ lớn |
 |---|---|---|---|
 | Hai điểm hỏi Jev về memory ngoài phần ghi nhớ: `memory.relevant`, `memory.still_valid`, và ngân sách riêng của nhóm này (AC-14-17, AC-14-19, AC-15-13) | Chưa có dòng việc và chưa có test. Ba gợi ý ở màn chọn bài học (`memory.worth_keeping`, `memory.same`, `memory.conflicts`; AC-14-18, AC-15-14, AC-15-36) cũng chưa nối, chờ đo ngưỡng. Làm nốt ở Phase 3, hay dời? | 2 | vừa |
 | T-06-51: mỗi bước dùng `agent` của chính nó | Có cho hai bước cùng vai trò dùng hai agent khác nhau không? Phải sửa 02 §3.8 và §7.2 | 2 | lớn |
+| T-09-20: thẻ duyệt nói khi không kịp đọc diff | Jev bật mà máy chậm thì mất gợi ý phạm vi, chỉ log có ghi. Có thêm một dòng trên thẻ không? | 2 | nhỏ |
 | T-08-15: trần số dòng đổi với file nhị phân | Ảnh từ khoảng 500 KB có thể vượt trần và cần người duyệt. Giữ như đã chọn, hay cho file nhị phân một trần riêng? | 2 | nhỏ |
 | T-16-57: rút gọn bản build của app và trạm (#921) | PR giữ nháp tới hết sprint. Gộp được chưa? | 2 | nhỏ |
 | **T-06-70** (đang làm, Cloud 1): thiếu agent cho vai trò của một bước không bắt buộc (bước đang tắt, hoặc bước khai `on_fail: ignore` như bước ghi nhớ) thì vẫn tạo được session và bỏ qua bước đó | Hôm nay thiếu agent cho một vai trò bất kỳ là không tạo được session. Làm trước T-15-41, và trước khi đưa `int` vào `main` | 2 | vừa |
