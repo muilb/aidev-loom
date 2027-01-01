@@ -80,7 +80,7 @@ interface ProjectSettingsV2 {
   readAllow: string[];
   allowUnscopedProviders: boolean;
   agents: { roles: Partial<Record<string, RoleAssignment>> };   // ghi đè theo vai trò (R6b)
-  decisions: 'on' | 'off'; decisionsShadow: boolean; workflowSuggest: boolean;   // R19
+  decisions: 'on' | 'off'; decisionsShadow: boolean; suggestWorkflow?: boolean;   // R19; vắng = tắt. Khoá cũ `workflowSuggest` không còn tác dụng (F02 R10e)
 }
 // service-config: ràng buộc nhóm đã hợp (ADR-014)
 interface TeamConstraints {

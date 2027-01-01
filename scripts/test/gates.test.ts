@@ -68,6 +68,7 @@ describe('size-check', () => {
       'packages/services/memory': 3000,
       'packages/services/memory-retrieval': 2400,
       'packages/services/decisions': 900,
+      'packages/services/workflow-suggest': 300,
       'packages/services/audit': 1000,
       'packages/services/data-cleanup': 700,
       'packages/services/review': 400,

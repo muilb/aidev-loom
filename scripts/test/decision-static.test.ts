@@ -14,6 +14,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const DECIDER = 'packages/kernel/src/decider/index.ts';
 const GATEWAY = 'packages/services/decisions/src/gateway.ts';
 const HANDLERS = 'packages/services/decisions/src/handlers.ts';
+const SUGGEST = 'packages/services/workflow-suggest/src/index.ts';
 const DECIDE = 'packages/steps/src/decide/index.ts';
 const POLICY = 'packages/steps/src/policy/index.ts';
 const ASK_YES = 'packages/steps/src/review/ask-yes.ts';
@@ -63,6 +64,18 @@ export function bad5(router: KernelRouter, sql: string) {
     [
       "api-name 'approval.decide'", 'sql DELETE FROM findings', 'sql (câu SQL không cố định)',
       'reference packages/contracts/src/store.ts#DbStatement.run', 'reference packages/contracts/src/store.ts#Db.exec',
+    ],
+  ],
+  [SUGGEST]: [
+    `export function bad10(router: KernelRouter) {
+  router.handle('session.create', (() => null) as never);
+  router.handle('decision.test', (() => null) as never);
+  router.services.db.prepare("INSERT INTO decisions VALUES (1)").run();
+  return [router.services.events, router.services.bus];
+}`,
+    [
+      "api-name 'session.create'", "api-name 'decision.test'", 'sql INSERT INTO decisions VALUES (1)', 'reference packages/contracts/src/store.ts#DbStatement.run',
+      'reference packages/kernel/src/services.ts#KernelServices.events', 'reference packages/kernel/src/services.ts#KernelServices.bus',
     ],
   ],
   [DECIDE]: [
