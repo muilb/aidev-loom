@@ -3,6 +3,7 @@ import type { ApiParsedInput, BoardStatus, DomainEventPayloads } from '@aidev/co
 import type { KernelRouter } from '@aidev/kernel';
 import { createClaims, createLinks, createOutbox, createTrack } from '@aidev/service-board-claims';
 import { createDraftSender } from '@aidev/service-board-drafts';
+import { registerSprintNotes } from '@aidev/service-board-notes';
 import { createPlanSender, createPlanStore, type PlanStore } from '@aidev/service-board-plan';
 import { createRunControl, createTaker, type RunControl, type Taker } from '@aidev/service-board-take';
 import { type Connection, createConnection } from '@aidev/service-station-link';
@@ -142,7 +143,8 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
   const track = createTrack(services, links, outbox, publishChanged);
   const claims = createClaims(services, links, outbox, async (input, id) => claimed(await send('card.claim', input, id)), track.follow);
   const projects = createProjectLinks(services, deps, connection, send, { cache, plans });
-  const mirror = createMirror(cache, deps, connection, { now: () => services.now(), changed: (id, cardId) => (publishChanged(id, cardId), held.doubtful(id).forEach(track.recheck)) });
+  const notesChanged = (projectId: string): void => router.publish('board', [{ type: 'notes', projectId }]);
+  const mirror = createMirror(cache, deps, connection, { now: () => services.now(), notes: notesChanged, changed: (id, cardId) => (publishChanged(id, cardId), held.doubtful(id).forEach(track.recheck)) });
   const notes = createBoardNotes(services, deps, { connection, links, mirror, onChange: publishStatus });
   const accept = createAccept(services, deps, mirror);
   const view = createBoardView(services, deps, { mirror, connection, accept, track, skipped: (card) => taker.skipped(card) });
@@ -165,6 +167,7 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
   });
   registerViewHandlers(router, view, accept, publishChanged);
   registerCardHandlers(router, createEdits(deps, send), self, control, mirror.settled);
+  registerSprintNotes(router, { use: connection.use, linked: (projectId) => void linkedStation(deps, projectId), changed: notesChanged });
   registerRunHandlers(router, control, taker, () => (publishStatus(), taker.kick()));
 
   // Lần ngắt trước chưa xoá được tệp khoá ở main thì xoá nốt.

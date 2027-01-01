@@ -78,10 +78,11 @@ export function mergeTargets(pick: Pick, notes: readonly PickNote[], id: string)
   return notes.filter(({ note }) => note.id !== id && note.state === 'open' && !inside.has(note.id));
 }
 
-/** Gộp `id` vào `target` (một trong `mergeTargets`): cái nhận được chọn, và nhận luôn những cái đã gộp vào `id`. */
-export function mergeInto(pick: Pick, id: string, target: string): Pick {
+/** Gộp `id` vào `target` (một trong `mergeTargets`): cái nhận được chọn, và nhận luôn những cái đang thật sự nằm trong `id`. */
+export function mergeInto(pick: Pick, notes: readonly PickNote[], id: string, target: string): Pick {
   if (id === target) return pick;
-  const into = new Map([...without(pick.into, target)].map(([from, to]) => [from, to === id ? target : to] as const)).set(id, target);
+  const along = new Set(mergedNotes(pick, notes, id).map((n) => n.note.id));
+  const into = new Map([...without(pick.into, target)].map(([from, to]) => [from, along.has(from) ? target : to] as const)).set(id, target);
   const chosen = new Set(pick.chosen).add(target);
   chosen.delete(id);
   return { ...pick, into, chosen };
@@ -99,6 +100,8 @@ export interface NoteDraft {
   /** Mở để điền chỗ thiếu: con trỏ vào ô trống đầu tiên. */
   toMissing?: true;
 }
+/** Sau khi lưu: đóng ô sửa. Đã gõ tiếp trong lúc lưu thì giữ phần mới, trên bản vừa lưu. */
+export const afterSave = (now: NoteDraft | undefined, sent: NoteDraft, saved: MemoryNote): NoteDraft | null => (now === undefined || now.content === sent.content ? null : { ...now, rev: saved.rev });
 /** "Sửa ghi nhớ này" ở màn xem trước: mở ô sửa, giữ chữ đang gõ dở nếu có. */
 export const draftToFill = (note: MemoryNote, old?: NoteDraft): NoteDraft => ({ rev: note.rev, content: null, ...old, toMissing: true });
 
@@ -119,16 +122,23 @@ export interface PickState {
   canPreview: boolean;
 }
 
-export function pickState(pick: Pick, notes: readonly PickNote[]): PickState {
+/** Phần sửa ở màn xem trước, theo mã ghi nhớ; chưa có thì dùng phần đã lưu cùng ghi nhớ. */
+export type LessonEdits = ReadonlyMap<string, MemoryLessonEdit>;
+export const editOf = (note: MemoryNote, edits?: LessonEdits): MemoryLessonEdit | null => edits?.get(note.id) ?? note.lesson;
+/** Chỉ đánh dấu bỏ một mục đã có thì bài học không được ghi, nên thiếu ô cũng được. */
+const gaps = (note: MemoryNote, edits?: LessonEdits): LessonPart[] => (editOf(note, edits)?.target?.action === 'deprecate' ? [] : missingParts(note));
+
+export function pickState(pick: Pick, notes: readonly PickNote[], edits?: LessonEdits): PickState {
   const open = notes.map((n) => n.note).filter((n) => n.state === 'open');
   const chosen = open.filter((n) => pick.chosen.has(n.id));
   const inside = mergedIds(pick, notes);
   const used = open.filter((n) => pick.chosen.has(n.id) || inside.has(n.id));
-  const incomplete = chosen.filter((n) => missingParts(n).length > 0).map((n) => n.id);
+  const incomplete = chosen.filter((n) => gaps(n, edits).length > 0).map((n) => n.id);
   const changed = used.filter((n) => justChanged(pick, n)).map((n) => n.id);
   const lessons = chosen.filter((n) => !incomplete.includes(n.id)).map((n): MemoryLesson => {
     const merged = mergedNotes(pick, notes, n.id).map((m) => m.note.id);
-    return { noteId: n.id, ...(merged.length > 0 ? { merged } : {}), ...(n.lesson ? { edit: n.lesson } : {}) };
+    const edit = editOf(n, edits);
+    return { noteId: n.id, ...(merged.length > 0 ? { merged } : {}), ...(edit ? { edit } : {}) };
   });
   const over = { lessons: lessons.length > MEMORY_NOTE_LIMITS.lessons, merged: lessons.filter((l) => (l.merged?.length ?? 0) > MEMORY_NOTE_LIMITS.merged).map((l) => l.noteId) };
   return {
@@ -190,10 +200,10 @@ export type LessonsPreview = ApiOutput<'memory.lessons.preview'>;
 export type LessonProblem = LessonsPreview['problems'][number]['code'];
 
 /** Ghi nhớ đã chọn mà chưa vào PR được, và vì sao: thiếu ô thì chưa gửi lên engine, còn lại do engine báo. */
-export function notReady(pick: Pick, notes: readonly PickNote[], preview: LessonsPreview): { noteId: string; codes: LessonProblem[] }[] {
+export function notReady(pick: Pick, notes: readonly PickNote[], preview: LessonsPreview, edits?: LessonEdits): { noteId: string; codes: LessonProblem[] }[] {
   return notes.flatMap(({ note }) => {
     if (note.state !== 'open' || !pick.chosen.has(note.id)) return [];
-    const codes = new Set<LessonProblem>([...missingParts(note).map((p) => `missing_${p}` as const), ...preview.problems.filter((p) => p.noteId === note.id).map((p) => p.code)]);
+    const codes = new Set<LessonProblem>([...gaps(note, edits).map((p) => `missing_${p}` as const), ...preview.problems.filter((p) => p.noteId === note.id).map((p) => p.code)]);
     return codes.size === 0 ? [] : [{ noteId: note.id, codes: [...codes] }];
   });
 }
@@ -230,4 +240,22 @@ export function fileRows({ files }: LessonsPreview): FileRow[] {
     return [...mine].sort((a, b) => Number(b === main) - Number(a === main)).map((file): FileRow => (file === main ? { key: noteId, file, noteId } : { key: file.path, file }));
   });
   return [...own, ...files.filter((f) => f.noteIds.length === 0).map((file) => ({ key: file.path, file }))];
+}
+/** Dòng đang mở; nó không còn (đổi cách ghi thì file của mục cũ mất) → file đầu tiên, để khung bên phải không trống. */
+export const openRow = (preview: LessonsPreview, waiting: readonly { noteId: string }[], want: string | null): string => {
+  const rows = [...fileRows(preview).map((r) => r.key), ...waiting.map((w) => w.noteId)];
+  return want !== null && rows.includes(want) ? want : (rows[0] ?? '');
+};
+
+/**
+ * Bản để hiện khi có bài học bị bỏ dấu. Engine dựng lại không có bài đó (`sent`), vì trang mục lục và mã băm đổi theo; file của nó lấy từ bản đủ
+ * (`all`), để vẫn đọc và chọn lại được.
+ */
+export function withLeftOut(all: LessonsPreview, sent: LessonsPreview | undefined, taken: ReadonlySet<string>): LessonsPreview {
+  if (sent === undefined || sent === all) return all;
+  const of = (p: LessonsPreview, id: string) => p.files.filter((f) => f.noteIds[0] === id);
+  const ids = [...new Set(all.files.flatMap((f) => f.noteIds.slice(0, 1)))];
+  const own = ids.flatMap((id) => (taken.has(id) && of(sent, id).length > 0 ? of(sent, id) : of(all, id)));
+  const cuts = [...(sent.cuts ?? []), ...(all.cuts ?? []).filter((c) => ids.includes(c.noteId) && !taken.has(c.noteId))];
+  return { ...sent, cuts, files: [...own, ...sent.files.filter((f) => f.noteIds.length === 0)] };
 }

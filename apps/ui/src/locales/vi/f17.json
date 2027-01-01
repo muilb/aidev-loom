@@ -434,6 +434,30 @@
     "sprintClose": "Đóng sprint",
     "moved": "{{from}} → {{to}}"
   },
+  "notes": {
+    "open": "Ghi nhớ",
+    "openCount": "Ghi nhớ ({{count}})",
+    "title": "Ghi nhớ của {{sprint}}",
+    "add": "Thêm ghi nhớ",
+    "pick": "Chọn một ghi nhớ để xem.",
+    "empty": "Sprint này chưa có ghi nhớ nào.",
+    "want": "Muốn giữ",
+    "unwant": "Bỏ \"Muốn giữ\"",
+    "stationOld": "Trạm cần cập nhật thì mới giữ được ghi nhớ của sprint.",
+    "refused": "Đã đủ chỗ nên trạm không nhận {{count}} ghi nhớ.",
+    "closed": "Sprint đã đóng. Ghi nhớ không được chọn sẽ bị xoá sau {{days}} ngày kể từ lúc đóng.",
+    "offline": "Đang mất kết nối nên chưa tải được ghi nhớ.",
+    "loadError": "Không tải được ({{code}}).",
+    "failed": "Chưa gửi được ({{code}}).",
+    "decided": "Ghi nhớ này vừa được chốt nên không lưu được nữa. Chữ bạn gõ vẫn còn ở đây để chép lại.",
+    "history": "Lịch sử",
+    "did": {
+      "add": "thêm ghi nhớ",
+      "save": "sửa ghi nhớ",
+      "want": "đổi \"Muốn giữ\"",
+      "decide": "chốt ghi nhớ"
+    }
+  },
   "accept": {
     "open": "Nhận các việc của tôi ({{count}})",
     "title": "Nhận các việc của tôi",

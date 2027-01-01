@@ -2,8 +2,26 @@
 .nt-panes {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  grid-template-rows: minmax(0, 1fr);
+  flex: 1;
   gap: var(--space-4);
   min-height: 0;
+}
+
+/* Hai khung cuộn riêng: bấm dòng ở cuối danh sách vẫn thấy chi tiết. */
+.nt-panes > * {
+  padding: 3px; /* chỗ cho viền khi ô nhận focus */
+  overflow: auto;
+}
+
+.nt-panes > :first-child {
+  padding-inline-end: var(--space-3);
+  border-inline-end: 1px solid var(--border);
+}
+
+/* Nhận focus bằng lệnh khi nút vừa bấm biến mất, không phải điều khiển. */
+.nt-detail:focus {
+  outline: none;
 }
 
 .nt-list,
@@ -16,11 +34,6 @@
   flex-direction: column;
   gap: var(--space-3);
   min-width: 0;
-}
-
-.nt-list {
-  padding-inline-end: var(--space-3);
-  border-inline-end: 1px solid var(--border);
 }
 
 .nt-group {
@@ -64,6 +77,7 @@
 .nt-row[data-open] {
   background: var(--surface-raised);
   outline: 1px solid var(--accent);
+  outline-offset: -1px; /* khung cuộn không cắt mất cạnh ngoài */
 }
 
 .nt-row > input {
@@ -154,9 +168,10 @@
 @container main (max-width: 700px) {
   .nt-panes {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 2fr) minmax(0, 3fr);
   }
 
-  .nt-list {
+  .nt-panes > :first-child {
     padding-inline-end: 0;
     border-inline-end: 0;
   }

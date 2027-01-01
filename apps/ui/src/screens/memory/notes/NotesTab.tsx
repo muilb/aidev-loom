@@ -1,0 +1,171 @@
+// Tab "Ghi nhớ tạm" của màn Memory (F15 R37, R38, R56; T-15-39): ghi nhớ của máy này theo trạng thái, "Đưa lên trạm", và "Chọn bài học" không cần
+// trạm hay sprint.
+import { MEMORY_NOTE_LIMITS, MEMORY_NOTE_STATES, type MemoryNote } from '@aidev/contracts';
+import { useEffect, useId, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { useTranslation } from 'react-i18next';
+import { choose, draftToFill, mergedNotes, mergeInto, mergeTargets, pickState, review, startPick, unmerge, type LessonEdits, type Pick, type PickNote } from '../../../components/notes/lesson-pick.ts';
+import { NoteDetail } from '../../../components/notes/NoteDetail.tsx';
+import { NoteList } from '../../../components/notes/NoteList.tsx';
+import { useFocusPane, useFocusStep } from '../../../components/notes/useFocus.ts';
+import { useNoteDrafts } from '../../../components/notes/useNoteDrafts.ts';
+import { toApiError } from '../../../engine/transport.ts';
+import { useShell } from '../../../shell/context.tsx';
+import { MadeStep, type Made } from './MadeStep.tsx';
+import { PreviewStep } from './PreviewStep.tsx';
+import { StationLine } from './Station.tsx';
+import { useNoteCommands, useNotes } from './useNotes.ts';
+
+const NO_EDITS: LessonEdits = new Map();
+
+function States({ value, onChange }: { value: MemoryNote['state']; onChange(next: MemoryNote['state']): void }) {
+  const { t } = useTranslation('f15');
+  const name = useId();
+  return (
+    <div className="sh-seg" role="radiogroup" aria-label={t('filter.status')}>
+      {MEMORY_NOTE_STATES.map((s) => <label key={s}><input type="radio" name={name} checked={value === s} onChange={() => onChange(s)} />{t(`notes.show.${s}`)}</label>)}
+    </div>
+  );
+}
+
+/** Nút riêng của màn này trong khung chi tiết. */
+/** `onGone`: ghi nhớ vừa được chọn hay bỏ ở nơi khác. Nó rời danh sách đang mở cùng khung này, nên câu báo nằm ở màn. */
+function Actions({ note, commands, onDone, onGone }: { note: MemoryNote; commands: ReturnType<typeof useNoteCommands>; onDone(): void; onGone(): void }) {
+  const { t } = useTranslation('f15');
+  const { navigate } = useShell();
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const { sessionId } = note.source;
+  const run = async (work: () => Promise<unknown>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await work();
+    } catch (err) {
+      const { code, reason } = toApiError(err);
+      if (reason === 'not_open') onGone();
+      else setError(reason === 'no_open_sprint' ? t('notes.station.noOpenSprint') : t('notes.actionFailed', { code }));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const move = (to: 'drop' | 'restore') => run(async () => (await commands[to](note.id), onDone()));
+  return (
+    <>
+      {note.state === 'open' && <button type="button" className="sh-btn" disabled={busy} onClick={() => void move('drop')}>{t('notes.drop')}</button>}
+      {note.state === 'dropped' && <button type="button" className="sh-btn" disabled={busy} onClick={() => void move('restore')}>{t('notes.restore')}</button>}
+      {sessionId !== null && <button type="button" className="sh-btn" onClick={() => navigate('sessions', sessionId)}>{t('notes.openSession')}</button>}
+      {error !== null && <span className="mm-error" role="alert">{error}</span>}
+      <StationLine note={note} busy={busy} onSend={() => void run(() => commands.toStation(note.id, note.rev))} />
+    </>
+  );
+}
+
+function ListState({ q, state }: { q: ReturnType<typeof useNotes>; state: MemoryNote['state'] }) {
+  const { t } = useTranslation('f15');
+  if (q.isError) return <p className="mm-error" role="alert">{t('notes.loadFailed', { code: toApiError(q.error).code })} <button type="button" className="sh-btn" onClick={() => void q.refetch()}>{t('list.retry')}</button></p>;
+  if (q.data === undefined) return <p role="status">{t('common:status.loading')}</p>;
+  if (q.data.length === 0) return <p className="mm-hint">{t(`notes.nothing.${state}`)}</p>;
+  return null;
+}
+
+function ChooseFoot({ state, onStop, onPreview }: { state: ReturnType<typeof pickState>; onStop(): void; onPreview(): void }) {
+  const { t } = useTranslation('f15');
+  return (
+    <footer className="mm-foot">
+      <div className="mm-foot-row">
+        <button type="button" className="sh-btn" onClick={onStop}>{t('notes.stop')}</button>
+        <p className="nt-summary sh-hint" role="status">{t('notes.sum', { count: state.chosen, left: state.left })}</p>
+        <button type="button" className="sh-btn sh-btn-primary" disabled={!state.canPreview} onClick={onPreview}>{t('notes.preview')}</button>
+      </div>
+    </footer>
+  );
+}
+
+/** Ghi nhớ tải thêm hay vừa có sau lúc mở màn: lấy bản đầu tiên thấy được làm mốc. */
+function useSeen(notes: readonly MemoryNote[] | undefined, setPick: Dispatch<SetStateAction<Pick | null>>) {
+  useEffect(() => {
+    setPick((old) => {
+      const fresh = old ? (notes ?? []).filter((n) => !old.seen.has(n.id)) : [];
+      return old && fresh.length > 0 ? { ...old, seen: new Map([...old.seen, ...fresh.map((n) => [n.id, n.rev] as const)]) } : old;
+    });
+  }, [notes, setPick]);
+}
+
+type Step = { at: 'view' } | { at: 'choose' } | { at: 'preview' } | { at: 'made'; made: Made };
+
+export function NotesTab({ projectId }: { projectId: string }) {
+  const { t } = useTranslation('f15');
+  const [filter, setFilter] = useState<MemoryNote['state']>('open');
+  const [step, setStep] = useState<Step>({ at: 'view' });
+  const [pick, setPick] = useState<Pick | null>(null);
+  const [edits, setEdits] = useState<LessonEdits>(NO_EDITS);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [told, setTold] = useState<'kept' | 'gone' | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const q = useNotes(projectId, filter);
+  const notes: readonly PickNote[] = (q.data ?? []).map((note) => ({ note }));
+  const commands = useNoteCommands(projectId);
+  const editing = useNoteDrafts(`memory/${projectId}/notes`, async (id, content, rev) => {
+    const note = await commands.save(id, content, rev);
+    setPick((old) => old && review(old, note)); // chính mình vừa sửa thì không phải đọc lại
+    return note;
+  });
+  const choosing = step.at === 'choose' && pick !== null;
+  const item = notes.find((n) => n.note.id === openId);
+  const state = pick && pickState(pick, notes, edits);
+  const focusDetail = useFocusPane(box, item ? item.note.id : null);
+  useFocusStep(step.at, box);
+  const close = () => (setStep({ at: 'view' }), setPick(null), setEdits(NO_EDITS));
+  useSeen(q.data, setPick);
+
+  if (step.at === 'made') return <MadeStep projectId={projectId} made={step.made} onMade={(made) => setStep({ at: 'made', made })} onDone={close} />;
+  if (step.at === 'preview' && pick) {
+    return (
+      <PreviewStep
+        projectId={projectId} notes={notes} pick={pick} edits={edits} onEdits={setEdits} commands={commands}
+        drafts={editing.drafts} onSaved={(note) => setPick((old) => old && review(old, note))}
+        onBack={() => setStep({ at: 'choose' })}
+        onEditNote={(id) => {
+          const note = notes.find((n) => n.note.id === id)?.note;
+          if (note) editing.onDraft(id, draftToFill(note, editing.drafts[id]));
+          setOpenId(id);
+          setStep({ at: 'choose' });
+        }}
+        onLater={() => (close(), setTold('kept'))}
+        onMade={(made) => { void commands.again(); setStep({ at: 'made', made }); }}
+      />
+    );
+  }
+  return (
+    <div ref={box} className="mm-step" tabIndex={-1} role="group" aria-label={t(choosing ? 'notes.start' : 'notes.tab.notes')}>
+      <div className="mm-foot-row">
+        {choosing ? <h2 className="mm-step-title">{t('notes.start')}</h2> : <States value={filter} onChange={(s) => (setFilter(s), setOpenId(null), setTold(null))} />}
+        {!choosing && filter === 'open' && notes.length > 0 && <button type="button" className="sh-btn" onClick={() => (setPick(startPick(notes)), setStep({ at: 'choose' }), setTold(null))}>{t('notes.start')}</button>}
+      </div>
+      {!choosing && filter === 'dropped' && <p className="mm-hint">{t('notes.dropHint', { days: MEMORY_NOTE_LIMITS.droppedDays })}</p>}
+      {told && <p role={told === 'gone' ? 'alert' : 'status'}>{t(told === 'gone' ? 'notes.station.notOpen' : 'notes.make.kept')}</p>}
+      <ListState q={q} state={filter} />
+      {notes.length > 0 && (
+        <div className="nt-panes">
+          <div>
+            <NoteList notes={notes} openId={openId} onOpen={(id) => (setOpenId(id), setTold(null))} {...(choosing ? { pick, onChoose: (id, on) => setPick(choose(pick, id, on)) } : {})} />
+            {q.hasNextPage && <button type="button" className="sh-btn" aria-disabled={q.isFetchingNextPage} onClick={() => !q.isFetchingNextPage && void q.fetchNextPage()}>{t('list.loadMore')}</button>}
+          </div>
+          {item ? (
+            <NoteDetail
+              item={item}
+              editing={item.note.state === 'open' ? editing : undefined}
+              actions={<Actions key={item.note.id} note={item.note} commands={commands} onDone={() => (setOpenId(null), focusDetail())} onGone={() => (setTold('gone'), setOpenId(null), focusDetail())} />}
+              {...(choosing ? {
+                pick, merged: mergedNotes(pick, notes, item.note.id), targets: mergeTargets(pick, notes, item.note.id),
+                onUnmerge: (id: string) => setPick(unmerge(pick, id)), onReviewed: (n: MemoryNote) => setPick(review(pick, n)),
+                onMerge: (to: string) => (setPick(mergeInto(pick, notes, item.note.id, to)), setOpenId(to), focusDetail(to)),
+              } : {})}
+            />
+          ) : <p className="nt-detail mm-hint" tabIndex={-1}>{t('notes.pick')}</p>}
+        </div>
+      )}
+      {choosing && state && <ChooseFoot state={state} onStop={close} onPreview={() => setStep({ at: 'preview' })} />}
+    </div>
+  );
+}

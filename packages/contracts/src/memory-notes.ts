@@ -9,8 +9,8 @@ import { StepRunReasonSchema } from './session.ts';
 import { schemaProperty, schemaTypeIs } from './workflow-fail-when.ts';
 import { StepIdSchema } from './workflow.ts';
 
-/** `perSession`: cộng mọi bước (R34). `title`, `text`: ký tự. `page`: một trang của `memory.notes`. */
-export const MEMORY_NOTE_LIMITS = { perSession: 3, title: 80, text: 500, paths: 20, tags: 8, path: 500, tag: 100, page: 200, lessons: 100, merged: 20 } as const;
+/** `perSession`: cộng mọi bước (R34). `title`, `text`: ký tự. `page`: một trang của `memory.notes`. `droppedDays`: ghi nhớ đã bỏ được giữ bao lâu (R35). */
+export const MEMORY_NOTE_LIMITS = { perSession: 3, title: 80, text: 500, paths: 20, tags: 8, path: 500, tag: 100, page: 200, lessons: 100, merged: 20, droppedDays: 30 } as const;
 
 export const MEMORY_NOTE_OUTCOMES = ['success', 'failure'] as const;
 export const MemoryNoteOutcomeSchema = z.enum(MEMORY_NOTE_OUTCOMES);

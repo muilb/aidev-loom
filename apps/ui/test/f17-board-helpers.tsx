@@ -4,6 +4,7 @@ import { screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { createDevEngine } from '../src/dev/fake-engine.ts';
 import { defaultFakeBoard } from '../src/screens/board/fake-data.ts';
+import type { FakeNotes } from '../src/screens/board/fake-store.ts';
 import { createFakeBoard } from '../src/screens/board/fake.ts';
 import { FAKE_PROJECT_IDS } from '../src/screens/projects/fake.ts';
 // Màn nạp lười: nạp sẵn để lần mở đầu tiên không tính vào thời gian chờ của test.
@@ -13,10 +14,10 @@ import { renderShellApp } from './shell/helpers.tsx';
 export const WEB = FAKE_PROJECT_IDS.webShop;
 
 /** `shown`: chữ của một thẻ ở cột đang mở, để biết bảng đã hiện. */
-export async function openBoard({ board = defaultFakeBoard(), lng = 'vi', ui = {}, shown = 'Xuất CSV' }: { board?: BoardSnapshot; lng?: 'vi' | 'ja'; ui?: UiSettingsPatch; shown?: string } = {}) {
+export async function openBoard({ board = defaultFakeBoard(), lng = 'vi', ui = {}, shown = 'Xuất CSV', notes = {} }: { board?: BoardSnapshot; lng?: 'vi' | 'ja'; ui?: UiSettingsPatch; shown?: string; notes?: FakeNotes } = {}) {
   const engine = createDevEngine();
   let paused = false;
-  const fake = createFakeBoard({ boards: { [WEB]: board }, emit: (e) => engine.emit('board', e), onPaused: (on) => (paused = on) });
+  const fake = createFakeBoard({ boards: { [WEB]: board }, notes, emit: (e) => engine.emit('board', e), onPaused: (on) => (paused = on) });
   for (const [name, handler] of Object.entries(fake.handlers)) engine.handle(name as 'board.get', handler as never);
   await engine.call('settings.update', { ui: { selectedProjectId: WEB, ...ui } });
   const settings = await engine.call('settings.get', {});

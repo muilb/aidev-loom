@@ -1,0 +1,62 @@
+/* Ghi nhớ của sprint (F17 R51): danh sách và khung chi tiết cuộn riêng, nên bấm dòng cuối vẫn thấy chi tiết. */
+.bd:has(> .bd-notes) {
+  height: 100%;
+}
+
+.bd-notes {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+}
+
+.bd-notes > p,
+.bd-notes-head h2 {
+  margin: 0;
+}
+
+.bd-notes-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.bd-notes-head h2:focus {
+  outline: none;
+}
+
+.bd-notes-panes {
+  flex: 1;
+}
+
+.bd-notes-panes > * {
+  min-height: 0;
+  /* Chừa chỗ cho viền của dòng đang chọn: vùng cuộn cắt phần tràn ra ngoài. */
+  padding-inline-start: 2px;
+  overflow-y: auto;
+}
+
+.bd-note-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.bd-note-log {
+  margin: 0;
+  padding-inline-start: var(--space-4);
+}
+
+@container main (max-width: 700px) {
+  .bd:has(> .bd-notes) {
+    height: auto;
+  }
+
+  .bd-notes-panes > * {
+    overflow-y: visible;
+  }
+}
