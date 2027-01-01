@@ -5,7 +5,7 @@
 // sống thì không mở, chờ "Thử lại". Nên không bao giờ có hai engine cùng chạy (cùng DB, cùng khoá audit). Không import
 // electron: `spawn` được tiêm vào (test bằng link giả).
 import type { ApiInput, ApiName, ApiOutput, AuditKeyring, EngineConnection, Topic, TopicEvent } from '@aidev/contracts';
-import type { EngineEnd, EngineLink } from './engine-link.ts';
+import type { EngineEnd, EngineLink, EngineReady } from './engine-link.ts';
 import type { Log } from './log.ts';
 
 export interface RestartPolicy {
@@ -47,6 +47,8 @@ class EngineSupervisorImpl implements EngineSupervisor {
   /** Số lần chết liên tiếp (F16 R29). */
   private failures = 0;
   private readyAt: number | null = null;
+  /** Giữ qua các lần mở lại engine: engine mở lại thì không còn biết lần nâng trước (F16 R32). */
+  private oldDataNotKeptAt: number | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private stopping = false;
   private readonly registrations = new Set<Registration>();
@@ -65,6 +67,9 @@ class EngineSupervisorImpl implements EngineSupervisor {
   /** `ready` / `closed` của engine hiện tại. */
   get ready(): EngineLink['ready'] {
     return this.link.ready;
+  }
+  get copying(): EngineLink['copying'] {
+    return this.link.copying;
   }
 
   get closed(): EngineLink['closed'] {
@@ -161,16 +166,22 @@ class EngineSupervisorImpl implements EngineSupervisor {
     for (const reg of this.registrations) reg.off = link.subscribe(reg.topic, reg.cb);
     this.emit({ state: 'starting', generation: this.generation });
     link.ready.then(
-      () => this.onReady(link),
+      (ready) => this.onReady(link, ready),
       () => undefined,
     );
+    void link.copying.then(() => this.onCopying(link));
     void link.closed.then((end) => this.onClosed(link, end));
   }
 
-  private onReady(link: EngineLink): void {
+  private onCopying(link: EngineLink): void {
+    if (link === this.link && !this.stopping && this.conn.state === 'starting') this.emit({ ...this.conn, copyingOldData: true });
+  }
+
+  private onReady(link: EngineLink, ready: EngineReady): void {
     if (link !== this.link || this.stopping) return;
     this.readyAt = this.now();
-    this.emit({ state: 'ready', generation: this.generation });
+    if (ready.oldDataNotKept) this.oldDataNotKeptAt = this.readyAt;
+    this.emit({ state: 'ready', generation: this.generation, ...(this.oldDataNotKeptAt === null ? {} : { oldDataNotKeptAt: this.oldDataNotKeptAt }) });
   }
 
   private onClosed(link: EngineLink, end: EngineEnd): void {

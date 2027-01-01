@@ -57,5 +57,5 @@ Plan: [plan F16, phần Phase 3](../F16-app-shell/plan.md#phase-3--giao-diện-t
 | T-03-39 | Quay lại phiên thì đọc lại trạng thái, nút và thẻ Duyệt | — | — | — | cloud | 1 | done (#1135) |
 | T-03-40 | Gom quy tắc đọc lại của màn đang mở về một chỗ; rời màn thì bỏ lần đọc dở | — | T-03-39 | — | cloud | 1 | done (#1145) |
 | T-03-36 | Nút "Session mới" có chữ ở đầu cột Sessions, nút icon có viền luôn hiện ở hàng project, dải bước có khung, số bước đã xong và nền theo trạng thái. Chỉ đổi cách hiện (Owner duyệt mẫu 2026-12-29) | — | T-03-34 | Máy yếu | int | 1 | done (#819) |
-| T-03-41 | **Công tắc "Theo vòng"** ở dải bước: mỗi vòng một khối, có lý do mở vòng, vấn đề đã đưa cho agent và diff của vòng | R12, AC-03-10 | — | — | cloud | 2 | todo |
+| T-03-41 | **Công tắc "Theo vòng"** ở dải bước: mỗi vòng một khối, có lý do mở vòng, vấn đề đã đưa cho agent và diff của vòng | R12, AC-03-10 | — | — | cloud | 2 | doing (engine, rồi giao diện) |
 | T-03-42 | Đọc hội thoại thì bỏ qua loại mục chưa biết thay vì báo lỗi cả trang (Duet giao 2026-12-31), để sau này thêm loại mục mới thì bản app cũ vẫn mở được. Mục đã biết mà sai khuôn vẫn báo lỗi | R4 | T-03-04 | Cloud 3 | cloud | 2 | doing (#1215) |

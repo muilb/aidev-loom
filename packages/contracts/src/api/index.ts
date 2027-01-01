@@ -17,6 +17,7 @@ import { prFeedbackCommands, prFeedbackQueries } from './pr-feedback.ts';
 import { prReviewPostCommands, prReviewPostQueries } from './pr-review-post.ts';
 import { prSourceQueries } from './pr-source.ts';
 import { projectCommands, projectQueries } from './project.ts';
+import { iterationQueries } from './iterations.ts';
 import { reviewQueries } from './review.ts';
 import { repoOutlineQueries } from './repo-outline.ts';
 import { roleCommands, roleQueries } from './roles.ts';
@@ -58,6 +59,7 @@ export const ENGINE_QUERIES = {
   ...sessionQueries,
   ...sessionRunQueries,
   ...humanQueries,
+  ...iterationQueries,
   ...reviewQueries,
   ...chatQueries,
   ...projectQueries,

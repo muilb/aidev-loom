@@ -1,5 +1,5 @@
 # F15 — Memory dự án
-Trạng thái: approved (Owner duyệt 2026-12-09; §5 dòng Memory theo step run thay vì theo lượt (review #254), Owner chốt 2026-12-18; R3 phiên bản và trần của nguồn episode, R4 cột của memory cá nhân, Owner chốt 2026-12-22; R21 cảnh báo bỏ qua mục đã bỏ, `supersedes` là liên kết, lỗi chỉ làm fail khi PR chạm kho memory, AC-15-28, AC-15-29 theo 01 §6.5, Owner chốt 2026-12-23; R55 danh sách mục ở sidebar, Owner chốt 2026-12-28 (issue #447), chờ Owner duyệt câu chữ khi merge PR; §6 thêm query `memory.config` (F12 R3b, T-12-33), Owner đồng ý mở PR contracts 2026-12-24, duyệt khi merge PR; R18, R55 nút "Lọc", dòng lỗi kho, Owner chốt 2026-12-28 (issue #447, #690), chờ Owner duyệt câu chữ khi merge PR; §4.5, R12, R14, R56, AC-15-17 … AC-15-38 ghi nhớ tạm và bài học thay cách đề xuất theo session, Owner chốt hướng 2027-01-01, cách làm chờ Owner duyệt (ADR-043))   Phase: 2 (contract, lấy ra, đo), 3 (ghi vào, Jev, nguồn wiki, màn Memory đủ)   Liên quan: ADR-011, 02 §3.10, §4, §8, §10.1, §14, §15 (INV-20), F06, F07, F09, F10, F12, F13, F14
+Trạng thái: approved (Owner duyệt 2026-12-09; §5 dòng Memory theo step run thay vì theo lượt (review #254), Owner chốt 2026-12-18; R3 phiên bản và trần của nguồn episode, R4 cột của memory cá nhân, Owner chốt 2026-12-22; R21 cảnh báo bỏ qua mục đã bỏ, `supersedes` là liên kết, lỗi chỉ làm fail khi PR chạm kho memory, AC-15-28, AC-15-29 theo 01 §6.5, Owner chốt 2026-12-23; R55 danh sách mục ở sidebar, Owner chốt 2026-12-28 (issue #447), chờ Owner duyệt câu chữ khi merge PR; §6 thêm query `memory.config` (F12 R3b, T-12-33), Owner đồng ý mở PR contracts 2026-12-24, duyệt khi merge PR; R18, R55 nút "Lọc", dòng lỗi kho, Owner chốt 2026-12-28 (issue #447, #690), chờ Owner duyệt câu chữ khi merge PR; §4.5, R12, R14, R56, AC-15-17 … AC-15-38 ghi nhớ tạm và bài học thay cách đề xuất theo session, Owner chốt 2027-01-01, bốn điều ở đầu §4.5 (ADR-043))   Phase: 2 (contract, lấy ra, đo), 3 (ghi vào, Jev, nguồn wiki, màn Memory đủ)   Liên quan: ADR-011, 02 §3.10, §4, §8, §10.1, §14, §15 (INV-20), F06, F07, F09, F10, F12, F13, F14
 
 ## 1. Mục tiêu
 Cho agent dùng **tri thức tích luỹ của dự án** (quy ước, quyết định, bẫy đã gặp, cách làm theo module, nghiệp vụ, lịch sử các lần sửa trước) một cách **chính xác**, kể cả với dự án lớn:
@@ -184,7 +184,13 @@ refresh dùng chung, các request khác chờ promise đó… Xem [[auth-moc]].
 
 ### 4.5 Ghi nhớ tạm và bài học (phase 3)
 
-> Owner chốt 2027-01-01: trong sprint chỉ tạo **ghi nhớ tạm**; khi đóng sprint cả nhóm chọn điều nào thành **bài học**; chỉ bài học đã chọn mới vào kho. Cách làm ở R34–R41 là đề xuất, chờ Owner duyệt (ADR-043).
+> Owner chốt 2027-01-01: trong sprint chỉ tạo **ghi nhớ tạm**; khi đóng sprint cả nhóm chọn điều nào thành **bài học**; chỉ bài học đã chọn mới vào kho. Lý do và phương án: ADR-043. Plan: [plan-ghi-nho.md](plan-ghi-nho.md).
+>
+> Owner chốt thêm bốn điều cùng ngày:
+> 1. Cả nhóm xem và bàn, **người bấm đóng sprint chốt** bài học; không cần đủ phiếu (F17 R52).
+> 2. Thiếu bài học thành công hoặc thất bại thì app **chỉ nhắc**, vẫn cho đóng sprint (R38).
+> 3. Ghi nhớ của thẻ **tự gửi lên trạm** theo đúng điều kiện ở R37.
+> 4. Bước ghi nhớ **bật sẵn** trong các workflow của app; tắt được (R34).
 
 - **Ghi nhớ tạm**: một điều rút ra từ một session hay một thẻ, chưa ai duyệt. Không nằm trong repo.
 - **Bài học**: ghi nhớ tạm đã được chọn, sửa lại cho đúng và thành một mục của kho (R15) qua PR riêng.
@@ -246,7 +252,7 @@ refresh dùng chung, các request khác chờ promise đó… Xem [[auth-moc]].
   2. Bấm **"Tạo PR"** → app khoá đúng bản đã xem bằng mã băm của mọi file. Ghi nhớ nguồn đã bị sửa, hoặc kho ở base đã đổi file liên quan, từ lúc xem trước → không tạo, mời xem lại.
   3. Engine của máy người bấm tạo worktree từ `origin/<baseBranch>` vừa fetch, branch `aidev/<user>/memory-<seq>`, **một commit** chỉ chạm `.aidev/memory/**`, chạy policy (R40) rồi đẩy và tạo PR theo F10 R5–R6c. Không có remote → giữ commit trên branch đó và nói tên branch. Branch của session và thư mục project đang mở không bị đụng.
 
-  **Không có session và phiếu duyệt**: thay cho hai thứ đó là bảng `memory_batches`, mỗi lần bấm "Tạo PR" một dòng: ai chốt, lúc nào, sprint nào, mã băm đã khoá, commit, link PR (§6). `policy` chạy trên `base..commit` của batch, với kho và luật lấy từ base. Chỉ đến từ command của UI (INV-10).
+  **Không có session và phiếu duyệt**: thay cho hai thứ đó là bảng `memory_batches` (§6). Bấm **"Xem trước"** tạo một dòng `draft` ở máy này, giữ danh sách ghi nhớ, commit base và mã băm của bản vừa dựng; **chưa có người chốt**. Bấm **"Tạo PR"** gửi mã của dòng đó kèm mã băm đang thấy: app dựng lại mọi file từ ghi nhớ và base, mã băm khớp thì điền ai chốt, lúc nào, rồi ghi commit và link PR vào chính dòng đó. Màn hình không gửi lại nội dung file. Dòng `draft` quá 24 giờ thì xoá; xem trước lại thì tạo dòng mới. `policy` chạy trên `base..commit` của batch, với kho và luật lấy từ base. Chỉ đến từ command của UI (INV-10).
 
   **Từ ghi nhớ thành file** (R15 giữ nguyên, **không thêm khoá mới**, vì bản app đang dùng loại cả mục có khoá lạ):
 
@@ -379,7 +385,7 @@ Thử truy xuất:
   - `memory_units` (thay `memory_entries`) + `memory_fts` + `memory_links`: cache index theo `(project, source, version)`, dựng lại được.
   - `memory_usage`: thêm `tier`, `strategy`, `mode` (`active|shadow`), `level`, `signals_json`, `tokens_est`, `bytes_read`; `reason` thêm `budget`.
   - `memory_notes` (thay `memory_proposals`): ghi nhớ tạm của máy này (R36), trạng thái, số bản, id trên trạm nếu đã gửi.
-  - `memory_batches(id PK, project_id FK, station_sprint_id?, decided_by, decided_at, base_sha, content_hash, note_ids_json, branch, pr_url?, state, created_at)`: mỗi lần tạo PR bài học (R39).
+  - `memory_batches(id PK, project_id FK, station_sprint_id?, decided_by?, decided_at?, base_sha, content_hash, note_ids_json, branch?, pr_url?, state, created_at)`: tạo ở trạng thái `draft` khi bấm "Xem trước", đổi trạng thái khi bấm "Tạo PR" (R39). `decided_by`, `decided_at`, `branch` trống khi còn `draft`.
   - `memory_commits`: `session_id` và `approval_id` thành không bắt buộc, thêm `batch_id`; đúng một trong hai kiểu (session kèm phiếu, hoặc batch).
   - **Migration**: một migration, lấy số trống kế tiếp lúc code (sau 018). Bỏ `memory_proposals` và dựng lại `memory_commits`; hai bảng này từ migration 003 chưa có bản app nào ghi, nên không mất dữ liệu.
   - `memory_eval_runs(id PK, project_id FK, strategies_json, dataset_hash, metrics_json, created_at)`.

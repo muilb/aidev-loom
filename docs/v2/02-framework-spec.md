@@ -248,6 +248,7 @@ Ngữ pháp tối thiểu: `<đường.dẫn>` (truthy) | `not <đường.dẫn>
 - **Bước soát không cho ra kết quả** (hết giờ, mất mạng, tiến trình AI chết; bước `review`, hoặc bước `agent` có `fail_when`): bước báo `cutOff`, `on_fail.goto` không nhảy lùi mà chạy lại chính bước đó, vẫn cùng vòng. Mỗi lần chạy lại tính một lượt vào bộ đếm của cặp (bước fail, đích). Tiến trình AI chết thì `continue` xử lý như `stop`. Chi tiết: F07 R3b.
 - **`on_fail: ignore`** (bước phụ, chỉ bước `agent`): bước không cho ra kết quả vì **bất cứ lý do nào**, kể cả hết hạn mức, mất đăng nhập, model không có, tiến trình AI chết, hết giờ hay chạm budget → bước `failed` kèm lý do, session đi tiếp; là bước cuối thì session vẫn xong. `continue` không đỡ được các trường hợp đó. Bước agent phía sau vẫn chịu đủ luật budget và đăng nhập của nó.
   - Người dùng huỷ hay tạm dừng, và app bị tắt giữa chừng, vẫn theo luật chung.
+  - Guard `.aidev/` chưa được tin cậy (INV-21) hay cấu hình git bị đổi trong lúc chạy vẫn dừng session, vì cần người xem.
   - Bước ghi file, bước có `fail_when`, hoặc bước mà bước sau lấy output → không dùng được `ignore` (lỗi validate).
 - `feedback: findings` → các finding đang `open`/`reopened` mà bước fail báo ra được đưa vào prompt của bước đích (step `agent` đọc `ctx.feedback`).
   - Danh sách finding đã đưa ghi vào `step_run_feedback`.
@@ -713,8 +714,8 @@ memory_usage(id PK, step_run_id FK, scope, tier, unit_id, kind, strategy, mode, 
              -- scope: team|personal|wiki|local; kind: injected|read; mode: active|shadow; reason: engine|jev|default|budget
 memory_notes(id PK, project_id FK, session_id FK?, step_run_id FK?, origin, note_json, state, rev, station_note_id, created_at, decided_at)
              -- ghi nhớ tạm (F15 R36); origin: agent|engine|user; state: open|chosen|dropped. Thay memory_proposals (ADR-043)
-memory_batches(id PK, project_id FK, station_sprint_id, decided_by, decided_at, base_sha, content_hash, note_ids_json, branch, pr_url, state, created_at)
-             -- một lần tạo PR bài học (F15 R39); state: draft|committed|pushed|failed
+memory_batches(id PK, project_id FK, station_sprint_id?, decided_by?, decided_at?, base_sha, content_hash, note_ids_json, branch?, pr_url?, state, created_at)
+             -- một lần xem trước và tạo PR bài học (F15 R39); state: draft (lúc xem trước)|committed|pushed|failed
 memory_commits(sha PK, session_id FK?, approval_id FK?, batch_id FK?, content_hash, entry_ids_json, created_at)
              -- đúng một kiểu: (session_id, approval_id) hoặc batch_id
 personal_memory(id PK, project_id FK?, title, summary, body, tags_json, paths_json, created_at, updated_at)
@@ -818,7 +819,7 @@ Khai báo trong `contracts/api.ts`, mỗi mục có schema input/output (zod). `
 | query | `chat.list({query, cursor})`, `project.files({projectId, prefix, limit})` (gợi ý `@`, chỉ trong `readScope`, bỏ file nhạy cảm §7.3) | F04 |
 | query | `roles.list({projectId?})`, `agents.resolve({projectId})` | F12 |
 | query | `session.tree({filter})` | F01 — cây sidebar, phân trang |
-| query | `session.get(id)`, `session.steps(id)`, `session.iterations(id)`, `session.findings({sessionId, states?, cursor})`, `session.transcript(id, stepRunId, cursor)` (trang mới nhất kèm `live`, xem dưới), `session.diff({id, from?, to?})`, `session.checks({sessionId, stepRunId?, cursor})`, `session.reviews({sessionId, stepRunId?, cursor})` (từng lần chạy bước `review`, F07 §6), `session.events({sessionId, cursor, order})`, `session.memoryUsage({sessionId, stepRunId?, cursor})`, `session.gitConfigFailure({sessionId, stepRunId?})`, `session.prContent({sessionId})` (tiêu đề và nội dung PR để sao chép, F10 R6d; Phase 3) | F03, F07, F10, F15 |
+| query | `session.get(id)`, `session.steps(id)`, `session.iterations({sessionId, cursor})`, `session.findings({sessionId, states?, cursor})`, `session.transcript(id, stepRunId, cursor)` (trang mới nhất kèm `live`, xem dưới), `session.diff({id, from?, to?})`, `session.checks({sessionId, stepRunId?, cursor})`, `session.reviews({sessionId, stepRunId?, cursor})` (từng lần chạy bước `review`, F07 §6), `session.events({sessionId, cursor, order})`, `session.memoryUsage({sessionId, stepRunId?, cursor})`, `session.gitConfigFailure({sessionId, stepRunId?})`, `session.prContent({sessionId})` (tiêu đề và nội dung PR để sao chép, F10 R6d; Phase 3) | F03, F07, F10, F15 |
 | query | `workflow.list / get / preview` (`list`, `preview` nhận `base?`) | F02, F05 |
 | query | `workflow.trustInfo({projectId, id, base? \| forkFrom?})` (nội dung sẽ được tin cậy ở một commit; chỉ gọi khi mở màn tin cậy) | F12 |
 | command | `workflow.trust({projectId, id, base? \| forkFrom?, configSha, files})` (`files` = mọi file kèm SHA-256 đã hiện; lệch → `conflict` / `workflow_changed`; chỉ từ UI, INV-10) | F12 |

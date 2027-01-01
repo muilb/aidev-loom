@@ -70,6 +70,7 @@ export function DataCleanupDialog({ open, plan, error, days, onClose, onConfirm,
       <>
         <PlanTable plan={plan} days={days} />
         <p className="st-hint">{t('settings.cleanup.gzipSize')}</p>
+        <p className="st-hint">{t('settings.cleanup.copies')}</p>
         {deletes && <p className="st-warn">{t('settings.cleanup.irreversible')}</p>}
       </>
     );

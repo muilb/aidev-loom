@@ -13,7 +13,7 @@ import { transitionIn } from '../session/transition.ts';
 import { runReviewWrite, type FindingScope, type FindingsPort } from './findings.ts';
 import { emitStepResult } from './result-events.ts';
 import type { Snapshot } from './snapshot.ts';
-import { chatState, finishStepRun, isEmptyReview, latestStepRun, startStepRun, type StepRunRow } from './step-runs.ts';
+import { chatState, finishStepRun, isEmptyReview, isJudge, latestStepRun, startStepRun, type StepRunRow } from './step-runs.ts';
 import type { StepResult, StepRunCause, StepType } from './step-type.ts';
 import { renderDeep, renderTemplate } from './template.ts';
 import { redactDeep } from './transcript.ts';
@@ -254,10 +254,14 @@ function emptyAgain(db: Db, sr: StepRunRow): boolean {
   return isEmptyReview({ uses: 'review' }, prev?.reason ?? null);
 }
 
-/** Reviewer lỗi giữa chừng (quá giờ, mất mạng) cũng là `step_failed`, nhưng bước không có output: chưa xem xong nên chưa nói gì về finding cũ (F07 R3). */
-const cutReview = (s: Settle, r: FailedResult): boolean => s.step.uses === 'review' && r.output === undefined;
+/**
+ * Lần chạy trượt này có chạy đủ phạm vi không; dùng cả lúc ghi finding lẫn lúc đọc lại từ `step_runs` (F03 R12). Lượt của bước tự chấm lỗi giữa
+ * chừng (quá giờ, mất mạng) cũng là `step_failed` nhưng không có output: chưa xem xong nên chưa nói gì về finding cũ (F07 R3).
+ */
+export const failedInFull = (step: WorkflowStep, reason: string | null, hasOutput: boolean): boolean =>
+  !INCOMPLETE.has(reason as StepRunReason) && (!isJudge(step) || hasOutput);
 
-const ranFully = (s: Settle, r: FailedResult): boolean => !INCOMPLETE.has(r.reason) && !cutReview(s, r) && (s.step.fail_when === undefined || selfFailed(s, r));
+const ranFully = (s: Settle, r: FailedResult): boolean => failedInFull(s.step, r.reason, r.output !== undefined) && (s.step.fail_when === undefined || selfFailed(s, r));
 
 /** Kết quả bước thường (trong transaction của người gọi); trả `true` nếu runner chạy tiếp. */
 export function settleStep(services: KernelServices, emit: Emit, settle: Settle): boolean {
