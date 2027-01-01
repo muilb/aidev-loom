@@ -86,6 +86,8 @@ Sau đó workflow **chạy tự động**, chỉ dừng ở các điểm cần n
 
   Mọi chữ qua bộ che khoá (INV-12) **trước, rồi mới cắt** theo các độ dài trên, để không cắt đôi một khoá làm bộ che không nhận ra. Hơn 50 workflow → không hỏi, vì bỏ bớt phương án có thể làm gợi ý sai.
 - R10e. **Cho thấy và cho tắt.** Khi project bật Jev, không ở chế độ chỉ ghi lại và bật gợi ý, dưới ô Yêu cầu có một dòng nói đủ thứ được gửi (ô Yêu cầu; id, tên, mô tả của các workflow), gửi lúc nào, tới host nào và đã gửi mấy lần; không cần rê chuột mới thấy. Đang chọn `chat` → dòng này ghi không gửi gì, và chọn workflow khác thì được gợi ý.
+  - Engine trả lý do không gửi (`skipped`) → dòng này nói đúng lý do đó thay cho câu "app gửi…", cho tới lần hỏi sau gửi được hoặc cài đặt của project đổi. Các con số trong câu chữ lấy từ hằng số.
+  - Chưa có khoá Jev hoặc nhóm cấm Jev → nói ngay khi mở hộp và không hỏi, kể cả khi Xem trước chưa tải xong hoặc lỗi. Chưa biết hai điều này thì chưa hiện dòng báo và chưa gửi.
   - Cạnh dòng có nút **"Tắt gợi ý"**: tắt gợi ý cho project, không tắt Jev, có hiệu lực ngay; câu đang chờ bị bỏ. Cùng một cài đặt với ô "Gợi ý workflow bằng Jev" ở Projects › Agent › Jev (F12 R19), lưu ở `projects.settings_json`, khoá **mới** `suggestWorkflow`, mặc định tắt. Bật lại ở màn Projects.
   - Khoá cũ `workflowSuggest` đã lưu từ các bản trước **không còn tác dụng**: lúc bật nó, người dùng chưa được báo chữ gửi khi nào. Ai đã bật thì nay là tắt, và tự bật lại nếu muốn. Engine vẫn đọc được khoá cũ để không báo lỗi file, không chép sang khoá mới, không cần migration.
   - Gợi ý đang tắt → hộp thoại y như khi không có tính năng này, không thêm dòng nào.
@@ -115,18 +117,25 @@ Sau đó workflow **chạy tự động**, chỉ dừng ở các điểm cần n
 Dòng báo và nút của R10e nằm giữa ô Yêu cầu và khung Workflow; chip nằm dưới ô lọc workflow:
 ```
 │ Ngừng gõ 0,8 giây, app gửi ô Yêu cầu cùng id,    │
-│ tên, mô tả các workflow tới Jev…     [Tắt gợi ý] │
+│ tên, mô tả các workflow đã tin cậy tới Jev…      │
+│                                      [Tắt gợi ý] │
 │ Workflow  [lọc…]                                 │
 │ [Gợi ý: Thực hiện một thay đổi (0.91)]           │
 ```
 
 | Chỗ | VI | JA |
 |---|---|---|
-| Dòng báo | Ngừng gõ 0,8 giây, app gửi ô Yêu cầu cùng id, tên, mô tả các workflow tới Jev ({{host}}) để gợi ý. Khoá và mật khẩu nhận ra được sẽ được che. | 入力を 0.8 秒止めると、「依頼内容」と各ワークフローの ID・名前・説明を Jev（{{host}}）に送信し、ワークフローを提案します。検出したキーやパスワードはマスクされます。 |
-| Đã gửi | Đã gửi {{count}}/5 lần. | 送信済み：{{count}}/5 回 |
-| Đủ 5 lần | Đã gửi 5/5 lần, không gửi thêm cho tới khi mở lại hộp này. | 送信済み：5/5 回。このダイアログを開き直すまで送信しません。 |
-| Chạm trần ngày | Hôm nay đã hỏi Jev đủ 200 lần, không gợi ý thêm. | 本日の上限（200 回）に達したため、提案を停止しています。 |
+| Dòng báo | Ngừng gõ {{seconds}} giây, app gửi ô Yêu cầu cùng id, tên, mô tả các workflow đã tin cậy tới Jev ({{host}}) để gợi ý. Khoá và mật khẩu nhận ra được sẽ được che. | 入力を {{seconds}} 秒止めると、「依頼内容」と信頼済みの各ワークフローの ID・名前・説明を Jev（{{host}}）に送信し、ワークフローを提案します。検出したキーやパスワードはマスクされます。 |
+| Đã gửi | Đã gửi {{count}}/{{max}} lần. | 送信済み：{{count}}/{{max}} 回 |
+| Đủ 5 lần | Đã gửi {{max}}/{{max}} lần, không gửi thêm cho tới khi mở lại hộp này. | 送信済み：{{max}}/{{max}} 回。このダイアログを開き直すまで送信しません。 |
+| Chạm trần ngày | Hôm nay đã hỏi Jev đủ {{max}} lần, không gợi ý thêm. | 本日の上限（{{max}} 回）に達したため、提案を停止しています。 |
 | Đang chọn Chat | Đang chọn Chat: không gửi gì tới Jev. Chọn workflow khác để được gợi ý. | Chat を選択中：Jev には何も送信しません。別のワークフローを選ぶと提案を受けられます。 |
+| Nhóm cấm Jev | Nhóm không cho project này dùng Jev, nên không gửi gì tới Jev. | チームの規定によりこのプロジェクトでは Jev を使えないため、Jev には何も送信しません。 |
+| Chưa có khoá Jev | Máy này chưa có khoá Jev nên không gửi gì. Xem cách đặt khoá ở Settings › Jev. | この PC に Jev のキーがないため、何も送信しません。設定方法は「設定 › Jev」で確認できます。 |
+| Quá ít workflow | Project này có dưới {{min}} workflow để gợi ý, nên không gửi gì tới Jev. | このプロジェクトには提案の対象になるワークフローが {{min}} 件以上ないため、Jev には何も送信しません。 |
+| Quá nhiều workflow | Project này có hơn {{max}} workflow, quá nhiều để gợi ý, nên không gửi gì tới Jev. | このプロジェクトのワークフローは {{max}} 件を超えていて提案できないため、Jev には何も送信しません。 |
+| Engine báo đang tắt | Gợi ý đang tắt ở project hoặc do nhóm, nên không gửi gì tới Jev. | プロジェクトまたはチームの設定で提案がオフのため、Jev には何も送信しません。 |
+| Engine báo chỉ ghi lại | Jev đang chỉ ghi lại nên không gợi ý, không gửi gì. | Jev は記録のみのため、提案も送信も行いません。 |
 | Nút tắt | Tắt gợi ý | 提案をオフにする |
 | Sau khi tắt | Đã tắt gợi ý cho project này. Bật lại ở Projects › Agent › Jev. | このプロジェクトの提案をオフにしました。「プロジェクト › エージェント › Jev」でオンに戻せます。 |
 | Chip | Gợi ý: {{title}} ({{p}}) | おすすめ：{{title}}（{{p}}） |
@@ -137,7 +146,7 @@ Dòng báo và nút của R10e nằm giữa ô Yêu cầu và khung Workflow; ch
   - `workflow.get({id, projectId})`
   - `workflow.preview({id, projectId, params})` → bước, agent đã resolve, budget, mức cô lập, base, `warnings` (mã), `notices?` (lưu ý kèm chi tiết, R7; vắng = engine chưa điền), ràng buộc nhóm.
 - Command `session.create({workflowId, projectId?, request?, params, title?, base?: {kind: 'remote' | 'local', branch}, budget?: {tokens?, turns?, minutes?}, expectedWorkflow?: {source, hash}})` (`expectedWorkflow` = bản đã xem trước, bản sẽ chạy khác → `conflict` / `workflow_changed`, 02 §3.9; `budget` có trong contract từ Phase 1, engine validate ≤ trần app; ô nhập ở R6b từ Phase 2) → `{session}` hoặc lỗi `validation_failed` có `fieldErrors`.
-- Command `workflow.suggest({projectId, workflowId, request})` (R10, Phase 3; `workflowId` = workflow đang chọn) → `{suggestion: {workflowId, probability} | null, sent, skipped?}`. `sent`: đã gửi tới Jev hay chưa, để màn hình đếm; `skipped`: lý do không gửi (`disabled`, `shadow`, `chat`, `too_short`, `too_few`, `too_many`, `day_limit`, `no_key`). Là command vì có gửi dữ liệu ra ngoài và có ghi bản ghi. Không trả lỗi khi Jev lỗi: `suggestion: null`. Lần gọi mới huỷ lần đang chờ của cùng cửa sổ.
+- Command `workflow.suggest({projectId, workflowId, request, dialog?})` (R10, Phase 3; `workflowId` = workflow đang chọn; `dialog` = một chuỗi cho mỗi lần mở hộp thoại) → `{suggestion: {workflowId, probability} | null, sent, skipped?}`. `sent`: đã gửi tới Jev hay chưa, để màn hình đếm; `skipped`: lý do không gửi (`disabled`, `shadow`, `chat`, `too_short`, `too_few`, `too_many`, `day_limit`, `no_key`). Là command vì có gửi dữ liệu ra ngoài và có ghi bản ghi. Không trả lỗi khi Jev lỗi: `suggestion: null`. Lần gọi mới huỷ lần đang chờ cùng `dialog`: engine chỉ có một kết nối cho mọi cửa sổ nên không tự biết lời gọi của cửa sổ nào.
 - `project.update` và cài đặt project có thêm khoá `suggestWorkflow` (không bắt buộc, vắng = tắt); `workflowSuggest` giữ trong contract nhưng engine không dùng.
 - Bản ghi của lần hỏi này: F14 R12.
 - Validate tham số là hàm thuần trong `contracts` (`validateSessionInput(workflow, {request, params})`), dùng chung UI + engine + CLI.

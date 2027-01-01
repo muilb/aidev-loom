@@ -29,6 +29,21 @@ function covers(moc: TeamEntry, paths: readonly string[], work: Work): boolean {
 /** Đã có trang mục lục nào dẫn tới mục này chưa. */
 export const isListed = (id: string, byId: ReadonlyMap<string, TeamEntry>): boolean => [...byId.values()].some((e) => live(e) && e.links.includes(id));
 
+/** Tiêu đề các mục đang dùng trong trang mục lục có `paths` khớp, rồi các mục ở trang khác mà chính nó có `paths` khớp (F06 R21). */
+export function lessonTitles(paths: readonly string[], entries: readonly TeamEntry[]): string[] {
+  const byId = new Map(entries.map((e) => [e.frontmatter.id, e]));
+  const work = new Work(MOC_WORK);
+  const listed = (mocs: readonly TeamEntry[]): TeamEntry[] => mocs.flatMap((m) => m.links.flatMap((id) => byId.get(id) ?? []));
+  const usable = (e: TeamEntry): boolean => e.frontmatter.type !== 'moc' && e.frontmatter.status === 'active';
+  try {
+    const own = listed(entries.filter(live)).filter((e) => usable(e) && covers(e, paths, work));
+    return [...new Set([...listed(matchingMocs(paths, byId)).filter(usable), ...own].map((e) => e.frontmatter.title))];
+  } catch (err) {
+    if (err instanceof GlobWorkError) return [];
+    throw err;
+  }
+}
+
 /** MOC cần thêm dòng, theo `id`. MOC mẹ đã dẫn tới một MOC con cũng khớp thì chỉ thêm vào MOC con. */
 export function matchingMocs(paths: readonly string[], byId: ReadonlyMap<string, TeamEntry>): TeamEntry[] {
   const work = new Work(MOC_WORK);

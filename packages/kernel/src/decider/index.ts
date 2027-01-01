@@ -114,3 +114,14 @@ export function writeDecisions(services: KernelServices, emit: Emit, records: re
     else emit({ ...at, type: 'decision_made', payload: { decisionId, point, label: redactSecrets(label ?? ''), probability, threshold, source, model } });
   }
 }
+
+/**
+ * Ghi lần hỏi không có session trong transaction đang mở: một dòng + một event, như `writeDecisions` (INV-16, F14 R12). Chỉ nhận điểm
+ * `workflow.route`, không bước, không file state; khác đi là lỗi lập trình → ném.
+ */
+export function writeSessionlessDecision(services: KernelServices, emit: Emit, input: DecisionRecord): void {
+  const rec = DecisionRecordSchema.parse(input);
+  if (rec.point !== 'workflow.route' || rec.sessionId !== null || rec.stepRunId !== null || rec.statePath !== null) throw new Error(`kernel: quyết định ${rec.id} phải thuộc một bước`);
+  if (rec.cause === null && rec.label === null) throw new Error(`kernel: quyết định ${rec.id} không có nhãn lẫn cause`);
+  writeDecisions(services, emit, [rec]);
+}

@@ -42,6 +42,20 @@
         "blocked": "bị chặn"
       }
     },
+    "notes": {
+      "off": "Bước {{step}} bị bỏ qua, không lưu ghi nhớ tạm: {{why}}.",
+      "offAgain": "Bước {{step}} chạy lại thì bị bỏ qua, không lưu thêm ghi nhớ tạm: {{why}}.",
+      "notSaved": "Bước {{step}} có trả ghi nhớ tạm nhưng app không lưu: {{why}}.",
+      "extra": "Bước {{step}}: đã lưu {{saved}} ghi nhớ tạm, bỏ {{extra}} vì mỗi session chỉ giữ tối đa {{max}}.",
+      "why": {
+        "no_project": "session không có project",
+        "team": "nhóm đã tắt ghi nhớ tạm, hoặc app không đọc được cài đặt của nhóm",
+        "project": "project đã tắt ghi nhớ tạm",
+        "from_pr": "session bắt đầu từ một PR",
+        "budget": "session sắp hết budget",
+        "save_failed": "app gặp lỗi lúc lưu, kết quả của bước không bị ảnh hưởng"
+      }
+    },
     "memory": {
       "count": "Memory: {{count}} mục",
       "tokens": "≈ {{tokens}} token",
@@ -161,7 +175,8 @@
         "command_no_url": "Lệnh tạo PR của project đã chạy nhưng không trả về link PR dùng được.",
         "command_timeout": "Lệnh tạo PR của project chạy quá giờ nên đã bị dừng.",
         "untrusted_command": "Lệnh tạo PR của project chưa được tin cậy nên app không chạy.",
-        "remote_changed": "App không chạy lệnh tạo PR vì địa chỉ remote đã đổi từ lúc tạo session, hoặc session này tạo từ bản app cũ. Hãy kiểm lại địa chỉ rồi tạo session mới từ branch base."
+        "remote_changed": "App không chạy lệnh tạo PR vì địa chỉ remote đã đổi từ lúc tạo session, hoặc session này tạo từ bản app cũ. Hãy kiểm lại địa chỉ rồi tạo session mới từ branch base.",
+        "machine_remote": "App không chạy lệnh tạo PR vì cấu hình git chung của máy có khai remote kèm địa chỉ, hoặc đổi địa chỉ remote của repo. Xem bằng git config --global --list, bỏ phần đó rồi tạo session mới."
       },
       "openFolder": "Mở thư mục",
       "error": {
@@ -229,10 +244,12 @@
   },
   "gitConfig": {
     "title": "Bước {{step}} dừng vì cấu hình git",
-    "changed": "Cấu hình git bị đổi trong lúc agent chạy, nên bước dừng lại.",
+    "changed": "Cấu hình git bị đổi trong lúc bước chạy, nên bước dừng lại.",
     "allRestored": "Các thay đổi dưới đây đã được đặt lại như trước.",
     "shownRestored": "Các thay đổi hiện dưới đây đã được đặt lại, nhưng danh sách không đầy đủ. Hãy tự kiểm tra cấu hình git trước khi chạy tiếp.",
     "someLeft": "Có thay đổi chưa đặt lại được, hãy tự kiểm tra trước khi chạy tiếp.",
+    "droppedOrigin": "Địa chỉ của origin lúc đó, app vừa bỏ: {{urls}}",
+    "droppedOriginHint": "Nếu chính bạn đổi địa chỉ này thì hãy đặt lại, rồi chạy tiếp.",
     "unchecked": "Không kiểm được cấu hình git nên bước dừng lại. Hãy xử lý lỗi dưới đây rồi chạy tiếp.",
     "kind": {
       "added": "thêm khoá",
@@ -328,7 +345,10 @@
     "heuristic": "có thể sai",
     "review": {
       "reviewer": "Reviewer {{n}}: {{provider}} / {{model}}",
-      "verdict": { "pass": "đạt", "fail": "không đạt" },
+      "verdict": {
+        "pass": "đạt",
+        "fail": "không đạt"
+      },
       "noFindings": "Không có finding.",
       "requirement": "Yêu cầu",
       "openDiff": "Mở diff tại {{where}}",
@@ -344,7 +364,14 @@
       "rerun": "Chạy lại vì lần trước chưa chấm được.",
       "no_changes": "Không có thay đổi nào để review.",
       "dirty_tree": "Có thay đổi chưa commit nên chưa review được.",
-      "state": { "open": "đang mở", "reopened": "mở lại", "marked_resolved": "Jev: đã xử lý", "resolved": "đã xử lý", "dismissed": "đã bỏ qua", "merged_into": "đã gộp" },
+      "state": {
+        "open": "đang mở",
+        "reopened": "mở lại",
+        "marked_resolved": "Jev: đã xử lý",
+        "resolved": "đã xử lý",
+        "dismissed": "đã bỏ qua",
+        "merged_into": "đã gộp"
+      },
       "context": {
         "line": "Ngữ cảnh: {{parts}}",
         "request": "yêu cầu",
@@ -420,7 +447,8 @@
         "not_sent": "Lần này không gửi state tới Jev.",
         "missing": "File state đã gửi không còn trên máy.",
         "unreadable": "Không đọc được file state đã gửi.",
-        "too_large": "File state đã gửi dài hơn 100 000 ký tự nên không hiện."
+        "too_large": "File state đã gửi dài hơn 100 000 ký tự nên không hiện.",
+        "not_kept": "Đã gửi tới Jev, app không lưu nội dung."
       }
     }
   },

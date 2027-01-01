@@ -111,7 +111,7 @@ Từ dùng trong spec này:
 - R29. Trạm không chạy AI, không chạy lệnh từ thẻ, không đọc repo và không ra lệnh cho máy nào.
 - R30. App chỉ gửi các trường ở §6 (INV-23). Mọi chữ qua bộ che secret của app trước khi gửi; trạm che thêm một lần trước khi lưu. Không gửi mã nguồn (ghi nhớ tạm có thể nhắc tên hàm, tên file: §6), nội dung thay đổi, hội thoại với agent hay thông tin đăng nhập.
 - R31. Khoá của máy để nối trạm không nằm trong môi trường của agent, log, `aidev.db` hay gói chẩn đoán. App cất khoá như khoá audit (ADR-007).
-- R32. Trạm chụp dữ liệu mỗi ngày ra thư mục khác, giữ 14 bản. Khôi phục về bản cũ → app tải lại toàn bộ bảng.
+- R32. Trạm chụp dữ liệu mỗi ngày ra thư mục khác, giữ 14 bản; lên bản mới mà dữ liệu phải nâng thì chụp thêm một bản ngay trước lúc nâng, không chụp được thì báo và vẫn nâng. Khôi phục về bản cũ → app tải lại toàn bộ bảng.
   - Bản chụp bằng tay (`backup now`) đếm riêng: giữ 14 bản hằng ngày và 14 bản chụp tay.
   - Thư mục sao lưu mặc định nằm cạnh thư mục dữ liệu. Hướng dẫn cài khuyên đặt sang ổ đĩa khác.
   - Thư mục sao lưu không nằm trong thư mục dữ liệu. Cả hai không nằm trong thư mục chương trình, vì lên bản mới là xoá thư mục chương trình; đặt sai thì trạm từ chối.

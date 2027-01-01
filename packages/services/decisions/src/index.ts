@@ -5,7 +5,7 @@ export { buildState, estimateTokens, sha256Hex, CHARS_PER_TOKEN, STATE_TOKEN_LIM
 export { canonicalJson, canonicalPairParts, labelsOf, prepareQuestion, providerQuestion, seededShuffle, type PrepareOptions, type PreparedQuestion } from './question.ts';
 export { BUILTIN_POINTS, EVAL_POINTS, SCOPE_DRIFT_BANDS, builtinPoint, type BuiltinPointSpec, type EvalPointSpec, type PointMode } from './points.ts';
 export {
-  createDecisionGateway, type DecisionMemoKey, type DecisionPorts, type DecisionProjectAt, type DecisionSettings, type MemoHit,
+  checkedAnswer, createDecisionGateway, type DecisionMemoKey, type DecisionPorts, type DecisionProjectAt, type DecisionSettings, type MemoHit, probabilitiesOf, recordError,
 } from './gateway.ts';
 export { type EscalatedDecision, humanRecorder, type HumanRecorderPorts } from './human.ts';
 export { type DecisionsApiPorts, type DecisionStateAt, registerDecisionsHandlers } from './handlers.ts';

@@ -2,7 +2,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createServer, type Server } from 'node:https';
 import type { Socket } from 'node:net';
-import { STATION_PATHS, STATION_PROTOCOL, STATION_PROTOCOL_HEADER, type StationHello } from '@aidev/contracts';
+import { STATION_NOTES_FEATURE, STATION_PATHS, STATION_PROTOCOL, STATION_PROTOCOL_HEADER, type StationHello } from '@aidev/contracts';
 import type { StationCert } from '../cert/index.ts';
 import { HttpRefusal, refuseUnread, sendError, sendJson } from './replies.ts';
 
@@ -46,7 +46,7 @@ async function answer(options: StationServerOptions, req: IncomingMessage, res: 
   const url = URL.parse(req.url ?? '/', 'https://station');
   if (url === null) throw new HttpRefusal('not_found');
   if (req.method === 'GET' && url.pathname === STATION_PATHS.hello) {
-    const hello: StationHello = { protocol: STATION_PROTOCOL, name: options.name, version: options.version };
+    const hello: StationHello = { protocol: STATION_PROTOCOL, name: options.name, version: options.version, features: [STATION_NOTES_FEATURE] };
     return sendJson(res, hello);
   }
   if (req.headers[STATION_PROTOCOL_HEADER] !== String(STATION_PROTOCOL)) throw new HttpRefusal('station_version');

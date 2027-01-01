@@ -1,5 +1,6 @@
 // @aidev/service-memory-notes — ghi nhớ tạm và bài học (F15 §4.5, ADR-043 §7).
 export { lessonBody } from './files/body.ts';
+export { lessonTitles } from './files/moc.ts';
 export { usableNotePaths } from './files/paths.ts';
 export { buildLessonFiles } from './files/plan.ts';
 export { fromEdit } from './files/sources.ts';

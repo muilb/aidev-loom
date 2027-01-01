@@ -4,7 +4,8 @@
 import { redactSecrets, WorkspaceInfoSchema, WorkspacePinSchema, pinStartSha, type WorkspaceInfo } from '@aidev/contracts';
 import type { KernelServices } from '../services.ts';
 import { readSnapshotBrief, type SessionRow } from '../session/repo.ts';
-import type { KernelRuntime, SessionWorktreePort } from '../session/runtime.ts';
+import type { KernelRuntime } from '../session/runtime.ts';
+import type { SessionWorktreePort } from '../session/worktree-port.ts';
 import { transition } from '../session/transition.ts';
 import type { SessionWorkspace } from './step-type.ts';
 

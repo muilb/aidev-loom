@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { type GitClient, type OriginAddress, readOrigin, withCleanCopy } from '../src/index.ts';
+import { CleanCopyRemoteError, type GitClient, type OriginAddress, readOrigin, withCleanCopy } from '../src/index.ts';
 import { gitDirOf, initRepo, makeKit, tmp, write } from './helpers.ts';
 
 const ORIGIN = 'https://git.example.test/team/app.git';
@@ -48,14 +48,28 @@ describe('bản sạch của một commit', () => {
     }, { origin });
   });
 
-  it('AC-10-71: cấu hình chung của máy đổi địa chỉ thành cái khác → không dựng được, không gọi lệnh', async () => {
+  /** Cấu hình chung của máy: áp cho mọi lệnh git. */
+  const machine = (...config: string[]): void => {
     const plain = git;
-    const extra = ['-c', 'url.https://khac.example.test/.insteadOf=https://git.example.test/'];
+    const extra = config.flatMap((c) => ['-c', c]);
     git = { run: (cwd, args, opts) => plain.run(cwd, [...extra, ...args], opts), out: (cwd, args, opts) => plain.out(cwd, [...extra, ...args], opts) };
+  };
+
+  it.each([
+    ['AC-10-71: đổi địa chỉ thành cái khác', 'url.https://khac.example.test/.insteadOf=https://git.example.test/'],
+    ['AC-10-73: thêm remote có địa chỉ', 'remote.upstream.url=https://khac.example.test/b.git'],
+    ['AC-10-73: thêm remote chỉ có nơi đẩy lên', 'remote.upstream.pushurl=https://khac.example.test/b.git'],
+  ])('%s ở cấu hình chung của máy → không dựng được, không gọi lệnh', async (_name, config) => {
+    machine(config);
     let called = false;
-    await expect(copy(() => Promise.resolve((called = true)))).rejects.toThrow('origin');
+    await expect(copy(() => Promise.resolve((called = true)))).rejects.toBeInstanceOf(CleanCopyRemoteError);
     expect(called).toBe(false);
     expect(fs.readdirSync(parent)).toEqual([]);
+  });
+
+  it('AC-10-73: cấu hình chung chỉ có khoá khác của remote → vẫn dựng được', async () => {
+    machine('remote.origin.prune=true', 'remote.upstream.fetch=+refs/pull/*/head:refs/remotes/upstream/pr/*', 'remote.pushDefault=origin');
+    expect(await copy((dir) => readOrigin(git, dir))).toEqual({ fetch: [ORIGIN], push: [ORIGIN] });
   });
 
   it('không mang theo hook và cấu hình của repo', async () => {

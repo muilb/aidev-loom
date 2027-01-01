@@ -1,5 +1,5 @@
 // Cổng ghi nhớ của runner (F15 R34–R36): bước nào bỏ qua, lưu `notes` của bước, và một ghi nhớ khi session thất bại. Không gọi AI.
-import { evalWhen, isAgentStep, MEMORY_NOTE_LIMITS, parseWhen, StepRunReasonSchema, stepTakesNotes, type WorkflowStep } from '@aidev/contracts';
+import { evalWhen, isAgentStep, MEMORY_NOTE_LIMITS, type NOTES_OFF_REASONS, parseWhen, StepRunReasonSchema, stepTakesNotes, type WorkflowStep } from '@aidev/contracts';
 import { type KernelServices, type NotesPort, pinOf, readSnapshot, requireSessionRow, rowBudget, rowUsage, type SessionRow, type Snapshot } from '@aidev/kernel';
 import { agentNotes } from './clean.ts';
 import { usableNotePaths } from './files/paths.ts';
@@ -15,11 +15,13 @@ export interface NotesPortDeps {
   onError(err: unknown): void;
 }
 
+type NotSaved = (typeof NOTES_OFF_REASONS)[number];
+
 /** Còn ít hơn phần này của budget thì bước ghi nhớ không chạy (R36). */
 const BUDGET_LEFT = 0.05;
 
 /** Vì sao session này không có ghi nhớ nào của app; null = có. Chưa biết ràng buộc nhóm → coi như cấm, như Jev (02 §12.1). */
-function offReason(row: SessionRow, snap: Snapshot): string | null {
+function offReason(row: SessionRow, snap: Snapshot): NotSaved | null {
   if (row.projectId === null) return 'no_project';
   if (snap.team === null || snap.team.restrict.memoryProposals === 'deny') return 'team';
   if ((snap.slots.memoryConfig as { consolidate?: string } | null | undefined)?.consolidate === 'off') return 'project';
@@ -33,6 +35,10 @@ function lowBudget(row: SessionRow): boolean {
     return max !== null && max - usage[k] < BUDGET_LEFT * max;
   });
 }
+
+/** Bước có trả ghi nhớ mà app không lưu: chỉ ghi mã lý do, màn Hội thoại nói với người dùng. */
+const notSaved = (sessionId: string, stepRunId: string, reason: NotSaved) => (emit: Parameters<NotesPort['ended']>[0]): void =>
+  void emit({ type: 'memory_consolidate_skipped', actor: 'system', sessionId, payload: { reason, stepRunId } });
 
 const takesNotes = (step: WorkflowStep): boolean => isAgentStep(step) && stepTakesNotes(step.with);
 
@@ -70,8 +76,11 @@ export function createNotesPort({ services: { db }, store, files, onError }: Not
   const prepare = async ({ sessionId, step, stepRunId, output }: Parameters<NotesPort['read']>[0]): ReturnType<NotesPort['read']> => {
     const { row, snap } = open(sessionId);
     const { projectId } = row;
-    const notes = projectId !== null && offReason(row, snap) === null ? agentNotes(output) : null;
-    if (notes === null || projectId === null) return null;
+    const notes = agentNotes(output);
+    if (notes === null) return null;
+    const off = offReason(row, snap);
+    // Khuôn tự viết vẫn trả ghi nhớ khi ghi nhớ đang tắt: không lưu, và nói ra (bước `notes: true` đã `skipped` từ trước).
+    if (off !== null || projectId === null) return notes.length > 0 ? notSaved(row.id, stepRunId, off ?? 'no_project') : null;
     const at = notes.length === 0 ? null : await files(row.id).catch((err: unknown) => {
       onError(err); // ghi nhớ vẫn đáng lưu khi thiếu commit và đường dẫn
       return null;
@@ -86,9 +95,10 @@ export function createNotesPort({ services: { db }, store, files, onError }: Not
         for (const n of save) store.add({ ...from, content: n });
         return save.length;
       }));
-      if (count === null) return;
+      if (notes.length === 0) return;
+      if (count === null) return notSaved(row.id, stepRunId, 'save_failed')(emit);
       const extra = notes.length - count;
-      if (notes.length > 0) emit({ type: 'memory_noted', actor: 'system', sessionId: row.id, payload: { count, by: 'agent', stepRunId, ...(extra > 0 ? { extra } : {}) } });
+      emit({ type: 'memory_noted', actor: 'system', sessionId: row.id, payload: { count, by: 'agent', stepRunId, ...(extra > 0 ? { extra } : {}) } });
     };
   };
   return {
@@ -102,7 +112,7 @@ export function createNotesPort({ services: { db }, store, files, onError }: Not
       if (!takesNotes(at.step)) return null;
       return prepare(at).catch((err: unknown) => {
         onError(err);
-        return null;
+        return agentNotes(at.output)?.length ? notSaved(at.sessionId, at.stepRunId, 'save_failed') : null;
       });
     },
 

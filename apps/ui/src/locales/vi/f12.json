@@ -256,8 +256,8 @@
         "shadow": "Chỉ ghi lại câu trả lời (shadow)",
         "shadowHint": "Vẫn hỏi Jev và vẫn gửi dữ liệu, nhưng mọi quyết định đi theo cách xử lý khi Jev không chắc (on_uncertain) của workflow. Bật có hiệu lực ngay; tắt thì session đã tạo lúc đang bật vẫn chỉ ghi lại.",
         "suggest": "Gợi ý workflow bằng Jev",
-        "suggestHint": "Trong hộp thoại Session mới, gửi yêu cầu bạn nhập cho Jev để gợi ý workflow. Cần bật Jev.",
-        "suggestNotYet": "Phiên bản này mới lưu lựa chọn, chưa gợi ý.",
+        "suggestHint": "Trong hộp Session mới, khi bạn ngừng gõ và trước khi bấm Bắt đầu, app gửi yêu cầu cho Jev để gợi ý workflow. Không gửi khi đang chọn Chat. Cần bật Jev.",
+        "suggestShadow": "Đang chỉ ghi lại nên không gợi ý.",
         "teamInvalid": "Không đọc được {{file}} nên không biết nhóm quy định gì.",
         "hostUnknown": "Không đọc được cài đặt Jev (mã {{code}}) nên không biết dữ liệu sẽ gửi tới đâu.",
         "cannotEnable": "Chưa bật được Jev; tắt thì vẫn được.",
@@ -1224,7 +1224,8 @@
         "overloaded": "Máy chủ Jev đang quá tải. Thử lại sau.",
         "timeout": "Jev không trả lời trong thời gian chờ.",
         "transient": "Lỗi mạng hoặc lỗi tạm thời của máy chủ Jev.",
-        "internal": "Lỗi trong aidev khi gọi Jev."
+        "internal": "Lỗi trong aidev khi gọi Jev.",
+        "cancelled": "Đã huỷ vì có lần hỏi mới hoặc app đóng."
       }
     },
     "usage": {
