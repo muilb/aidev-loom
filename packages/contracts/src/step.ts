@@ -97,8 +97,8 @@ export interface SessionSummary {
   changeRequests: readonly string[];
   /** Nặng trước; không gồm finding đã gộp vào finding khác. */
   findings: readonly { severity: string; file: string | null; line: number | null; message: string; state: string; note: string | null }[];
-  /** Đã commit trong session; `added` / `deleted` null = nhị phân. */
-  files: readonly { status: string; path: string; added: number | null; deleted: number | null }[];
+  /** Đã commit trong session; `added` / `deleted` null = nhị phân. null = không đọc được git. */
+  files: readonly { status: string; path: string; added: number | null; deleted: number | null }[] | null;
   /** Session đang hoặc đã làm một thẻ trên trạm: ghi nhớ của nó có thể rời máy (F15 R37). */
   onCard: boolean;
 }
