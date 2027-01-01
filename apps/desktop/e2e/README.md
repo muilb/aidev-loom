@@ -76,6 +76,7 @@ Máy tự lấy thẻ đã nhận (AC-17-02, 08, 09). Bước `code` của agent
 nào đang chạy mà không phải canh giờ: ba thẻ chạy lần lượt tới bước duyệt, tạm dừng còn sau khi mở lại app, "Dừng hết" trong 10 giây.
 
 Ảnh chuẩn của màn Bảng việc và Settings › Trạm ở `team-board-shots.e2e.ts`: VI và JA, cửa sổ 1280×800 và 1920×1080.
+Cùng file, ở 1280×800: màn Đóng sprint phần Bài học và tab "Ghi nhớ tạm" của màn Memory, có sẵn ba ghi nhớ (T-17-102, T-15-39).
 
 ## Soạn workflow của tôi — T-05-33 (`workflows-edit.e2e.ts`)
 
