@@ -10,6 +10,8 @@
 /packages/guard/                      @muilb
 # ADR-013 §5, ADR-035: mọi package dịch vụ trừ /packages/services/views/ và /packages/services/session-views/ (mức 1); file chọn trường được che thì mức 2.
 /packages/services/session-views/src/git-config-failure.ts  @muilb
+# ADR-044: từng vòng của session, tách từ `session-views`.
+/packages/services/session-rounds/    @muilb
 /packages/services/settings/          @muilb
 /packages/services/project/           @muilb
 /packages/services/project-cleanup/   @muilb

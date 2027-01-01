@@ -60,6 +60,7 @@ describe('size-check', () => {
       'packages/services/checks-detect': 400,
       'packages/services/views': 1000,
       'packages/services/session-views': 800,
+      'packages/services/session-rounds': 400,
       'packages/services/agents': 1000,
       'packages/services/workflow-catalog': 1000,
       'packages/services/diagnostics': 600,
