@@ -5,6 +5,9 @@ import { useQuery } from '@tanstack/react-query';
 import { engineQuery } from '../../../dialogs/new-session/hooks.ts';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 
+/** Mọi lần đọc ở đây, để đọc lại khi biết repo đã đổi. */
+export const NAMED_FILES_KEY = ['workflow.repoOutline'] as const;
+
 export interface NamedFiles {
   /** `undefined` = chưa đọc xong. */
   files: readonly RepoOutlineFile[] | undefined;

@@ -3,13 +3,14 @@
 // dòng có hiệu lực (hộp thoại Session mới, F02). `workflow.preview` (R5; T-05-05) trả bước của đúng dòng `source`, vắng thì
 // của dòng có hiệu lực; bước tự chèn viết sẵn trong dữ liệu (hàm chèn thật ở kernel, UI không import). Project trong
 // `failing` → lỗi đọc, như engine không đọc được commit cấu hình. Workflow của người dùng (T-05-28) sửa được: `fake-mine.ts`.
-import { ApiFailure, apiError, workflowDraftHashInput, workflowJsonSchemas, type ApiOutput, type ApiParsedInput, type WorkflowSkipped, type WorkflowSummary } from '@aidev/contracts';
+import { ApiFailure, apiError, workflowDraftHashInput, workflowJsonSchemas, type ApiOutput, type ApiParsedInput, type WorkflowKitState, type WorkflowSkipped, type WorkflowSummary } from '@aidev/contracts';
 import { FAKE_CHAT_WORKFLOW, FAKE_FIX_TICKET_WORKFLOW, FAKE_IMPLEMENT_WORKFLOW, fakePreview, type FakeStep } from '../../dialogs/new-session/fake.ts';
 import { FAKE_REVIEW_PR_WORKFLOW } from '../../dialogs/new-session/from-pr/fake.ts';
 import { FAKE_PROJECT_IDS } from '../projects/fake.ts';
 import { fakeDryRun } from './dry-run/fake.ts';
 import { createFakeExport } from './fake-export.ts';
 import { createFakeKits, type FakeKit } from './fake-kit.ts';
+import { createFakeKitStates } from './fake-kit-state.ts';
 import { fakeHash } from './fake-hash.ts';
 import { createFakeMine, yamlOf, type FakeMine } from './fake-mine.ts';
 import { fakeValidate } from './fake-validate.ts';
@@ -24,6 +25,8 @@ export interface FakeWorkflowsOptions {
   files?: Record<string, string | null>;
   /** Kit theo đường dẫn thư mục; thư mục khác = không đọc được. */
   kits?: Record<string, FakeKit>;
+  /** Kit đi qua AI đã làm dở. */
+  kitStates?: WorkflowKitState[];
   /** File hỏng của người dùng. */
   userSkipped?: WorkflowSkipped[];
   /** Workflow `.aidev/workflows/` theo project; vắng = project không có workflow riêng. */
@@ -117,6 +120,7 @@ export function createFakeWorkflows(opts: FakeWorkflowsOptions = {}) {
     folders: exporting.folders,
     handlers: {
       ...createFakeKits(opts.kits ?? {}, mine),
+      ...createFakeKitStates(opts.kitStates).handlers,
       'workflow.list': (input: ApiParsedInput<'workflow.list'>): ApiOutput<'workflow.list'> => {
         const items = rowsOf(input.projectId);
         if (!input.includeShadowed) return { items: items.filter((w) => w.effective) };

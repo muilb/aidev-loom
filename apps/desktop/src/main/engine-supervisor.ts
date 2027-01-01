@@ -176,12 +176,14 @@ class EngineSupervisorImpl implements EngineSupervisor {
   private onClosed(link: EngineLink, end: EngineEnd): void {
     if (link !== this.link || this.stopping) return;
     if (this.readyAt !== null && this.now() - this.readyAt >= this.policy.stableMs) this.failures = 0;
-    const delay = this.policy.delaysMs[this.failures];
+    const tooNew = end === 'data_too_new';
+    // Mở lại bao nhiêu lần cũng vẫn là dữ liệu đó: thôi ngay, không chờ hết lượt (F16 R29).
+    const delay = tooNew ? undefined : this.policy.delaysMs[this.failures];
     this.failures += 1;
-    const cause = end === 'fatal' ? 'fatal' : 'exited';
+    const cause = end === 'fatal' || tooNew ? 'fatal' : 'exited';
     const restarting = delay !== undefined;
     this.opts.log('engine:down', { cause, generation: this.generation, failures: this.failures, restarting });
-    this.emit({ state: 'down', generation: this.generation, cause, restarting });
+    this.emit({ state: 'down', generation: this.generation, cause, restarting, ...(tooNew ? { problem: 'data_too_new' as const } : {}) });
     if (delay === undefined) return this.opts.log('engine:restart-giveup', { generation: this.generation });
     this.timer = setTimeout(() => {
       this.timer = null;
