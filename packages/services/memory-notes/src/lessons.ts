@@ -59,13 +59,14 @@ const PR_TEXT = {
   ja: { title: (day: string) => `チームの教訓 ${day}`, by: '確定した人', files: '項目', note: '内容は確定した人が aidev で確認したものと同じです。' },
 } as const satisfies Record<LessonLang, unknown>;
 
-interface Built { base: LessonBase; by: string; plan: LessonPlan; used: readonly MemoryLesson[] }
+interface Built { base: LessonBase; by: string; plan: LessonPlan; problems: Problem[]; used: readonly MemoryLesson[] }
 type Open = (projectId: string, sprintId: string | null, decidedOnly: boolean) => Promise<LessonDesk>;
 
 /** Dựng mọi file của bản xem từ ghi nhớ và commit base. Dùng chung cho lúc xem và lúc tạo nên hai lần ra cùng một kết quả. */
 function builder(git: LessonGit) {
   return async function build(projectId: string, desk: LessonDesk, lessons: readonly MemoryLesson[], at: number): Promise<Built> {
-    const all = lessons.map((l) => ({ l, notes: desk.notes(l), who: desk.decided(l) }));
+    const all = lessons.map((l) => ({ l, notes: desk.notes(l), who: desk.decided(l) })).filter(({ l }) => !desk.elsewhere(l));
+    const problems = lessons.filter(desk.elsewhere).map(({ noteId }): Problem => ({ noteId, code: 'on_station' }));
     const base = await git.base(projectId);
     const me = all.every((x) => x.who !== null) ? '' : await git.decider(projectId);
     const choices = all.map(({ l, notes, who }): LessonChoice => ({
@@ -74,11 +75,11 @@ function builder(git: LessonGit) {
     const stamp = { decidedBy: me, date: dayOf(at), lang: git.lang(), repo: { remote: base.remote, files: base.files }, ...(desk.sprint === null ? {} : { sprint: desk.sprint }) };
     const plan = buildLessonFiles(choices, base.store, stamp);
     const bad = new Set(plan.issues.map((i) => i.key));
-    const used = lessons.filter((l) => !bad.has(l.noteId));
-    const by = union([all.filter(({ l }) => used.includes(l)).map(({ who }) => who?.by ?? me)]).join(', ');
+    const good = all.filter(({ l }) => !bad.has(l.noteId));
+    const by = union([good.map(({ who }) => who?.by ?? me)]).join(', ');
     // Bài học chưa dựng được không thuộc lần chốt này, nên không được để lại dấu nào trong các file.
     const files = bad.size === 0 ? plan.files : buildLessonFiles(choices.filter((c) => !bad.has(c.key)), base.store, stamp).files;
-    return { base, by, plan: { ...plan, files }, used };
+    return { base, by, plan: { ...plan, files }, problems: [...problems, ...plan.issues.map(problem)], used: good.map(({ l }) => l) };
   };
 }
 
@@ -155,7 +156,7 @@ export function registerLessonHandlers(router: KernelRouter, store: NoteStore, g
   router.handle('memory.lessons.preview', async ({ projectId, sprintId = null, lessons }): Promise<Preview> => {
     batches.purge();
     const at = services.now();
-    const { base, plan, used } = await build(projectId, await open(projectId, sprintId, false), lessons, at);
+    const { base, plan, problems, used } = await build(projectId, await open(projectId, sprintId, false), lessons, at);
     const { files } = plan;
     const noteIds = new Map(lessons.map((l) => [l.noteId, idsOf(l)]));
     const contentHash = files.length === 0 ? null : previewHash(files);
@@ -163,7 +164,7 @@ export function registerLessonHandlers(router: KernelRouter, store: NoteStore, g
       batchId: contentHash === null ? null : batches.draft({ projectId, sprintId, baseSha: base.sha, contentHash, lessons: used, at }),
       baseSha: base.sha, contentHash,
       files: files.map((f) => ({ path: f.path, change: f.before === null ? 'added' : 'modified', text: f.content, noteIds: isMoc(f) ? [] : f.keys.flatMap((k) => noteIds.get(k) ?? []), hidden: f.hidden })),
-      problems: plan.issues.map(problem),
+      problems,
       ...(plan.cuts.length === 0 ? {} : { cuts: plan.cuts.map(({ key, field, count }) => ({ noteId: key, field, count })) }),
     };
   });

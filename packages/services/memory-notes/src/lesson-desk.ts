@@ -6,6 +6,8 @@ import type { NoteStore } from './store.ts';
 
 export interface LessonDesk {
   sprint: string | null;
+  /** Chọn ở nơi khác nên không vào bản xem trước này; các bài học khác vẫn đi tiếp. */
+  elsewhere(l: MemoryLesson): boolean;
   /** Ghi nhớ gốc trước, rồi các ghi nhớ gộp vào nó. Có cái không dùng được thì ném. */
   notes(l: MemoryLesson): MemoryNote[];
   /** Người chốt và lúc chốt; `at` null = chưa chốt, tính theo lần xem trước. Cả hai null = người ở máy này. */
@@ -22,12 +24,12 @@ const settled = () => refuse('state', 'Ghi nhớ đã được chọn hoặc đ�
 export function localDesk(store: NoteStore, station: NoteStation | null, projectId: string): LessonDesk {
   return {
     sprint: null, decided: () => null, cardKey: () => null,
+    // Bản trên trạm là bản của nhóm: chọn cả ở đây thì ra hai bài học giống nhau.
+    elsewhere: (l) => station?.linked(projectId) === true && idsOf(l).some((id) => store.get(projectId, id)?.onStation),
     notes: (l) => idsOf(l).map((id) => {
       const note = store.get(projectId, id);
       if (!note) throw gone(id);
       if (note.state !== 'open') throw settled();
-      // Bản trên trạm là bản của nhóm: chọn cả ở đây thì ra hai bài học giống nhau.
-      if (note.onStation && station?.linked(projectId)) throw refuse('on_station', 'Ghi nhớ đã lên trạm, chọn ở phần ghi nhớ của sprint');
       return note;
     }),
   };
@@ -51,7 +53,7 @@ export function stationDesk(projectId: string, s: StationSprint, decidedOnly: bo
     return note;
   };
   return {
-    sprint: s.name, cardKey: s.cardKey,
+    sprint: s.name, cardKey: s.cardKey, elsewhere: () => false,
     notes(l) {
       const [main, ...merged] = idsOf(l).map(need) as [StationNote, ...StationNote[]];
       if (main.lessonPrUrl !== null) throw refuse('pr_exists', 'Bài học này đã có PR', { prUrl: main.lessonPrUrl });

@@ -49,12 +49,12 @@ export function createBatchStore({ db, now }: Pick<KernelServices, 'db' | 'now'>
     fromStation: (since: number): { id: string; prUrl: string; lessons: MemoryLesson[] }[] =>
       db.prepare('SELECT id, pr_url AS prUrl, note_ids_json AS lessons FROM memory_batches WHERE station_sprint_id IS NOT NULL AND pr_url IS NOT NULL AND decided_at >= ? ORDER BY id')
         .all<{ id: string; prUrl: string; lessons: string }>(since).map((r) => ({ ...r, lessons: JSON.parse(r.lessons) as MemoryLesson[] })),
-    /** Đã có commit mà chưa có link PR, mới nhất trước. */
+    /** Đã có commit mà chưa có link PR, mới nhất trước. `sprintId` null = các lần chọn từ ghi nhớ của máy này. Quá 30 ngày thì thôi nhắc, commit và branch vẫn còn. */
     unfinished: (projectId: string, sprintId: string | null): (Pick<Batch, 'id' | 'contentHash' | 'sprintId' | 'state'> & { branch: string; sha: string; decidedAt: number; lessons: MemoryLesson[] })[] =>
       db.prepare(`SELECT b.id, b.content_hash AS contentHash, b.station_sprint_id AS sprintId, b.state, b.branch, c.sha, b.decided_at AS decidedAt, b.note_ids_json AS lessons
         FROM memory_batches b JOIN memory_commits c ON c.batch_id = b.id
-        WHERE b.project_id = ? AND b.state <> 'draft' AND b.pr_url IS NULL AND coalesce(b.station_sprint_id, '') = coalesce(?, b.station_sprint_id, '') ORDER BY b.decided_at DESC, b.id DESC LIMIT ?`)
-        .all<Pick<Batch, 'id' | 'contentHash' | 'sprintId' | 'state'> & { branch: string; sha: string; decidedAt: number; lessons: string }>(projectId, sprintId, MEMORY_NOTE_LIMITS.unfinished)
+        WHERE b.project_id = ? AND b.state <> 'draft' AND b.pr_url IS NULL AND b.station_sprint_id IS ? AND b.decided_at >= ? ORDER BY b.decided_at DESC, b.id DESC LIMIT ?`)
+        .all<Pick<Batch, 'id' | 'contentHash' | 'sprintId' | 'state'> & { branch: string; sha: string; decidedAt: number; lessons: string }>(projectId, sprintId, now() - MEMORY_NOTE_LIMITS.unfinishedDays * 86_400_000, MEMORY_NOTE_LIMITS.unfinished)
         .map((r) => ({ ...r, lessons: JSON.parse(r.lessons) as MemoryLesson[] })),
     /** Số lần đã chốt của project: gốc để đặt số cho branch kế tiếp. */
     count: (projectId: string): number =>

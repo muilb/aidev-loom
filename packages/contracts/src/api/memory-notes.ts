@@ -45,8 +45,8 @@ const LessonsPreviewInputSchema = z.strictObject({
   return new Set(ids).size === ids.length;
 }, { message: 'duplicate_note', path: ['lessons'] });
 
-/** Vì sao một bài học chưa vào bản xem trước: thiếu ô, chưa có nguồn nào, nguồn gõ thêm không phải link PR hay đường dẫn trong repo, thân quá 2 KB (`bytes`: cỡ hiện tại), mục đích không còn trong kho hay bị hai bài học cùng đổi, `id` trùng hay sai dạng, còn chữ giống khoá, file dựng ra app không đọc được. */
-export const MEMORY_LESSON_PROBLEMS = ['missing_title', 'missing_what', 'missing_why', 'missing_next', 'missing_summary', 'missing_source', 'bad_source', 'body_too_large', 'target_missing', 'target_conflict', 'id_taken', 'bad_id', 'secret', 'invalid'] as const;
+/** Vì sao một bài học chưa vào bản xem trước: thiếu ô, chưa có nguồn nào, nguồn gõ thêm không phải link PR hay đường dẫn trong repo, thân quá 2 KB (`bytes`: cỡ hiện tại), mục đích không còn trong kho hay bị hai bài học cùng đổi, `id` trùng hay sai dạng, còn chữ giống khoá, file dựng ra app không đọc được, hoặc ghi nhớ đã lên trạm nên chọn ở sprint (`on_station`, kể cả khi chỉ một ghi nhớ gộp vào đã lên). */
+export const MEMORY_LESSON_PROBLEMS = ['missing_title', 'missing_what', 'missing_why', 'missing_next', 'missing_summary', 'missing_source', 'bad_source', 'body_too_large', 'target_missing', 'target_conflict', 'id_taken', 'bad_id', 'secret', 'invalid', 'on_station'] as const;
 
 /** Trần số file của một bản xem trước: 100 bài học thay 100 mục cũ, còn lại là các trang mục lục. Bằng trần `entryIds` của event `memory_committed`. */
 const LESSON_FILES = 500;
