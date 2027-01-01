@@ -195,5 +195,16 @@
   "pending": {
     "creating": "Đang tạo session…",
     "project": "App đang kiểm tra project và lấy bản mới nhất của branch base nếu cần. Bạn có thể mở màn khác, session vẫn được tạo."
+  },
+  "suggest": {
+    "ask": "Ngừng gõ 0,8 giây, app gửi ô Yêu cầu cùng id, tên, mô tả các workflow tới Jev ({{host}}) để gợi ý. Khoá và mật khẩu nhận ra được sẽ được che.",
+    "sent": "Đã gửi {{count}}/{{max}} lần.",
+    "full": "Đã gửi 5/5 lần, không gửi thêm cho tới khi mở lại hộp này.",
+    "dayFull": "Hôm nay đã hỏi Jev đủ 200 lần, không gợi ý thêm.",
+    "chat": "Đang chọn Chat: không gửi gì tới Jev. Chọn workflow khác để được gợi ý.",
+    "turnOff": "Tắt gợi ý",
+    "off": "Đã tắt gợi ý cho project này. Bật lại ở Projects › Agent › Jev.",
+    "offFailed": "Chưa lưu được lựa chọn tắt gợi ý (mã {{code}}). Hộp này không gửi gì thêm; bấm lại để lưu.",
+    "chip": "Gợi ý: {{title}} ({{p}})"
   }
 }
