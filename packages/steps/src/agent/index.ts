@@ -4,7 +4,7 @@ import { AgentStepWithSchema, type AgentStep, type JSONSchema, type StepRunReaso
 import type { AgentTurnRequest, AgentTurnResult, StepContext, StepResult, StepType } from '@aidev/kernel';
 import { type StepChanges, stepChanges } from './changes.ts';
 import { compactNote } from './compact.ts';
-import { type LeftFiles, runTurnWithRetry } from './errors.ts';
+import { cutOffOf, type LeftFiles, runTurnWithRetry } from './errors.ts';
 import { checkFailWhen } from './fail-when.ts';
 import { sessionRequest, unfinishedBlock } from './handoff.ts';
 import { memoryBlock } from './memory.ts';
@@ -207,6 +207,9 @@ async function runWithSchema(
   for (let i = 0; ; i++) {
     const res = await runTurnWithRetry(ctx, attempt, leftFiles(ctx, before));
     if (!res.ok && res.code !== 'schema') {
+      // Bước tự chấm (`fail_when`, F06 R18) mà chưa chấm xong vì lý do bên ngoài → chạy lại chính nó, như bước `review` (F07 R3b).
+      const cutOff = ctx.step.fail_when === undefined ? undefined : cutOffOf(res);
+      if (cutOff) return { status: 'failed', reason: 'step_failed', findings: [], message: res.message, cutOff };
       const reason = res.code === 'internal' ? 'config_error' : failReason(res.code);
       return { status: 'failed', reason, findings: [], message: res.message };
     }

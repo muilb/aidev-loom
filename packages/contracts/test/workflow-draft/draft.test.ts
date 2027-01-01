@@ -164,7 +164,18 @@ it('lostGuards: bước kiểm tra hay duyệt vốn luôn chạy mà bị bỏ,
 it('workflowGrants: đọc từ YAML bước nào sửa code, tạo PR, dừng chờ người, và mỗi file prompt một lần', () => {
   const plan = { id: 'plan', uses: 'agent', with: { role: 'planner', profile: 'read-only', prompt_file: 'prompts/w/code.md' } };
   const w = flow([plan, code(), check, { id: 'soat', uses: 'review', with: { criteria_file: 'prompts/w/soat.md' } }, approval, pr]);
-  expect(workflowGrants(w)).toEqual({ edits: ['code'], prs: ['pr'], approvals: ['duyet'], promptFiles: ['prompts/w/code.md', 'prompts/w/soat.md'] });
+  expect(workflowGrants(w)).toEqual({
+    edits: ['code'], prs: ['pr'], approvals: ['duyet'], promptFiles: ['prompts/w/code.md', 'prompts/w/soat.md'], checks: ['test', 'soat'], skills: [],
+  });
+});
+
+it('T-05-65: workflowGrants nêu lệnh "/…" và skill; file prompt chưa đọc được → chưa biết lệnh; có bước dùng mọi skill → `all`', () => {
+  const step = (id: string, w: object) => ({ id, uses: 'agent', with: { role: 'planner', profile: 'read-only', ...w } });
+  const some = flow([step('a', { prompt: '/kiem-tra src', skills: ['tom-tat', 'dich'] }), step('b', { prompt_file: 'prompts/w/b.md', skills: ['dich'] }), step('c', { prompt: 'Đọc /etc/hosts', skills: 'off' })]);
+  const text = (path: string) => (path === 'prompts/w/b.md' ? '/{{params.lenh}} x' : undefined);
+  expect(workflowGrants(some, text)).toMatchObject({ commands: ['kiem-tra', '{{params.lenh}}'], skills: ['tom-tat', 'dich'] });
+  expect(workflowGrants(some)).not.toHaveProperty('commands');
+  expect(workflowGrants(flow([step('a', { prompt: 'x', skills: ['dich'] }), step('b', { prompt: 'x', skills: 'all' })]))).toMatchObject({ commands: [], skills: 'all' });
 });
 
 describe('AC-05-35: chạy thử bản nháp có tham số', () => {

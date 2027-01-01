@@ -43,6 +43,21 @@ export async function askDiscard(win: BrowserWindow | null, strings: MainStrings
   return response === 0;
 }
 
+/** Cửa sổ vừa tự tải lại mà lại trắng (T-12-76); trang không vẽ được gì nên phải hỏi bằng hộp gốc. `true` = tải lại nữa. */
+export async function askReload(win: BrowserWindow | null, strings: MainStrings): Promise<boolean> {
+  const response = await show(win, {
+    type: 'error',
+    title: strings.blankTitle,
+    message: strings.blankMessage,
+    detail: strings.blankDetail,
+    buttons: [strings.blankReload, strings.blankLater],
+    defaultId: 0,
+    cancelId: 1,
+    noLink: true,
+  });
+  return response === 0;
+}
+
 /** Hộp gốc không cập nhật được số: hiện N lúc mở, tự đóng qua `signal` khi hết bước (F16 plan §10 câu 4). */
 export async function showWaiting(win: BrowserWindow | null, strings: MainStrings, steps: number, signal: AbortSignal): Promise<'quit_now' | 'closed'> {
   const response = await show(win, {

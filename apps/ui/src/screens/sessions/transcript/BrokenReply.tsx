@@ -1,6 +1,5 @@
 // Khối trong câu trả lời sai khuôn: sai ở đâu và nút "Nhờ AI sửa lỗi". Dùng chung cho thẻ nháp (F17 R43) và workflow nháp (F05 R12).
-import { useState } from 'react';
-import { toApiError } from '../../../engine/transport.ts';
+import { FixButton } from './FixButton.tsx';
 import './reply-block.css';
 
 export interface BrokenReplyProps {
@@ -16,19 +15,6 @@ export interface BrokenReplyProps {
 }
 
 export function BrokenReply({ text, lines, latest, canSend, onFix }: BrokenReplyProps) {
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState<string | null>(null);
-  const fix = async () => {
-    setBusy(true);
-    setFailed(null);
-    try {
-      await onFix();
-    } catch (err) {
-      setFailed(toApiError(err).code);
-    } finally {
-      setBusy(false);
-    }
-  };
   return (
     <div className="dr-block dr-block-broken" role="group" aria-label={text.title}>
       <p>{text.title}</p>
@@ -39,16 +25,7 @@ export function BrokenReply({ text, lines, latest, canSend, onFix }: BrokenReply
           ))}
         </ul>
       )}
-      {latest && (
-        <button type="button" className="sh-btn" disabled={busy || !canSend} onClick={() => void fix()}>
-          {text.fix}
-        </button>
-      )}
-      {failed !== null && (
-        <p className="sh-error-line" role="alert">
-          {text.failed(failed)}
-        </p>
-      )}
+      {latest && <FixButton label={text.fix} failedText={text.failed} canSend={canSend} onFix={onFix} />}
     </div>
   );
 }

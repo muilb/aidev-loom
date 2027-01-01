@@ -16,6 +16,7 @@ import {
   type Usage4,
 } from '@aidev/contracts';
 import type { BaseHarness, ContractCase, TurnSpec } from './case.ts';
+import { diedCases, type DiedHarness } from './died.ts';
 import { imageCases, type ImageHarness } from './images.ts';
 import { assertTurnInvariants, runTurn, terminalOf, totalUsage } from './turn.ts';
 
@@ -38,7 +39,7 @@ export interface ErrorCase {
   input?: Partial<Omit<AgentRunInput, 'signal'>>;
 }
 
-export interface ContractHarness extends BaseHarness, ImageHarness {
+export interface ContractHarness extends BaseHarness, DiedHarness, ImageHarness {
   /** Tên hiển thị, ví dụ 'claude (replay)'. */
   label: string;
   /** Lượt thường. `expectUsage`: tổng usage đúng (đã khử trùng theo message.id). */
@@ -387,5 +388,5 @@ function pick(e: ReturnType<typeof terminalOf>): { type: string; code?: string }
 
 /** Toàn bộ case contract cho một provider. */
 export function providerContract(h: ContractHarness): ContractCase[] {
-  return [...manifestCases(h), ...turnCases(h), ...errorCases(h), ...sessionNotFoundCases(h), ...profileCases(h), ...capabilityCases(h), ...structuredCases(h), ...contextUsageCases(h), ...imageCases(h)];
+  return [...manifestCases(h), ...turnCases(h), ...errorCases(h), ...diedCases(h), ...sessionNotFoundCases(h), ...profileCases(h), ...capabilityCases(h), ...structuredCases(h), ...contextUsageCases(h), ...imageCases(h)];
 }

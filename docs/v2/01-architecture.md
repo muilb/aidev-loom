@@ -101,6 +101,7 @@ packages/
     board-drafts/     (Phase 3, F17) tạo nhiều thẻ từ danh sách nháp, đi tiếp được sau khi dừng (ADR-033)
     pr-feedback/      (Phase 3, F10) góp ý trên PR GitHub: lưu lần đọc, lịch đọc; đọc GitHub qua port (ADR-030)
     pr-fix/           (Phase 3, F10) giao agent sửa theo góp ý, điều kiện và tóm tắt lần sửa; góp ý đã lưu qua port (ADR-030)
+    pr-review/        (Phase 3, F10) bắt đầu session từ một PR đang mở: nguồn đã che khoá, luật chọn workflow; GitHub, thẻ và đính kèm qua port (ADR-036)
     attachments/      (Phase 3, F18) ảnh và file chữ đính kèm: nhận, kiểm loại và giới hạn, che khoá, giữ và dọn; lõi hỏi qua port (ADR-032)
   steps/            step type built-in: agent, review, check, approval, input, git-commit, git-pr, fanout, decide
   providers/
@@ -158,7 +159,7 @@ contracts  ◀── guard, event-log ◀── kernel (lõi) ◀── services
 | Package `kernel` (lõi) | 8 000 dòng, không gắn với phase (ADR-038) |
 | Package `guard` | 1 200 dòng (ADR-038) |
 | Package `event-log` | 800 dòng (ADR-038) |
-| Package dịch vụ `services/*` | `project` 1 600, `project-cleanup` 300 (ADR-022), `workspace-precheck` 300 (ADR-041), `project-checks` 800, `checks-detect` 400 (ADR-029), `views` 1 000 và `session-views` 800 (ADR-035), `agents` 1 000, `workflow-catalog` 1 000, `diagnostics` 600, `settings` 500, `memory` 3 000 (ADR-016), `memory-retrieval` 2 400 (ADR-018), `decisions` 900, `audit` 1 000, `review` 400 và `findings` 800 (ADR-027), `config` 1 200 (ADR-014 §4) và `config-trust` 600 (ADR-034); `workflow-library` 1 000 và `workflow-dry-run` 300 (ADR-028), `workflow-kit` 300 (ADR-037), `repo-outline` 400 (ADR-040); `board` 1 600 (ADR-026), `station-link` 1 000 (ADR-023), `board-take` 500 (ADR-024), `board-claims` 600 (ADR-026), `board-plan` 500 (ADR-031), `board-drafts` 400 (ADR-033), `pr-feedback` 600, `pr-fix` 400 (ADR-030), `attachments` 700 (ADR-032) |
+| Package dịch vụ `services/*` | `project` 1 600, `project-cleanup` 300 (ADR-022), `workspace-precheck` 300 (ADR-041), `project-checks` 800, `checks-detect` 400 (ADR-029), `views` 1 000 và `session-views` 800 (ADR-035), `agents` 1 000, `workflow-catalog` 1 000, `diagnostics` 600, `settings` 500, `memory` 3 000 (ADR-016), `memory-retrieval` 2 400 (ADR-018), `decisions` 900, `audit` 1 000, `review` 400 và `findings` 800 (ADR-027), `config` 1 200 (ADR-014 §4) và `config-trust` 600 (ADR-034); `workflow-library` 1 000 và `workflow-dry-run` 300 (ADR-028), `workflow-kit` 300 (ADR-037), `repo-outline` 400 (ADR-040); `board` 1 600 (ADR-026), `station-link` 1 000 (ADR-023), `board-take` 500 (ADR-024), `board-claims` 600 (ADR-026), `board-plan` 500 (ADR-031), `board-drafts` 400 (ADR-033), `pr-feedback` 600, `pr-fix` 400 (ADR-030), `pr-review` 600 (ADR-036), `attachments` 700 (ADR-032) |
 | `station-board` | 1 200 dòng (ADR-025) |
 | `apps/station` | 1 600 dòng (ADR-025) |
 | Một step type | 300 dòng |

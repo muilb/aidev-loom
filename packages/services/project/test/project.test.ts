@@ -2,7 +2,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { kernelEnv, type KernelEnv } from '@aidev/kernel/testing';
 import { commandsHash, registerProjectHandlers } from '../src/index.ts';
-import { pathKey, redactRemote } from '../src/store.ts';
+import { pathKey } from '../src/store.ts';
 import { fakeRepo, type FakeRepo } from './helpers/fake-repo.ts';
 
 let env: KernelEnv;
@@ -144,16 +144,14 @@ describe('service-project — project.fetch', () => {
     const out = await env.call('project.fetch', { projectId: project.id });
     expect(out.project).toMatchObject({ lastFetchAt: 1_700_000_100_000, identity: null, health: { identityMissing: true } });
     repo.fetchOk = false;
-    expect(await env.callError('project.fetch', { projectId: project.id })).toMatchObject({ code: 'conflict', reason: 'fetch_failed' });
+    expect(await env.callError('project.fetch', { projectId: project.id })).toMatchObject({ code: 'conflict', reason: 'fetch_failed', details: { why: 'login', text: 'fatal: could not read Username' } });
     expect(await env.callError('project.fetch', { projectId: '01JF0000000000000000000000' })).toMatchObject({ code: 'not_found' });
   });
 });
 
 describe('service-project — tiện ích', () => {
-  it('pathKey: Windows bỏ phân biệt hoa thường và \\ cuối; redactRemote bỏ user:pass', () => {
+  it('pathKey: Windows bỏ phân biệt hoa thường và \\ cuối', () => {
     expect(pathKey('D:\\A\\b\\', 'win32')).toBe(pathKey('d:/a/B', 'win32'));
     expect(pathKey('/a/B/', 'linux')).not.toBe(pathKey('/a/b', 'linux'));
-    expect(redactRemote('https://x:y@h/r.git')).toBe('https://h/r.git');
-    expect(redactRemote(null)).toBeNull();
   });
 });

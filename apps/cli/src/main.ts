@@ -6,12 +6,12 @@ import fs from 'node:fs';
 import { type FakeScriptSpec, parseFakeScript } from '@aidev/engine-host';
 import { parseCliArgs } from './args.ts';
 import { startCliEngine } from './engine.ts';
-import { isMemoryLint, runMemoryLint } from './memory-lint.ts';
+import { isMemoryLint, plain, runMemoryLint } from './memory-lint.ts';
 import { EXIT_FAILED, EXIT_INPUT, runCli, type RunIo } from './run.ts';
 import { runVerify } from './verify.ts';
 
 const fail = (error: string, err: unknown) =>
-  process.stderr.write(`${JSON.stringify({ error, message: err instanceof Error ? err.message : String(err) })}\n`);
+  process.stderr.write(`${JSON.stringify({ error, message: plain(err instanceof Error ? err.message : String(err)) })}\n`);
 
 const IO: RunIo = { out: (l) => void process.stdout.write(`${l}\n`), err: (l) => void process.stderr.write(`${l}\n`) };
 

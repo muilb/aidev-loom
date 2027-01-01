@@ -70,7 +70,7 @@ function Row({ row, kit }: { row: KitRow; kit: KitImport }) {
             aria-invalid={row.problem !== null}
             aria-describedby={row.problem === null ? undefined : error}
             value={row.id}
-            disabled={!row.on || kit.importing}
+            disabled={kit.importing}
             onChange={(e) => kit.rename(row, e.target.value.trim())}
           />
         )}

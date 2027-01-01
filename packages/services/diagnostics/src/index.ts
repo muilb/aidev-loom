@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { ApiFailure, REDACTED, apiError } from '@aidev/contracts';
+import { ApiFailure, REDACTED, apiError, redactArgs } from '@aidev/contracts';
 import { type KernelRouter, type KernelServices, listTurnFiles, readTurnText } from '@aidev/kernel';
 import { createSettingsStore } from '@aidev/service-settings';
 import { collectSecrets, makeScrubber } from './secrets.ts';
@@ -57,7 +57,7 @@ export function scrubText(text: string, secretValues: readonly string[]): string
 
 function scrubJsonWith(value: unknown, scrub: (s: string) => string): unknown {
   if (typeof value === 'string') return scrub(value);
-  if (Array.isArray(value)) return value.map((v) => scrubJsonWith(v, scrub));
+  if (Array.isArray(value)) return redactArgs(value).map((v) => scrubJsonWith(v, scrub));
   if (typeof value === 'object' && value !== null) {
     return Object.fromEntries(
       Object.entries(value).map(([k, v]) => [k, SECRET_KEY_RE.test(k) && typeof v === 'string' ? REDACTED : scrubJsonWith(v, scrub)]),

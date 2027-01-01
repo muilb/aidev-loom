@@ -1,7 +1,7 @@
 // Đọc bảng `sessions` (02 §10.1) thành dữ liệu của Engine API (`SessionDetail`, `SessionNode`) và đẩy topic.
 import {
   ApiFailure, apiError, DEFAULT_DECISION_BUDGET, type AgentChoice, type Budget, type Db, type DecisionUsageTotals, type MemoryUsageTotals, type QueueReason, type SessionDetail,
-  type PauseReason, type SessionFailReason, type SessionNode, type SessionState, type SessionUsage, type WaitingFor, type WorkflowSource,
+  type PauseReason, type SessionFailReason, type SessionNode, type SessionState, type SessionUsage, type WaitingFor, type WorkflowSource, type WorkspacePin,
 } from '@aidev/contracts';
 import type { KernelRouter } from '../services.ts';
 import { nodeLinks, PR_OUTPUT_SQL, sessionGit } from './git-view.ts';
@@ -134,6 +134,12 @@ export function visibleQueueReason(state: SessionState, r: QueueReason | null): 
   return null;
 }
 
+/** PR mà session bắt đầu từ đó (F10 R17), đọc từ pin. */
+function startPr(row: Pick<SessionRow, 'workspacePinJson'>): Pick<SessionDetail, 'fromPr'> {
+  const pr = row.workspacePinJson === null ? undefined : (JSON.parse(row.workspacePinJson) as WorkspacePin).fromPr;
+  return pr ? { fromPr: { prUrl: pr.prUrl, number: pr.number, headSha: pr.headSha, ...(pr.cardId !== undefined && { cardId: pr.cardId }) } } : {};
+}
+
 export function toDetail(row: SessionRow, snap: SnapshotBrief, extras: DetailExtras = {}): SessionDetail {
   const fallbackAgent = snap.firstRole ? (snap.agents[snap.firstRole] ?? null) : null;
   const agent = extras.agent === undefined ? fallbackAgent : extras.agent;
@@ -165,6 +171,7 @@ export function toDetail(row: SessionRow, snap: SnapshotBrief, extras: DetailExt
     endedAt: row.endedAt,
     pauseReason: row.pauseReason,
     git: sessionGit(row),
+    ...startPr(row),
     ...(extras.attachments ? { attachments: extras.attachments } : {}),
     ...(extras.pausePending === undefined ? {} : { pausePending: extras.pausePending }),
     ...(extras.pendingApprovalId === undefined ? {} : { pendingApprovalId: extras.pendingApprovalId }),

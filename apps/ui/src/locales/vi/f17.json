@@ -385,6 +385,7 @@
     "release": "Trả lại",
     "done": "Xác nhận xong",
     "rework": "Cần sửa",
+    "askAi": "Nhờ AI review",
     "cancel": "Để sau",
     "reasonError": "Tối đa {{max}} ký tự.",
     "prLink": "Link PR",

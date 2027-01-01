@@ -1,0 +1,58 @@
+// INV-12: địa chỉ remote được lưu và hiện chỉ còn máy và đường dẫn.
+import { webUrlOf } from '@aidev/contracts';
+import { expect, it } from 'vitest';
+import { redactRemote } from '../src/remote.ts';
+
+it.each<[string, string, string]>([
+  ['tên và mật khẩu', 'https://an:pw@example.com/a/b.git', 'https://example.com/a/b.git'],
+  ['chỉ có token', 'https://t0k@example.com/a/b.git', 'https://example.com/a/b.git'],
+  ['mật khẩu có @', 'https://an:p@ss@example.com/a/b.git', 'https://example.com/a/b.git'],
+  ['mật khẩu có /', 'https://an:p/ss@example.com/a/b.git', 'https://example.com/a/b.git'],
+  ['mật khẩu bắt đầu bằng số, có /', 'https://an:12/ss@example.com/a/b.git', 'https://example.com/a/b.git'],
+  ['mật khẩu có cả @ và /', 'https://an:p@s/s@example.com/a/b.git', 'https://example.com/a/b.git'],
+  ['token có /', 'https://t0/k@example.com/a/b.git', 'https://example.com/a/b.git'],
+  ['mật khẩu có ?', 'https://an:p?ss@example.com/a/b.git', 'https://example.com/a/b.git'],
+  ['mật khẩu có #', 'https://an:p#ss@example.com/a/b.git', 'https://example.com/a/b.git'],
+  ['mật khẩu bằng số, có ?chữ=', 'https://an:12?a=b@example.com/a/b.git', 'https://example.com/a/b.git'],
+  ['token có ?chữ=', 'https://t0k?a=b@example.com/a/b.git', 'https://example.com/a/b.git'],
+  ['token sau ?', 'https://example.com/a/b.git?private_token=t0k', 'https://example.com/a/b.git'],
+  ['tham số có @', 'https://example.com/a/b?user=an@example.org&token=t0k', 'https://example.com/a/b'],
+  ['sau #', 'https://example.com/a/b#t0k', 'https://example.com/a/b'],
+  ['có đủ, cổng, viết hoa', 'HTTPS://an:p@ss@Example.com:8443/a/b.git?x=t0k', 'HTTPS://Example.com:8443/a/b.git'],
+  ['máy là IPv6', 'http://an:pw@[::1]:3000/a/b', 'http://[::1]:3000/a/b'],
+  ['ssh', 'ssh://an:p/ss@git.local:22/a/b.git', 'ssh://git.local:22/a/b.git'],
+  ['ssh dạng máy:đường dẫn', 'an@git.local:a/b.git', 'git@git.local:a/b.git'],
+  ['ssh dạng máy:đường dẫn, có mật khẩu', 'an:p@s/s\\w@git.local:a/b.git?t=t0k', 'git@git.local:a/b.git'],
+  ['ssh dạng máy:đường dẫn, máy là IPv6', 'an:pw@[::1]:a/b.git', 'git@[::1]:a/b.git'],
+  ['git qua chương trình phụ', 'codecommit::ap-northeast-1://ho-so@kho', 'codecommit::ap-northeast-1://kho'],
+  ['file có tên người dùng', 'file://an:pw@may/kho', 'file://may/kho'],
+])('bỏ đăng nhập: %s', (_n, url, want) => {
+  expect(redactRemote(url)).toBe(want);
+  expect(redactRemote(want)).toBe(want);
+});
+
+it.each([
+  'https://example.com/a/b.git', 'https://example.com:8443/a/b/', 'https://example.com/scm/~an@example.org/b.git', 'git@example.com:a/b.git', 'example.com:a/b.git',
+  'C:\\Users\\an@cty\\kho', 'C:/Users/an@cty/kho', '\\\\may\\an@cty\\kho', '/home/an@cty:1/kho', '../an@cty:1/kho', 'file:///D:/an@cty/kho', 'kho', '',
+])('không có đăng nhập thì giữ nguyên: %s', (url) => {
+  expect(redactRemote(url)).toBe(url);
+});
+
+it('không có remote → null, có remote → không bao giờ thành null hay trống', () => {
+  expect(redactRemote(null)).toBeNull();
+  for (const odd of ['https://', 'https://@', 'https://an:pw@', 'https://?t0k', '@:', 'an@:x']) {
+    const out = redactRemote(odd);
+    expect(out, odd).toBeTruthy();
+    expect(out, odd).not.toMatch(/pw|t0k/);
+  }
+});
+
+it('sau khi bỏ đăng nhập vẫn suy ra được trang web của repo để mở PR', () => {
+  for (const url of ['https://an:p@ss@example.com/a/b.git', 'ssh://an@example.com:22/a/b.git', 'an@example.com:a/b.git']) expect(webUrlOf(redactRemote(url) ?? ''), url).toBe('https://example.com/a/b');
+});
+
+it('địa chỉ dài cố ý làm chậm vẫn xong nhanh', () => {
+  const t0 = Date.now();
+  for (const s of ['a@', ':', '/~', '?a=', '[', 'a@b:']) for (const head of ['https://', '']) redactRemote(`${head}${s.repeat(50_000)}`);
+  expect(Date.now() - t0).toBeLessThan(2_000);
+});

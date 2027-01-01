@@ -121,7 +121,7 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
   - Lỗi → giữ bản đã đọc, ghi giờ đọc cuối và lý do (chưa đăng nhập, không có quyền, mất mạng, hết lượt), thử lại thưa dần, tối đa 30 phút. Không session nào đổi trạng thái vì lỗi này.
   - Máy không có `gh`, hoặc không có PR nào ở trên → không gọi mạng.
 - R13. **Người phụ trách chọn, agent không tự nhận việc.** Mỗi góp ý hiện người viết, nhãn "Bot" nếu là tài khoản bot, file và dòng, đoạn code GitHub gắn kèm, link.
-  - Chọn sẵn: góp ý của người, chưa giao lần nào, chưa đánh dấu xong. Không chọn sẵn: của bot, đã giao, đã đánh dấu xong, review đã rút, góp ý có ký tự không nhìn thấy (hiện như F17 R10b).
+  - Chọn sẵn: góp ý của người, chưa giao lần nào, chưa đánh dấu xong. Không chọn sẵn: của bot, do AI đăng (R24), đã giao, đã đánh dấu xong, review đã rút, góp ý có ký tự không nhìn thấy (hiện như F17 R10b).
   - Góp ý bị sửa sau khi giao → nhãn "đã đổi từ lúc giao", tính là góp ý mới trong các con số (F03 R1e, F17 R23c) nhưng không chọn sẵn. Đoạn code đã đổi → "đoạn này đã đổi".
   - Trạng thái review lấy theo lần mới nhất của **từng người**: số người đã duyệt, số người yêu cầu sửa.
 - R14. **Giao agent sửa.** Màn chọn hiện trọn vẹn đúng chữ agent sẽ nhận, gồm: yêu cầu của session gốc, ý người dùng ghi thêm, rồi các góp ý đã chọn, đánh mã `G1`, `G2`….
@@ -163,8 +163,9 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
   - Nội dung đổi giữa lúc xem và lúc bấm → `conflict` / `pr_content_changed`, hiện bản mới.
 - R20. **Chỉ đọc ở bản đầu.**
   - Chọn được workflow chạy trong worktree, có nhận yêu cầu, và không có bước ghi file, `git.commit`, `git.pr`, `fanout` hay `loop: input`. Mỗi loại bước tự khai có dùng được với PR hay không; loại chưa khai thì không dùng được (T-10-72). Workflow khác vẫn hiện trong danh sách nhưng khoá, kèm lý do và tên bước gây ra lý do đó.
-  - Workflow có bước `check` → Xem trước ghi "sẽ chạy code của PR này trên máy bạn" kèm danh sách file như R8b, và người dùng phải đánh dấu đồng ý. PR từ bản fork thì không chọn được workflow có `check`.
-  - Session loại này không đẩy gì, không tách được sang session khác (R8), và không vào bước sửa theo góp ý (R14). "Chạy lại" (F01 R8) mở lại màn chọn với PR đó và đọc lại từ đầu.
+  - Workflow có bước `check` → Xem trước ghi "Workflow này sẽ chạy code của PR này trên máy này." kèm danh sách file như R8b, và người dùng phải đánh dấu đồng ý. PR từ bản fork, hoặc nhắm vào branch khác branch base của project, thì workflow có `check` bị khoá, kèm lý do. Engine kiểm lại lúc tạo session.
+  - Session loại này chỉ đọc trong thư mục của nó, không theo phạm vi đọc rộng hơn ở Settings, và không vào bộ nhớ của session sau (F15 R3).
+  - Session loại này không đẩy gì, không tách được sang session khác (R8), và không vào bước sửa theo góp ý (R14). "Chạy lại" (F01 R8) mở lại màn chọn với PR đó và đọc lại từ đầu; session mở từ thẻ thì đọc lại cả thẻ, và thẻ không còn "Chờ review" với PR đó thì không gửi (F17 R21b).
   - **Bản đầu tạm không dùng Codex.** Mục của provider chưa khai `prSource: true` (01 §3.3; bản đầu chỉ Claude khai) bị bỏ qua ở mọi bước, với lý do `pr_source` (02 §7.2). Luật áp cả cho model dự phòng, "Tiếp tục" và "Chạy lại". Engine kiểm lúc tạo session và trước mỗi lượt, không chỉ khoá trên màn hình. Session khác không đổi.
   - Chuỗi không còn mục nào dùng được → không tạo session, lỗi nêu bước hay reviewer nào và lý do của từng mục.
   - Người dùng thấy rõ ở ba chỗ: màn chọn PR (trước khi bấm Bắt đầu), Xem trước (mục Codex ghi "bỏ qua" kèm lý do, không lặng lẽ đổi model), và hướng dẫn của `review-pr`. Chữ ở màn chọn PR (chờ Owner duyệt khi gộp PR này):
@@ -182,14 +183,14 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
   - Trần: 50 nhận xét, mỗi nhận xét 4 000 ký tự, cả lần đăng 60 000. Vượt thì không đăng được và ghi rõ vượt ở đâu; app không tự cắt.
   - Không có đường nào để agent, bước workflow hay lịch tự đăng (INV-10).
 - R22. **Một lần đăng là một bản review** trên GitHub, đứng tên tài khoản `gh` của người bấm, loại bình luận thường. App không bao giờ gửi "Approve" hay "Request changes", không đánh dấu xong góp ý nào.
-  - Nhận xét gắn đúng commit đã review (R18). Dòng nằm ngoài phần PR đổi thì GitHub không nhận: nhận xét đó chuyển vào phần chung kèm `file:dòng`, và màn xem trước đã hiện như vậy.
+  - Nhận xét gắn đúng commit đã review (R18). Dòng nằm ngoài phần PR đổi thì GitHub không nhận: nhận xét đó chuyển vào phần chung kèm `file:dòng`, và màn xem trước đã hiện như vậy. Máy không còn commit của PR thì không biết PR đổi dòng nào, nên mọi nhận xét vào phần chung.
   - GitHub từ chối → không đăng gì, giữ nguyên lựa chọn và chữ đã sửa, hiện lý do. App không tự gửi lại theo cách khác.
   - PR đã đóng hoặc đã gộp → không đăng, còn "Sao chép Markdown".
 - R23. **Không đăng hai lần.** Mỗi lần bấm có một mã, lưu trước khi gửi và nằm trong một dòng ẩn cuối phần chung.
   - Mất mạng hay app tắt giữa chừng → trạng thái "chưa chắc đã đăng". Lần bấm sau app đọc các review của chính tài khoản đó trên PR để tìm mã: thấy thì ghi "đã đăng" kèm link, không thấy mới gửi, không đọc được thì chưa gửi.
   - Đã đăng rồi mà đăng tiếp từ cùng session → nhận xét đã đăng không chọn sẵn và có nhãn "đã đăng".
   - PR có commit mới từ lúc review → hỏi lại trước khi đăng, ghi số commit mới. Đồng ý gắn với đúng commit cuối của PR lúc đó: PR đổi tiếp trước lúc gửi thì chưa đăng, và hỏi lại lần nữa.
-- R24. **Ở máy người viết PR**, góp ý thuộc bản review có dòng mã của R23 mang nhãn "AI" cạnh tên người đăng, và **không chọn sẵn** (R13), như góp ý của bot. Người viết chọn rồi giao như R14.
+- R24. **Ở máy người viết PR**, góp ý thuộc bản review loại bình luận (R21) có dòng mã của R23 mang nhãn "AI" cạnh tên người đăng, và **không chọn sẵn** (R13), không tính vào số góp ý mới, như góp ý của bot. Dòng mã không hiện và không vào yêu cầu cho agent. Người viết chọn rồi giao như R14.
 
 ## 5. Giao diện
 - Header F03: tên branch (copy được), nút "Mở thư mục".
@@ -221,7 +222,7 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
   - Event: đẩy tiếp thì ghi `pushed` với branch của PR rồi `pr_updated {url, branch, sha, bodyUpdated}` thay cho `pr_created`; giao góp ý thì ghi `pr_feedback_given {prUrl, sessionId, count, newPr}` với `actor = user`. Không có chữ của góp ý hay tên người viết.
   - Hàm soạn yêu cầu (R14) là hàm thuần trong `contracts`: màn chọn và engine dùng chung, nên chữ đã xem trùng chữ agent nhận.
 - **Bắt đầu từ PR và đăng nhận xét** (R17–R24):
-  - `workspace_pin_json` thêm `fromPr? = {prUrl, number, headSha, targetBranch, fork, configSha}`. Có khoá này thì worktree tạo từ `headSha`, `baseSha` là điểm rẽ, và commit cấu hình là `configSha`; phép nhận lại worktree ở R1 so HEAD với `headSha`.
+  - `workspace_pin_json` thêm `fromPr? = {prUrl, number, headSha, targetBranch, fork, configSha, cardId?}` (`cardId`: thẻ mà session mở từ đó, F17 R21b). Có khoá này thì worktree tạo từ `headSha`, `baseSha` là điểm rẽ, và commit cấu hình là `configSha`; phép nhận lại worktree ở R1 so HEAD với `headSha`.
   - Query `pr.open({projectId})`: tối đa 50 PR đang mở, mới cập nhật trước. Query `pr.source({projectId, prUrl, cardId?})` → các mục của R19, `headSha`, số commit, danh sách file, cờ submodule / LFS, `contentHash`.
   - `session.create` thêm `fromPr? = {prUrl, headSha, contentHash, excluded: [mã mục], cardId?, allowChecks?}`. Engine tự đọc lại và tự soạn; không nhận chữ của PR từ cửa sổ. `workflow.preview` thêm `fromPr?: true` để chọn agent theo R20 như lúc tạo.
   - Query `pr.review.draft({sessionId})`; command `pr.review.post({sessionId, items, summary, postId, previewHash, allowPrHead?})` (chỉ từ UI). `postId` là mã của lần bấm (R23): `pr.review.draft` trả về để bản xem trước có sẵn dòng mã, lệnh gửi lại đúng mã đó. Hàm soạn chữ (R19, R21) và hàm xếp dòng (R22) là hàm thuần trong `contracts`, màn hình và engine dùng chung.

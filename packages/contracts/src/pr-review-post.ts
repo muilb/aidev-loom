@@ -25,6 +25,9 @@ export const prReviewMarker = (postId: string): string => `<!-- aidev-review:${p
  */
 export const prReviewMarkerId = (body: string): string | null => MARKER_LINE.exec(body.trimEnd().split('\n').at(-1)?.trim() ?? '')?.[1] ?? null;
 
+/** Phần chung của một bản do app đăng, bỏ dòng mã; bản khác thì để nguyên. */
+export const withoutPrReviewMarker = (body: string): string => (prReviewMarkerId(body) === null ? body : body.trimEnd().split('\n').slice(0, -1).join('\n').trimEnd());
+
 /** Các khoảng dòng (bản mới, tính cả hai đầu) mà PR đổi ở mỗi file: chỉ những dòng này GitHub nhận nhận xét gắn dòng (R22). */
 export const PrDiffLinesSchema = z.record(z.string().min(1).max(1024), z.array(z.tuple([z.number().int().positive(), z.number().int().positive()])).max(2000));
 export type PrDiffLines = z.infer<typeof PrDiffLinesSchema>;

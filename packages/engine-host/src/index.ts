@@ -9,7 +9,7 @@ export type { CreateProvidersOptions } from './providers.ts';
 export { CODEX_EXE_PACKAGED } from './providers.ts';
 export { EMPTY_HOOKS_DIR, createEngineRuntime, defaultEngineGit } from './runtime.ts';
 export type { EngineGit, EngineRuntime, EngineRuntimeOptions } from './runtime.ts';
-export { HIDDEN_BUILTIN_WORKFLOWS, WORKFLOWS_DIR, builtInWorkflowsDir, yamlWorkflowSource } from './workflows.ts';
+export { WORKFLOWS_DIR, builtInWorkflowsDir, yamlWorkflowSource } from './workflows.ts';
 export { repoRootPort } from './checks-draft.ts';
 export { checksFilePort } from './checks-file.ts';
 export { gitConfigReader } from './config.ts';

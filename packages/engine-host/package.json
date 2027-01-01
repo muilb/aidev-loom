@@ -36,6 +36,7 @@
     "@aidev/service-memory-retrieval": "workspace:*",
     "@aidev/service-pr-feedback": "workspace:*",
     "@aidev/service-pr-fix": "workspace:*",
+    "@aidev/service-pr-review": "workspace:*",
     "@aidev/service-project": "workspace:*",
     "@aidev/service-repo-outline": "workspace:*",
     "@aidev/service-review": "workspace:*",

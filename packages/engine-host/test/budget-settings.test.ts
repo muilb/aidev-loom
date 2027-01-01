@@ -52,7 +52,7 @@ async function boot() {
   fs.copyFileSync(path.join(builtInWorkflowsDir({ isPackaged: false, resourcesPath: '' }) ?? '', 'chat.yaml'), path.join(wfDir, 'chat.yaml'));
   fs.writeFileSync(path.join(wfDir, 'plain.yaml'), flow('plain', ''));
   fs.writeFileSync(path.join(wfDir, 'big.yaml'), flow('big', 'budget: { tokens: 1500000, minutes: 60 }\n'));
-  const engine = startEngine({ aidevHome: tempHome(), keyring: RING, providers, workflowsDir: wfDir, hiddenWorkflows: [], onError: (e) => errors.push(e) });
+  const engine = startEngine({ aidevHome: tempHome(), keyring: RING, providers, workflowsDir: wfDir, onError: (e) => errors.push(e) });
   engines.push(engine);
   let seq = 0;
   const call = async (kind: 'query' | 'command', name: string, input: unknown) =>

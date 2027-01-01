@@ -67,6 +67,17 @@ describe('tiêu đề mặc định (F02 R9, F04 R8)', () => {
     expect(Array.from(t)).toHaveLength(60);
     expect(t.startsWith('Sửa lỗi theo ticket — ABC-')).toBe(true);
   });
+
+  it('INV-12: che khoá trước khi cắt, kể cả khoá nằm vắt qua ký tự thứ 60', () => {
+    // Khoá giả dựng lúc chạy để secret-scan không báo nhầm.
+    const key = `ghp_${'a1B2'.repeat(9)}`;
+    for (const at of [0, 30, 45, 55]) {
+      const before = 'x'.repeat(at);
+      expect(defaultSessionTitle(CHAT_LIKE_WORKFLOW, `${before} ${key} hết hạn`), String(at)).toBe(Array.from(`${before} [REDACTED] hết hạn`.trim()).slice(0, 60).join('').trim());
+      expect(defaultSessionTitle({ title: before, params: { t: { type: 'string' } } }, null, { t: key }), String(at)).not.toContain('ghp_');
+    }
+    expect(defaultSessionTitle(CHAT_LIKE_WORKFLOW, 'password=mật-khẩu-rất-dài-của-tôi đã đổi')).toBe('password=[REDACTED] đã đổi');
+  });
 });
 
 describe('WorkflowSchema — tập con Phase 1 (02 §3, F04 plan §1)', () => {

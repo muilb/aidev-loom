@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { type Attachment, ATTACHMENT_LIMITS, type Id } from '@aidev/contracts';
+import { type Attachment, type ATTACHMENT_FROM_PR, ATTACHMENT_LIMITS, type Id } from '@aidev/contracts';
 import { accept, type Accepted, type DraftInput, refuse } from './intake.ts';
 
 export interface Draft {
@@ -14,7 +14,8 @@ export interface Draft {
 }
 
 export interface Drafts {
-  add(input: DraftInput): Attachment;
+  /** `origin`: file chữ app tự soạn (F10 R19), không tính vào số file của người dùng. Lệnh của cửa sổ không đặt được. */
+  add(input: DraftInput, origin?: typeof ATTACHMENT_FROM_PR): Attachment;
   /** Bản nháp mới, mã mới, từ nội dung **đã qua kiểm và che** của một đính kèm đã gửi (R21). */
   keep(from: Attachment, data: Uint8Array): Attachment;
   get(id: Id): Draft | undefined;
@@ -58,9 +59,10 @@ export function createDrafts({ dir, newId, onError }: DraftsDeps): Drafts {
     return attachment;
   };
   return {
-    add(input) {
+    add(input, origin) {
       room();
-      return hold(accept(newId(), input));
+      const { attachment, data } = accept(newId(), input);
+      return hold({ attachment: origin && attachment.kind === 'text' ? { ...attachment, origin } : attachment, data });
     },
     keep(from, data) {
       room();

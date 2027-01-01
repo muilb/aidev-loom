@@ -7,7 +7,7 @@ import type { DecisionGateway } from './decide.ts';
 import type { Finding, FindingSource } from './finding.ts';
 import type { MemoryGateway } from './memory-pipeline.ts';
 import type { ReviewGateway } from './review.ts';
-import type { StepRunReason } from './session.ts';
+import type { CutOff, StepRunReason } from './session.ts';
 
 // ───────────────────────── Kết quả bước ─────────────────────────
 
@@ -33,6 +33,9 @@ export type StepResult<O = unknown> =
     unseenFindings?: readonly string[];
     message?: string;
     output?: Partial<O>;
+    /** Bước không có kết quả vì lý do bên ngoài (hết giờ, mất mạng, tiến trình AI chết): `on_fail.goto` chạy lại chính bước này (F07 R3b).
+     * Bước `review` và bước `agent` có `fail_when` báo. */
+    cutOff?: CutOff;
   }
   | { status: 'waiting'; waitFor: 'approval' | 'input' | 'children'; token: string };
 export type StepWaiting = Extract<StepResult<never>, { status: 'waiting' }>;

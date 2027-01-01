@@ -11,13 +11,14 @@ function openInRun(db: Db, stepRunId: string): string {
 }
 
 /**
- * Gọi sau khi đã ghi finding của `sr`, bước này vừa trượt vì chưa đạt. Lần trước = lần gần nhất bước này cho ra kết quả; lần bị huỷ
- * hay lỗi môi trường không tính. Người dùng vừa bỏ qua hoặc mở lại một finding của hai lần đó → tập đã đổi, chưa phải kẹt.
+ * Gọi sau khi đã ghi finding của `sr`, bước này vừa trượt vì chưa đạt. Lần trước = lần gần nhất bước này cho ra kết quả; lần bị huỷ,
+ * lỗi môi trường hay reviewer không ra kết quả thì không tính. Người dùng vừa bỏ qua hoặc mở lại một finding của hai lần đó → tập đã đổi, chưa phải kẹt.
  */
 export function isStuck(db: Db, sr: StepRunRow): boolean {
   const prev = db.prepare(
     `SELECT id, state, ended_at AS endedAt FROM step_runs
-      WHERE session_id = ? AND step_id = ? AND id < ? AND (state = 'passed' OR (state = 'failed' AND reason IN ('step_failed', 'stuck')))
+      WHERE session_id = ? AND step_id = ? AND id < ? AND (state = 'passed' OR (state = 'failed' AND reason IN ('step_failed', 'stuck')
+              AND EXISTS (SELECT 1 FROM finding_occurrences o WHERE o.step_run_id = step_runs.id)))
       ORDER BY id DESC LIMIT 1`,
   ).get<{ id: string; state: string; endedAt: number }>(sr.sessionId, sr.stepId, sr.id);
   if (prev?.state !== 'failed') return false;

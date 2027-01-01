@@ -1,8 +1,10 @@
 // T-04-17 / T-02-04: `aidev-cli run` — kiểm đầu vào bằng cùng `validateSessionInput` với UI (bộ case dùng chung),
 // tạo session qua Engine API, chờ session dừng, in câu trả lời; engine headless với `AIDEV_HOME` riêng.
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { ApiFailure, apiError, type EngineApi, type SessionInputRaw, type Workflow } from '@aidev/contracts';
 import { SESSION_INPUT_CASES } from '@aidev/contracts/testing';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -123,6 +125,44 @@ describe('aidev-cli run — luồng chạy (T-04-17)', () => {
     expect(await runCli(['run', chat.id, '--param', 'khong-co-dau-bang'], stubApi(chat).api, a.io)).toBe(EXIT_INPUT);
     expect(JSON.parse(a.err[0] ?? '{}')).toMatchObject({ error: 'invalid_args' });
   });
+
+  it('INV-12: khoá trong câu lỗi bị che ở mọi dòng lỗi ghi ra stderr (tham số sai, lỗi engine, lỗi khác)', async () => {
+    // Khoá giả dựng lúc chạy để secret-scan không báo nhầm.
+    const key = `ghp_${'a1B2'.repeat(9)}`;
+    const lines = async (args: string[], failCreate?: Error) => {
+      const t = io();
+      expect(await runCli(args, stubApi(chat, failCreate ? { failCreate: failCreate as ApiFailure } : {}).api, t.io)).not.toBe(EXIT_OK);
+      return t.err.join('\n');
+    };
+    const go = ['run', chat.id, '--request', 'x'];
+    for (const text of [await lines(['run', chat.id, `--${key}`]), await lines(go, new ApiFailure(apiError('internal', `hỏng ${key}`))), await lines(go, new Error(`hỏng ${key}`))]) {
+      expect(text).toContain('[REDACTED]');
+      expect(text).not.toContain(key);
+    }
+  });
+
+  it('INV-12: khoá nằm ở tên tham số bị che khi in lại, cả lúc kiểm ở CLI và lúc engine từ chối', async () => {
+    const key = `ghp_${'a1B2'.repeat(9)}`;
+    const engine = new ApiFailure(apiError('validation_failed', 'x', { fieldErrors: { [`params.${key}`]: 'too_long' } }));
+    for (const [args, api] of [[['--param', `${key}=1`], stubApi(chat).api], [[], stubApi(chat, { failCreate: engine }).api]] as const) {
+      const t = io();
+      expect(await runCli(['run', chat.id, '--request', 'x', ...args], api, t.io)).toBe(EXIT_INPUT);
+      expect(Object.keys((JSON.parse(t.err[0] ?? '{}') as { fieldErrors: object }).fieldErrors)).toEqual(['params.[REDACTED]']);
+    }
+  });
+
+  it('INV-12: khoá trong câu lỗi lúc chưa chạy được lệnh (`main.ts`) cũng bị che', () => {
+    const key = `ghp_${'a1B2'.repeat(9)}`;
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev cli '));
+    dirs.push(dir);
+    const main = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'main.ts');
+    const missing = path.join(dir, `${key}.yaml`);
+    const r = spawnSync(process.execPath, [main, 'run', 'chat', '--fake-script', missing], { encoding: 'utf8', env: { ...process.env, AIDEV_HOME: path.join(dir, 'home') } });
+    expect(r.status).toBe(EXIT_INPUT);
+    expect(r.stderr).toContain('invalid_fake_script');
+    expect(r.stderr).toContain('[REDACTED]');
+    expect(r.stderr).not.toContain(key);
+  }, 60_000);
 
   it('parseRunArgs: --param lặp → danh sách, --timeout giây, lệnh lạ / thiếu workflowId → lỗi', () => {
     expect(parseRunArgs(['run', 'ticket', '--param', 'tag=a', '--param', 'tag=b', '--param', 'n=1', '--timeout', '5', '--fake-agent'])).toEqual({

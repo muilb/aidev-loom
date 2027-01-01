@@ -3,6 +3,7 @@
 // nguyên để step `failed`. Mỗi lần chạy lại là một lượt riêng (một bản ghi `agent_turns`). Thời gian chờ nằm ngoài
 // lượt nên không tính vào `budget.minutes` / `limits.timeoutMin`. Hết hạn mức, model không dùng được → dự phòng (R5b).
 // Lượt có `outputSchema` mà đứt stream: chỉ thử lại một lần (F07 R3).
+import type { CutOff } from '@aidev/contracts';
 import type { AgentTurnRequest, AgentTurnResult, StepContext } from '@aidev/kernel';
 import { unfinishedBlock } from './handoff.ts';
 
@@ -15,6 +16,9 @@ const STREAM_LOST = /\bstream disconnected\b|\breconnecting\b/i;
 
 type Failed = Extract<AgentTurnResult, { ok: false }>;
 type Ctx = Pick<StepContext, 'agents' | 'signal' | 'sleep'>;
+
+/** Lượt không có kết quả vì lý do bên ngoài (F07 R3b): hết giờ, mất mạng (đã thử lại), tiến trình AI chết khi lượt đã bắt đầu. */
+export const cutOffOf = (res: Failed): CutOff | undefined => (res.code === 'timeout' ? 'timeout' : res.code === 'transient' ? 'network' : res.died ? 'died' : undefined);
 
 interface RetryState {
   /** Đã thử lại vì đứt stream trong lượt có schema. */

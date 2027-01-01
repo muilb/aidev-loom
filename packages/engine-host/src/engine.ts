@@ -78,8 +78,6 @@ export interface EngineOptions {
   providers?: ProviderRegistry;
   /** Thư mục workflow built-in (`builtInWorkflowsDir`); vắng = `workflows/` ở gốc repo (dev); null = không có. */
   workflowsDir?: string | null;
-  /** File workflow built-in ẩn khỏi catalog; vắng = `HIDDEN_BUILTIN_WORKFLOWS`. Test truyền `[]` để kiểm workflow đang ẩn. */
-  hiddenWorkflows?: readonly string[];
   /** Session chạy được workflow của project (`LayeredCatalogDeps.projectInSessions`); vắng = bật (T-05-13), `false` = chỉ built-in. */
   projectInSessions?: boolean;
   /** Ngôn ngữ ưu tiên của hệ thống (init `systemLanguages`); vắng = ICU của tiến trình. */
@@ -147,7 +145,7 @@ function workflowPorts(opts: EngineOptions, host: RouterHost, git: EngineGit | n
   const { services } = host.router;
   const { db } = services;
   const dir = opts.workflowsDir === undefined ? builtInWorkflowsDir({ isPackaged: false, resourcesPath: '' }) : opts.workflowsDir;
-  const workflows = dir ? yamlWorkflowSource(dir, onError, opts.hiddenWorkflows) : undefined;
+  const workflows = dir ? yamlWorkflowSource(dir, onError) : undefined;
   const { files: userFiles, stopWatch } = watchedUserWorkflows(opts.aidevHome, host, onError);
   const catalog = engineCatalog({ db, git, workflows, projectInSessions: opts.projectInSessions ?? true, user: userFiles, onError });
   const workflowFiles = git ? checkedWorkflowFiles({ git, db, catalog, onError }) : undefined;
@@ -208,7 +206,7 @@ export function startEngine(opts: EngineOptions): Engine {
     const projectGate = config && git ? createProjectGate(services, { config, appVersion, workspace, workflows: workflow.workflowFiles, repo: createRepoInspector({ git: git.git, mutex: git.mutex }) }) : undefined;
     // Snapshot ràng buộc nhóm / policy / lệnh đã tin cậy và `ctx.checks` kiểm tin cậy lúc chạy (T-08-12, INV-21).
     // `ctx.checks` thật (T-08-05): runner check + làm sạch cây ghim gitDir của worktree, bọc kiểm tin cậy, `prepare` ngoài cùng.
-    const checks = config && git?.workspace && worktrees ? checksWiring({ services, aidevHome: opts.aidevHome, config, workspace: git.workspace, worktrees, git: git.git }) : undefined;
+    const checks = config && git?.workspace && worktrees ? checksWiring({ services, aidevHome: opts.aidevHome, config, workspace: git.workspace, worktrees, git: git.git, onError }) : undefined;
     const wired = config ? sessionConfigWiring(services, config, appVersion, checks?.base, git ? { git: git.git, store: createPluginStore(opts.aidevHome), onError, promptFile: workflow.promptFile, assertCommands: workflow.assertCommands } : undefined) : undefined;
     const sessionGit = git?.workspace && wired && checks ? withPrCommand(sessionGitPort({ git: git.git, mutex: git.mutex, gh: git.gh, appVersion }), { trust: wired.trust, cleanSession: checks.cleanSession, remoteUrl: (at) => originUrl(git.git, at) }) : undefined;
     const sessionConfig = wired && checks ? checks.withPrepare(wired) : wired;

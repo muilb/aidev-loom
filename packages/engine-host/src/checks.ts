@@ -34,6 +34,8 @@ export interface ChecksWiringDeps {
   /** Mặc định `createProcessRunner()` (cmd.exe theo ADR-006, Job Object). */
   processRunner?: ProcessRunner;
   cacheMax?: number;
+  /** Nhật ký của engine; vắng = không ghi. */
+  onError?: ((err: unknown) => void) | undefined;
   /** Dòng session (`project_id`, `workspace_json`, `workspace_pin_json`); mặc định đọc bảng `sessions`. Test thay. */
   sessionRow?(sessionId: string): WsRow | undefined;
   /** Thư mục project đang hoạt động; mặc định `service-project`. Test thay. */
@@ -204,7 +206,7 @@ export function checksWiring(d: ChecksWiringDeps): ChecksWiring {
           const inner = g.checks as ChecksRunner;
           const checks: CheckGateway & { scopeDiff?: ScopeDiffPort } = {
             run: (req, signal) => inner.run(req, signal), prepare: (names) => prepare(at.sessionId, names),
-            ...(d.git ? { policy: policyPort(d.services.db, d.git, at.sessionId), scopeDiff: scopeDiffPort(d.services.db, d.git, at.sessionId) } : {}), // T-08-08, T-14-10
+            ...(d.git ? { policy: policyPort(d.services.db, d.git, at.sessionId), scopeDiff: scopeDiffPort(d.services.db, d.git, at.sessionId, d.onError) } : {}), // T-08-08, T-14-10
           };
           return { ...g, checks, review: d.git ? reviewGateway(d.services.db, d.git, at) : { ...g.review, open: openFindings(d.services.db, at) } }; // T-07-09
         },
