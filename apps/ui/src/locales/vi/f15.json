@@ -217,6 +217,7 @@
     "inPr": "{{count}} file sẽ vào PR",
     "waiting": "{{count}} ghi nhớ chưa vào được",
     "stays": "Ghi nhớ chưa vào PR vẫn còn trong danh sách sau khi tạo PR.",
+    "unsigned": "Commit bài học không ký và không chạy hook của repo. Repo bắt buộc chữ ký thì phải ký lại mới gộp được.",
     "problem": {
       "on_station": "Đã lên trạm, chọn ở màn Đóng sprint",
       "missing_what": "Thiếu: Chuyện gì",

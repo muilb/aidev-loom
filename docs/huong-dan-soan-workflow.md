@@ -107,7 +107,16 @@ Nên để ghi nhớ ở một bước riêng có `on_fail: ignore` như trên: 
 - Session thất bại trước khi tạo PR thì app tự ghi một dòng "dừng ở bước nào, vì sao", không gọi AI.
 - Bước khác tự viết `output_schema` có khoá `notes` đúng khuôn cũng được lưu.
 - Tắt cho cả project: `consolidate: off` trong `.aidev/memory.yaml`. Tắt cho cả nhóm: `memory_proposals: deny` trong phần `restrict` của `.aidev/project.yaml`. Khi tắt, bước có `notes: true` được bỏ qua và không tốn token.
-- Bản này mới lưu ghi nhớ. Màn để xem và chọn thành bài học sẽ có ở bản sau.
+
+**Chọn ghi nhớ thành bài học.** Mở màn Memory, tab **Ghi nhớ tạm**, bấm **Chọn bài học**, rồi **Xem trước** và **Tạo PR**. App ghi các bài học thành một commit trên branch riêng, chỉ đổi file trong `.aidev/memory/`.
+
+Commit này **không ký và không chạy hook của repo** (pre-commit, commit-msg, pre-push). Cần kiểm gì thì để CI của repo kiểm trên PR. Repo bắt buộc commit có chữ ký thì phải ký lại mới gộp được. Trên máy đã tạo PR, tên branch có ở trang PR:
+
+```bash
+git switch <branch của PR>
+git commit --amend --no-edit -S
+git push --force-with-lease origin HEAD
+```
 
 - Bước soát theo luật của nhóm: [Tự viết bước soát](huong-dan-buoc-soat.md).
 - Vai trò có hướng dẫn riêng: [Viết vai trò riêng](huong-dan-vai-tro-rieng.md).

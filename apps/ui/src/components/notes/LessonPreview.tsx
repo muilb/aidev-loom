@@ -105,6 +105,7 @@ export function LessonPreview(p: LessonPreviewProps) {
         <section className="nt-group" aria-label={t('notes.files', { count: going })}>
           <h3>{t('notes.files', { count: going })}</h3>
           <ul>{all.map((r) => <FileLine key={r.key} row={r} p={p} />)}</ul>
+          {going > 0 && <p className="sh-hint">{t('notes.unsigned')}</p>}
         </section>
         <Missing p={p} rows={rows} />
       </div>

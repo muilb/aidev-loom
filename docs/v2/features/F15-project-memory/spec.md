@@ -258,6 +258,7 @@ refresh dùng chung, các request khác chờ promise đó… Xem [[auth-moc]].
      - File ràng buộc nhóm ở base (`project.yaml`, `policy.yaml`) không đọc được, hay cần bản app mới hơn → không tạo, như khi tạo session.
      - Lệnh tạo PR của project (F10 R6e) chạy trong bản sạch ở đúng commit này, và chỉ khi đúng lệnh đã tin cậy lúc đó.
      - **Làm dở thì bấm lại.** Chưa đẩy được hay chưa có PR → nói tên branch, giữ commit; bấm lại thì làm tiếp từ commit đó, và **tìm PR đã có của commit trước khi tạo** (GitHub, GitLab; host khác không cho biết qua git). Hai lần bấm không ra hai PR.
+     - Commit **không ký và không chạy hook của repo**. Màn xem trước nói một câu: repo bắt buộc chữ ký thì phải ký lại mới gộp được.
      - **Tên người chốt** là `user.name` của git. Tên đó chứa `@` → dùng `<user>` của branch, để không có email nào vào kho.
 
   **Không có session và phiếu duyệt**: thay cho hai thứ đó là bảng `memory_batches` (§6). Bấm **"Xem trước"** tạo một dòng `draft` ở máy này, giữ danh sách ghi nhớ, commit base và mã băm của bản vừa dựng; **chưa có người chốt**. Bấm **"Tạo PR"** gửi mã của dòng đó kèm mã băm đang thấy: app dựng lại mọi file từ ghi nhớ và base, mã băm khớp thì điền ai chốt, lúc nào, rồi ghi commit và link PR vào chính dòng đó. Màn hình không gửi lại nội dung file. Dòng `draft` quá 24 giờ thì xoá; xem trước lại thì tạo dòng mới. `policy` chạy trên `base..commit` của batch, với kho và luật lấy từ base. Chỉ đến từ command của UI (INV-10).
