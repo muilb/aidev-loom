@@ -22,3 +22,6 @@ Liên quan: ADR-037 (đã ghi phần này ở gói riêng), ADR-014 §4 (bảng 
 ## Hệ quả
 - Hai query mới, `workflow.repoSources` và `workflow.repoOutline`. Không có migration, không thêm thư viện.
 - Quét theo mẫu chữ nên có thể sót; giao diện (T-05-50) phải nói rõ điều này.
+
+## Bổ sung (T-05-55)
+- Gói này cũng giữ trạng thái của kit đi qua AI (F05 R14): bảng `workflow_kits`, migration 018. Lý do: biết kit đã đổi hay chưa cần đúng cổng git của gói. Trần 400 không đổi; gói vẫn không gọi gói dịch vụ nào.

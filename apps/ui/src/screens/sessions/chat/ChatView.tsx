@@ -104,10 +104,10 @@ function ChatBody({ session, draft, workflow, readers = NO_READERS }: { session:
   };
   const answering = session.state === 'running' || session.state === 'queued';
   const actions: DraftActions | null = draft ? { sessionId: session.id, canSend, ask: (text) => send(() => draft.build(text)), open: setOpened, returnTo, answering } : null;
-  const flow = useChatDraft(session, workflow, { canSend, answering, send });
+  const flow = useChatDraft(session, workflow, { canSend, answering, send, agent });
   return (
     <div className="ch">
-      <SessionHeader session={session} extra={<RunWorkflowButton session={session}>{flow?.actions.kit && <KitAskButton chat={flow.actions.kit} agent={agent} />}</RunWorkflowButton>} />
+      <SessionHeader session={session} extra={<RunWorkflowButton session={session}>{flow?.actions.kit && <KitAskButton chat={flow.actions.kit} />}</RunWorkflowButton>} />
       {opened && session.projectId !== null && <CreateDraftsView projectId={session.projectId} drafts={opened} onClose={closeDrafts} />}
       {flow?.view}
       {/* Ẩn chứ không gỡ: chữ đang gõ và chỗ đang đọc còn nguyên khi quay lại. */}

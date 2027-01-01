@@ -9,7 +9,7 @@ import { NO_STORE_VERSION } from './team-source.ts';
 /** Số mục mới nhất được đọc (spec không nêu). Từng mục theo giới hạn R15 (`MEMORY_ENTRY_LIMITS`), phần vượt bị cắt. */
 export const PERSONAL_MAX = 500;
 /** Như `FORMAT` của `episodes.ts`. */
-const FORMAT = 1;
+const FORMAT = 2;
 const L = MEMORY_ENTRY_LIMITS;
 
 interface Row { id: string; title: string; summary: string | null; body: string | null; tags: string | null; paths: string | null }
