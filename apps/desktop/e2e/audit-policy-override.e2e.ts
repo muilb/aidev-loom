@@ -10,6 +10,7 @@ import { call, cleanupTmp, fakeGh, launch, openSession, prepare, repoWithRemote,
 
 const SCRIPT = `schema: aidev/fake-script@1
 steps:
+  ghi-nho: { text: "không có gì đáng ghi", structured: { notes: [] } }
   plan:
     - text: "Plan E2E"
   code:

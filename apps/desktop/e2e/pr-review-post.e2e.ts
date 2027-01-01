@@ -13,6 +13,7 @@ const PR_URL = `${WEB}/pull/7`;
 const [ON_LINE, OFF_DIFF, BY_HUMAN] = ['Thiếu test cho giỏ trống', 'Dòng này cũng cần đổi tên', 'Nhờ đổi tên biến tong'];
 const SCRIPT = `schema: aidev/fake-script@1
 steps:
+  ghi-nho: { text: "không có gì đáng ghi", structured: { notes: [] } }
   plan:
     - text: "Plan E2E: sửa gio.js"
   code:

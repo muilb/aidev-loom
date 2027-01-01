@@ -531,7 +531,7 @@
       "costHint": "Số trên máy này. Phần \"ước lượng\" đếm bằng bộ đếm cục bộ, không phải số provider tính.",
       "inject": "Khối memory chèn vào bước",
       "read": "Agent đọc file memory",
-      "consolidate": "Consolidator",
+      "consolidate": "Bước ghi nhớ",
       "decisions": "Gọi Jev (memory.*)",
       "tokens": "{{n}} token",
       "tokensEst": "{{n}} token (ước lượng)",

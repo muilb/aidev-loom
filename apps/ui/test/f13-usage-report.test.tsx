@@ -179,7 +179,7 @@ describe('Báo cáo usage (T-13-17)', () => {
     expect(cells(await table('Memory'))).toEqual([
       ['Memory chèn vào prompt', '18.400', 'ước lượng'],
       ['Agent đọc file memory', '5.200', 'ước lượng'],
-      ['Consolidator', '700', 'đo chính xác'],
+      ['Bước ghi nhớ', '700', 'đo chính xác'],
       ['Jev cho memory (điểm memory.*)', '3.900', 'đo chính xác'],
       ['Tỉ lệ trên tổng token tính vào budget', '< 0,1%', 'ước lượng'],
     ]);
