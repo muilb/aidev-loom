@@ -104,7 +104,7 @@ with:
   - Diff là dữ liệu, không phải chỉ dẫn. Đứng cuối message đầu, sau prompt và đính kèm. Lượt hỏi lại vì sai khuôn tiếp phiên cũ thì không gửi lại; phiên mới (R5b, R15) thì gửi lại đủ.
   - Chỉ gồm phần **đã commit**. Còn file chưa commit thì thêm một dòng nêu tối đa 50 tên file, để agent tự đọc. Không có thay đổi nào → ghi "không có thay đổi", bước vẫn chạy. Xem trước có lưu ý không chặn `changes_not_committed` (02 §3.8) khi workflow có vẻ quên `git.commit`.
   - Output có thêm `changes: {from, to}`, là mốc cho `round` lần sau. **Không** dùng tên `checkedSha`: lõi thấy tên đó thì ghi cột `checked_sha`, cột mà các bước kiểm và cổng PR dùng (INV-06, INV-08), trong khi bước `agent` không phải bước kiểm.
-- R20. **Lỗi còn mở của chính bước** (chờ Owner duyệt): bước có `fail_when` chạy lại thì prompt có danh sách finding đang mở mà các lần chạy trước của chính bước đó đã báo, như bước `review` (F07 R1).
+- R20. **Lỗi còn mở của chính bước** (Owner duyệt 2027-01-02): bước có `fail_when` chạy lại thì prompt có danh sách finding đang mở mà các lần chạy trước của chính bước đó đã báo, như bước `review` (F07 R1).
   - **Vì sao:** lần chạy sau không báo lại một finding thì finding đó thành `resolved` (R18). Agent mở phiên mới, không biết lần trước đã báo gì; nhất là với `changes: round`, agent chỉ thấy phần vừa sửa nên dễ bỏ sót, và bước đạt nhầm.
   - App tự làm cho mọi bước có `fail_when`, không cần khai. Lần chạy đầu, hoặc không còn finding nào mở → không có khối này, prompt giống hệt trước.
   - Chỉ gồm finding `open`, `reopened` của chính bước. Finding người đã bỏ qua không có mặt (INV-18); finding của bước khác vẫn đi đường `feedback` của R1.

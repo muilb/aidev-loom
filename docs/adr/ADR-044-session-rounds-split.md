@@ -1,5 +1,5 @@
 # ADR-044 — Tách phần từng vòng của session thành package `service-session-rounds`
-Trạng thái: proposed (theo luật "chạm trần thì tách package, không nâng trần"; accepted khi Owner merge PR)      Ngày: 2027-01-01
+Trạng thái: accepted (Owner duyệt 2027-01-02; theo luật "chạm trần thì tách package, không nâng trần")      Ngày: 2027-01-01
 
 Bổ sung: ADR-035 và bảng trần ADR-014 §4, mỗi chỗ một hàng cho package mới. Trần `service-session-views` 800 giữ nguyên.
 

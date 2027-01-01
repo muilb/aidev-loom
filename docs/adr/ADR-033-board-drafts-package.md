@@ -1,5 +1,5 @@
 # ADR-033 — Gói `service-board-drafts` cho việc tạo nhiều thẻ từ danh sách nháp
-Trạng thái: proposed (theo đề xuất, Owner duyệt khi gộp PR này)      Ngày: 2026-12-30
+Trạng thái: accepted (Owner duyệt 2027-01-02)      Ngày: 2026-12-30
 
 Liên quan: ADR-031 (`service-board-plan`, phần gửi theo loạt), F17 R42, R45, plan F17 §12. Bổ sung một hàng cho bảng trần ADR-014 §4.
 

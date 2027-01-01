@@ -1,5 +1,5 @@
 # ADR-037 — Tách phần nhập kit khỏi `service-workflow-library`
-Trạng thái: proposed (Owner duyệt khi gộp PR này)      Ngày: 2026-12-31
+Trạng thái: accepted (Owner duyệt 2027-01-02)      Ngày: 2026-12-31
 
 Liên quan: ADR-028 §4 (phạm vi của `workflow-library`), ADR-014 §4 (bảng trần: thêm một hàng).
 

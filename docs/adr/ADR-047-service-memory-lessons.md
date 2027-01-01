@@ -1,5 +1,5 @@
 # ADR-047 — Package `service-memory-lessons` cho phần dựng file của bài học
-Trạng thái: proposed (theo luật "chạm trần thì tách package, không nâng trần"; accepted khi Owner merge PR)      Ngày: 2027-01-01
+Trạng thái: accepted (Owner duyệt 2027-01-02; theo luật "chạm trần thì tách package, không nâng trần")      Ngày: 2027-01-01
 
 Bổ sung: bảng trần ADR-014 §4, một hàng cho package mới; ADR-043 §7. Các trần đã có giữ nguyên.
 
