@@ -21,7 +21,7 @@ function Reason({ s }: { s: WorkflowSkipped }) {
     case 'too_large':
       return t('skipped.too_large', { kb: WORKFLOW_LIMITS.maxFileBytes / 1024 });
     case 'yml_extension':
-      return t('skipped.yml_extension');
+      return t('skipped.yml_extension', { used: visibleName(shortName(s)).replace(/\.yml$/, '.yaml') });
     case 'over_limit':
       return t('skipped.over_limit', { max: WORKFLOW_LIST_MAX });
     case 'duplicate_id':

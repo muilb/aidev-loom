@@ -70,11 +70,11 @@ describe('engine-host — vai trò tuỳ chỉnh (F12 R6c, T-12-19)', () => {
 
     // Project ghi đè chuỗi (R6b) → Settings hiện "<project> đang ghi đè" (AC-12-29).
     expect(await call('command', 'project.update', { projectId, settings: { agents: { roles: { reviewer: { chain: [{ provider: 'fake', model: 'fake-large' }] } } } } })).toMatchObject({ ok: true });
-    // Số workflow dùng vai trò đếm từ catalog thật (built-in: implement dùng implementer + planner, implement-review thêm reviewer, chat dùng assistant).
+    // Số workflow dùng vai trò đếm từ catalog thật (built-in: implement dùng implementer + planner, implement-review thêm reviewer, review-pr dùng reviewer, chat dùng assistant).
     const all = (await call('query', 'roles.list', {})) as unknown as { ok: true; output: { items: { id: string; workflowsUsing: number; overriddenBy: { projectId: string }[] }[]; errors: unknown[] } };
     expect(all.output.items.filter((i) => i.overriddenBy.length).map((i) => [i.id, i.overriddenBy.map((p) => p.projectId)])).toEqual([['reviewer', [projectId]]]);
     expect(all.output.items.map((i) => [i.id, i.workflowsUsing])).toEqual([
-      ['implementer', 2], ['reviewer', 1], ['planner', 2], ['assistant', 1], ['security-reviewer', 0],
+      ['implementer', 2], ['reviewer', 2], ['planner', 2], ['assistant', 1], ['security-reviewer', 0],
     ]);
     expect(all.output.errors).toEqual([
       { file: ROLES, path: '/roles/security-reviewer/base', message: expect.stringContaining('reviewer → implementer'), projectId, roleId: 'security-reviewer', reason: 'base_changed' },

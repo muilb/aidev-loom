@@ -58,11 +58,13 @@ export function reviewSource(db: Db, git: GitClient, at: { sessionId: string; st
       const ws = db.prepare('SELECT workspace_json AS ws FROM sessions WHERE id = ?').get<{ ws: string }>(at.sessionId);
       const { baseSha } = WorkspaceInfoSchema.parse(JSON.parse(ws?.ws ?? 'null'));
       const checkedSha = (await p.git.out(p.dir, ['rev-parse', '--verify', 'HEAD^{commit}'])).trim();
+      // So cây file của hai commit: bằng nhau nghĩa là không file nào khác, kể cả file nhạy cảm và file nhị phân (R1e).
+      const trees = (await p.git.out(p.dir, ['rev-parse', `${baseSha}^{tree}`, `${checkedSha}^{tree}`])).trim().split(/\s+/);
       const prev = db.prepare(
         `SELECT p.checked_sha AS sha FROM step_runs p JOIN step_runs r ON r.session_id = p.session_id AND r.step_id = p.step_id
           WHERE r.id = ? AND p.rowid < r.rowid AND p.checked_sha IS NOT NULL ORDER BY p.rowid DESC LIMIT 1`,
       ).get<{ sha: string }>(at.stepRunId);
-      return { checkedSha, baseSha, round: prev === undefined || prev.sha === checkedSha ? null : { from: prev.sha, to: checkedSha } };
+      return { checkedSha, baseSha, changed: trees[0] !== trees[1], round: prev === undefined || prev.sha === checkedSha ? null : { from: prev.sha, to: checkedSha } };
     },
     // Chỉ lần chạy có lượt agent xong mới ghi `changes`; lần lỗi giữa chừng không làm mất phần chưa xem.
     seen: () => db.prepare(
@@ -71,8 +73,8 @@ export function reviewSource(db: Db, git: GitClient, at: { sessionId: string; st
     ).get<{ sha: string }>(at.stepRunId)?.sha ?? null,
     async diff(from, to, maxChars, signal) {
       const p = pinned();
-      const { text, truncated } = await diffText(p.git, p.dir, from, to, { maxChars, ...(signal ? { signal } : {}) });
-      return { text: redactSecrets(text), truncated };
+      const { text, truncated, unseen } = await diffText(p.git, p.dir, from, to, { maxChars, ...(signal ? { signal } : {}) });
+      return { text: redactSecrets(text), truncated, ...(unseen && { unseen: { ...unseen, files: unseen.files.map((f) => redactSecrets(f).slice(0, 1024)) } }) };
     },
     async files(sha, patterns, maxChars, signal) {
       const p = pinned();

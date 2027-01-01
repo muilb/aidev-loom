@@ -50,7 +50,7 @@ async function boot() {
   const failing = await fakeDecisionProvider({ auth: 'invalid' });
   const engine = startEngine({
     aidevHome: home, keyring: { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: randomBytes(32).toString('hex') }] }, providers: createProviderRegistry(),
-    git: { ...git, gh: null }, workflowsDir, hiddenWorkflows: [], onError: (e) => errors.push(e),
+    git: { ...git, gh: null }, workflowsDir, onError: (e) => errors.push(e),
     decisionProvider: {
       manifest: fake.manifest, status: () => fake.status(),
       async ask(req, signal) {

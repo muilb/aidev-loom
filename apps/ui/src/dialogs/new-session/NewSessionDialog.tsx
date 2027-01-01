@@ -10,12 +10,16 @@ import { WORKFLOW_CHANGED, defaultSessionTitle, findShortcut, validateSessionInp
 import { Dialog } from 'radix-ui';
 import { useId, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { Prefilled } from '../../components/attachments/index.ts';
 import { DialogShell } from '../../components/DialogFrame.tsx';
 import { toApiError } from '../../engine/transport.ts';
-import { useDraftState, type Draft } from './draft.ts';
+import { useDraftState, useUnsentMark, type Draft } from './draft.ts';
 import { DIALOG_SCOPES, REQUEST_MENTION_ID, ProjectSelect, RequestField, TitleField, WorkflowPicker } from './fields.tsx';
 import { Actions } from './Actions.tsx';
 import { useStartGate } from './gate.ts';
+import { FromPrPanel } from './from-pr/FromPrPanel.tsx';
+import { PrContent } from './from-pr/PrContent.tsx';
+import { useFromPr } from './from-pr/useFromPr.ts';
 import { useCreateSession, useNewSessionData, useRequestHistory } from './hooks.ts';
 import { CHAT_WORKFLOW_ID } from './model.ts';
 import type { BackgroundCreate } from './pending.ts';
@@ -40,10 +44,14 @@ export interface NewSessionDialogProps {
   request?: string;
   /** Điền sẵn tham số của `workflowId` ("Chạy lại", F01 R8). */
   params?: Params;
-  /** Đính kèm của session chạy lại: chép sẵn vào ô yêu cầu, bỏ ra được (F18 R20). */
-  attachments?: readonly AttachmentRef[];
+  /** Có sẵn trong ô yêu cầu, bỏ ra được: đính kèm của session chạy lại (F18 R20), hay file app soạn (F05 R12). */
+  attachments?: readonly Prefilled[];
   /** File của chat để người dùng chọn, mặc định chưa chọn ("Chạy workflow từ chat", F18 R20). */
   chatFiles?: readonly AttachmentRef[];
+  /** Mở sẵn với một PR đang mở (F10 R17). */
+  prUrl?: string;
+  /** Thẻ của PR đó (F17 R21b). */
+  cardId?: string;
   /** Kho nội dung đang nhập; vắng → mỗi lần mở một kho mới. */
   draft?: Draft;
   /** Tạo nền (R8): hộp thoại đóng ngay khi bấm Bắt đầu. Vắng → đóng khi tạo xong. */
@@ -94,13 +102,22 @@ function shownErrors(v: ReturnType<typeof validateSessionInput> | null, error: A
   };
 }
 
+/** Phím Bắt đầu dùng được ở mọi ô của form (R8). */
+const startShortcut = (submit: () => void) => (e: KeyboardEvent<HTMLFormElement>) => {
+  if (e.nativeEvent.isComposing || findShortcut(e, DIALOG_SCOPES)?.id !== 'newSession.start') return;
+  e.preventDefault();
+  submit();
+};
+
 type FormProps = Omit<NewSessionDialogProps, 'open' | 'onOpenChange' | 'draft'> & { draft: Draft; onClose(): void; onOpenWorkflowTrust(t: WorkflowTrustTarget): void };
 
-function NewSessionForm({ projectId: projectProp, projectLocked, workflowId: workflowProp, request: requestProp, params: paramsProp, attachments: copied = [], chatFiles = [], draft, background, initialError, onCreated, onOpenSecurity, onOpenTrust, onOpenChecks, onOpenWorkflowTrust, onClose }: FormProps) {
+function NewSessionForm({ projectId: projectProp, projectLocked, workflowId: workflowProp, request: requestProp, params: paramsProp, attachments: copied = [], chatFiles = [], prUrl, cardId, draft, background, initialError, onCreated, onOpenSecurity, onOpenTrust, onOpenChecks, onOpenWorkflowTrust, onClose }: FormProps) {
   const ids = useId();
-  const d = useNewSessionData(projectProp, workflowProp, draft);
   const history = useRequestHistory();
   const [request, setRequest] = useDraftState(draft, 'request', requestProp ?? '');
+  const data = useNewSessionData(projectProp, workflowProp, draft);
+  const pr = useFromPr({ data, draft, request, setRequest, prUrl, workflowId: workflowProp, cardId: data.projectId === projectProp ? cardId : undefined });
+  const d = pr.data;
   const params = useParamValues(d.workflow, draft, workflowProp !== undefined && paramsProp ? { [workflowProp]: rawParams(paramsProp) } : {});
   const [title, setTitle] = useDraftState(draft, 'title', '');
   const [attempted, setAttempted] = useState(false);
@@ -119,24 +136,20 @@ function NewSessionForm({ projectId: projectProp, projectLocked, workflowId: wor
   const v = wf ? validateSessionInput(wf, { request: mode === 'none' ? null : request, params: params.values }) : null;
   const isChat = wf?.id === CHAT_WORKFLOW_ID;
   const { preview, budgetDraft, budget, blocked, blockedText, base, attachments } = useStartGate({
-    data: d, draft, valid: v?.ok === true, params: validParams(wf, params.values), creating: pending, changed: error?.reason === WORKFLOW_CHANGED,
+    data: d, draft, valid: v?.ok === true, params: validParams(wf, params.values), creating: pending, changed: error?.reason === WORKFLOW_CHANGED, pr,
     request: { accepts: wf !== undefined && mode !== 'none', isChat, copied },
   });
+  useUnsentMark(draft, { request: requestProp ?? '', files: copied });
+  const dropCard = pr.dropCard(error?.reason);
   const { requestError, paramErrors } = shownErrors(v, error, { attempted, request, touched: params.touched });
 
   function submit() {
     setAttempted(true);
-    if (blocked === null && wf && v?.ok) create({ workflow: wf, projectId: d.projectId, request: v.value.request, attachments: attachments.ids, params: v.value.params, title, budget: budget.value, base: base?.choice.applied, expected: preview.data?.workflow });
-  }
-  function onKeyDown(e: KeyboardEvent<HTMLFormElement>) {
-    if (!e.nativeEvent.isComposing && findShortcut(e, DIALOG_SCOPES)?.id === 'newSession.start') {
-      e.preventDefault();
-      submit();
-    }
+    if (blocked === null && wf && v?.ok) create({ workflow: wf, projectId: d.projectId, request: v.value.request, attachments: attachments.ids, params: v.value.params, title, budget: budget.value, base: base?.choice.applied, fromPr: pr.input, expected: preview.data?.workflow });
   }
 
   return (
-    <form noValidate onKeyDown={onKeyDown} onSubmit={(e: FormEvent) => (e.preventDefault(), submit())}>
+    <form noValidate onKeyDown={startShortcut(submit)} onSubmit={(e: FormEvent) => (e.preventDefault(), submit())}>
       <div className="ns-body">
         <div className="ns-col">
           <ProjectSelect id={`${ids}-project`} value={d.projectId} projects={d.projectItems} locked={projectLocked} onChange={d.setProjectId} />
@@ -145,7 +158,8 @@ function NewSessionForm({ projectId: projectProp, projectLocked, workflowId: wor
               <RequestField id={`${ids}-request`} mode={mode} label={wf?.input.label} value={request} onChange={setRequest} isChat={isChat} error={requestError} history={history} projectId={d.projectId} onSubmit={submit} />
             </RequestAttachmentArea>
           )}
-          <WorkflowPicker name={`${ids}-workflow`} workflows={d.workflows} selected={wf} missing={d.missingWorkflow} onSelect={d.setWorkflowId} pending={d.workflowsQ.isPending} errorCode={d.workflowsQ.isError ? toApiError(d.workflowsQ.error).code : undefined} projectErrorCode={d.projectWorkflowsError} />
+          <PrContent pr={pr} />
+          <WorkflowPicker name={`${ids}-workflow`} workflows={d.workflows} selected={wf} missing={d.missingWorkflow} onSelect={d.setWorkflowId} pending={d.workflowsQ.isPending} errorCode={d.workflowsQ.isError ? toApiError(d.workflowsQ.error).code : undefined} projectErrorCode={d.projectWorkflowsError} lockOf={pr.lockOf} />
           {wf && <ParamsForm id={`${ids}-params`} decls={wf.params} values={params.values} onChange={params.set} errors={paramErrors} />}
           <TitleField id={`${ids}-title`} value={title} onChange={setTitle} placeholder={wf ? defaultSessionTitle(wf, mode === 'none' ? null : request, v?.ok ? v.value.params : {}) : ''} />
         </div>
@@ -153,8 +167,9 @@ function NewSessionForm({ projectId: projectProp, projectLocked, workflowId: wor
           preview={preview.data}
           pending={preview.isPending}
           imageTokens={attachments.tokens}
-          errorCode={preview.isError ? toApiError(preview.error).code : undefined}
+          error={preview.isError ? toApiError(preview.error) : undefined}
           budget={{ id: `${ids}-budget`, draft: budgetDraft.draft, errors: budget.errors, onChange: budgetDraft.set }}
+          start={<FromPrPanel pr={pr} onDropCard={dropCard && (() => (clearError(), dropCard()))} />}
           base={base && { id: `${ids}-base`, ...base }}
         />
       </div>

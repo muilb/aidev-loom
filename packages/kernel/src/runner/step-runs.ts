@@ -4,7 +4,7 @@ import type { AgentChoice, CutOff, Db, StepRunReason, StepRunState, UsageBaselin
 import type { Emit } from '@aidev/event-log';
 import type { KernelServices } from '../services.ts';
 import { newId } from '../session/ids.ts';
-import type { StepRunCause } from './step-type.ts';
+import type { NothingToReview, StepRunCause } from './step-type.ts';
 
 export interface StepRunRow {
   id: string;
@@ -153,4 +153,14 @@ export function judgeNote(db: Db, step: WorkflowStep, stepRunId: string): { cutO
   ).get<{ cause: string | null; code: string | null }>(stepRunId);
   const cutOff = r?.code ? CUT_OFF[r.code] : undefined;
   return { ...(cutOff ? { cutOff } : {}), ...(r?.cause === 'retry_transient' ? { rerun: true } : {}) };
+}
+
+/** Bước `review` không có gì để xem (F07 R1e). */
+export const isEmptyReview = (step: Pick<WorkflowStep, 'uses'> | undefined, reason: string | null): reason is NothingToReview =>
+  step?.uses === 'review' && (reason === 'no_changes' || reason === 'dirty_tree');
+
+/** Step run `origin` (xem {@link gotoOrigin}) chạy lại vì bước `review` không có gì để xem → lý do; vì chuyện khác → null. */
+export function fromEmptyReview(db: Db, steps: readonly WorkflowStep[], origin: string | null): NothingToReview | null {
+  const by = origin === null ? undefined : db.prepare('SELECT f.step_id AS stepId, f.reason AS reason FROM step_runs r JOIN step_runs f ON f.id = r.cause_step_run_id WHERE r.id = ?').get<{ stepId: string; reason: string | null }>(origin);
+  return by !== undefined && isEmptyReview(steps.find((s) => s.id === by.stepId), by.reason) ? by.reason : null;
 }

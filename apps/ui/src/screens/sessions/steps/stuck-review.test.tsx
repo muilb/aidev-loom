@@ -66,6 +66,20 @@ it('AC-07-05 (UI): liệt kê đúng finding lặp, mỗi finding một dòng d�
   expect(asked()[0]).toMatchObject({ sessionId: session.id, stepRunId: fakeId(2, '01R') });
 });
 
+it.each([
+  ['vi', 'no_changes', 'Không có thay đổi nào để review.'], ['ja', 'no_changes', 'レビューする変更がありません。'],
+  ['vi', 'dirty_tree', 'Có thay đổi chưa commit nên chưa review được.'], ['ja', 'dirty_tree', 'コミットされていない変更があるため、レビューできません。'],
+] as const)('AC-07-21, AC-07-24 (%s, %s): không có gì để review → màn session và tab Kiểm tra nói rõ, không có chữ "đạt", không có mã lý do', async (lng, reason, text) => {
+  const none: ReviewRunView = { ...run([], reason), output: null };
+  await show(none, {}, STEPS, [], lng);
+  await screen.findByText(text);
+  fireEvent.click(await screen.findByRole('tab', { name: lng === 'vi' ? 'Kiểm tra' : 'チェック' }));
+  await waitFor(() => expect(screen.getAllByText(text)).toHaveLength(2));
+  const shown = document.body.textContent ?? '';
+  expect(shown).not.toContain(reason);
+  expect(within(screen.getByRole('tabpanel')).queryByText(/đạt|合格/)).toBeNull();
+});
+
 it('T-07-26: bỏ qua ngay trên thẻ, kèm lý do', async () => {
   const a = stored(1, { message: 'Thiếu kiểm null' });
   const { engine } = await show(run([[said(a)]]), {}, STEPS, [a]);

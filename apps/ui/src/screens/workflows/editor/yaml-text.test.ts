@@ -26,6 +26,26 @@ describe('Đọc và thay một trường ở cấp ngoài cùng', () => {
     expect(withField('id:\ntitle: a\n', 'id', 'b1')).toBe('id: b1\ntitle: a\n');
     expect(readField('title: |\n  a\n', 'title')).toBeNull();
   });
+
+  it('T-05-65: neo, thẻ kiểu và giá trị viết xuống dòng: đọc đúng như YAML, thay thì giữ neo', () => {
+    const cases = [
+      ['id: &wf implement # tên\n', 'id: &wf b1 # tên\n'], ['id: !!str &wf "implement"\n', 'id: !!str &wf b1\n'], ['id:\n  implement\ntitle: a\n', 'id: b1\ntitle: a\n'],
+      ['id: &wf\r\n  implement\r\ntitle: a\r\n', 'id: &wf b1\r\ntitle: a\r\n'], ['id: >-\n  implement\ntitle: a\n', 'id: b1\ntitle: a\n'],
+    ] as const;
+    for (const [yaml, out] of cases) expect([readField(yaml, 'id'), withField(yaml, 'id', 'b1')]).toEqual(['implement', out]);
+    expect(readField('title: Sửa lỗi\n  kho\nid: a1\n', 'title')).toBe('Sửa lỗi kho');
+  });
+
+  it('T-05-63: giá trị trong ngoặc viết ở dòng dưới: đọc không kèm ngoặc, thay đúng chỗ đó', () => {
+    const cases = [
+      ['id:\n  "implement"\ntitle: a\n', 'id:\n  b1\ntitle: a\n'], ["id:\r\n\r\n    'implement' # tên\r\ntitle: a\r\n", 'id:\r\n\r\n    b1 # tên\r\ntitle: a\r\n'],
+      ['id: &wf\n  "implement"\n', 'id: &wf\n  b1\n'], ['id:\n  !!str "implement"\n', 'id:\n  !!str b1\n'],
+    ] as const;
+    for (const [yaml, out] of cases) expect([readField(yaml, 'id'), withField(yaml, 'id', 'b1')]).toEqual(['implement', out]);
+    // Dòng dưới không thụt vào là việc khác, không phải giá trị.
+    expect(readField('id:\n"title": a\n', 'id')).toBeNull();
+    expect([readField('id: *wf\n', 'id'), readField('title: >-\n  a\n\n  b\n', 'title')]).toEqual([null, null]);
+  });
 });
 
 describe('File prompt', () => {
@@ -55,7 +75,7 @@ describe('File prompt', () => {
 
 describe('Bản sao', () => {
   const text = { yaml: 'id: implement\ntitle: Gốc\nprompt_file: prompts/implement/a.md\n', prompts: [{ path: 'prompts/implement/a.md', text: 'A' }] };
-  const copy = (over: Partial<Parameters<typeof copyOf>[0]> = {}) => copyOf({ text, id: 'implement', title: 'Mới', ids: new Set(['implement']), prompts: [], ...over });
+  const copy = (over: Partial<Parameters<typeof copyOf>[0]> = {}) => copyOf({ text, id: 'implement', title: (n) => (n === 1 ? 'Mới' : `Mới ${n}`), titles: new Set(), ids: new Set(['implement']), prompts: [], ...over });
 
   it('F05 R2: id kế tiếp chưa ai dùng, không quá 40 ký tự', () => {
     expect(nextId('implement', new Set(['implement']))).toBe('implement-2');
@@ -67,6 +87,16 @@ describe('Bản sao', () => {
     expect(copy()).toEqual({ id: 'implement-2', yaml: 'id: implement-2\ntitle: Mới\nprompt_file: prompts/implement-2/a.md\n', prompts: [{ path: 'prompts/implement-2/a.md', text: 'A' }] });
     expect(copy({ prompts: ['Prompts/Implement-2/x.md'] })?.prompts[0]?.path).toBe('prompts/implement-2-2/a.md');
     expect(copy({ text: { ...text, yaml: '{ "id": "implement" }' } })).toBeNull();
+  });
+
+  it('T-05-65: id viết theo cách không đọc được thì bản sao vẫn có id hợp lệ', () => {
+    expect(copy({ id: '', text: { ...text, yaml: text.yaml.replace('id: implement', 'id: *wf') } })).toMatchObject({ id: 'workflow-2', yaml: expect.stringContaining('id: workflow-2\n') });
+  });
+
+  it('F05 R2 (T-05-63): tiêu đề đã có thì đánh số kế tiếp; dài quá thì giữ tiêu đề cũ', () => {
+    const title = (yaml = '') => readField(yaml, 'title');
+    expect(title(copy({ titles: new Set(['Mới', 'Mới 2']) })?.yaml)).toBe('Mới 3');
+    expect(title(copy({ title: () => 'x'.repeat(201) })?.yaml)).toBe('Gốc');
   });
 
   it('F05 R4: đã tự đổi id sang tên chưa ai dùng thì giữ id và tiêu đề đó', () => {

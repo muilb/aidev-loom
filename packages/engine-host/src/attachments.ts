@@ -16,13 +16,17 @@ export const attachmentPort = (sent: SentStore, drafts: Pick<Drafts, 'remove'>):
 });
 
 /** Dựng sổ bản nháp là xoá luôn bản nháp sót lại của lần mở app trước (R18). Đính kèm đã gửi thì quét nền file không còn dòng nào dùng (R19). */
-export function registerAttachments(router: KernelRouter, { home, onError, onClose }: { home: string; onError: (err: unknown) => void; onClose?: ((stop: () => void) => void) | undefined }): void {
+export function registerAttachments(
+  router: KernelRouter,
+  { home, onError, onClose, onDrafts }: { home: string; onError: (err: unknown) => void; onClose?: ((stop: () => void) => void) | undefined; /** Nhận kho bản nháp, cho phần tự soạn file gửi kèm (F10 R19). */ onDrafts?: ((drafts: Drafts) => void) | undefined },
+): void {
   const { db, now } = router.services;
   const drafts = createDrafts({ dir: path.join(home, 'tmp', 'attachments'), newId: () => newId(now()), onError });
   const sent = createSentStore({ db, now, home, drafts });
   const rt = runtimeOf(router.services);
   if (rt) rt.attachments = attachmentPort(sent, drafts);
   registerAttachmentHandlers(router, { drafts, sent });
+  onDrafts?.(drafts);
   if (!onClose) return;
   let closed = false;
   onClose(() => void (closed = true));

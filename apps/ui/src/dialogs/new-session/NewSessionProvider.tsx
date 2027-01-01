@@ -4,8 +4,9 @@
 //   <NewSessionDialogProvider onCreated={(s) => openSession(s.id)}> … </NewSessionDialogProvider>
 //   const { open } = useNewSessionDialog();  open({ projectId, workflowId: 'chat', request: 'điền sẵn' });
 //   "Chạy lại" (F01 R8, F03 R1): open(rerunOptions(await engine.call('session.get', { sessionId })));
-import type { ApiError, AttachmentRef, Params, SessionDetail } from '@aidev/contracts';
+import { prSourceFileName, type ApiError, type AttachmentRef, type Params, type SessionDetail } from '@aidev/contracts';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { Prefilled } from '../../components/attachments/index.ts';
 import type { Draft } from './draft.ts';
 import { useDraftCleanup } from './useDraftCleanup.ts';
 import { CHAT_WORKFLOW_ID } from './model.ts';
@@ -21,22 +22,30 @@ export interface OpenNewSessionOptions {
   request?: string;
   /** Điền sẵn form tham số của `workflowId` ("Chạy lại"); tham số workflow không còn khai báo thì bỏ. */
   params?: Params;
-  /** Đính kèm chép sẵn vào ô yêu cầu ("Chạy lại", F18 R20). */
-  attachments?: readonly AttachmentRef[];
+  /** Đính kèm có sẵn trong ô yêu cầu: chép từ session cũ ("Chạy lại", F18 R20), hay file app soạn ("Nhờ AI sửa", F05 R12). */
+  attachments?: readonly Prefilled[];
   /** File của chat để chọn, mặc định chưa chọn ("Chạy workflow từ chat", F18 R20). */
   chatFiles?: readonly AttachmentRef[];
+  /** Mở sẵn với một PR đang mở (F02 R7b, F10 R17). */
+  prUrl?: string;
+  /** Thẻ của PR đó: gửi kèm nội dung thẻ và bình luận (F17 R21b). */
+  cardId?: string;
 }
 
 /**
  * "Chạy lại" (F01 R8, F03 R1): cùng project, workflow, yêu cầu, tham số, đính kèm của session đã có. Chat thì đính kèm thuộc từng tin,
- * không thuộc yêu cầu, nên chỉ đưa ra để chọn.
+ * không thuộc yêu cầu, nên chỉ đưa ra để chọn. Session bắt đầu từ PR thì mở lại màn chọn với PR đó; mở từ thẻ thì kèm mã
+ * thẻ, nội dung thẻ do engine đọc lại từ trạm (F17 R21b).
  */
-export function rerunOptions(s: Pick<SessionDetail, 'projectId' | 'workflow' | 'request' | 'params' | 'attachments'>): OpenNewSessionOptions {
-  const files = s.attachments && (s.workflow.id === CHAT_WORKFLOW_ID ? { chatFiles: s.attachments } : { attachments: s.attachments });
-  return { projectId: s.projectId, workflowId: s.workflow.id, request: s.request ?? '', params: s.params, ...files };
+export function rerunOptions(s: Pick<SessionDetail, 'projectId' | 'workflow' | 'request' | 'params' | 'attachments' | 'fromPr'>): OpenNewSessionOptions {
+  const { fromPr } = s;
+  // Chữ của PR được đọc lại từ đầu, nên không chép file cũ (F10 R20).
+  const own = s.attachments?.filter((a) => fromPr === undefined || a.name !== prSourceFileName(fromPr.number));
+  const files = own && (s.workflow.id === CHAT_WORKFLOW_ID ? { chatFiles: own } : { attachments: own });
+  return { projectId: s.projectId, workflowId: s.workflow.id, request: s.request ?? '', params: s.params, ...files, ...(fromPr && { prUrl: fromPr.prUrl, ...(fromPr.cardId !== undefined && { cardId: fromPr.cardId }) }) };
 }
 
-const isPrefilled = (o: OpenNewSessionOptions): boolean => o.workflowId !== undefined || o.request !== undefined || o.params !== undefined || o.chatFiles !== undefined;
+const isPrefilled = (o: OpenNewSessionOptions): boolean => o.workflowId !== undefined || o.request !== undefined || o.params !== undefined || o.chatFiles !== undefined || o.prUrl !== undefined;
 
 export interface NewSessionDialogApi {
   open(opts?: OpenNewSessionOptions): void;
@@ -152,6 +161,8 @@ export function NewSessionDialogProvider({ children, onCreated, onPending, onPen
         {...(state.opts.params === undefined ? {} : { params: state.opts.params })}
         {...(state.opts.attachments === undefined ? {} : { attachments: state.opts.attachments })}
         {...(state.opts.chatFiles === undefined ? {} : { chatFiles: state.opts.chatFiles })}
+        {...(state.opts.prUrl === undefined ? {} : { prUrl: state.opts.prUrl })}
+        {...(state.opts.cardId === undefined ? {} : { cardId: state.opts.cardId })}
         {...dialogProps(state.n, state)}
         {...(state.error === undefined ? {} : { initialError: state.error })}
         {...(onOpenSecurity ? { onOpenSecurity: () => (park(), onOpenSecurity()) } : {})}

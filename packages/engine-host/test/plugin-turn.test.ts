@@ -89,7 +89,7 @@ function setup() {
     if (!g) throw new Error('không có git');
     const providers = createProviderRegistry();
     providers.register(provider());
-    const engine = startEngine({ aidevHome: home, keyring, providers, git: { ...g, gh: null }, workflowsDir: wfDir, hiddenWorkflows: [], onError: (e) => errors.push(e) });
+    const engine = startEngine({ aidevHome: home, keyring, providers, git: { ...g, gh: null }, workflowsDir: wfDir, onError: (e) => errors.push(e) });
     engines.push(engine);
     let seq = 0;
     const call = async <T>(kind: 'query' | 'command', name: string, input: unknown): Promise<T> => {

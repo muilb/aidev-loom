@@ -53,9 +53,14 @@ function fitReply(raw: unknown): unknown {
   return { ...reply, findings };
 }
 
-/** Prompt dùng chung cho mọi reviewer của lần chạy, kèm lời báo cho người xem. */
-async function prepare(ctx: Ctx): Promise<{ checkedSha: string; prompt: string; context: ReviewStepOutput['context']; notes: readonly string[]; keep: () => Promise<string>; asksLeft: number }> {
-  const { checkedSha, baseSha, round } = await ctx.review.target();
+/** Prompt dùng chung cho mọi reviewer của lần chạy, kèm lời báo cho người xem. Không có gì để review (R1e) → bước trượt, không gọi reviewer. */
+async function prepare(ctx: Ctx): Promise<{ checkedSha: string; prompt: string; context: ReviewStepOutput['context']; unseen: ReviewStepOutput['unseen']; notes: readonly string[]; keep: () => Promise<string>; asksLeft: number } | Failed> {
+  const { checkedSha, baseSha, changed, round } = await ctx.review.target();
+  if (!changed) {
+    // Quên commit không phải là không sửa gì: báo riêng để người dùng và bước viết code biết việc phải làm.
+    const left = (await ctx.workspace?.changedSince?.(checkedSha)) ?? [];
+    return left.length > 0 ? failed('dirty_tree', 'có thay đổi chưa commit nên không có gì để review') : failed('no_changes', 'không có thay đổi nào để review');
+  }
   const context = await reviewContext(ctx.review, checkedSha, ctx.config.context, ctx.signal);
   const diff = await ctx.review.diff(baseSha, checkedSha, REVIEW_LIMITS.diff, ctx.signal);
   const roundDiff = round && (await ctx.review.diff(round.from, round.to, REVIEW_LIMITS.roundDiff, ctx.signal));
@@ -66,7 +71,7 @@ async function prepare(ctx: Ctx): Promise<{ checkedSha: string; prompt: string; 
     ...(ctx.criteria === undefined ? {} : { criteria: ctx.criteria }), ...(ctx.attachments ? { attachments: ctx.attachments.block } : {}),
   });
   const keep = compactNote({ task: [REVIEW_INSTRUCTIONS, title, request ?? ''].join('\n\n'), criteria: ctx.criteria, findings: open }, ctx.workspace);
-  return { checkedSha, prompt, context: context.entries, notes: context.warnings, keep, asksLeft: left };
+  return { checkedSha, prompt, context: context.entries, unseen: diff.unseen, notes: context.warnings, keep, asksLeft: left };
 }
 
 /** Lượt không cho ra kết quả: lý do bên ngoài → chạy lại được chính bước review (R3b); `internal` khác = không khởi động được hoặc vendor từ chối schema. */
@@ -104,7 +109,8 @@ export async function runReviewStep(ctx: Ctx): Promise<StepResult<ReviewStepOutp
   } catch (err) {
     return failed('workspace_error', `không đọc được thay đổi cần review: ${errMessage(err)}`);
   }
-  const { checkedSha, prompt, context, notes, keep, asksLeft } = input;
+  if ('status' in input) return input;
+  const { checkedSha, prompt, context, unseen, notes, keep, asksLeft } = input;
   const requests = reviewers.map(({ role }, i): AgentTurnRequest => ({
     role: reviewerKey(ctx.step.id, i), profile: PROFILE, prompt, systemAppend: systemAppendFor(role, PROFILE), maxTurns: AGENT_DEFAULTS.maxTurns,
     timeoutMin: ctx.step.timeout ?? AGENT_DEFAULTS.timeoutMin, continueSession: false, outputSchema: REPLY_SCHEMA, compactNote: keep, ...(i === 0 && notes.length ? { notes: [...notes] } : {}),
@@ -122,7 +128,7 @@ export async function runReviewStep(ctx: Ctx): Promise<StepResult<ReviewStepOutp
   const same = await samePairs(ctx, merged, asksLeft, (reporter) => reviews.find((r) => r.reporter === reporter)?.provider);
   if (same.length > 0) merged = ctx.review.merge(reports, threshold, same);
   const { findings, verdict } = merged;
-  const output: ReviewStepOutput = { checkedSha, verdict, reviews, context };
+  const output: ReviewStepOutput = { checkedSha, verdict, reviews, context, ...(unseen && { unseen }) };
   return verdict === 'pass' ? { status: 'passed', output, findings: [...findings] } : { status: 'failed', reason: 'step_failed', findings: [...findings], output, message: 'review chưa đạt ngưỡng' };
 }
 

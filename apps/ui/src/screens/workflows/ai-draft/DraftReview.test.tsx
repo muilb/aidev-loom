@@ -13,6 +13,7 @@ import type { AiDraft } from './useDraftReview.ts';
 
 afterEach(cleanup);
 
+const SESSION = '01J00000000000000000000SES';
 const PROJECT = '01J00000000000000000000PRJ';
 const agent = (id: string, extra = '') => `  - id: ${id}\n    uses: agent\n${extra}    with: { role: implementer, profile: workspace-write, prompt_file: prompts/${id}.md }\n`;
 const step = (id: string, uses: string, extra = '') => `  - id: ${id}\n    uses: ${uses}\n${extra}`;
@@ -22,6 +23,7 @@ const draftOf = (steps = FLOW, params = ''): AiDraft => ({
   yaml: `schema: aidev/workflow@1\nid: sua-loi\ntitle: Sửa lỗi kho\n${params}steps:\n${steps}`,
   prompts: [{ path: 'prompts/code.md', text: 'Sửa đúng một lỗi.\u200bXong thì dừng.' }],
   missing: [],
+  mapping: { map: [] },
   reasons: new Map([['code', 'Sửa trước rồi mới hỏi người duyệt.']]),
 });
 
@@ -30,7 +32,7 @@ function setup({ over = {}, lng = 'vi', ...props }: Partial<DraftReviewProps> & 
   const on = { onFix: vi.fn<DraftReviewProps['onFix']>(() => Promise.resolve()), open: vi.fn<OpenDraft['open']>(), onClose: vi.fn<DraftReviewProps['onClose']>() };
   const draft = props.draft ?? draftOf();
   const { open, ...rest } = on;
-  renderWithEngine(<DraftReview projectId={PROJECT} draft={draft} opened={{ opening: false, error: null, open }} canSend {...rest} {...props} />, { engine, lng });
+  renderWithEngine(<DraftReview projectId={PROJECT} sessionId={SESSION} draft={draft} opened={{ opening: false, error: null, open, accept: vi.fn() }} canSend {...rest} {...props} />, { engine, lng });
   const runs = () => engine.calls.filter((c) => c.name === 'workflow.dryRun').map((c) => (c.input as ApiInput<'workflow.dryRun'>).scenario.params);
   return { engine, runs, draft, ...on };
 }
@@ -46,7 +48,7 @@ describe('màn xem bản nháp workflow (T-05-46)', () => {
     expect(screen.getByText('Sửa trước rồi mới hỏi người duyệt.')).toBeTruthy();
     fireEvent.click(button('Mở trong ô soạn'));
     expect(open).toHaveBeenCalledWith(draft);
-    expect([...new Set(engine.calls.map((c) => c.name))].sort()).toEqual(['workflow.dryRun', 'workflow.validate']);
+    expect([...new Set(engine.calls.map((c) => c.name))].sort()).toEqual(['workflow.dryRun', 'workflow.list', 'workflow.validate']);
     expect(engine.calls.find((c) => c.name === 'workflow.validate')?.input).toMatchObject({ projectId: PROJECT, yaml: draft.yaml, author: 'ai' });
   });
 
@@ -80,14 +82,18 @@ describe('màn xem bản nháp workflow (T-05-46)', () => {
     });
     await screen.findByRole('region', { name: 'Bản nháp có 1 lỗi' });
     expect(button('Mở trong ô soạn').disabled).toBe(true);
-    expect((await allowed()).slice(0, 3)).toEqual(['Chưa biết có sửa file hay không', 'Chưa biết có tạo PR hay không', 'Chưa biết có dừng chờ bạn duyệt hay không']);
+    expect((await allowed()).slice(0, 6)).toEqual([
+      'Chưa biết có sửa file hay không', 'Chưa biết có tạo PR hay không', 'Chưa biết có dừng chờ bạn duyệt hay không',
+      'Chưa biết có bước kiểm tra hay không', 'Chưa biết có gọi lệnh "/…" hay không', 'Chưa biết có dùng skill hay không',
+    ]);
   });
 
   it('AC-05-22: khung được phép theo YAML dù lời AI nói khác, việc không có cũng nói rõ', async () => {
     const reasons = new Map([['code', 'Workflow này không tạo PR và không sửa file.']]);
     setup({ draft: { ...draftOf(agent('code') + step('pr', 'git.pr')), reasons } });
     await screen.findByText('Sửa lỗi ở trên rồi app mới chạy thử được.');
-    expect(await allowed()).toEqual(['Sửa file trong worktree, ở bước: code', 'Tạo PR lên GitHub, ở bước: pr', 'Không dừng chờ bạn duyệt lần nào', '1 file prompt Xem toàn văn']);
+    const REST = ['Không có bước kiểm tra nào', 'Không gọi lệnh "/…" nào', 'Không dùng skill nào'];
+    expect(await allowed()).toEqual(['Sửa file trong worktree, ở bước: code', 'Tạo PR lên GitHub, ở bước: pr', 'Không dừng chờ bạn duyệt lần nào', ...REST, '1 file prompt Xem toàn văn']);
   });
 
   it('AC-05-22: bước duyệt có điều kiện thì ghi rõ có thể bị bỏ qua, tách khỏi bước chắc chắn dừng', async () => {
@@ -95,11 +101,25 @@ describe('màn xem bản nháp workflow (T-05-46)', () => {
     setup({ draft: draftOf(agent('code') + CHECK + maybe) });
     const line = 'Chỉ dừng chờ bạn duyệt khi đúng điều kiện "when" của bước, không thì bỏ qua: duyet-pr';
     await ran();
-    expect((await allowed()).slice(2, 4)).toEqual([line, '1 file prompt Xem toàn văn']);
+    expect((await allowed()).slice(2, 4)).toEqual([line, 'Kiểm tra, ở bước: kiem']);
     cleanup();
     setup({ draft: draftOf(FLOW + maybe) });
     await ran();
     expect((await allowed()).slice(2, 4)).toEqual(['Dừng chờ bạn duyệt, ở bước: duyet', line]);
+  });
+
+  it('T-05-65: khung được phép nêu bước kiểm tra có thể bị bỏ qua, lệnh "/…" và skill mà engine đọc ra', async () => {
+    const grants = { edits: [], prs: [], approvals: [], promptFiles: [], checks: ['kiem', 'soat'], commands: ['sua-loi', '{{params.x}}'], skills: ['tom-tat'] };
+    const row = (id: string, when: string | null) => ({ id, uses: 'check', skipped: false, auto: false, when, onFail: 'stop' as const });
+    const answer = (g: { skills?: 'all' }) => ({ 'workflow.validate': () => ({ issues: [], params: {}, labels: {}, grants: { ...grants, ...g }, steps: [row('kiem', null), row('soat', 'params.pr == true')] }) });
+    setup({ over: answer({}) });
+    await screen.findByText(/^Kiểm tra, ở bước/);
+    expect((await allowed()).slice(3, 7)).toEqual([
+      'Kiểm tra, ở bước: kiem', 'Chỉ kiểm tra khi đúng điều kiện "when" của bước, không thì bỏ qua: soat', 'Gọi lệnh ở đầu prompt: /sua-loi, /{{params.x}}', 'Dùng skill: tom-tat',
+    ]);
+    cleanup();
+    setup({ over: answer({ skills: 'all' }) });
+    await screen.findByText('Dùng được mọi skill của repo');
   });
 
   it('F05 R12: hiện toàn văn prompt, ký tự ẩn thành dạng thấy được', async () => {

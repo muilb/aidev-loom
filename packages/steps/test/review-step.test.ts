@@ -30,7 +30,7 @@ function setup(o: Opts = {}) {
   const fallbacks: string[] = [];
   const results = [...(o.results ?? [ok(PASS)])];
   const review: ReviewGateway = {
-    target: () => Promise.resolve({ checkedSha: HEAD, baseSha: BASE, round: null }),
+    target: () => Promise.resolve({ checkedSha: HEAD, baseSha: BASE, changed: true, round: null }),
     seen: () => null,
     diff: (from, to, max) => (diffs.push([from, to, max]), Promise.resolve({ text: `diff ${from[0]}..${to[0]}`, truncated: false })),
     files: () => Promise.resolve({ files: [], dropped: [] }),
@@ -56,6 +56,23 @@ function setup(o: Opts = {}) {
 }
 
 describe('bước review (T-07-09)', () => {
+  it('AC-07-21: không file nào đổi → no_changes, không đọc diff, không mở lượt nào, không finding, không output', async () => {
+    const s = setup({ review: { target: () => Promise.resolve({ checkedSha: HEAD, baseSha: BASE, changed: false, round: null }) } });
+    const r = await s.run();
+    expect(r).toMatchObject({ status: 'failed', reason: 'no_changes', findings: [] });
+    expect([r, s.calls, s.diffs]).toEqual([expect.not.objectContaining({ output: expect.anything() as unknown }), [], []]);
+  });
+
+  it('AC-07-24: HEAD không khác base mà còn thay đổi chưa commit → dirty_tree, không mở lượt nào', async () => {
+    const asked: string[] = [];
+    const s = setup({
+      review: { target: () => Promise.resolve({ checkedSha: HEAD, baseSha: BASE, changed: false, round: null }) },
+      ctx: { workspace: { changedSince: (sha: string) => (asked.push(sha), Promise.resolve(['src/a.ts'])) } as never },
+    });
+    expect(await s.run()).toMatchObject({ status: 'failed', reason: 'dirty_tree', findings: [] });
+    expect([asked, s.calls]).toEqual([[HEAD], []]);
+  });
+
   it('T-07-28: project_instructions → mọi reviewer được báo kèm quy tắc của nhóm, prompt không đổi; vắng hoặc false → không', async () => {
     const run = async (config: object) => {
       const t = setup({ config: { reviewers: [{}, { role: 'security-reviewer' }], ...config } });
@@ -88,6 +105,12 @@ describe('bước review (T-07-09)', () => {
     expect(t.calls[1]?.systemAppend).toContain('Role: sec.');
     expect(t.merged).toEqual([{ reports: [{ reporter: 'soat#1', ...PASS }, { reporter: 'soat#2', ...FAIL }], threshold: { max_critical: 0, max_major: 0, max_minor: 2 } }]);
     expect(r).toMatchObject({ status: 'failed', reason: 'step_failed', findings: [{ reporter: 'soat#2', message: BUG.message }], output: { verdict: 'fail', reviews: [{ verdict: 'pass' }, { model: 'n', verdict: 'fail' }] } });
+  });
+
+  it('F10 R20: diff bị cắt → output ghi file chưa đưa trọn; đủ thì không có khoá đó', async () => {
+    const unseen = { count: 1, total: 3, files: ['src/lon.ts'] };
+    const r = await setup({ review: { diff: () => Promise.resolve({ text: 'diff', truncated: true, unseen }) } }).run();
+    expect(ReviewStepOutputSchema.parse((r as { output: unknown }).output).unseen).toEqual(unseen);
   });
 
   it('F18 R12: mọi reviewer nhận khối đính kèm ngay sau yêu cầu, trước diff, và đủ ảnh; không có ảnh hay đính kèm thì không có trường ảnh', async () => {
@@ -224,7 +247,7 @@ describe('bước review (T-07-09)', () => {
   it('R1: vòng sau có finding còn mở và diff của vòng; tiêu chí vào prompt; snapshot thiếu file tiêu chí → config_error', async () => {
     const t = setup({
       config: { criteria_file: 'prompts/c.md' }, ctx: { criteria: 'Kiểm tên biến' },
-      review: { target: () => Promise.resolve({ checkedSha: HEAD, baseSha: BASE, round: { from: PREV, to: HEAD } }), open: () => [{ id: 'F1', source: 'review', file: 'src/a.ts', line: 3, severity: 'major', message: 'cũ' }] },
+      review: { target: () => Promise.resolve({ checkedSha: HEAD, baseSha: BASE, changed: true, round: { from: PREV, to: HEAD } }), open: () => [{ id: 'F1', source: 'review', file: 'src/a.ts', line: 3, severity: 'major', message: 'cũ' }] },
     });
     await t.run();
     expect(t.calls[0]?.prompt).toMatch(/Kiểm tên biến[\s\S]*F1 src\/a\.ts:3[\s\S]*diff a\.\.b[\s\S]*diff c\.\.b/);
@@ -248,7 +271,7 @@ describe('bước review (T-07-09)', () => {
       const said = Array.from({ length: unsure + 1 }, (_, i): Finding => ({ ...bug(i), source: 'review', reporter: 'soat#1' }));
       const t = setup({
         review: {
-          target: () => Promise.resolve({ checkedSha: HEAD, baseSha: BASE, round: { from: PREV, to: HEAD } }),
+          target: () => Promise.resolve({ checkedSha: HEAD, baseSha: BASE, changed: true, round: { from: PREV, to: HEAD } }),
           open: () => Array.from({ length: open }, (_, i): Finding => ({ id: `F${i}`, source: 'review', file: 'src/a.ts', line: i, severity: 'major', message: `cũ ${i}` })),
           diff: () => Promise.resolve({ text: 'diff --git a/src/a.ts b/src/a.ts\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1 +1 @@\n-x\n+y\n', truncated: false }),
           merge: () => ({ findings: said, verdict: 'fail', unsure: Array.from({ length: unsure }, (_, i): [number, number] => [i, i + 1]) }),

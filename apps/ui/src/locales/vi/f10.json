@@ -61,6 +61,7 @@
     "new": "Mới",
     "late": "Vừa đổi hoặc vừa thêm",
     "bot": "Bot",
+    "ai": "AI",
     "prAuthor": "Chủ PR",
     "approved": "Đã duyệt",
     "changes_requested": "Yêu cầu sửa",
@@ -109,6 +110,88 @@
     "no_access": "Tài khoản gh không có quyền đọc PR này.",
     "offline": "Không kết nối được tới GitHub.",
     "rate_limited": "Đã hết lượt gọi GitHub, app sẽ đọc lại sau.",
-    "failed": "Lần đọc PR gần nhất bị lỗi."
+    "failed": "Lần đọc PR gần nhất bị lỗi.",
+    "other_repo": "Link không phải PR của repo này.",
+    "card": "Chưa đọc được thẻ từ trạm. Hãy đọc lại, hoặc chỉ dùng PR.",
+    "cardGone": "Thẻ không còn \"Chờ review\" với PR này, hoặc đã bị xoá. Chỉ còn dùng được PR."
+  },
+  "result": {
+    "head": "PR #{{number}}, xem ở commit {{sha}}",
+    "state": {
+      "reading": "Đang đọc PR…",
+      "same": "PR chưa có commit mới.",
+      "moved": "PR có commit mới mà AI chưa xem. Bấm Chạy lại để review.",
+      "closed": "PR đã đóng hoặc đã gộp.",
+      "unknown": "Chưa đọc được PR nên chưa biết có commit mới hay không."
+    },
+    "none": "AI không có nhận xét nào",
+    "count": "{{count}} {{severity}}",
+    "unseen": "Phần thay đổi quá dài nên AI có thể chưa xem hết {{count}}/{{total}} file.",
+    "unseenMore": "và {{count}} file nữa",
+    "copy": "Sao chép Markdown",
+    "copyTitle": "Nhận xét của AI cho PR #{{number}}, commit {{sha}}"
+  },
+  "start": {
+    "label": "Bắt đầu từ",
+    "base": "Branch base",
+    "pr": "Một PR đang mở",
+    "request": "Review PR #{{number}}",
+    "requestOther": "PR #{{number}} をレビュー",
+    "dropCard": "Chỉ dùng PR, bỏ nội dung thẻ",
+    "claudeOnly": "Review PR đang mở hiện chỉ dùng Claude. Codex tạm chưa dùng được ở đây; các session khác không đổi.",
+    "find": "Tìm theo số, tiêu đề, người viết, hoặc dán link PR",
+    "findShort": "Tìm PR hoặc dán link",
+    "listing": "Đang đọc danh sách PR…",
+    "count": "{{count}} PR đang mở",
+    "list": "Các PR đang mở",
+    "more": "Còn PR đang mở khác. Gõ số hoặc dán link để chọn.",
+    "pasteLink": "Vẫn chọn được bằng cách dán link PR.",
+    "useLink": "Đọc {{url}}",
+    "updated": "cập nhật {{at}}",
+    "other": "Chọn PR khác",
+    "commits": "{{count}} commit",
+    "files": "{{count}} file",
+    "submodules": "PR này có submodule. App không tải submodule, nên phần đó không có trong thư mục agent đọc.",
+    "lfs": "PR này có file Git LFS. App không tải nội dung các file đó.",
+    "tag": {
+      "bot": "Bot",
+      "draft": "Nháp",
+      "fork": "Từ bản fork"
+    },
+    "checks": {
+      "title": "Workflow này sẽ chạy code của PR này trên máy này.",
+      "allow": "Tôi đồng ý chạy code của PR này",
+      "more": "App chỉ đọc được {{listed}} trên {{count}} file PR đổi, nên có thể còn file cần xem kỹ chưa hiện. Vì vậy không chạy được workflow này; hãy chọn workflow không chạy code của PR."
+    },
+    "content": "Nội dung từ PR",
+    "group": {
+      "card": "Thẻ trên bảng nhóm",
+      "cardComments": "Bình luận trên thẻ",
+      "description": "Mô tả PR",
+      "feedback": "Góp ý trên PR"
+    },
+    "chosen": "{{count}}/{{total}} mục",
+    "hidden": "Có ký tự ẩn",
+    "skipped": "App không đọc được {{count}} góp ý nên không có ở đây.",
+    "dropped": "Đã bỏ {{count}} bình luận và góp ý cũ nhất vì quá dài.",
+    "tooLong": "Nội dung từ thẻ quá dài, vượt {{over}} ký tự. Hãy rút gọn thẻ.",
+    "lock": {
+      "step_type": "Không dùng được với PR: có loại bước chưa hỗ trợ PR.",
+      "writes_files": "Không dùng được với PR: có bước sửa file.",
+      "git_commit": "Không dùng được với PR: có bước tạo commit.",
+      "git_pr": "Không dùng được với PR: có bước tạo PR.",
+      "fanout": "Không dùng được với PR: có bước chia việc.",
+      "loop_input": "Không dùng được với PR: có bước hỏi đáp nhiều lượt.",
+      "no_worktree": "Không dùng được với PR: không chạy trong thư mục riêng.",
+      "no_request": "Không dùng được với PR: không nhận yêu cầu.",
+      "fork_checks": "PR từ bản fork không dùng được workflow có bước kiểm tra.",
+      "other_base_checks": "PR này nhắm vào branch khác branch base của project nên chưa dùng được workflow có bước kiểm tra. Hãy chọn workflow chỉ đọc."
+    },
+    "lockStep": "Bước: {{id}} ({{uses}}).",
+    "changed": {
+      "pr_head_moved": "PR vừa có commit mới nên chưa tạo session. Bản mới đang hiện; xem lại rồi bấm Bắt đầu.",
+      "pr_content_changed": "Nội dung PR vừa đổi nên chưa tạo session. Bản mới đang hiện; xem lại rồi bấm Bắt đầu."
+    },
+    "createFailed": "Chưa tạo được session từ PR này. Bấm Đọc lại rồi thử lại."
   }
 }

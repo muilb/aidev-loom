@@ -4,7 +4,7 @@ import path from 'node:path';
 import { createProcessRunner } from '@aidev/adapter-process';
 import type { ProcessRunner } from '@aidev/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createDefaultGit, createRepoInspector, stripCredentials } from '../src/index.ts';
+import { createDefaultGit, createRepoInspector, NETWORK_TIMEOUT_MS, stripCredentials } from '../src/index.ts';
 import { initRepo, tmp } from './helpers.ts';
 
 // Cô lập cấu hình git toàn cục của máy để kiểm "thiếu danh tính" (AC-12-31).
@@ -75,6 +75,10 @@ describe('adapters/git — kiểm repo khi thêm project (F12 R1)', () => {
       kind: 'ok', hasCommit: true, identity: { name: 'S6 Test', email: 's6@example.invalid' }, remote: null,
       remoteDefaultBranch: null, headBranch: 'main', usesLfs: false, hasSubmodules: false,
     });
+    // T-07-30: remote thêm sau, đọc lại được và bỏ thông tin đăng nhập.
+    expect(await repo.remote(root)).toBeNull();
+    await git.run(root, ['remote', 'add', 'origin', 'https://dev:khoa@example.com/r.git']);
+    expect(await repo.remote(root)).toBe('https://example.com/r.git');
   }, 60_000);
 
   it('AC-12-31 (adapter): repo chưa commit, thiếu user.email → hasCommit false, identity null', async () => {
@@ -101,6 +105,12 @@ describe('adapters/git — kiểm repo khi thêm project (F12 R1)', () => {
     await git.run(root, ['branch', 'origin/trunk']);
     await git.run(root, ['tag', 'origin/trunk']);
     expect(await repo.inspect(root)).toMatchObject({ kind: 'ok', remoteDefaultBranch: 'trunk', remoteReachable: false });
+    // T-12-69: hỏi lại thì chỉ tin câu trả lời của remote, không tin `origin/HEAD` cũ trên máy.
+    expect(await repo.remoteDefault(root)).toEqual({ reachable: false, branch: null });
+    await git.run(remote, ['branch', 'main', 'trunk']);
+    await git.run(remote, ['symbolic-ref', 'HEAD', 'refs/heads/main']);
+    await git.run(root, ['remote', 'set-url', 'origin', remote]);
+    expect(await repo.remoteDefault(root)).toEqual({ reachable: true, branch: 'main' });
   }, 60_000);
 
   it('T-12-64: remote nhận kết nối mà không trả lời → hết hạn ngắn thì xong, không có branch mặc định, báo không tới được', async () => {
@@ -123,6 +133,31 @@ describe('adapters/git — kiểm repo khi thêm project (F12 R1)', () => {
     }
   }, 60_000);
 
+  it('T-12-69: hỏi ngầm thì chờ với hạn mạng thường, và dừng ngay lệnh git khi có tín hiệu', async () => {
+    const seen: { limit: number; aborted: boolean }[] = [];
+    const real = createProcessRunner();
+    const closing = new AbortController();
+    const runner: ProcessRunner = {
+      ...real,
+      run: async (req) => {
+        if (!req.args.includes('ls-remote')) return real.run(req);
+        // Remote im lặng: chỉ tín hiệu dừng mới kết thúc được lệnh.
+        const { signal } = req;
+        if (signal) await new Promise<void>((stop) => signal.addEventListener('abort', () => stop()));
+        seen.push({ limit: req.timeoutMs, aborted: signal?.aborted ?? false });
+        return real.run({ ...req, args: ['--version'] }).then((r) => ({ ...r, outcome: 'aborted' as const }));
+      },
+    };
+    const { git, repo } = kit({ remoteHeadTimeoutMs: 1_500, runner });
+    const root = path.join(tmp(), 'repo');
+    await initRepo(git, root);
+    await repo.remoteDefault(root);
+    const asking = repo.remoteDefault(root, closing.signal);
+    setTimeout(() => closing.abort(), 50);
+    expect(await asking).toEqual({ reachable: false, branch: null });
+    expect(seen).toEqual([{ limit: 1_500, aborted: false }, { limit: NETWORK_TIMEOUT_MS, aborted: true }]);
+  }, 60_000);
+
   it('remote origin: branch mặc định qua ls-remote, fetch được; URL bỏ thông tin đăng nhập; LFS + submodule', async () => {
     const { git, repo } = kit();
     const base = tmp();
@@ -136,8 +171,10 @@ describe('adapters/git — kiểm repo khi thêm project (F12 R1)', () => {
     const res = await repo.inspect(root);
     expect(res).toMatchObject({ kind: 'ok', remoteDefaultBranch: 'trunk', remoteReachable: true, usesLfs: true, hasSubmodules: true });
     expect(await repo.fetchBranch(root, 'trunk')).toEqual({ ok: true });
-    expect(await repo.fetchBranch(root, 'không-có')).toEqual({ ok: false });
-    expect(await repo.fetchBranch(root, '--upload-pack=x')).toEqual({ ok: false });
+    expect(await repo.fetchBranch(root, 'không-có')).toMatchObject({ ok: false, why: 'no_branch' });
+    expect(await repo.fetchBranch(root, '--upload-pack=x')).toMatchObject({ ok: false, why: 'other' });
+    await git.run(root, ['remote', 'set-url', 'origin', path.join(base, 'mất.git')]);
+    expect(await repo.fetchBranch(root, 'trunk')).toMatchObject({ ok: false, why: 'access' });
     expect(stripCredentials('https://user:tok3n@example.com/a.git')).toBe('https://example.com/a.git');
     expect(stripCredentials('git@example.com:a/b.git')).toBe('git@example.com:a/b.git');
   }, 120_000);

@@ -1,0 +1,70 @@
+/* "Bắt đầu từ" và "Nội dung từ PR" của hộp Session mới (T-10-59). Phần khung dùng lại `.ns-base` của ô base. */
+.fp-body,
+.fp-content,
+.fp-consent {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  flex-basis: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.fp-body p,
+.fp-content p {
+  margin: 0;
+}
+
+.fp-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.fp-line > input {
+  flex: 1 1 12em;
+  min-width: 0;
+}
+
+.fp-list,
+.fp-items {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Danh sách và chữ dài cuộn trong khung của nó, không đẩy phần chọn workflow đi xa. */
+.fp-list,
+.fp-items {
+  max-height: 220px;
+  overflow: auto;
+}
+
+.fp-text {
+  max-height: 320px;
+  overflow: auto;
+}
+
+.fp-row {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  height: auto;
+  text-align: start;
+  white-space: normal;
+}
+
+.fp-group {
+  min-width: 0;
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-1) var(--space-2);
+}
+
+.ns-workflow[data-locked='true'] {
+  cursor: not-allowed;
+}

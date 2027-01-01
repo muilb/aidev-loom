@@ -2,6 +2,7 @@
 import type { ApiOutput, BoardCard } from '@aidev/contracts';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { prReviewOptions, useNewSessionDialog } from '../../dialogs/new-session/index.ts';
 import { useSettings } from '../settings/hooks.ts';
 import { cardActions } from './card-actions.ts';
 import { DoneDialog } from './DoneDialog.tsx';
@@ -30,6 +31,13 @@ function useKeepFocus(state: string) {
   return box;
 }
 
+/** "Nhờ AI review" (R21b): mở hộp Session mới; không đổi thẻ, không gửi gì cho trạm. */
+function AskAiReview({ disabled, ...card }: Parameters<typeof prReviewOptions>[1] & { disabled: boolean }) {
+  const { t } = useTranslation('f17');
+  const { open } = useNewSessionDialog();
+  return <button type="button" className="sh-btn" disabled={disabled} onClick={() => open(prReviewOptions(t, card))}>{t('action.askAi')}</button>;
+}
+
 export function CardActions({ projectId, row, code, local, hasOpenSprint, readOnly }: CardActionsProps) {
   const { t } = useTranslation('f17');
   const { card, claim } = row;
@@ -54,9 +62,10 @@ export function CardActions({ projectId, row, code, local, hasOpenSprint, readOn
         {can.start && button(t('action.start'), () => start.run(at), true)}
         {can.review && button(t('action.done'), () => setDialog('done'), true)}
         {can.review && button(t('action.rework'), () => setDialog('rework'))}
+        {can.askAi && card.prUrl !== null && <AskAiReview projectId={projectId} cardId={card.id} prUrl={card.prUrl} disabled={readOnly} />}
         {can.release && button(t('action.release'), () => setDialog('release'))}
       </div>
-      {readOnly && (can.link || can.start || can.review || can.release) && <p className="sh-hint">{t('action.offline')}</p>}
+      {readOnly && (can.link || can.start || can.review || can.askAi || can.release) && <p className="sh-hint">{t('action.offline')}</p>}
       {can.waitsForOther && <p className="sh-hint">{t('action.waitsForOther')}</p>}
       {start.error !== undefined && <p className="sh-error-line" role="alert">{start.error}</p>}
       {dialog === 'release' && can.release && (

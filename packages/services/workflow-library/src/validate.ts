@@ -1,7 +1,7 @@
 // Kiểm bản đang soạn, lỗi có số dòng và cột (F05 R4, R6; AC-05-02, 03, 06, 10). Luật nằm ở `checkWorkflow` của danh mục, cùng hàm với lúc nạp;
 // ở đây chỉ đổi đường dẫn thành chỗ trong file, thêm gợi ý và kiểm file prompt. Tham chiếu theo project (R11): `project-check.ts`.
 import {
-  type AiDraftProblem, aiDraftProblems, apiError, ApiFailure, type ApiOutput, type BudgetCap, decideLabels, DecideWithSchema, stepTextFiles, WORKFLOW_EDIT_LIMITS, WORKFLOW_LIMITS,
+  type AiDraftProblem, aiDraftProblems, apiError, ApiFailure, type ApiOutput, type BudgetCap, decideLabels, DecideWithSchema, type LostGuard, lostGuards, stepTextFiles, WORKFLOW_EDIT_LIMITS, WORKFLOW_LIMITS,
   workflowGrants, WorkflowSchema, type Workflow, type WorkflowDraftIssue, type WorkflowPromptDraft, type WorkflowSource, type WorkflowStep,
 } from '@aidev/contracts';
 import { PROMPT_FILE_MAX_BYTES, PROMPT_FILES_TOTAL_MAX_BYTES } from '@aidev/kernel';
@@ -18,6 +18,8 @@ export interface DraftPorts {
   references?(w: Workflow): Promise<readonly ReferenceProblem[]>;
   /** Có = bản do AI viết: thêm luật riêng của R12, ngân sách so với trần này (Settings `budget.session`). */
   aiCap?: BudgetCap | undefined;
+  /** Workflow của người dùng đang lưu với `id` này; không có, hay không đọc được → null. Chỉ hỏi khi có `aiCap`. */
+  saved?(id: string): Promise<Workflow | null>;
 }
 
 export interface Draft {
@@ -42,10 +44,9 @@ function splitKeys(p: WorkflowProblem, data: unknown): (WorkflowProblem & { sugg
 /** Windows không phân biệt hoa thường: `prompts/A.md` đang soạn và `prompts/a.md` khai trong YAML là một file. */
 export const fileKey = (p: string) => p.replaceAll('\\', '/').toLowerCase();
 
-/** `prompt_file`, `criteria_file` không có, quá lớn (R6): cùng trần với lúc tạo session. */
-async function promptProblems(w: Workflow, d: Draft, ports: DraftPorts): Promise<WorkflowProblem[]> {
+/** `prompt_file`, `criteria_file` không có, quá lớn (R6): cùng trần với lúc tạo session. Chữ đã đọc nằm lại ở `seen`; null = không có. */
+async function promptProblems(w: Workflow, d: Draft, ports: DraftPorts, seen: Map<string, string | null>): Promise<WorkflowProblem[]> {
   const out: WorkflowProblem[] = [];
-  const seen = new Map<string, string | null>();
   let total = 0;
   for (const { stepId, field, path: file } of stepTextFiles(w)) {
     const path = ['steps', w.steps.findIndex((s) => s.id === stepId), 'with', field];
@@ -70,6 +71,26 @@ const AI_TEXT: Record<AiDraftProblem['code'], string> = {
   ai_pr_without_approval: 'mở PR mà không chắc có bước approval nào đã được duyệt trước đó',
 };
 
+/** Tên bước đứng sau dấu `:` để giao diện lấy ra. */
+const LOST_TEXT: Record<LostGuard['code'], string> = {
+  guard_removed: 'bản sửa bỏ một bước vốn luôn chạy', guard_sometimes: 'bản sửa làm bước vốn luôn chạy có lúc không chạy',
+  guard_after_pr: 'bản sửa tạo PR trước khi chạy bước', guard_continues: 'bản sửa cho workflow chạy tiếp khi bước này không đạt',
+};
+
+/** Luật riêng của R12. Bản đang lưu đã có sẵn thì chỉ nhắc, bước chắn bị bỏ hay bớt chạy cũng nhắc; thiếu bước duyệt thì `pr_without_approval` đã nhắc rồi. */
+async function aiProblems(w: Workflow, { aiCap, saved }: DraftPorts): Promise<{ errors: WorkflowProblem[]; kept: WorkflowProblem[] }> {
+  if (!aiCap) return { errors: [], kept: [] };
+  const old = await saved?.(w.id);
+  const found = aiDraftProblems(w, aiCap, old);
+  return {
+    errors: found.flatMap(({ code, path, existing }) => (existing ? [] : [{ code, path, text: AI_TEXT[code] }])),
+    kept: [
+      ...found.flatMap(({ code, path, existing }) => (existing && code !== 'ai_pr_without_approval' ? [{ code, path, text: `bản đang lưu đã có sẵn: ${AI_TEXT[code]}` }] : [])),
+      ...(old ? lostGuards(w, old) : []).map(({ code, path, stepId }) => ({ code, path, text: `${LOST_TEXT[code]}: ${stepId}` })),
+    ],
+  };
+}
+
 /** Lưu ý không chặn, cùng nội dung với Xem trước: nhãn `decide` lạ, mở PR mà không chắc có người duyệt, `findings` khác khuôn, `changes` thiếu `git.commit`. */
 function warnings(w: Workflow): WorkflowProblem[] {
   return staticNotices(w).flatMap((n) => {
@@ -92,12 +113,12 @@ export function labelsByStep(steps: readonly WorkflowStep[]): Map<string, string
 export const inOrder = (list: readonly WorkflowDraftIssue[]): WorkflowDraftIssue[] =>
   [...list].sort((a, b) => Number(a.severity === 'warning') - Number(b.severity === 'warning') || a.line - b.line || a.column - b.column);
 
-/** `own`: lỗi của chính bản này; `refs`: tham chiếu theo project. `data`: YAML đã đọc, kể cả khi sai luật. */
-export async function checkParts(d: Draft, ports: DraftPorts): Promise<{ own: WorkflowDraftIssue[]; refs: WorkflowDraftIssue[]; workflow: Workflow | null; data?: unknown }> {
+/** `texts`: chữ của các file prompt. `own`: lỗi của chính bản này; `refs`: tham chiếu theo project. `data`: YAML đã đọc, kể cả khi sai luật. */
+export async function checkParts(d: Draft, ports: DraftPorts): Promise<{ own: WorkflowDraftIssue[]; refs: WorkflowDraftIssue[]; workflow: Workflow | null; texts: ReadonlyMap<string, string | null>; data?: unknown }> {
   const doc = readYaml(d.yaml);
   if ('errors' in doc) {
     const own = doc.errors.map((e) => ({ severity: 'error' as const, code: 'yaml_syntax', path: [], ...(e.at ?? START), message: clean(e.message, 1000) }));
-    return { own, refs: [], workflow: null };
+    return { own, refs: [], workflow: null, texts: new Map() };
   }
   const bytes = Buffer.byteLength(d.yaml, 'utf8');
   const r = checkWorkflow(doc.data, d.source ?? 'user', bytes);
@@ -111,19 +132,20 @@ export async function checkParts(d: Draft, ports: DraftPorts): Promise<{ own: Wo
   const known = 'problems' in r ? r.problems : [];
   // Vai trò gốc sai profile đã bị bắt ở `checkWorkflow`: không báo hai lần.
   const refs = w && ports.references ? (await ports.references(w)).filter((p) => !known.some((k) => k.code === p.code && k.path.join('.') === p.path.join('.'))) : [];
-  const ai = w && ports.aiCap ? aiDraftProblems(w, ports.aiCap).map((p) => ({ ...p, text: AI_TEXT[p.code] })) : [];
-  const errors = [...known.flatMap((p) => splitKeys(p, doc.data)), ...ai, ...(w ? await promptProblems(w, d, ports) : [])];
-  return { own: [...errors.map(issue('error')), ...(w ? warnings(w) : []).map(issue('warning'))], refs: refs.map((p) => issue(p.severity)(p)), workflow: w, data: doc.data };
+  const ai = w ? await aiProblems(w, ports) : { errors: [], kept: [] };
+  const texts = new Map<string, string | null>();
+  const errors = [...known.flatMap((p) => splitKeys(p, doc.data)), ...ai.errors, ...(w ? await promptProblems(w, d, ports, texts) : [])];
+  return { own: [...errors.map(issue('error')), ...[...ai.kept, ...(w ? warnings(w) : [])].map(issue('warning'))], refs: refs.map((p) => issue(p.severity)(p)), workflow: w, texts, data: doc.data };
 }
 
-async function check(d: Draft, ports: DraftPorts): Promise<ApiOutput<'workflow.validate'> & { workflow: Workflow | null }> {
-  const { own, refs, workflow: w } = await checkParts(d, ports);
-  return { issues: inOrder([...own, ...refs]).slice(0, WORKFLOW_EDIT_LIMITS.issues), steps: w ? previewSteps(w, previewParams(w, {})) : null, workflow: w };
+async function check(d: Draft, ports: DraftPorts): Promise<ApiOutput<'workflow.validate'> & { workflow: Workflow | null; texts: ReadonlyMap<string, string | null> }> {
+  const { own, refs, workflow: w, texts } = await checkParts(d, ports);
+  return { issues: inOrder([...own, ...refs]).slice(0, WORKFLOW_EDIT_LIMITS.issues), steps: w ? previewSteps(w, previewParams(w, {})) : null, workflow: w, texts };
 }
 
 export async function validateDraft(d: Draft, ports: DraftPorts): Promise<ApiOutput<'workflow.validate'>> {
-  const { issues, steps, workflow: w } = await check(d, ports);
-  return { issues, steps, ...(w ? { params: w.params ?? {}, labels: Object.fromEntries(labelsByStep(w.steps)), grants: workflowGrants(w) } : {}) };
+  const { issues, steps, workflow: w, texts } = await check(d, ports);
+  return { issues, steps, ...(w ? { params: w.params ?? {}, labels: Object.fromEntries(labelsByStep(w.steps)), grants: workflowGrants(w, (f) => texts.get(f) ?? undefined) } : {}) };
 }
 
 /** Workflow của bản không còn lỗi; còn thì `validation_failed` / `workflow_invalid`. Lưu và chạy thử qua cùng cửa này. */

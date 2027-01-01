@@ -35,7 +35,11 @@ export function setupWorkWindows(opts: WorkWindowSetupOptions): WorkWindowSetup 
   const onError = (err: unknown): void =>
     log('windows:error', { message: errorText(err) });
   const drafts = installDraftCounts(ipcMain, log);
-  const renderErrors = installRenderErrors(ipcMain, log);
+  const renderErrors = installRenderErrors({
+    ipcMain, log,
+    askReload: (win) => opts.controls().confirmReload(BrowserWindow.fromWebContents(win.webContents)),
+    quitting: () => opts.controls().lifecycle.quitting(),
+  });
   const windows = createWorkWindows<BrowserWindow>({
     engine: opts.engine,
     create(url, title) {

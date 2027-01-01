@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -74,3 +75,9 @@ export function manualTimers(): PushTimers & { advance(ms: number): void; pendin
 }
 
 export const flush = () => new Promise<void>((r) => setTimeout(r, 0));
+
+/**
+ * File đã đổi trong worktree do app tạo, hỏi bằng cấu hình git của máy như app. Đặt riêng `core.autocrlf` như các hàm `git` khác của test
+ * thì máy Windows (mặc định `true`) báo mọi file chữ là đã đổi, dù không ai sửa.
+ */
+export const worktreeStatus = (cwd: string): string => execFileSync('git', ['status', '--porcelain'], { cwd, encoding: 'utf8' }).trim();

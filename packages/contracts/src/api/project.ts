@@ -56,6 +56,10 @@ export const ProjectListItemSchema = z.strictObject({ project: ProjectSchema, ru
 
 export const REGISTER_WARNINGS = ['identity_missing', 'no_remote', 'no_remote_default_branch', 'lfs_missing', 'submodules', 'fetch_failed'] as const;
 
+/** `project.fetch` lỗi (`conflict`, reason `fetch_failed`): `details.why` là một trong các giá trị này, `details.text` là dòng git báo (đã che secret). */
+export const FETCH_FAILURES = ['login', 'access', 'no_branch', 'network', 'timeout', 'other'] as const;
+export type FetchFailure = (typeof FETCH_FAILURES)[number];
+
 /** Màn xác nhận khi thêm / tin cậy (F12 R2): cấu hình đọc từ commit cấu hình + toàn bộ lệnh + hash của tập lệnh. */
 export const TrustReviewSchema = z.strictObject({
   configSha: z.string().regex(/^[0-9a-f]{40,64}$/).nullable(),

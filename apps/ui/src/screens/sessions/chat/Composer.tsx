@@ -8,9 +8,12 @@ import { useTranslation } from 'react-i18next';
 import { AttachButton, isAttachmentError } from '../../../components/attachments/index.ts';
 import { toApiError } from '../../../engine/transport.ts';
 import type { DraftComposer } from '../../board/drafts/useDraftMessage.ts';
+import type { WorkflowComposer } from '../../workflows/ai-draft/useWorkflowMessage.ts';
 import { DraftButton } from './DraftButton.tsx';
 import { MENTION_LIST_ID, MentionList, mentionOptionId } from './MentionList.tsx';
 import { ComposerFiles } from './ComposerFiles.tsx';
+import { useProcessSources } from './process.ts';
+import { ProcessHint } from './ProcessHint.tsx';
 import { useChatDraft } from './useChatDraft.ts';
 import type { ChatAttachments } from './useChatAttachments.ts';
 import { useMention } from './useMention.ts';
@@ -30,7 +33,7 @@ export interface ComposerProps {
   projectId?: Id | null;
   /** Chat có project: nút "Soạn thẻ" (R11) và "Soạn workflow" (R12). */
   draft?: DraftComposer;
-  workflow?: DraftComposer;
+  workflow?: WorkflowComposer;
   /** Ô chọn provider + model, đứng trong khung ô nhập cạnh nút Gửi (R6, §5). */
   agent?: ReactNode;
 }
@@ -39,7 +42,7 @@ function SendError({ error }: { error: ApiError }) {
   const { t } = useTranslation('f04');
   return (
     <p className="ch-error" role="alert">
-      {isAttachmentError(error) ? t('f18:sendFailed') : t('composer.failed', { code: error.code })}
+      {isAttachmentError(error) ? t('f18:sendFailed') : error.reason === 'kit_changed' ? t('process.gone', { files: error.details?.['files'] ?? '' }) : t('composer.failed', { code: error.code })}
     </p>
   );
 }
@@ -50,7 +53,8 @@ export function Composer({ sessionId, send: submit, files, canSend, projectId = 
   const [sending, setSending] = useState(false);
   const { value: error, set: setError } = useChatDraft<ApiError | null>(sessionId, 'error', null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  const mention = useMention(projectId, text, setText, inputRef);
+  const process = useProcessSources(workflow ? projectId : null, sessionId, text);
+  const mention = useMention(projectId, text, setText, inputRef, process.sources, process.picked);
   const idle = canSend && files.canSend && !sending;
   const ready = idle && text.trim() !== '';
   const leftOf = (d: DraftComposer) => (text.trim() === '' ? null : d.left(text));
@@ -63,7 +67,7 @@ export function Composer({ sessionId, send: submit, files, canSend, projectId = 
     const sent = files.attachments.take();
     try {
       setText('');
-      await submit(as ? () => as.build(text) : text, sent);
+      await submit(as ? async () => (as === workflow ? workflow.build(text, await process.read()) : as.build(text)) : text, sent);
     } catch (err) {
       setText((cur) => (cur.trim() === '' ? text : `${text}\n${cur}`));
       files.attachments.putBack(sent);
@@ -83,13 +87,7 @@ export function Composer({ sessionId, send: submit, files, canSend, projectId = 
   };
 
   return (
-    <form
-      className="ch-composer"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void send();
-      }}
-    >
+    <form className="ch-composer" onSubmit={(e) => (e.preventDefault(), void send())}>
       <MentionList mention={mention} label={t('mention.label')} />
       <div className="ch-box" data-dragging={files.input.dragging} {...files.input.bind}>
         <textarea
@@ -110,6 +108,7 @@ export function Composer({ sessionId, send: submit, files, canSend, projectId = 
           onKeyDown={onKeyDown}
         />
         <ComposerFiles files={files} onRemoved={() => inputRef.current?.focus()} />
+        <ProcessHint process={process} />
         <div className="ch-box-foot">
           <AttachButton onFiles={files.attachments.add} />
           {agent}

@@ -3,6 +3,7 @@ import type { ApiOutput, Project, ProjectSettingsPatch } from '@aidev/contracts'
 import { type KernelServices, redactDeep } from '@aidev/kernel';
 import { projectFail } from './register.ts';
 import { type ConfigGitPort, type ConfigHealth, configHealthOf, isBranchName, readTeamConstraints } from '@aidev/service-config';
+import { redactRemote } from './remote.ts';
 import type { RepoInspector } from './repo-port.ts';
 import { patchProjectSettings, settingsChangeEvents } from './settings.ts';
 import { healthOf, isUsable, type ProjectRow, type ProjectStore, teamRefOf, toProject, trustOf, withBaseBranch } from './store.ts';
@@ -63,12 +64,14 @@ export function updateProject(
   const settings = input.settings === undefined ? row.meta.settings : patchProjectSettings(row.meta.settings, input.settings);
   if (team) assertTeamAllows(row.meta.settings, settings, team);
   const settingsEvents = settingsChangeEvents(row.id, row.meta.settings, settings);
-  if (Object.keys(changes).length === 0 && settingsEvents.length === 0) return toProject(row);
   const next: ProjectRow = {
     ...row,
     name: input.name ?? row.name,
     meta: { ...withBaseBranch(row.meta, input.baseBranch), settings },
   };
+  // Giữ branch đang dùng (T-12-69) chỉ tắt lời nhắc: vẫn ghi, nhưng không có gì để đưa vào Audit.
+  const decided = next.meta.suggestedBase !== row.meta.suggestedBase || next.meta.baseUnconfirmed !== row.meta.baseUnconfirmed;
+  if (Object.keys(changes).length === 0 && settingsEvents.length === 0 && !decided) return toProject(row);
   services.events.transact((emit) => {
     store.save(next);
     if (Object.keys(changes).length) emit({ type: 'project_updated', actor: 'user', payload: { projectId: row.id, changes: redactDeep(changes) } });
@@ -94,6 +97,16 @@ export async function freshIdentity(repo: Pick<RepoInspector, 'identity'> | unde
   } catch {
     return row.meta.identity;
   }
+}
+
+/**
+ * Remote `origin` thêm sau khi đăng ký (F12 R3): lưu lại, từ lần fetch được kế tiếp cấu hình và quy tắc của nhóm đọc ở `origin/<base>`.
+ * Chỉ theo chiều thêm: đã có remote rồi thì gỡ hay đổi `origin` trong repo không làm app quay về đọc branch trên máy.
+ */
+export async function withNewRemote(db: KernelServices['db'], store: ProjectStore, repo: Pick<RepoInspector, 'remote'> | undefined, row: ProjectRow): Promise<ProjectRow> {
+  if (!repo || row.meta.remote !== null) return row;
+  const remote = redactRemote(await repo.remote(row.path).catch(() => null));
+  return remote === null ? row : (db.tx(() => store.patch(row.id, ({ meta }) => ({ remote: meta.remote ?? remote }))) ?? row);
 }
 
 /** Phần sức khoẻ của `service-config` (`requires`, major lạ, local khác bản nhóm; T-12-44); đọc lỗi → giữ giá trị cũ. */
@@ -126,7 +139,8 @@ export async function projectsHealth(
   projectId: string | undefined,
 ): Promise<ApiOutput<'projects.health'>> {
   const rows = projectId === undefined ? listable(store) : [requireActive(store, projectId)];
-  const one = async (row: ProjectRow): Promise<ApiOutput<'projects.health'>['items'][number]> => {
+  const one = async (saved: ProjectRow): Promise<ApiOutput<'projects.health'>['items'][number]> => {
+    const row = await withNewRemote(services.db, store, deps.repo, saved);
     const [identity, configHealth] = await Promise.all([freshIdentity(deps.repo, row), freshConfigHealth(deps, row)]);
     let current = row;
     if (JSON.stringify([identity, configHealth]) !== JSON.stringify([row.meta.identity, row.meta.configHealth])) {

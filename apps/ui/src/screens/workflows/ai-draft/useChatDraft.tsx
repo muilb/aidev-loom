@@ -1,10 +1,11 @@
 // Nối khối workflow nháp trong hội thoại với màn xem bản nháp (F04 R12, F05 R12; T-05-45): khối nào đang mở, và tin nhờ AI sửa.
-import type { WorkflowDraftBlock } from '@aidev/contracts';
+import type { SessionDetail, WorkflowDraftBlock } from '@aidev/contracts';
 import { lazy, Suspense, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { DraftComposer } from '../../board/drafts/useDraftMessage.ts';
-import type { WorkflowDraftActions } from './draft-context.ts';
+import type { KitChat, WorkflowDraftActions } from './draft-context.ts';
 import type { DraftRef } from './draft-ref.ts';
+import type { WorkflowComposer } from './useWorkflowMessage.ts';
 
 // Chỉ người mở bản nháp mới cần, nên không nằm trong gói của màn chat.
 const WorkflowDraftView = lazy(() => import('./WorkflowDraftView.tsx'));
@@ -25,19 +26,19 @@ export interface WorkflowDraftHost {
   view: ReactNode;
 }
 
-export function useWorkflowDraft({ id: sessionId, projectId }: { id: string; projectId: string | null }, message: DraftComposer | undefined, chat: Pick<WorkflowDraftActions, 'canSend' | 'answering'> & { send(text: () => Promise<string>): Promise<void> }): WorkflowDraftHost | null {
+export function useChatDraft({ id: sessionId, projectId, attachments = [] }: Pick<SessionDetail, 'id' | 'projectId' | 'attachments'>, message: WorkflowComposer | undefined, chat: Pick<WorkflowDraftActions, 'canSend' | 'answering'> & Pick<KitChat, 'send'>): WorkflowDraftHost | null {
   const { t } = useTranslation('f05');
   const [opened, setOpened] = useState<{ block: WorkflowDraftBlock; from: DraftRef } | null>(null);
   const returnFocus = useRef(false);
   if (projectId === null || message === undefined) return null;
   const { canSend, answering, send } = chat;
-  const ask = (text: string) => send(() => message.build(text));
+  const ask: WorkflowDraftActions['ask'] = (text, sources) => send(() => message.build(text, sources));
   const close = () => {
     returnFocus.current = true;
     setOpened(null);
   };
   return {
-    actions: { canSend, answering, ask, open: (block, at) => setOpened({ block, from: { sessionId, ...at } }), returnFocus },
+    actions: { canSend, answering, ask, kit: { projectId, canSend, attached: attachments.map((a) => a.name), send }, open: (block, at) => setOpened({ block, from: { sessionId, ...at } }), returnFocus },
     view: opened && (
       <Suspense fallback={<p role="status">{t('common:status.loading')}</p>}>
         <WorkflowDraftView projectId={projectId} {...opened} canSend={canSend} ask={(problems) => ask(fixText(t('aiBlock.fixMessage'), problems, message.left))} onClose={close} />
