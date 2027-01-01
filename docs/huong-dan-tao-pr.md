@@ -66,6 +66,7 @@ pr:
 - Script chạy là bản đã có ở branch base. Sửa script thì đưa vào branch base trước, session tạo sau đó mới dùng bản mới.
 - Không có `.env`, `node_modules`, submodule và nội dung file LFS. Script nên chỉ dùng thư viện có sẵn, ví dụ `fetch` của Node.
 - Không thấy thay đổi của session. Cần tên branch, tiêu đề hay nội dung PR thì nhận qua chỗ thế ở mục 2.
+- Chỉ có remote `origin`, với đúng địa chỉ lúc tạo session. Địa chỉ của `origin` đã đổi từ lúc đó (cả nơi đẩy lên, và cách git viết lại địa chỉ) thì app không chạy lệnh mà đưa link.
 - Hook và cấu hình git riêng của repo không áp dụng ở đó. Đăng nhập `glab` riêng cho một repo cũng vậy, nên hãy đăng nhập chung cho máy hoặc dùng biến.
 
 Cần biết thêm:
@@ -84,6 +85,7 @@ Branch vẫn ở trên remote và bước tạo PR vẫn đạt. Đầu trang se
 | Lý do | Làm gì |
 |---|---|
 | Lệnh chưa được tin cậy | Mở màn Projects, tin cậy project rồi tạo session mới. Nhóm dùng `env` mà session lấy base là branch `aidev/…` của máy khác thì cũng gặp lý do này: hãy tạo session từ branch base |
+| Địa chỉ remote đã đổi, hoặc session tạo từ bản app cũ | Chỉ gặp khi nhóm dùng `env`. Chạy `git remote -v` trong repo để kiểm địa chỉ, rồi tạo session mới từ branch base |
 | Lệnh chạy lỗi | Mở **Xem lỗi lệnh in ra**. Thường là chưa cài hoặc chưa đăng nhập công cụ. App nêu tên biến mà máy còn thiếu, nếu có |
 | Lệnh không trả về link PR dùng được | Xem lại mục 3: link ở dòng cuối, `https://`, đúng máy chủ |
 | Lệnh chạy quá giờ | Chạy thử lệnh đó trong terminal, xem nó có đang hỏi gì không |

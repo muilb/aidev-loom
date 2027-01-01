@@ -1,8 +1,8 @@
 // Lệnh tạo PR có nhận biến môi trường (`pr.env`, F10 R6e, T-10-52) chạy từ bản sạch ở commit cấu hình của session, không phải worktree:
 // script của nhóm nằm trong repo luôn là bản đã có ở branch base.
 import path from 'node:path';
-import { type GitClient, withCleanCopy } from '@aidev/adapter-git';
-import { type Db, pinConfigSha } from '@aidev/contracts';
+import { type GitClient, type OriginAddress, withCleanCopy } from '@aidev/adapter-git';
+import type { Db, WorkspacePin } from '@aidev/contracts';
 import { type PinnedWorktree, pinOf } from '@aidev/kernel';
 
 /** Nơi đặt các bản sạch, dưới `<AIDEV_HOME>`. */
@@ -20,10 +20,10 @@ function ownerOf(db: Db, projectId: string | null, branch: string): Row | undefi
 }
 
 /**
- * Commit cấu hình của session đầu chuỗi: session tách từ session khác (R8), hay lấy base là branch của session khác, thì đi ngược
+ * Base đã chốt của session đầu chuỗi, lúc chưa có agent nào của chuỗi chạy: session tách từ session khác (R8), hay lấy base là branch của session khác, thì đi ngược
  * tới session bắt đầu từ branch của nhóm. Null = không tìm được, bên gọi không chạy lệnh.
  */
-export function reviewedCommit(db: Db, sessionId: string): string | null {
+export function startPin(db: Db, sessionId: string): WorkspacePin | null {
   const byId = (id: string) => db.prepare(`${ROW_SQL} WHERE id = ?`).get<Row>(id);
   const seen = new Set<string>();
   let at = byId(sessionId);
@@ -34,7 +34,7 @@ export function reviewedCommit(db: Db, sessionId: string): string | null {
     const parent = at.parentId === null ? undefined : byId(at.parentId);
     if (parent?.projectId === at.projectId && parent?.workspacePinJson) at = parent;
     else if (SESSION_BRANCH.test(pin.baseBranch)) at = ownerOf(db, at.projectId, pin.baseBranch);
-    else return pinConfigSha(pin);
+    else return pin;
   }
   return null;
 }
@@ -42,7 +42,7 @@ export function reviewedCommit(db: Db, sessionId: string): string | null {
 export interface PrCopyRequest extends PinnedWorktree {
   branch: string;
   baseBranch: string;
-  originUrl: string;
+  origin: OriginAddress;
   sha: string;
   signal: AbortSignal;
 }

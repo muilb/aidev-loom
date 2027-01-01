@@ -20,6 +20,7 @@ function PrMethod({ pr }: { pr: NonNullable<ProjectConfigOutput['pr']> }) {
         </p>
       ))}
       {pr.method !== 'link' && <p className="pj-hint">{t(`projects.overview.pr.fallback.${pr.method}`)}</p>}
+      {pr.env && <p className="pj-hint">{t('projects.overview.pr.fallback.env')}</p>}
     </>
   );
 }

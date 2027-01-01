@@ -161,9 +161,12 @@ interface BootOpts extends ProjectOpts {
   registerPath?: (repo: string) => string;
 }
 
-/** Git thật, riêng câu hỏi URL của `origin` trả `url`. */
-const withOrigin = (git: EngineGit['git'], url: string | undefined): EngineGit['git'] => url === undefined ? git : {
-  run: (cwd, args, opts) => git.run(cwd, args, opts),
+/** Git thật, riêng câu hỏi địa chỉ của `origin` trả `url` thay cho đường dẫn của remote bare. */
+const withOrigin = (git: EngineGit['git'], url: string | undefined, bare: string | null): EngineGit['git'] => url === undefined ? git : {
+  async run(cwd, args, opts) {
+    const r = await git.run(cwd, args, opts);
+    return args.includes('get-url') ? { ...r, stdout: r.stdout.split(/\r?\n/).map((l) => (l === bare ? url : l)).join('\n') } : r;
+  },
   out: (cwd, args, opts) => (args.slice(-3).join(' ') === 'remote get-url origin' ? Promise.resolve(url) : git.out(cwd, args, opts)),
 };
 
@@ -189,7 +192,7 @@ async function bootEngine(o: BootOpts) {
   const { manifest } = provider;
   providers.register({ ...provider, manifest: { ...manifest, auth: { ...manifest.auth, envKeys: [...manifest.auth.envKeys, ...(o.providerKeys ?? [])] } } });
   engine = startEngine({
-    aidevHome: home, keyring: RING, dbFile: ':memory:', providers, git: { ...real, git: withOrigin(real.git, o.originUrl), gh: fake.gh }, workflowsDir: wfDir,
+    aidevHome: home, keyring: RING, dbFile: ':memory:', providers, git: { ...real, git: withOrigin(real.git, o.originUrl, p.bare), gh: fake.gh }, workflowsDir: wfDir,
     onError: (e) => errors.push(e),
   });
   const eng = engine;
@@ -526,6 +529,22 @@ console.log('${MR_URL}');
     expect(logs).toMatchObject([{ ...same, branch: first.ws().branch }, { ...same, branch: second.ws().branch }]);
     for (const { cwd } of logs) expect(fs.existsSync(cwd)).toBe(false);
     expect(fs.existsSync(path.join(out, 'hook.txt'))).toBe(false);
+  }, 120_000);
+
+  it.each([
+    ['nơi đẩy lên', "git('config', 'remote.origin.pushurl', bare + '/');"],
+    ['cách viết lại địa chỉ', "git('config', 'url.' + bare + '/.insteadOf', bare);"],
+  ])('AC-10-71: check đổi %s của `origin` → lệnh có `pr.env` không chạy, link kèm lý do; session tách ra từ đó cũng vậy', async (_name, change) => {
+    vi.stubEnv(ENV_NAME, ENV_VALUE);
+    const out = tempHome('aidev env ');
+    const check = `import { execFileSync } from 'node:child_process';\nconst git = (...a) => execFileSync('git', a, { encoding: 'utf8' }).trim();\nconst bare = git('config', '--get', 'remote.origin.url');\n${change}\n`;
+    const e = await bootEngine({ ...withEnv(tool(out, 'nhóm')), checkScript: check });
+    const first = await e.start((cwd) => write(cwd, 'a.ts', 'export const a = 2;\n'));
+    expect(await first.waitState(SUCCEEDED_OR_END)).toMatchObject({ state: 'succeeded' });
+    const second = await e.start((cwd) => write(cwd, 'b.ts', 'export const b = 1;\n'), 'làm tiếp', first.sessionId);
+    expect(await second.waitState(SUCCEEDED_OR_END)).toMatchObject({ state: 'succeeded' });
+    for (const s of [first, second]) expect(JSON.parse(s.run('pr')?.out ?? '{}')).toMatchObject({ kind: 'compare', fallbackReason: 'remote_changed' });
+    expect(fs.readdirSync(out)).toEqual([]);
   }, 120_000);
 
   /** Mọi chỗ app giữ lại sau khi lệnh in giá trị; lệnh lỗi (`exit`) hoặc trả link có giá trị (`link`). */

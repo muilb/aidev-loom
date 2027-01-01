@@ -1,7 +1,7 @@
-// T-10-52 (F10 R6e, AC-10-69): chọn commit mà lệnh tạo PR có nhận biến môi trường chạy từ đó.
+// T-10-52 (F10 R6e, AC-10-69): chọn base đã chốt mà lệnh tạo PR có nhận biến môi trường chạy từ đó.
 import { harness, type Harness } from '@aidev/kernel/testing';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { reviewedCommit } from '../src/pr-clean-copy.ts';
+import { startPin } from '../src/pr-clean-copy.ts';
 
 const sha = (c: string): string => c.repeat(40);
 let h: Harness;
@@ -24,7 +24,7 @@ function session(id: string, o: Opts = {}): string {
     .run(id, ++seq, o.project ?? 'P1', o.parent ?? null, o.pin === null ? null : JSON.stringify(pin), o.branch === undefined ? null : JSON.stringify({ branch: o.branch }));
   return id;
 }
-const commit = (id: string): string | null => reviewedCommit(h.db, id);
+const commit = (id: string): string | null => startPin(h.db, id)?.baseSha ?? null;
 
 it('session bắt đầu từ branch của nhóm → commit gốc của chính nó', () => {
   expect(commit(session('S1', { base: 'b' }))).toBe(sha('b'));

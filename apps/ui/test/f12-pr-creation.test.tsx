@@ -64,6 +64,7 @@ describe('dòng "Tạo PR" ở tab Tổng quan (T-10-30)', () => {
     await within(git).findByText('GITLAB_TOKEN');
     expect([...(row()?.querySelectorAll('p') ?? [])].map((p) => p.textContent)).toEqual([
       'GITLAB_TOKEN đã có trên máy', 'CI_JOB chưa có trên máy, hãy đặt biến rồi mở lại app', expect.stringContaining('thì app chỉ đưa link'),
+      'Lệnh có nhận biến: địa chỉ remote đã đổi từ lúc tạo session thì app cũng chỉ đưa link.',
     ]);
   });
 

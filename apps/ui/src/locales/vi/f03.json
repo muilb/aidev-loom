@@ -160,7 +160,8 @@
         "command_failed": "Lệnh tạo PR của project chạy lỗi.",
         "command_no_url": "Lệnh tạo PR của project đã chạy nhưng không trả về link PR dùng được.",
         "command_timeout": "Lệnh tạo PR của project chạy quá giờ nên đã bị dừng.",
-        "untrusted_command": "Lệnh tạo PR của project chưa được tin cậy nên app không chạy."
+        "untrusted_command": "Lệnh tạo PR của project chưa được tin cậy nên app không chạy.",
+        "remote_changed": "App không chạy lệnh tạo PR vì địa chỉ remote đã đổi từ lúc tạo session, hoặc session này tạo từ bản app cũ. Hãy kiểm lại địa chỉ rồi tạo session mới từ branch base."
       },
       "openFolder": "Mở thư mục",
       "error": {

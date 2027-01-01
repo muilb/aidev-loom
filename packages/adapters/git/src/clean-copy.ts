@@ -5,7 +5,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { AbortSignalLike } from '@aidev/contracts';
 import { canonicalPath, pathKey } from '@aidev/adapter-process';
-import { assertFullSha, type GitClient } from './git.ts';
+import { assertFullSha, type GitClient, WorkspaceError } from './git.ts';
+import { type OriginAddress, readOrigin, sameOrigin } from './origin-address.ts';
 
 const PREFIX = 'pr-';
 /** Checkout cả cây của repo lớn. */
@@ -20,8 +21,8 @@ export interface CleanCopyRequest {
   /** Tên branch của bản sạch: như branch của session, để công cụ đọc branch hiện tại vẫn đúng tên. */
   branch: string;
   baseBranch: string;
-  /** `origin` của bản sạch: như của repo, vì công cụ của host đọc nó để biết project. */
-  originUrl: string;
+  /** Remote duy nhất của bản sạch là `origin` với đúng địa chỉ này, vì công cụ của host đọc nó để biết project và máy chủ. */
+  origin: OriginAddress;
   signal?: AbortSignalLike | undefined;
 }
 
@@ -36,11 +37,20 @@ async function sweep(parent: string): Promise<void> {
   await Promise.all(left.filter((d) => !inUse.has(pathKey(d))).map(remove));
 }
 
+/** Ghi rõ cả nơi đẩy lên. Cấu hình chung của máy còn đổi được địa chỉ thành cái khác → lỗi. */
+async function setOrigin(git: GitClient, dir: string, { origin, signal }: CleanCopyRequest): Promise<void> {
+  const [first = '', ...more] = origin.fetch;
+  await git.run(dir, ['remote', 'add', '--', 'origin', first], { signal });
+  for (const url of more) await git.run(dir, ['remote', 'set-url', '--add', '--', 'origin', url], { signal });
+  for (const url of origin.push) await git.run(dir, ['remote', 'set-url', '--add', '--push', '--', 'origin', url], { signal });
+  if (!sameOrigin(origin, await readOrigin(git, dir, { signal }))) throw new WorkspaceError('git_failed', 'Cấu hình git của máy đổi địa chỉ `origin` của bản sạch');
+}
+
 async function fill(git: GitClient, dir: string, r: CleanCopyRequest): Promise<void> {
   const opts = { signal: r.signal, timeoutMs: TIMEOUT_MS };
   // `--template=` rỗng: không chép hook mẫu của máy.
   await git.run(dir, ['init', '-q', '--template=', ...(r.sha.length === 64 ? ['--object-format=sha256'] : []), '-b', r.branch], opts);
-  await git.run(dir, ['remote', 'add', '--', 'origin', r.originUrl], opts);
+  await setOrigin(git, dir, r);
   // Giao thức 2: xin được đúng một commit dù nó không nằm ở đầu branch nào.
   await git.run(dir, ['-c', 'protocol.version=2', 'fetch', '-q', '--no-tags', '--depth=1', '--', r.commonDir, `+${r.sha}:refs/remotes/origin/${r.baseBranch}`], opts);
   await git.run(dir, ['checkout', '-q', '--no-track', '-B', r.branch, r.sha], { ...opts, env: { GIT_LFS_SKIP_SMUDGE: '1' } });

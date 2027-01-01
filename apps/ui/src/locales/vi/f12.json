@@ -174,7 +174,8 @@
         },
         "fallback": {
           "gh": "Máy chưa cài gh, hoặc gh chạy không tạo được PR (ví dụ chưa đăng nhập), thì app chỉ đưa link.",
-          "command": "Lệnh chưa được tin cậy, chạy lỗi, quá giờ hoặc không in link PR dùng được thì app chỉ đưa link."
+          "command": "Lệnh chưa được tin cậy, chạy lỗi, quá giờ hoặc không in link PR dùng được thì app chỉ đưa link.",
+          "env": "Lệnh có nhận biến: địa chỉ remote đã đổi từ lúc tạo session thì app cũng chỉ đưa link."
         },
         "guessed": "App đoán loại host theo địa chỉ remote.",
         "unreadable": "Không đọc được file project trong .aidev/."

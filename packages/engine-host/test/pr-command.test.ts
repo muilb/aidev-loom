@@ -1,5 +1,6 @@
 // T-10-28 (F10 R6, R6e; INV-21): thứ tự so tin cậy → làm sạch cây → chạy lệnh tạo PR của project → link kèm lý do.
-import type { ProcessResult, ProcessRunRequest } from '@aidev/contracts';
+import { type OriginAddress, originHash } from '@aidev/adapter-git';
+import type { ProcessResult, ProcessRunRequest, WorkspacePin } from '@aidev/contracts';
 import type { SessionGitPort } from '@aidev/kernel';
 import { createRuntimeTrust, prCommand } from '@aidev/service-config';
 import { describe, expect, it, vi } from 'vitest';
@@ -8,12 +9,17 @@ import { withPrCommand } from '../src/pr-command.ts';
 
 const CREATE = ['glab', 'mr', 'create', '--title={title}'];
 const SHA = 'c'.repeat(40);
+const at = (url: string): OriginAddress => ({ fetch: [url], push: [url] });
+const ORIGIN = 'git@git.example.test:team/app.git';
+const pinAt = (url?: string): WorkspacePin => ({
+  user: 'a', baseSha: SHA, baseBranch: 'main', baseRef: 'origin/main', lfs: false, submodules: false, projectBase: true, ...(url === undefined ? {} : { originHash: originHash(SHA, at(url)) }),
+});
 const URL = 'https://git.example.test/team/app/-/merge_requests/12';
 const LINK = { kind: 'compare', via: 'link', url: 'https://git.example.test/new' } as const;
 const exited = (over: Partial<ProcessResult> = {}): ProcessResult =>
   ({ outcome: 'exited', exitCode: 0, stdout: `${URL}\n`, stderr: '', truncated: false, durationMs: 1, treeKill: 'job-object', ...over });
 
-function setup(o: { trusted?: string[] | null; clean?: () => Promise<void>; result?: ProcessResult; remote?: string; onRun?: () => void; trustedEnv?: string[]; neverPassEnv?: string[]; reviewed?: string | null; copy?: () => Promise<void> } = {}) {
+function setup(o: { trusted?: string[] | null; clean?: () => Promise<void>; result?: ProcessResult; remote?: string; onRun?: () => void; trustedEnv?: string[]; neverPassEnv?: string[]; pin?: WorkspacePin | null; copy?: () => Promise<void> } = {}) {
   const steps: string[] = [];
   const ran: ProcessRunRequest[] = [];
   const copied: PrCopyRequest[] = [];
@@ -24,14 +30,14 @@ function setup(o: { trusted?: string[] | null; clean?: () => Promise<void>; resu
     trust: createRuntimeTrust((hash) => (hash === 'H' && trusted ? [prCommand(trusted, undefined, o.trustedEnv)] : null)),
     cleanSession: (id) => (steps.push(`clean ${id}`), o.clean?.() ?? Promise.resolve()),
     neverPassEnv: () => o.neverPassEnv ?? [],
-    reviewedCommit: () => (o.reviewed === undefined ? SHA : o.reviewed),
+    startPin: () => (o.pin === undefined ? pinAt(o.remote ?? ORIGIN) : o.pin),
     cleanCopy: async (r, fn) => {
       steps.push('copy');
       copied.push(r);
       await o.copy?.();
       return fn('D:/sach/1');
     },
-    remoteUrl: () => Promise.resolve(o.remote ?? 'git@git.example.test:team/app.git'),
+    origin: () => Promise.resolve(at(o.remote ?? ORIGIN)),
     runner: {
       run: (req) => (steps.push('run'), ran.push(req), o.onRun?.(), Promise.resolve(o.result ?? exited())),
       runShell: () => Promise.reject(new Error('không dùng')),
@@ -71,19 +77,25 @@ describe('engine-host — lệnh tạo PR của project (T-10-28)', () => {
     expect(await t.create(ENV_PR)).toEqual({ kind: 'pr', url: URL, via: 'command' });
     expect(t.steps).toEqual(['copy', 'run']);
     expect(t.ran[0]?.cwd).toBe('D:/sach/1');
-    expect(t.copied).toMatchObject([{ gitDir: 'C:/r/.git/worktrees/1', sha: SHA, branch: 'aidev/a/1-x', baseBranch: 'main', originUrl: 'git@git.example.test:team/app.git' }]);
+    expect(t.copied).toMatchObject([{ gitDir: 'C:/r/.git/worktrees/1', sha: SHA, branch: 'aidev/a/1-x', baseBranch: 'main', origin: at(ORIGIN) }]);
     const plain = setup();
     await plain.create();
     expect([plain.steps, plain.ran[0]?.cwd]).toEqual([['clean S1', 'run'], 'D:/wt/1']);
   });
 
   it.each<[string, Parameters<typeof setup>[0], string, string[]]>([
-    ['không biết commit cấu hình', { reviewed: null }, 'untrusted_command', ['link']],
+    ['không biết commit cấu hình', { pin: null }, 'untrusted_command', ['link']],
+    ['AC-10-71: địa chỉ `origin` khác lúc tạo session', { pin: pinAt('git@khac.example.test:team/app.git') }, 'remote_changed', ['link']],
+    ['AC-10-71: session cũ chưa ghi địa chỉ', { pin: pinAt() }, 'remote_changed', ['link']],
     ['không dựng được bản sạch', { copy: () => Promise.reject(new Error('hỏng')) }, 'command_failed', ['copy', 'link']],
   ])('AC-10-69: %s → lệnh không chạy, link kèm lý do', async (_name, over, fallbackReason, steps) => {
     const t = setup({ trustedEnv: ['T1052_A'], ...over });
     expect(await t.create(ENV_PR)).toEqual({ ...LINK, fallbackReason });
     expect([t.steps, t.ran]).toEqual([steps, []]);
+  });
+
+  it('AC-10-71: không khai `pr.env` → không so địa chỉ, lệnh chạy như cũ', async () => {
+    expect(await setup({ pin: pinAt() }).create()).toEqual({ kind: 'pr', url: URL, via: 'command' });
   });
 
   it('AC-10-70: biến trùng tên máy chủ hay tên nhóm trong địa chỉ `origin` → vẫn nhận link', async () => {

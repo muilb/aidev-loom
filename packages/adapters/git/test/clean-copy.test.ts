@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { type GitClient, withCleanCopy } from '../src/index.ts';
+import { type GitClient, type OriginAddress, readOrigin, withCleanCopy } from '../src/index.ts';
 import { gitDirOf, initRepo, makeKit, tmp, write } from './helpers.ts';
 
 const ORIGIN = 'https://git.example.test/team/app.git';
@@ -17,8 +17,8 @@ beforeEach(async () => {
   sha = await initRepo(git, repo, { 'pr.mjs': 'gốc\n', 'tools/b.txt': 'b\n' });
 });
 
-const copy = <T>(fn: (dir: string) => Promise<T>, over: { sha?: string; signal?: AbortSignal } = {}): Promise<T> =>
-  withCleanCopy(git, { commonDir: gitDirOf(repo), sha, parent, branch: 'aidev/a/7-sửa', baseBranch: 'main', originUrl: ORIGIN, ...over }, fn);
+const copy = <T>(fn: (dir: string) => Promise<T>, over: { sha?: string; signal?: AbortSignal; origin?: OriginAddress } = {}): Promise<T> =>
+  withCleanCopy(git, { commonDir: gitDirOf(repo), sha, parent, branch: 'aidev/a/7-sửa', baseBranch: 'main', origin: { fetch: [ORIGIN], push: [ORIGIN] }, ...over }, fn);
 /** File trong cây, bỏ `.git`. */
 const files = (dir: string): string[] => fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.relative(dir, path.join(e.parentPath, e.name)).replaceAll('\\', '/')).filter((f) => !f.startsWith('.git/')).sort();
 
@@ -35,6 +35,26 @@ describe('bản sạch của một commit', () => {
       return dir;
     });
     expect(fs.existsSync(at)).toBe(false);
+    expect(fs.readdirSync(parent)).toEqual([]);
+  });
+
+  it('AC-10-71: chỉ có `origin`, đúng địa chỉ được giao cả nơi lấy về và nơi đẩy lên, dù repo đã có địa chỉ khác', async () => {
+    await git.run(repo, ['remote', 'add', 'origin', 'https://khac.example.test/a.git']);
+    await git.run(repo, ['remote', 'add', 'upstream', 'https://khac.example.test/b.git']);
+    const origin = { fetch: [ORIGIN, 'https://git.example.test/guong.git'], push: ['git@git.example.test:team/app.git', ORIGIN] };
+    await copy(async (dir) => {
+      expect(await git.out(dir, ['remote'])).toBe('origin');
+      expect(await readOrigin(git, dir)).toEqual(origin);
+    }, { origin });
+  });
+
+  it('AC-10-71: cấu hình chung của máy đổi địa chỉ thành cái khác → không dựng được, không gọi lệnh', async () => {
+    const plain = git;
+    const extra = ['-c', 'url.https://khac.example.test/.insteadOf=https://git.example.test/'];
+    git = { run: (cwd, args, opts) => plain.run(cwd, [...extra, ...args], opts), out: (cwd, args, opts) => plain.out(cwd, [...extra, ...args], opts) };
+    let called = false;
+    await expect(copy(() => Promise.resolve((called = true)))).rejects.toThrow('origin');
+    expect(called).toBe(false);
     expect(fs.readdirSync(parent)).toEqual([]);
   });
 
