@@ -2,10 +2,11 @@
 import { WORKFLOW_SUGGEST_LIMITS } from '@aidev/contracts';
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { SuggestLine } from './suggest.ts';
+import { SUGGEST_DELAY_MS, type SuggestLine } from './suggest.ts';
 
-/** Con số trong câu chữ lấy từ trần chung với engine. */
-const LIMITS: Partial<Record<SuggestLine['kind'], { max?: number; min?: number }>> = {
+/** Con số trong câu chữ lấy từ hằng số: trần chung với engine, và thời gian ngừng gõ của hộp này. */
+const LIMITS: Partial<Record<SuggestLine['kind'], { max?: number; min?: number; seconds?: number }>> = {
+  ask: { seconds: SUGGEST_DELAY_MS / 1000 },
   full: { max: WORKFLOW_SUGGEST_LIMITS.perDialog },
   dayFull: { max: WORKFLOW_SUGGEST_LIMITS.perDay },
   tooFew: { min: WORKFLOW_SUGGEST_LIMITS.minWorkflows },

@@ -1,7 +1,7 @@
 // Gợi ý workflow bằng Jev ở hộp Session mới (F02 R10, R10b–R10e; T-02-18): khi nào hỏi, trần mỗi lần mở hộp, và gợi ý đang hiện.
 // Kết quả chỉ để hiện: file này không đổi workflow đang chọn. Engine tự kiểm lại điều kiện và giữ trần trong ngày.
 import { CHAT_WORKFLOW_ID, DEFAULT_DECISIONS_APP_SETTINGS, MAX_REQUEST_CHARS, WORKFLOW_SUGGEST_LIMITS, type ApiError, type RequestMode, type ProjectSettingsV2, type WorkflowPreview, type WorkflowSuggestOutput, type WorkflowSuggestSkip } from '@aidev/contracts';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError } from '../../engine/transport.ts';
@@ -52,7 +52,32 @@ export interface SuggestInput {
   creating: boolean;
 }
 
-export type SuggestLine = { kind: 'ask' | 'chat' | 'full' | 'dayFull' | SkipLine; host: string; sent: number } | { kind: 'off'; error: ApiError | null };
+export type SuggestLine = { kind: 'ask' | 'chat' | 'full' | 'dayFull' | 'teamDenied' | SkipLine; host: string; sent: number } | { kind: 'off'; error: ApiError | null };
+
+/**
+ * Điều kiện biết được ngay lúc mở hộp, trước khi hỏi (R10e): máy có khoá Jev không, nhóm có cấm Jev không. Cùng hai query với thanh trạng thái
+ * (`shell/status/jev.ts`). `waiting` = chưa biết, nên chưa hứa gì và chưa gửi. Đọc lỗi thì để engine tự kiểm lúc hỏi.
+ */
+function useJevGate(enabled: boolean, projectId: string | null, preview: WorkflowPreview | undefined): { waiting: boolean; why: 'teamDenied' | 'noKey' | null } {
+  const engine = useEngine();
+  const status = useQuery({
+    queryKey: ['decisions.status', {}],
+    queryFn: () => engine.call('decisions.status', {}),
+    enabled,
+    // Lần trước chưa có khoá thì đọc lại (không có khoá thì engine không gọi mạng): người dùng có thể vừa đặt khoá.
+    refetchOnMount: (q) => (q.state.data?.key === 'missing' ? 'always' : true),
+  });
+  const config = useQuery({
+    queryKey: ['project.config', { projectId }],
+    queryFn: () => engine.call('project.config', { projectId: projectId ?? '' }),
+    enabled: enabled && projectId !== null,
+  });
+  // Xem trước đọc mới hơn nên thắng; chưa tải xong hoặc lỗi thì lấy từ cấu hình project.
+  const team = preview?.teamRestrictions ?? config.data?.teamConstraints.restrict;
+  if (team?.decisions === 'deny') return { waiting: false, why: 'teamDenied' };
+  if (status.data?.key === 'missing') return { waiting: false, why: 'noKey' };
+  return { waiting: status.isLoading || (team === undefined && config.isLoading), why: null };
+}
 
 export function useWorkflowSuggest({ memory: m, data: d, pr, mode, request, prefilled, preview, creating }: SuggestInput) {
   const engine = useEngine();
@@ -62,15 +87,17 @@ export function useWorkflowSuggest({ memory: m, data: d, pr, mode, request, pref
   const s = d.project?.settings;
   const projectId = d.project?.id ?? null;
   const isOff = projectId !== null && m.off === projectId;
-  const allowed = s?.decisions.mode === 'on' && !s.decisions.shadow && s.suggestWorkflow === true && preview?.teamRestrictions?.decisions !== 'deny';
+  const allowed = s?.decisions.mode === 'on' && !s.decisions.shadow && s.suggestWorkflow === true;
   // Chưa biết gửi tới host nào thì chưa nói được, nên cũng chưa gửi (R10e).
   const host = d.settings.data && JEV_HOSTS[(d.settings.data.decisions ?? DEFAULT_DECISIONS_APP_SETTINGS).profile];
-  const shown = allowed && !isOff && host !== undefined && mode !== 'none' && !pr.on;
+  const wanted = allowed && !isOff && mode !== 'none' && !pr.on;
+  const gate = useJevGate(wanted, projectId, preview);
+  const shown = wanted && host !== undefined && !gate.waiting;
   const isChat = d.workflow?.id === CHAT_WORKFLOW_ID;
 
   const text = request.trim();
   const edited = text !== prefilled.trim();
-  const asking = shown && !isChat && d.workflow !== undefined && edited && longEnough(request) && request.length <= MAX_REQUEST_CHARS;
+  const asking = shown && gate.why === null && !isChat && d.workflow !== undefined && edited && longEnough(request) && request.length <= MAX_REQUEST_CHARS;
   const key = asking ? JSON.stringify([projectId, text]) : null;
   const full = m.sent + m.waiting.size >= LIMITS.perDialog || m.dayFull;
   const due = key !== null && !creating && !full && !m.answers.has(key) && !m.waiting.has(key);
@@ -126,7 +153,7 @@ export function useWorkflowSuggest({ memory: m, data: d, pr, mode, request, pref
     if (isOff && !pr.on) return { kind: 'off', error: m.offError };
     if (!shown) return null;
     const why = m.skipped?.settings === s ? m.skipped?.why : undefined;
-    const kind = m.dayFull ? 'dayFull' : m.sent >= LIMITS.perDialog ? 'full' : why ? why : isChat ? 'chat' : 'ask';
+    const kind = gate.why ?? (m.dayFull ? 'dayFull' : m.sent >= LIMITS.perDialog ? 'full' : why ? why : isChat ? 'chat' : 'ask');
     return { kind, host, sent: m.sent };
   })();
   return { line, chip, turnOff: () => void turnOff() };
