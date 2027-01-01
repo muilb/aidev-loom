@@ -51,7 +51,7 @@ Khối memory trong message đầu của bước agent (F06 R1): chỗ đặt kh
 | T-15-42 | Màn hình nói rõ hai trường hợp đang im lặng: workflow tự viết khuôn ghi nhớ mà nhóm hay project đang tắt ghi nhớ, và lưu ghi nhớ bị hỏng (bước vẫn đạt) | R34, R36 | T-15-36 | Cloud 1 | cloud | 2 | done (#1273) |
 | T-15-43 | Thêm ghi nhớ bằng tay ở tab "Ghi nhớ tạm" khi không có trạm: dùng lại ô sửa và phần thêm nguồn của T-15-38 | R35, R56; AC-15-42 | T-15-39 | Cloud 3 | cloud | 1 | todo |
 | T-15-44 | Nút "Nhờ AI gom nhóm" ở màn chọn bài học: nói trước gửi gì và cho AI nào, nút Dừng, hiện gợi ý cạnh bản gốc, câu báo khi không gom được | R38, R41 | T-15-40, T-15-43 | Cloud 3 | cloud | 1 | todo |
-| T-15-45 | **App đóng giữa bước phụ thì session vẫn xong** (Duet giao 2027-01-01): bước `on_fail: ignore` bị ngắt mà mọi bước chính đã xong → session `succeeded` lúc mở lại app, không gọi AI lại, tab Hội thoại nói bước nào chưa chạy xong. Áp cho mọi bước `ignore`, không riêng bước ghi nhớ | 02 §3.7, R34 | T-15-31, T-15-41 | Cloud 1 | cloud | 2 | đang làm (Cloud 1) |
+| T-15-45 | **App đóng giữa bước phụ thì session vẫn xong** (Duet giao 2027-01-01): bước `on_fail: ignore` bị ngắt mà mọi bước chính đã xong → session `succeeded` lúc mở lại app, không gọi AI lại, tab Hội thoại nói bước nào chưa chạy xong. Áp cho mọi bước `ignore`, không riêng bước ghi nhớ | 02 §3.7, R34 | T-15-31, T-15-41 | Cloud 1 | cloud | 2 | đang review (#1298) |
 
 Mọi AC Phase 2 của F15 (AC-15-01…12, 14, 15, 19, 20, 22, 25–31, 35) có trong ít nhất một task ở bảng trên; INV-20 (nửa
 đọc) có task với test tên chứa ID (T-15-18).
