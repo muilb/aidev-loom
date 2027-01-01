@@ -17,7 +17,7 @@ Chạy một lượt agent có kiểm soát: đúng vai trò, đúng tool, trong
 **Theo phase:**
 - Phase 1 (đủ cho chat F04): registry, `provider-claude`, `provider-fake`, `provider-testkit`, profile `chat`; R1 (chưa có khối feedback, khối memory), R3–R6, R8, R9, R9b, R10, R11, R12–R14, R16, R17. AC 01, 04–08, 10, 13, 14, 19, 21–24, 26, 27, 32, 33, 36.
 - Phase 2: `provider-codex`, khối feedback, memory, `output_schema`, slash command / skill (S4), `continue_session`, `no_changes`, guard script, R15, R6b. AC 02, 03, 09, 11, 12, 15–18, 20, 25, 28–31, 34, 35, 37–40.
-- Phase 3: `fail_when`, `changes`, lỗi còn mở của bước (R18–R20). AC 41–59.
+- Phase 3: `fail_when`, `changes`, lỗi còn mở của bước (R18–R20), tóm tắt session (R21). AC 41–60.
 
 ### 4.1 Cấu hình step
 ```yaml
@@ -35,6 +35,8 @@ with:
   output_schema: {...}         # tuỳ chọn: JSON Schema thuộc tập con strict (02 §3.8, ADR-003) → output.structured
   skills: off                  # off (mặc định) | all | [tên skill] — skill của repo từ plugin snapshot (R2b)
   changes: session             # tuỳ chọn: off (mặc định) | session | round | both — phần code vừa đổi vào prompt (R19)
+  summary: session             # tuỳ chọn: off (mặc định) | session — tóm tắt session vào prompt (R21)
+  notes: true                  # tuỳ chọn: thêm khoá `notes` vào output_schema; app lưu thành ghi nhớ tạm (F15 R34)
   project_instructions: false  # true → CLAUDE.md của repo (ở origin/<branch base>) vào systemAppend
 ```
 - Agent được resolve **một lần cho mỗi vai trò** của session (02 §7.2) và ghi vào snapshot theo vai trò. Vì vậy các bước cùng `role` phải khai cùng một `agent` (hoặc cùng không khai); khác nhau → workflow không hợp lệ (`validation_failed`, `workflow_invalid`), Xem trước và `session.create` cùng báo. Muốn hai bước dùng hai agent khác nhau thì dùng vai trò tuỳ chỉnh (F12 R6). *(Owner chốt 2026-12-23.)*
@@ -218,6 +220,7 @@ Bước `agent` trượt vì `fail_when` (Phase 3): tab Kiểm tra liệt kê fi
 - AC-06-57: Khuôn có `ref`, agent báo lại lỗi cũ bằng câu khác kèm đúng id → không tạo finding mới, finding cũ vẫn `open`; hai lần liền như vậy → `failed: stuck`. `ref` trỏ tới id không có hoặc đã bỏ qua → xử lý theo chữ, kết quả của bước không hỏng.
 - AC-06-58: `changes: round`, bước sửa chỉ sửa một trong ba lỗi, agent báo lại hai lỗi kia → step `failed`, đúng một finding thành `resolved`.
 - AC-06-59: Danh sách dài hơn 20 KB → cắt từ mục nhẹ nhất, prompt ghi số mục không hiện; agent không báo lại mục nào → mục đã hiện thành `resolved`, mục bị cắt vẫn mở. Bước không có `fail_when` → prompt giống hệt trước khi có R20.
+- AC-06-60 (R21): `summary: session` → prompt có tên từng bước và kết quả, file đã đổi, check, finding, trong khung dữ liệu, không có code, không quá trần; không gọi AI. Session làm thẻ và bước có `notes` → không có finding và lý do lúc duyệt. Không khai `summary` → prompt giống hệt trước.
 
 ## 8. Câu hỏi mở
 - (Để sau, Owner 2026-12-23) Agent theo từng bước thay vì theo vai trò: mỗi bước dùng đúng `agent` của nó. Cần đổi snapshot (theo bước), luật `diversity`, `continue_session` và dự phòng `onUnavailable` (đều đang theo vai trò); kernel phải dời code trước (ADR-014 §3). Xem xét lại nếu vai trò tuỳ chỉnh không đủ.

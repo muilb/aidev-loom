@@ -24,7 +24,7 @@ Thay phần **ghi vào** của ADR-011 (`session_end@1`, `per_step@1`, duyệt �
 8. **Event audit** (F13 R1, danh sách đóng): thêm `memory_noted`, `memory_lessons_chosen`, `board_notes_sent`, `board_lessons_chosen`; bỏ `memory_proposed`, `memory_proposal_decided` (chưa bản app nào ghi).
 
 ## Hệ quả
-- Một migration: thêm hai bảng, dựng lại `memory_commits`, bỏ `memory_proposals`.
+- Một migration: thêm hai bảng, dựng lại `memory_commits`, bỏ `memory_proposals`. **Sau migration này, bản app cũ không mở được dữ liệu nữa** (F16 R29); muốn quay lại thì dùng bản chép app giữ trước khi nâng (T-16-73).
 - Token thêm mỗi session khoảng 3 000–6 000 vào (ước lượng). Đo lại sau sprint thử đầu tiên.
 - Trạm giữ thêm một loại chữ do agent viết (INV-23, F17 §6).
 - Bản app cũ coi workflow có ba khoá mới là sai khuôn. Workflow có sẵn nằm trong app nên không gặp; workflow của project dùng khoá mới thì phải ghi `requires` (02 §3.9b).

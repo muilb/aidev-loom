@@ -6,7 +6,7 @@ Cho agent dùng **tri thức tích luỹ của dự án** (quy ước, quyết �
 - **Kiến trúc mở** (ADR-011): tầng memory + pipeline có contract cố định; mỗi khâu có nhiều chiến lược thay được, chạy song song ở chế độ `shadow` để so sánh.
 - **Chính xác trước, đầy đủ sau**: mục memory có nguồn trích dẫn, mâu thuẫn được ghi rõ, trạng thái hiện tại lấy từ dữ liệu sinh bằng code chứ không chép vào memory, mục cũ bị đánh dấu.
 - **Cân bằng chất lượng – chi phí**: trần memory theo % context của model và theo độ liên quan, không theo số mục cố định; chi phí memory đo riêng; chọn chiến lược và mức mặc định bằng eval.
-- Memory nhóm sống trong repo, thay đổi qua PR như code. Agent không tự ghi memory; mọi chiến lược ghi vào chỉ **đề xuất**, người duyệt.
+- Memory nhóm sống trong repo, thay đổi qua PR như code. Agent không tự ghi memory; mọi chiến lược ghi vào chỉ tạo **ghi nhớ tạm**, người chọn.
 
 Memory là **tri thức**, không phải danh sách việc hay trạng thái "ai đang làm gì".
 
@@ -227,7 +227,14 @@ refresh dùng chung, các request khác chờ promise đó… Xem [[auth-moc]].
   - Mọi chữ qua bộ che secret **trước khi lưu hoặc gửi đi**, và **khối code** bị bỏ. Chữ thường vẫn có thể nhắc tên hàm hay tên file.
   - Nhóm cấm hoặc `consolidate: off` → bước có `notes: true` là `skipped`, khoá `notes` của bước khác không được lưu, R35 không chạy. Còn < 5 % budget session → bước cũng `skipped`, ghi `memory_consolidate_skipped {reason: budget}`.
 - R37. **Chỗ để ghi nhớ tạm**: trên **máy này**, hoặc trên **trạm** để cả nhóm xem.
-  - **Tự gửi lên trạm** chỉ khi đủ cả ba: session làm một thẻ trên trạm (F17 R50); bước có `profile: none` và prompt không lấy output của bước khác; prompt chỉ có những gì F06 R21 cho phép với session loại này. Ghi nhớ R35 của session làm thẻ cũng tự gửi, vì chỉ có tên bước, mã lý do và số đếm.
+  - **Tự gửi lên trạm** chỉ khi đủ mọi điều sau:
+    1. session làm một thẻ trên trạm, không phải session sửa theo góp ý hay từ PR (F17 R50);
+    2. bước có `profile: none`;
+    3. bước có `memory: off`;
+    4. bước không có `changes`, không có `continue_session`, không có `skills` hay `project_instructions`;
+    5. prompt không có khối finding: không được nhảy tới từ `on_fail.feedback`, và `summary: session` đã bỏ finding cùng lý do lúc duyệt (F06 R21);
+    6. prompt không lấy `steps.<id>.output` của bước nào.
+  - Ghi nhớ R35 của session làm thẻ cũng tự gửi, vì chỉ có tên bước, mã lý do và số đếm. Khoá nào thêm vào bước `agent` sau này mà đưa dữ liệu vào prompt thì mặc định **không** tự gửi, cho tới khi được ghi vào danh sách này.
   - Mọi trường hợp khác ở lại máy. Người dùng đọc rồi bấm **"Đưa lên trạm"** cho từng ghi nhớ.
 - R38. **Chọn bài học**: có trạm thì chọn khi đóng sprint (F17 R52). Không có trạm hay không có sprint → tab "Ghi nhớ tạm" ở màn Memory có cùng danh sách và nút **"Chọn bài học"**, dùng lúc nào cũng được; một người quyết.
   - Với mỗi ghi nhớ: giữ, sửa, gộp vào ghi nhớ khác, hoặc bỏ. Hai nhóm **Thành công** và **Thất bại** tách riêng; nhóm nào chưa có bài học thì có dòng nhắc, không chặn.
@@ -235,6 +242,7 @@ refresh dùng chung, các request khác chờ promise đó… Xem [[auth-moc]].
   - **"Nhờ AI gom nhóm"** chỉ chạy khi bấm (ngoại lệ ở R41): gợi ý các ghi nhớ trùng nhau và chữ gộp. Gợi ý hiện cạnh bản gốc, người dùng nhận từng cái.
 - R39. **Xem trước rồi mới tạo PR bài học**:
   1. Bấm **"Xem trước"** → app dựng **đúng nội dung từng file** sẽ ghi, gồm cả dòng thêm vào trang mục lục. Ký tự không nhìn thấy hiện thành dấu có mã; file có ký tự như vậy mặc định không chọn (như F17 R10b). Ở đây sửa được `id`, `type`, `summary`, và đổi thành cập nhật, thay thế hay đánh dấu bỏ một mục đã có.
+     - **"Tạo PR sau"** giữ cả phần đã sửa ở màn này: `id`, `type`, `summary` và hành động của từng bài học được lưu cùng ghi nhớ (ở trạm, hoặc ở máy này khi không có trạm). Người khác mở lên thấy đúng các giá trị đó, nhưng vẫn phải xem trước lại trên máy mình rồi mới tạo PR.
   2. Bấm **"Tạo PR"** → app khoá đúng bản đã xem bằng mã băm của mọi file. Ghi nhớ nguồn đã bị sửa, hoặc kho ở base đã đổi file liên quan, từ lúc xem trước → không tạo, mời xem lại.
   3. Engine của máy người bấm tạo worktree từ `origin/<baseBranch>` vừa fetch, branch `aidev/<user>/memory-<seq>`, **một commit** chỉ chạm `.aidev/memory/**`, chạy policy (R40) rồi đẩy và tạo PR theo F10 R5–R6c. Không có remote → giữ commit trên branch đó và nói tên branch. Branch của session và thư mục project đang mở không bị đụng.
 
@@ -247,7 +255,7 @@ refresh dùng chung, các request khác chờ promise đó… Xem [[auth-moc]].
   | `id` | App gợi ý từ tiêu đề bỏ dấu; tiêu đề không có chữ Latin (tiếng Nhật) → `lesson-<ngày>-<số>`. Trùng thì thêm số |
   | `type` | App gợi ý: thất bại → `pitfall`, thành công → `howto`. Người dùng đổi được |
   | `summary` | App gợi ý từ "Lần sau làm gì", một dòng ≤ 200 ký tự. Người dùng sửa được, bắt buộc có |
-  | `tags` | Tag của ghi nhớ, thêm `outcome:success` hoặc `outcome:failure` |
+  | `tags` | Tag của ghi nhớ, thêm `outcome/success` hoặc `outcome/failure`. Tag bắt đầu bằng `outcome` là của app: AI hay người gõ vào thì bỏ |
   | `sources` | Session, PR, commit do engine điền |
   | Thân | Ba đoạn "Chuyện gì", "Vì sao", "Lần sau làm gì", dòng mâu thuẫn nếu có, rồi dòng cuối: `Chốt: <tên hiển thị>, <ngày>. Lấy từ: <thẻ>, <sprint>` |
 
@@ -279,7 +287,7 @@ Dùng model của vai trò `assistant` (F12 R6), tính vào budget của session
   - `memory.still_valid` (Jev, noul) trả p ≤ 0.3 cho diff của một session đã merge (hỏi lúc tạo approval, chỉ cho mục có `paths` bị diff đụng tới, ≤ 3 mục mỗi session).
 
   Mục cần xác minh bị trừ điểm (R24) và có nhãn "cần xác minh" khi chèn.
-- R43. **Mâu thuẫn**: lint (R21) và `memory.conflicts` (R41) cùng đổ vào danh sách "mâu thuẫn" ở màn Memory; giải quyết bằng đề xuất `update` / `supersede` qua R38–R39.
+- R43. **Mâu thuẫn**: lint (R21) và `memory.conflicts` (R41) cùng đổ vào danh sách "mâu thuẫn" ở màn Memory; giải quyết bằng cách cập nhật hay thay thế mục, qua R39.
 - R44. **Không ai dùng**: không được chèn hoặc đọc trong 90 ngày (theo `memory_usage` trên máy này) → danh sách "có thể bỏ".
 - R45. Đổi `status` một mục cũng đi qua R39. Engine không bao giờ tự đổi file memory.
 
@@ -345,6 +353,8 @@ Màn chọn bài học (F17 R52; project không dùng trạm thì là cùng màn
 │ [Quay lại]                              [Đóng sprint, tạo PR sau]  [Đóng sprint và tạo PR]  │
 └──────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
+Ô loại ở màn xem trước hiện chữ của người dùng, không hiện tên gốc: `convention` Quy ước (規約), `decision` Quyết định (決定事項), `pitfall` Điều cần tránh (避けること), `howto` Cách làm (やり方), `domain` Nghiệp vụ (業務知識). Tên gốc chỉ nằm trong nội dung file. Chữ JA chờ duyệt.
+
 **Component dùng chung** cho ba nơi (ghi nhớ trong sprint, đóng sprint, tab Ghi nhớ tạm):
 - Danh sách hai nhóm, khung chi tiết và màn xem trước là ba component riêng, không biết mình ở màn nào. Nơi gọi đưa dữ liệu và các nút vào.
 - Đặt ở `components/`, vì màn Memory không được lấy code từ màn Bảng việc.
@@ -376,7 +386,7 @@ Thử truy xuất:
   - `workflow_snapshots.memory_tree_hash` → `memory_versions_json`.
 - `kernel`: `MemoryUnit`, `MemorySource`, `MemoryIndex`, `RetrievalStrategy`, `Packer`, `Consolidator`, `MemoryEval`, registry chiến lược; `MemoryService.select(stepCtx)`, phần ghi nhớ và bài học ở package dịch vụ riêng (ADR-043); step type nhận kết quả qua `ctx.memory` (02 §4).
 - Query: `memory.list({projectId, filter, cursor})`, `memory.get({projectId, id})`, `memory.usage({projectId, entryId?, range})`, `memory.notes({projectId, sessionId?, state?, cursor})`, `memory.tryRetrieve({projectId, request, files, level?, strategies?})`, `memory.metrics({projectId, range})`, `memory.lint({projectId})`, `memory.config({projectId})` (cấu hình R14 đã gộp ở commit cấu hình: mặc định ← `.aidev/memory.yaml` ← ghi đè `settings.memory` của project trên máy; kèm cỡ file lõi M0 R1 cho cảnh báo > 8 KB, không trả nội dung; ràng buộc nhóm R36 đọc ở `project.config`; F12 R3b, T-12-33).
-- Command: `memory.note.save / drop / restore / toStation`, `memory.lessons.preview({projectId, lessons})` → file và `contentHash`, `memory.lessons.createPr({projectId, batchId, contentHash})` (lệch → `conflict`), `memory.lessons.group({projectId, noteIds})` ("Nhờ AI gom nhóm"), `memory.personal.save / remove`, `memory.dataset.add({stepRunId, expected, stale?})`, `memory.eval.run({projectId, strategies, levels?})`.
+- Command: `memory.note.save / drop / restore / toStation`, `memory.lessons.preview({projectId, lessons})` → `{batchId, files, contentHash}` (lưu một batch `draft` trên máy này; batch `draft` quá 24 giờ thì xoá), `memory.lessons.createPr({projectId, batchId, contentHash})` (lệch → `conflict`), `memory.lessons.group({projectId, noteIds})` ("Nhờ AI gom nhóm"), `memory.personal.save / remove`, `memory.dataset.add({stepRunId, expected, stale?})`, `memory.eval.run({projectId, strategies, levels?})`.
 - Event (F13): `memory_noted {sessionId, count, by: agent|engine|user}`, `memory_lessons_chosen {noteIds, dropped}`, `memory_committed {sha, entryIds}`, `memory_consolidate_skipped {sessionId, reason}`.
 - CLI: `aidev-cli memory lint`, `aidev-cli memory eval`.
 
@@ -396,7 +406,7 @@ Thử truy xuất:
 - AC-15-11: Vòng sửa thứ 2 cùng tập unit → khối giống hệt từng byte vòng 1, không có lần gọi Jev mới cho `memory.relevant`.
 - AC-15-12: Hai session có episode chạm `src/auth/token.ts` và finding "thiếu test race" → session thứ ba chạm file đó (mức `standard`) có dòng "Lần trước"; mức `lean` thì không.
 - AC-15-13: `memory.relevant` đang `shadow` → Jev được hỏi và ghi `decisions`, nhưng mục được chèn giống hệt khi không có Jev.
-- AC-15-14: Project tắt Jev → không request HTTP nào cho 5 điểm memory; chọn mục chỉ theo điểm engine; đề xuất không bị ẩn.
+- AC-15-14: Project tắt Jev → không request HTTP nào cho 5 điểm memory; chọn mục chỉ theo điểm engine; ghi nhớ tạm không bị thu gọn.
 - AC-15-15: State gửi Jev không bao giờ chứa memory cá nhân, episode, thân mục hay trang wiki (kiểm bằng mock mạng).
 - AC-15-16: Agent ghi `.aidev/memory/x.md` bằng Write rồi commit → policy vi phạm `protected_paths`.
 - AC-15-17 (INV-20): Tạo PR bài học từ 2 ghi nhớ đã chọn → một commit chỉ chạm `.aidev/memory/**` (gồm dòng mới trong MOC), nội dung đúng từng byte như màn xem trước, dòng cuối ghi người đã chốt kể cả khi người khác bấm, policy cho qua; branch của session và thư mục project không đổi. Sửa file đó trong commit khác → policy vi phạm.
