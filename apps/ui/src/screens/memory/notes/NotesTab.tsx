@@ -1,7 +1,7 @@
 // Tab "Ghi nhớ tạm" của màn Memory (F15 R37, R38, R56; T-15-39): ghi nhớ của máy này theo trạng thái, "Đưa lên trạm", và "Chọn bài học" không cần
 // trạm hay sprint.
 import { MEMORY_NOTE_LIMITS, MEMORY_NOTE_STATES, type MemoryNote } from '@aidev/contracts';
-import { useEffect, useId, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { useEffect, useId, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import { useTranslation } from 'react-i18next';
 import { choose, draftToFill, NEW_NOTE, mergedNotes, mergeInto, mergeTargets, pickState, review, startPick, unmerge, type LessonEdits, type Pick, type PickNote } from '../../../components/notes/lesson-pick.ts';
 import { NoteDetail } from '../../../components/notes/NoteDetail.tsx';
@@ -103,6 +103,21 @@ function useTabDrafts(projectId: string, commands: ReturnType<typeof useNoteComm
   });
 }
 
+/**
+ * Đưa con trỏ vào khung chi tiết (NFR-09). Có `id` thì chờ tới lúc đúng ghi nhớ đó hiện ra: ghi nhớ vừa thêm vào danh sách muộn hơn một nhịp, đưa
+ * con trỏ sớm thì nó nằm ở khung sắp mất.
+ */
+function useFocusDetail(box: RefObject<HTMLDivElement | null>, shown: string | null): (id?: string) => void {
+  const want = useRef<{ id: string | undefined } | null>(null);
+  const [, again] = useState(0);
+  useEffect(() => {
+    if (!want.current || (want.current.id ?? shown) !== shown) return;
+    want.current = null;
+    box.current?.querySelector<HTMLElement>('.nt-detail')?.focus();
+  });
+  return (id) => ((want.current = { id }), again((n) => n + 1));
+}
+
 type Step = { at: 'view' } | { at: 'choose' } | { at: 'preview' } | { at: 'made'; made: Made };
 
 export function NotesTab({ projectId }: { projectId: string }) {
@@ -117,8 +132,8 @@ export function NotesTab({ projectId }: { projectId: string }) {
   const q = useNotes(projectId, filter);
   const notes: readonly PickNote[] = (q.data ?? []).map((note) => ({ note }));
   const commands = useNoteCommands(projectId);
-  const focusDetail = () => requestAnimationFrame(() => box.current?.querySelector<HTMLElement>('.nt-detail')?.focus());
-  const editing = useTabDrafts(projectId, commands, setPick, (id) => (setOpenId(id), focusDetail()));
+  const focusDetail = useFocusDetail(box, openId !== null && notes.some((n) => n.note.id === openId) ? openId : null);
+  const editing = useTabDrafts(projectId, commands, setPick, (id) => (setOpenId(id), focusDetail(id)));
   const choosing = step.at === 'choose' && pick !== null;
   const item = notes.find((n) => n.note.id === openId);
   const adding = openId === NEW_NOTE && filter === 'open' && !choosing ? editing.drafts[NEW_NOTE] : undefined;
@@ -174,7 +189,7 @@ export function NotesTab({ projectId }: { projectId: string }) {
               {...(choosing ? {
                 pick, merged: mergedNotes(pick, notes, item.note.id), targets: mergeTargets(pick, notes, item.note.id),
                 onUnmerge: (id: string) => setPick(unmerge(pick, id)), onReviewed: (n: MemoryNote) => setPick(review(pick, n)),
-                onMerge: (to: string) => (setPick(mergeInto(pick, notes, item.note.id, to)), setOpenId(to), focusDetail()),
+                onMerge: (to: string) => (setPick(mergeInto(pick, notes, item.note.id, to)), setOpenId(to), focusDetail(to)),
               } : {})}
             />
           ) : <p className="nt-detail mm-hint" tabIndex={-1}>{t('notes.pick')}</p>}
