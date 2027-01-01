@@ -1,6 +1,6 @@
 // Nơi duy nhất ghi một lượt agent vào DB (02 §10.1): `agent_turns` + usage của session + event `agent_turn`, trong transaction
 // của người gọi (INV-03). Gateway gọi khi lượt kết thúc; `recover` gọi cho lượt bị ngắt khi engine chết (`lost-turn.ts`).
-import type { AgentChoice, Db, SessionUsage, TurnUsage } from '@aidev/contracts';
+import type { AgentChoice, AgentEvent, Db, SessionUsage, TurnUsage } from '@aidev/contracts';
 import type { Emit } from '@aidev/event-log';
 import type { KernelServices } from '../services.ts';
 import { newId } from '../session/ids.ts';
@@ -24,6 +24,11 @@ export interface TurnRecord {
   endedAt: number;
   /** null = lượt xong. */
   errorCode: Extract<AgentTurnResult, { ok: false }>['code'] | null;
+}
+
+/** Mã phiên phía hãng mà lượt đã mở, cả khi lượt hỏng (F06 R17); hãng chưa báo → null. */
+export function openedSession(events: readonly AgentEvent[]): string | null {
+  return events.findLast((e) => e.type === 'provider_session' || e.type === 'done')?.sdkSessionId ?? null;
 }
 
 /** Số thứ tự của lượt kế tiếp trong step run = số lượt đã ghi + 1; tệp transcript của lượt mang số này. */
