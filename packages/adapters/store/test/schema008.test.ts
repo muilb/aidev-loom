@@ -39,7 +39,7 @@ describe('migration 008 — bảng việc nhóm (F17 §6)', () => {
     expect(schemaVersion(db)).toBe(LATEST_SCHEMA_VERSION);
     expect(db.prepare('SELECT count(*) AS n FROM sessions').get()).toEqual({ n: 2 });
     const names = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'board_%' ORDER BY name").all<{ name: string }>();
-    expect(names.map((r) => r.name)).toEqual(['board_accept', 'board_cache', 'board_link', 'board_outbox', 'board_plan']);
+    expect(names.map((r) => r.name)).toEqual(['board_accept', 'board_cache', 'board_link', 'board_note_outbox', 'board_outbox', 'board_plan']);
   });
 
   it('INV-24: mỗi thẻ có tối đa một lần giữ còn mở; lần đã đóng vẫn giữ lại', () => {

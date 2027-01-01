@@ -40,7 +40,6 @@
       "large-repo": "Repo lớn"
     },
     "cancel": "Huỷ",
-    "save": "Lưu",
     "savedForNew": "Đã lưu — áp dụng cho session mới.",
     "saveError": "Không thực hiện được (mã {{code}}).",
     "loadError": "Không đọc được dữ liệu (mã {{code}}).",
@@ -217,7 +216,7 @@
         "none": "Chưa ghi đè",
         "set": "Project ghi đè",
         "from": {
-          "app": "Đang dùng chuỗi của app (Cài đặt › Agent).",
+          "app": "Đang dùng chuỗi của app (Settings › Agent).",
           "role": "Đang dùng chuỗi khai trong định nghĩa của vai trò này.",
           "base": "Đang dùng chuỗi của vai trò gốc: {{base}}."
         },
@@ -248,11 +247,11 @@
       },
       "jev": {
         "title": "Jev",
-        "intro": "Jev trả lời các câu hỏi quyết định nhỏ của workflow. Khoá và profile đặt ở Cài đặt › Jev.",
+        "intro": "Jev trả lời các câu hỏi quyết định nhỏ của workflow. Khoá và profile đặt ở Settings › Jev.",
         "enable": "Bật Jev cho project này",
         "offHint": "Đang tắt: không gửi gì. Nếu bật, dữ liệu đi tới {{host}} ({{profile}}).",
         "sending": "Đang bật: mô tả task, diff và finding được gửi tới {{host}} ({{profile}}) mỗi khi workflow hỏi Jev.",
-        "hostAt": "Host nhận dữ liệu theo profile ở Cài đặt › Jev.",
+        "hostAt": "Host nhận dữ liệu theo profile ở Settings › Jev.",
         "shadow": "Chỉ ghi lại câu trả lời (shadow)",
         "shadowHint": "Vẫn hỏi Jev và vẫn gửi dữ liệu, nhưng mọi quyết định đi theo cách xử lý khi Jev không chắc (on_uncertain) của workflow. Bật có hiệu lực ngay; tắt thì session đã tạo lúc đang bật vẫn chỉ ghi lại.",
         "suggest": "Gợi ý workflow bằng Jev",
@@ -265,7 +264,7 @@
           "title": "Bật Jev cho project này?",
           "body": "Jev là dịch vụ ngoài. Khi bật, workflow của project {{name}} gửi dữ liệu ra khỏi máy này mỗi khi hỏi Jev, kể cả session đang chạy.",
           "data": "Dữ liệu gửi đi: mô tả task, diff (có code của bạn), finding và nội dung khác mà workflow đưa vào câu hỏi. Secret mà app nhận ra sẽ được che trước khi gửi.",
-          "host": "Host nhận: {{host}} ({{profile}}). Đổi profile ở Cài đặt › Jev thì host nhận đổi theo.",
+          "host": "Host nhận: {{host}} ({{profile}}). Đổi profile ở Settings › Jev thì host nhận đổi theo.",
           "decides": "Khi Jev đủ chắc, workflow đi tiếp theo câu trả lời của Jev mà không hỏi bạn.",
           "shadow": "Đang chọn chỉ ghi lại (shadow): dữ liệu vẫn được gửi, nhưng Jev không quyết định gì.",
           "cost": "Mỗi lần hỏi tốn token của khoá Jev bạn đang dùng.",
@@ -346,7 +345,7 @@
         "title": "Policy của project",
         "present": "Project có {{file}}.",
         "absent": "Cấu hình trên máy này không có {{file}}.",
-        "hint": "Chỉ xem. App chưa hiện được nội dung policy của project; mở file trong repo để xem. Đường dẫn bảo vệ mặc định có ở Cài đặt › Bảo mật; project thêm được, không bớt được."
+        "hint": "Chỉ xem. App chưa hiện được nội dung policy của project; mở file trong repo để xem. Đường dẫn bảo vệ mặc định có ở Settings › Bảo mật; project thêm được, không bớt được."
       }
     },
     "workflows": {
@@ -482,7 +481,17 @@
       "noRemote": "không có (project không có remote origin).",
       "unknownHint": "Không đọc được bản nhóm trên origin nên chưa biết nhóm quy định gì. Bấm Fetch lại hoặc đổi branch base ở tab Tổng quan. Bảng dưới (nếu có) chỉ gồm ràng buộc khai trên máy này.",
       "empty": "Không có ràng buộc nào đang áp.",
-      "invalidHint": "Nếu {{file}} sai định dạng thì ràng buộc trong đó không hiện ở đây, và app không cho tạo session tới khi sửa file.",
+      "problem": {
+        "invalid": {
+          "team": "{{file}} (bản nhóm) sai định dạng nên app chưa biết nhóm quy định gì. Chưa tạo được session cho tới khi sửa file này trên origin rồi bấm Fetch lại ở tab Tổng quan.",
+          "local": "{{file}} (bản trên máy) sai định dạng nên app chưa biết nhóm quy định gì. Chưa tạo được session cho tới khi sửa file này rồi commit vào branch base."
+        },
+        "unsupported_major": "{{file}} ({{where}}) cần bản aidev mới hơn. Chưa tạo được session cho tới khi cập nhật aidev.",
+        "where": {
+          "team": "bản nhóm",
+          "local": "bản trên máy"
+        }
+      },
       "loadError": "Không đọc được cấu hình .aidev/ của project (mã {{code}}) nên không biết nhóm quy định gì.",
       "unmet": "Bản aidev đang chạy không thoả. Chưa tạo được session cho project này tới khi cập nhật aidev.",
       "col": {
@@ -501,7 +510,7 @@
         "providers": "Provider",
         "minReadScope": "Phạm vi đọc",
         "allowUnscopedProviders": "Provider không ép được phạm vi đọc",
-        "memoryProposals": "Đề xuất memory"
+        "memoryProposals": "Ghi nhớ tạm"
       },
       "value": {
         "requires": "Cần {{range}}.",
@@ -510,7 +519,7 @@
         "noProvider": "Không provider nào được dùng: hai bản khai hai danh sách không có provider chung.",
         "minReadScope": "Chỉ trong worktree; không đặt rộng hơn được.",
         "allowUnscopedProviders": "Không cho dùng.",
-        "memoryProposals": "Không đề xuất memory từ session; vẫn đọc memory đã có."
+        "memoryProposals": "App không ghi nhớ từ session; vẫn đọc memory đã có."
       }
     },
     "memory": {
@@ -521,7 +530,7 @@
       "strategy": "Chiến lược",
       "holdout": "Holdout",
       "wiki": "Nguồn wiki",
-      "consolidator": "Consolidator",
+      "consolidator": "Ghi nhớ tạm",
       "phase3": "Có ở Phase 3.",
       "coreFiles": "Kích thước CLAUDE.md / AGENTS.md",
       "coreFilesHint": "File lõi nên dưới 8 KB; dài hơn thì nên chuyển bớt sang kho memory (.aidev/memory/).",
@@ -531,7 +540,7 @@
       "costHint": "Số trên máy này. Phần \"ước lượng\" đếm bằng bộ đếm cục bộ, không phải số provider tính.",
       "inject": "Khối memory chèn vào bước",
       "read": "Agent đọc file memory",
-      "consolidate": "Consolidator",
+      "consolidate": "Ghi nhớ tạm",
       "decisions": "Gọi Jev (memory.*)",
       "tokens": "{{n}} token",
       "tokensEst": "{{n}} token (ước lượng)",
@@ -549,9 +558,7 @@
       "off": "Tắt",
       "active": "Chiến lược active",
       "shadow": "shadow:",
-      "consolidateOff": "tắt (off)",
-      "consolidatorPhase3": "Consolidator có ở Phase 3; giá trị được lưu để dùng khi đó.",
-      "consolidatorTeamOff": "Consolidator không chạy dù cấu hình đặt gì.",
+      "consolidatorTeamOff": "Ghi nhớ tạm không chạy dù cấu hình đặt gì.",
       "holdoutInput": "Holdout (%)",
       "holdoutNotNumber": "Nhập số nguyên từ 0 đến 100.",
       "holdoutWarn": "{{n}} % session sẽ chạy không có memory.",
@@ -567,7 +574,8 @@
       "coreFileTooLarge": "{{n}} byte, lớn hơn 8 KB",
       "configUnsupported": "Engine chưa trả cấu hình memory.",
       "configNotFound": "Không tìm thấy project.",
-      "configNoCommit": "Chưa có commit cấu hình của project trên máy này."
+      "configNoCommit": "Chưa có commit cấu hình của project trên máy này.",
+      "consolidatorHint": "Bật thì agent ghi lại điều rút ra sau mỗi session, khi workflow có bước ghi nhớ. Xem và chọn ở màn Memory. Tắt thì app không ghi và không tốn token cho việc này."
     },
     "largeRepo": {
       "sparseTitle": "Checkout một phần",
@@ -620,7 +628,7 @@
       "result": "Kết quả dọn",
       "branches": "Dọn branch trên remote",
       "cleanBranches": "Dọn branch trên remote…",
-      "branchesHint": "Chỉ branch {{prefix}}* của bạn có PR đã merge / đóng, hoặc không có PR và session kết thúc quá {{days}} ngày.",
+      "branchesHint": "Chỉ branch {{prefix}}* của bạn có PR đã merge / đóng, hoặc không có PR và session kết thúc quá {{days}} ngày. Branch bài học chỉ hiện khi PR đã merge. Branch có commit mới hơn PR đã merge và branch base của project không hiện.",
       "noBranches": "Không có branch nào cần dọn.",
       "pickBranches": "Chọn branch để xoá",
       "tooManyBranches": "Chọn tối đa {{max}} branch mỗi lần xoá.",
@@ -641,7 +649,8 @@
         "pr_open": "PR đang mở",
         "pr_unknown": "không đọc được trạng thái PR",
         "session_active": "session chưa kết thúc",
-        "too_recent": "session kết thúc chưa đủ số ngày"
+        "too_recent": "session kết thúc chưa đủ số ngày",
+        "base_branch": "đang là branch base của project"
       }
     },
     "openWindow": "Mở project trong cửa sổ mới"
@@ -1450,7 +1459,6 @@
     }
   },
   "limits": {
-    "save": "Lưu",
     "parallel": {
       "title": "Chạy song song",
       "maxParallel": "Số session chạy cùng lúc",

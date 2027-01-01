@@ -29,10 +29,12 @@ export interface PlanViewProps {
   me: string | null;
   /** Mất kết nối: vẫn soạn được, chỉ không sửa được thẻ (R24). */
   offline: boolean;
+  /** Chọn bài học của sprint này trước khi kế hoạch đóng nó. */
+  onLessons(sprintId: string): void;
   onClose(): void;
 }
 
-export function PlanEditor({ projectId, board, local, me, offline, onClose, state, heading }: PlanViewProps & { state: PlanState; heading: ReactNode }) {
+export function PlanEditor({ projectId, board, local, me, offline, onLessons, onClose, state, heading }: PlanViewProps & { state: PlanState; heading: ReactNode }) {
   const { t } = useTranslation('f17');
   const { plan, edit, send, locked } = state;
   const { openId, open, close, onKeyDown } = useOpenCard('#bd-plan-title');
@@ -73,7 +75,7 @@ export function PlanEditor({ projectId, board, local, me, offline, onClose, stat
           <PlanList rows={rows} codeOf={codeOf} members={board.members} openId={openId} edits={edits} onOpen={show} notes={notes} />
         </fieldset>
         <PlanFoot plan={plan} rows={rows} board={board} me={me} sessionCap={cap} quiet={locked || (send !== null && plan.items.length === 0)}>
-          <PlanSend state={state} rows={rows} board={board} local={local} offline={offline} codeOf={codeOf} />
+          <PlanSend projectId={projectId} onLessons={onLessons} state={state} rows={rows} board={board} local={local} offline={offline} codeOf={codeOf} />
         </PlanFoot>
         {notes.dialog}
       </section>

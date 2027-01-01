@@ -15,6 +15,8 @@ import type { PlanState } from './usePlan.ts';
 import { useSendReason } from './useSendReason.ts';
 
 export interface PlanSendProps {
+  projectId: string;
+  onLessons(sprintId: string): void;
   state: PlanState;
   rows: readonly PlanRowData[];
   board: BoardSnapshot;
@@ -37,7 +39,7 @@ function useSpoken(send: PlanState['send'], count: { done: number; total: number
   return send.state === 'stopped' ? `${t('send.stopped', count)} ${stoppedText(send, reconnected)}` : t('send.finished', count);
 }
 
-export function PlanSend({ state, rows, board, local, offline, codeOf }: PlanSendProps) {
+export function PlanSend({ projectId, onLessons, state, rows, board, local, offline, codeOf }: PlanSendProps) {
   const { t } = useTranslation('f17');
   const { plan, send, locked } = state;
   const area = useRef<HTMLElement>(null);
@@ -107,7 +109,7 @@ export function PlanSend({ state, rows, board, local, offline, codeOf }: PlanSen
           {offline && <span id={OFFLINE_ID} className="sh-hint">{t('send.offline')}</span>}
         </div>
       )}
-      {asking && <SendPlanDialog state={state} rows={rows} board={board} offline={offline} onClose={() => setAsking(false)} onReturnFocus={() => (opener.current ?? area.current)?.focus()} />}
+      {asking && <SendPlanDialog projectId={projectId} onLessons={onLessons} state={state} rows={rows} board={board} offline={offline} onClose={() => setAsking(false)} onReturnFocus={() => (opener.current ?? area.current)?.focus()} />}
     </section>
   );
 }

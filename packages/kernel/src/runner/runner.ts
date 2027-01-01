@@ -11,10 +11,11 @@ import type { KernelRuntime } from '../session/runtime.ts';
 import { transition, transitionIn } from '../session/transition.ts';
 import { createAgentGateway, realCwd } from './agent-gateway.ts';
 import { stepAttachments } from './attachments.ts';
+import { finishCutShort } from './cut-short.ts';
 import { createGitConfigGuard, settleGitConfigFailure, type GitConfigFailure, type GitConfigGuard } from './git-config-guard.ts';
 import { createGitGateway } from './git-gateway.ts';
 import { headRecorder } from './heads.ts';
-import { advance, openStepRun, renderConfig, renderCriteria, sessionReason, settleStep, skipStep, templateRoot, whenHolds } from './flow.ts';
+import { advance, openStepRun, renderConfig, renderCriteria, sessionReason, settleStep, lacksAgent, skipStep, templateRoot, whenHolds } from './flow.ts';
 import { ReviewConflict } from './findings.ts';
 import { readSnapshot, type Snapshot } from './snapshot.ts';
 import { chatState, closeCancelledRuns, finishStepRun, fromEmptyReview, gotoOrigin, latestStepRun, readStepRun, writeChatState, type StepRunRow } from './step-runs.ts';
@@ -44,6 +45,8 @@ export interface RunnerDeps {
 export interface Runner {
   /** Bắt đầu chạy session vừa vào `running` (scheduler gọi). */
   start(sessionId: string): void;
+  /** Kết thúc session mà app đóng giữa bước phụ, mọi bước chính đã xong (`recover()` gọi; lease đã thuộc engine này). */
+  finish(sessionId: string): void;
   /**
    * Đánh dấu tạm dừng (F03 R1, F16 R18): session chuyển `paused` ở ranh giới bước kế tiếp (bước đang chạy không bị
    * huỷ). Gọi lại khi đang chờ → giữ lý do mới nhất. `false` nếu session không chạy ở engine này.
@@ -219,7 +222,8 @@ async function runStep(d: RunnerDeps, row: SessionRow, snap: Snapshot, step: Wor
   const root = templateRoot(services, rt, row, snap);
   if (latestStepRun(services.db, row.id, step.id)?.state !== 'running' && !whenHolds(step, root)) return skipStep(services, row, snap, step);
   const noNotes = rt.notes?.skip({ sessionId: row.id, step }) ?? null;
-  if (noNotes !== null) return skipStep(services, row, snap, step, noNotes);
+  if (noNotes !== null) return skipStep(services, row, snap, step, { noNotes });
+  if (lacksAgent(step, snap)) return skipStep(services, row, snap, step, { reason: 'no_agent' });
   const sr = openStepRun(services, row, step);
   const chat = step.loop === 'input' ? chatState(sr) : null;
   if (chat && chat.turns > 0 && chat.pendingInput === null) {
@@ -334,22 +338,24 @@ export function createRunner(deps: RunnerDeps): Runner {
       onError(e);
     }
   };
+  const launch = (id: string, work: (a: Active) => Promise<void>) => {
+    if (active.has(id)) return;
+    const a: Active = { ac: new AbortController(), why: null, pause: null, guards: null };
+    active.set(id, a);
+    const p = work(a)
+      .catch((err: unknown) => crash(id, a, err))
+      .finally(() => {
+        clearTimeout(a.deadline);
+        if (a.deadline) closeCancelled(id, false);
+        a.guards?.close();
+        active.delete(id);
+        inflight.delete(p);
+      });
+    inflight.add(p);
+  };
   return {
-    start(id) {
-      if (active.has(id)) return;
-      const a: Active = { ac: new AbortController(), why: null, pause: null, guards: null };
-      active.set(id, a);
-      const p = runSession(deps, id, a)
-        .catch((err: unknown) => crash(id, a, err))
-        .finally(() => {
-          clearTimeout(a.deadline);
-          if (a.deadline) closeCancelled(id, false);
-          a.guards?.close();
-          active.delete(id);
-          inflight.delete(p);
-        });
-      inflight.add(p);
-    },
+    start: (id) => launch(id, (a) => runSession(deps, id, a)),
+    finish: (id) => launch(id, (a) => finishCutShort(deps, id, () => a.why !== null)),
     pause(id, reason) {
       const a = active.get(id);
       if (!a) return false;

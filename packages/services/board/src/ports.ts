@@ -1,12 +1,16 @@
 // Cổng mà `engine-host` nối vào service-board.
-import type { ApiInput, ApiOutput, BoardSettings, ExpectedWorkflow, PrContinues, ReworkPr, StationKeyOutcome } from '@aidev/contracts';
+import type { ApiInput, ApiOutput, BoardSettings, Card, ExpectedWorkflow, PrContinues, ReworkPr, StationKeyOutcome } from '@aidev/contracts';
 import type { KernelRouter } from '@aidev/kernel';
+import type { StationLessons } from '@aidev/service-station-link';
+import type { NoteSender, SendableNotes, SprintNotePorts } from '@aidev/service-board-notes';
 
 /** `version: null` = không đọc được workflow, luôn kèm `blocked`. */
 export interface WorkflowVersion {
   version: ExpectedWorkflow | null;
   blocked: ApiOutput<'board.acceptPreview'>['items'][number]['blocked'];
-  /** Mọi vai trò workflow dùng đều có agent chạy được: đã cài, đã đăng nhập. */
+  /** Tham số session của thẻ sẽ nhận (R7: thẻ cỡ M bật `approvePlan` nếu workflow khai tham số đó). Lúc tạo session dùng đúng bộ này. */
+  params: NonNullable<NewSession['params']>;
+  /** Với `params` ở trên, mọi vai trò có thể phải chạy đều có agent chạy được: đã cài, đã đăng nhập. */
   agentReady: boolean;
 }
 
@@ -15,8 +19,6 @@ export type NewSession = ApiInput<'session.create'>;
 export interface SessionPort {
   /** Trần token của một session trong cài đặt app (F12 R9). */
   tokenCap(): number;
-  /** Workflow có tham số `approvePlan` kiểu đúng/sai (R7). Không đọc được workflow → ném lỗi. */
-  hasPlanApproval(projectId: string, workflowId: string, forkFrom: string | null): Promise<boolean>;
   /** Trả mã session; lỗi giữ nguyên mã của `session.create`. `forkFrom`: tách ra từ commit cuối của session đó (F10 R8); `continues`: tách từ
    * commit cuối của PR và đẩy tiếp vào đó (F10 R8b). */
   create(input: NewSession, forkFrom: string | null, continues: PrContinues | null): Promise<string>;
@@ -41,12 +43,14 @@ export interface BoardDeps {
   settings: { get(): BoardSettings; write(patch: Partial<BoardSettings>): void; onEdited(listener: () => void): void };
   /** Khoá máy do main cất (R31). `check` thử cất mà không đổi khoá; `save` báo xong thì khoá mới dùng được; `clear` ngừng dùng ngay. */
   key: { current(): string | null; check(): Promise<StationKeyOutcome>; save(key: string): Promise<StationKeyOutcome>; clear(): Promise<StationKeyOutcome> };
-  /** Bản workflow mà `session.create` (có `forkFrom`: `session.fork`) sẽ chạy lúc này, và vì sao chưa chạy được. Không ném lỗi.
+  /** Bản workflow mà `session.create` (có `forkFrom`: `session.fork`) sẽ chạy lúc này cho thẻ cỡ `size`, và vì sao chưa chạy được. Không ném lỗi.
    * `fork_lost`: không tách được từ `forkFrom` nữa, chỉ còn cách làm lại từ branch base (R23b). */
-  workflow(projectId: string, workflowId: string, forkFrom: string | null): Promise<WorkflowVersion | 'fork_lost'>;
+  workflow(projectId: string, workflowId: string, forkFrom: string | null, size: Card['size']): Promise<WorkflowVersion | 'fork_lost'>;
   sessions: SessionPort;
   /** Vắng: máy không đọc được PR nào, lần sửa luôn mở PR mới. */
   pr?: ReworkPort | undefined;
+  /** Ghi nhớ trên máy (R50); `enabled`: project còn bật ghi nhớ tạm; `attach` nhận phần gửi để màn Memory dùng; `onOnline`: vừa hỏi được trạm. Vắng = không gửi ghi nhớ nào. */
+  notes?: { store: SendableNotes; enabled(projectId: string): Promise<boolean>; attach(station: NoteSender & { lessons: StationLessons }): void; onOnline?: (() => void) | undefined } & Pick<SprintNotePorts, 'content' | 'lesson'> | undefined;
   /** Lỗi không của lệnh nào đang chờ trả lời. */
   onError?: ((err: unknown) => void) | undefined;
   projects: {

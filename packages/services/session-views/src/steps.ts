@@ -2,7 +2,7 @@
 // Chỉ đọc: snapshot (qua `readSnapshot` của API công khai lõi, INV-04), step run mới nhất của mỗi bước, `loop_counters`,
 // bản ghi `decisions` của bước `decide` (giá trị lưu, không tính lại, AC-03-09). Mỗi truy vấn ≤ số bước (INV-11).
 import {
-  DecisionLabelSchema, NOTES_OFF_REASONS, SESSION_STEPS_MAX,
+  DecisionLabelSchema, isAgentStep, NOTES_OFF_REASONS, SESSION_STEPS_MAX,
   type ApiOutput, type Db, type StepRunState, type StepView, type WorkflowStep,
 } from '@aidev/contracts';
 import { judgeNote, readSnapshot, requireSessionRow, type KernelRouter, type KernelServices } from '@aidev/kernel';
@@ -12,12 +12,13 @@ interface RunRow {
   stepId: string;
   attempt: number;
   state: StepRunState;
+  reason: string | null;
   startedAt: number | null;
   endedAt: number | null;
 }
 
 // Step run mới nhất của mỗi bước: id tăng theo thời gian tạo (cùng cách `flow.ts` đọc gốc template `steps.*`).
-const LATEST_SQL = `SELECT id, step_id AS stepId, attempt, state, started_at AS startedAt, ended_at AS endedAt FROM step_runs
+const LATEST_SQL = `SELECT id, step_id AS stepId, attempt, state, reason, started_at AS startedAt, ended_at AS endedAt FROM step_runs
   WHERE id IN (SELECT MAX(id) FROM step_runs WHERE session_id = ? GROUP BY step_id)`;
 const COUNTERS_SQL = 'SELECT from_step_id AS f, to_step_id AS t, count FROM loop_counters WHERE session_id = ?';
 const DECISION_SQL = 'SELECT label, probability FROM decisions WHERE step_run_id = ? ORDER BY id DESC LIMIT 1';
@@ -64,6 +65,9 @@ function notesOf(db: Db, sessionId: string): Map<string, NonNullable<StepView['n
   return out;
 }
 
+/** Session đã xong mà bước phụ bị ngắt, hoặc chưa tới lượt: app đóng sau khi mọi bước chính đã xong (02 §3.7). Bước của session đã xong luôn có step run, trừ trường hợp này. */
+const isCutShort = (state: string, run: RunRow | undefined): boolean => state === 'succeeded' && (run === undefined || run.reason === 'interrupted');
+
 function viewOf(db: Db, step: WorkflowStep, run: RunRow | undefined, loop: Loop | undefined, notes: StepView['notes']): StepView {
   const ended = run?.startedAt != null && run.endedAt != null;
   return {
@@ -78,6 +82,7 @@ function viewOf(db: Db, step: WorkflowStep, run: RunRow | undefined, loop: Loop 
     loop: loop ?? null,
     decision: step.uses === 'decide' && run ? decisionOf(db, run.id) : null,
     ...(notes ? { notes } : {}),
+    ...(run?.reason === 'no_agent' && isAgentStep(step) ? { noAgent: step.with.role } : {}),
     ...(run ? judgeNote(db, step, run.id) : {}),
   };
 }
@@ -90,7 +95,12 @@ export function sessionSteps(services: KernelServices, sessionId: string): ApiOu
   const runs = new Map(db.prepare(LATEST_SQL).all<RunRow>(sessionId).map((r) => [r.stepId, r]));
   const loops = loopsOf(steps, db.prepare(COUNTERS_SQL).all<{ f: string; t: string; count: number }>(sessionId));
   const notes = notesOf(db, sessionId);
-  return { items: steps.map((s) => viewOf(db, s, runs.get(s.id), loops.get(s.id), notes.get(runs.get(s.id)?.id ?? ''))) };
+  return {
+    items: steps.map((s) => {
+      const run = runs.get(s.id);
+      return { ...viewOf(db, s, run, loops.get(s.id), notes.get(run?.id ?? '')), ...(s.on_fail === 'ignore' && isCutShort(row.state, run) ? { cutShort: true as const } : {}) };
+    }),
+  };
 }
 
 /** Đăng ký query `session.steps` (F03 R2): chỉ cần DB. */

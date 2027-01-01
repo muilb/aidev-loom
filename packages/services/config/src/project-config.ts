@@ -8,10 +8,12 @@ import {
   type PrConfig, ROLES_YAML_MAX, RolesYamlSchema, checkSchemaVersion, resolvePrHost, rolesFromYaml,
 } from '@aidev/contracts';
 import { type ConfigDoc, type ConfigGitPort, configRef, GUARDS_YAML } from '@aidev/service-config-trust';
+import { readPolicy } from './checks-policy.ts';
 import { type TeamConfigProblem, type TeamProjectRef, readTeamConstraints, readTeamDoc } from './team.ts';
 
 export const ROLES_YAML = CONFIG_FILES.roles;
 const MAX_ERRORS = 100;
+const MAX_PROBLEMS = 50;
 const MAX_FILES = 100;
 
 type Side = TeamConfigProblem['source'];
@@ -189,8 +191,9 @@ export async function projectConfig(deps: ProjectConfigDeps, projectId: string):
     readProjectGuards(deps.git, p),
     deps.git.readDoc(p.path, configRef(p), ROLES_YAML),
     configFiles(deps.git, p),
+    readPolicy(deps.git, p),
   ]);
-  const [team, guards, rolesDoc, files] = await (deps.git.refView?.(read) ?? read());
+  const [team, guards, rolesDoc, files, policy] = await (deps.git.refView?.(read) ?? read());
   const roleIssues = new ConfigIssues();
   const roles = parseRoles(rolesDoc, roleIssues);
   return {
@@ -199,5 +202,8 @@ export async function projectConfig(deps: ProjectConfigDeps, projectId: string):
     guards: { items: guards.items, errors: guards.issues.errors.slice(0, MAX_ERRORS) },
     roles: { items: roles.items, errors: roleIssues.errors.slice(0, MAX_ERRORS) },
     ...files,
+    policy: policy.policy,
+    // Hai file luôn ít lỗi đứng trước, để trần không cắt mất.
+    problems: [...team.problems, ...policy.problems, ...guards.issues.problems].slice(0, MAX_PROBLEMS),
   };
 }

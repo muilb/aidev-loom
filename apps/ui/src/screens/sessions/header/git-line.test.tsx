@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Dòng git của header (T-03-14, T-03-29): F03 R1c, F10 §5, AC-03-14 (UI). Engine giả; bridge `window.aidev.shell` giả.
 import { PR_FALLBACK_REASONS, type DomainEventView, type PrContentView, type SessionDetail } from '@aidev/contracts';
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createFakeEngine } from '../../../dev/fake-engine.ts';
@@ -79,6 +79,21 @@ describe('Dòng git (F03 R1c, T-03-14)', () => {
     // Cửa sổ app không tự đi tới URL: click bị chặn mặc định (`fireEvent` trả `false`), chỉ bridge mở.
     expect(fireEvent.click(link)).toBe(false);
     await waitFor(() => expect(opened).toEqual([PR]));
+  });
+
+  it('AC-03-14 (UI): chưa chép xong thì chưa báo "Đã chép"; bấm một lần chỉ chép một lần', async () => {
+    setup({});
+    await gitLine();
+    const user = userEvent.setup();
+    let done = () => {};
+    const write = vi.spyOn(navigator.clipboard, 'writeText').mockImplementation(() => new Promise<void>((ok) => (done = ok)));
+    const status = within(screen.getByRole('banner')).getByRole('status');
+    await user.click(screen.getByRole('button', { name: `Chép branch ${BRANCH}` }));
+    await act(() => new Promise((ok) => setTimeout(ok, 50)));
+    expect(status.textContent).toBe('');
+    await act(async () => done());
+    expect(status.textContent).toBe('Đã chép tên branch.');
+    expect(write.mock.calls).toEqual([[BRANCH]]);
   });
 
   it('AC-03-14 (UI): session queued vì hết slot → chip ◌ queued kèm "Chờ slot (2/2 đang chạy)", dòng git vẫn có', async () => {

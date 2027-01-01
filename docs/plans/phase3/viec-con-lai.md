@@ -2,7 +2,7 @@
 
 Rà ngày 2027-01-01, theo `int/p3-board` sau #1255. Nguồn là bảng việc của từng phần (`docs/v2/features/*/tasks.md`); việc nào xong thì sửa bảng đó trước, rồi bỏ dòng ở đây.
 
-**Đang làm, có PR mở:** T-15-37 (#1266), T-17-100 (#1269), T-15-40 (#1272). Vừa vào `int`: T-15-38 (#1263), T-15-42 (#1273), T-02-18 (#1268), T-15-35 (#1260), T-15-36 (#1262, #1270, #1271), T-17-99 (#1261), phần engine của T-02-17 (#1265), T-15-32 (#1257), T-15-33 (#1259), T-03-41 (#1241, #1256), T-03-43 (#1253), T-10-52 (#1248), T-15-31 (#1251), T-15-34 (#1258), đặc tả T-02-17 (#1252).
+**Đang làm, có PR mở:** T-15-39 (#1278), T-15-37 (#1266, #1305), T-17-100 (#1269), T-15-40 (#1272), T-17-101 (#1276), T-17-103 (#1280), T-15-43 (#1286), T-15-44 (#1287), T-17-102. Vừa vào `int`: T-15-38 (#1263), T-15-42 (#1273), T-02-18 (#1268), T-15-35 (#1260), T-15-36 (#1262, #1270, #1271), T-17-99 (#1261), phần engine của T-02-17 (#1265), T-15-32 (#1257), T-15-33 (#1259), T-03-41 (#1241, #1256), T-03-43 (#1253), T-10-52 (#1248), T-15-31 (#1251), T-15-34 (#1258), đặc tả T-02-17 (#1252).
 
 **Owner đã chốt ngày 2027-01-01:**
 
@@ -31,26 +31,38 @@ Mỗi task một PR. T-15-31 (#1251) và T-15-34 (#1258) đã vào `int`. Thứ 
 
 | Đợt | Task | Một việc | Cần trước | Máy |
 |---|---|---|---|---|
-| 4 | T-15-37 | Xem trước và tạo PR bài học | T-15-35, T-15-36 | Cloud 1 |
-| 4 | T-17-100 | App gửi ghi nhớ lên trạm | T-15-36, T-17-99 | Cloud 2 |
-| 5 | T-15-39 | Tab "Ghi nhớ tạm" ở màn Memory | T-15-37, T-15-38 | Cloud 3 |
-| 5 | T-17-101 | "Ghi nhớ (n)" trong sprint | T-15-38, T-17-100 | Cloud 3 |
-| 6 | T-15-40 | "Nhờ AI gom nhóm" và ba gợi ý của Jev | T-15-39 | Cloud 2 |
 | 6 | T-15-41 | Bật sẵn bước ghi nhớ trong workflow của app, E2E | T-15-39 | Cloud 1 |
-| 6 | T-17-102 | Đóng sprint ba phần, E2E hai app một trạm | T-15-37, T-17-101 | Cloud 3 |
 
 **Gói `station-board` sắp đầy:** sau T-17-99 còn khoảng 14 dòng là tới trần 1 200. Việc nào của trạm sau đó phải tách gói trước. Gói `kernel` cũng gần đầy: 7 390 trên 8 000 dòng sau T-15-36.
+
+### 1c. Gợi ý phạm vi trên thẻ duyệt
+
+| Việc | Người dùng được gì | Mức | Độ lớn |
+|---|---|---|---|
+| T-14-19 (#1289, đang review): Jev tắt thì không đọc diff | Thẻ duyệt hiện sớm hơn, tới 5 giây trên máy chậm | 2 | nhỏ |
+| T-08-38: bớt lệnh git của một lần đọc diff; Jev hết lượt hay chưa có khoá thì không đọc. Đang làm, gộp sau đợt năm | Máy chậm ít mất gợi ý phạm vi hơn | 2 | nhỏ |
 
 ## 2. Chờ Owner quyết
 
 | Việc | Câu cần hỏi | Mức | Độ lớn |
 |---|---|---|---|
-| Hai điểm hỏi Jev về memory ngoài phần ghi nhớ: `memory.relevant`, `memory.still_valid`, và ngân sách riêng của nhóm này (AC-14-17, AC-14-19, AC-15-13) | Chưa có dòng việc và chưa có test. T-15-40 chỉ làm ba gợi ý ở màn chọn bài học. Làm nốt ở Phase 3, hay dời? | 2 | vừa |
+| Hai điểm hỏi Jev về memory ngoài phần ghi nhớ: `memory.relevant`, `memory.still_valid`, và ngân sách riêng của nhóm này (AC-14-17, AC-14-19, AC-15-13) | Chưa có dòng việc và chưa có test. Ba gợi ý ở màn chọn bài học (`memory.worth_keeping`, `memory.same`, `memory.conflicts`; AC-14-18, AC-15-14, AC-15-36) cũng chưa nối, chờ đo ngưỡng. Làm nốt ở Phase 3, hay dời? | 2 | vừa |
 | T-06-51: mỗi bước dùng `agent` của chính nó | Có cho hai bước cùng vai trò dùng hai agent khác nhau không? Phải sửa 02 §3.8 và §7.2 | 2 | lớn |
+| T-09-20: thẻ duyệt nói khi không kịp đọc diff | Jev bật mà máy chậm thì mất gợi ý phạm vi, chỉ log có ghi. Có thêm một dòng trên thẻ không? | 2 | nhỏ |
 | T-08-15: trần số dòng đổi với file nhị phân | Ảnh từ khoảng 500 KB có thể vượt trần và cần người duyệt. Giữ như đã chọn, hay cho file nhị phân một trần riêng? | 2 | nhỏ |
 | T-16-57: rút gọn bản build của app và trạm (#921) | PR giữ nháp tới hết sprint. Gộp được chưa? | 2 | nhỏ |
+| Nhãn nhiều thứ tiếng cho tham số và tiêu đề trong file workflow yml (chưa có mã việc) | Nhãn "Ghi nhớ tạm sau khi xong" của `implement` chỉ có tiếng Việt, app tiếng Nhật cũng hiện như vậy. Chờ xếp | 2 | vừa |
+| **T-06-70** (đang làm, Cloud 1): thiếu agent cho vai trò của một bước không bắt buộc (bước đang tắt, hoặc bước khai `on_fail: ignore` như bước ghi nhớ) thì vẫn tạo được session và bỏ qua bước đó | Hôm nay thiếu agent cho một vai trò bất kỳ là không tạo được session. Làm trước T-15-41, và trước khi đưa `int` vào `main` | 2 | vừa |
 | T-10-51: chỉ mục tìm phiên của một PR | Không cần hỏi lúc này. Chỉ làm lại khi có máy thấy chậm, hoặc gộp kèm một migration khác | 2 | xong ở nhánh |
+| Dọn branch **trên máy** | App chỉ dọn branch trên remote (F10 R9); branch trên máy của session và của PR bài học nằm lại mãi. Có làm phần dọn trên máy, chung một luật cho mọi loại branch không? Chưa có mã việc | 2 | vừa |
 | #1050: thêm `gh-login.json` vào danh sách file ở 01 §5.1 | Đồng ý thêm một dòng vào tài liệu đã duyệt không? | 1 | nhỏ |
+
+**Dung lượng gói giao diện** (đo 2027-01-01 ở `p3/ghep/ghi-nho-5` cộng T-16-75): **2 596 025 B** trên trần 2 621 440 B, còn 25 415 B. Chưa tính T-17-102.
+
+- Không thư viện nào vào gói hai lần, không file nào nằm ở hai gói. Phần lớn nhất là chữ: tiếng Nhật 229 KB, tiếng Việt 174 KB.
+- Làm gọn chữ lúc đóng gói thì bớt được 135 tới 228 KB. Duet chọn **chưa làm**, vì người dùng không được gì: lúc mở app vẫn phải dựng lại chữ, mà chữ trong bản đóng gói thì khó tìm hơn.
+- Bỏ câu lỗi tiếng Anh có sẵn của `zod` bớt 3 KB. **Không làm**: câu lỗi đó có thể hiện ở màn soạn workflow.
+- Khi gần chạm trần, Duet hỏi Owner chọn một: đếm riêng phần chữ dịch, hay nâng trần.
 
 ## 3. Chờ máy thật hoặc tài khoản thật
 
@@ -59,7 +71,7 @@ Code đã xong, còn phần chạy thử. Các bài thử có dùng AI sẽ tố
 | Việc | Cần gì | Ghi vào đâu |
 |---|---|---|
 | T-10-42: thử `gh` thật, vòng sửa theo góp ý trên PR | Một repo thử trên GitHub | [thu-tay-gop-y-pr.md](thu-tay-gop-y-pr.md) |
-| T-10-66: review, đăng nhận xét, đọc lại rồi giao sửa | Một repo thử trên GitHub, tài khoản Claude, và lời Owner cho đăng lên PR thật | phần bắt đầu từ PR: [thu-tay-bat-dau-tu-pr.md](thu-tay-bat-dau-tu-pr.md); phần đăng chưa có bài thử |
+| T-10-66: review, đăng nhận xét, đọc lại rồi giao sửa | Một repo thử trên GitHub, tài khoản Claude, và lời Owner cho đăng lên PR thật | phần bắt đầu từ PR: [thu-tay-bat-dau-tu-pr.md](thu-tay-bat-dau-tu-pr.md); phần đăng: [thu-tay-dang-nhan-xet-pr.md](thu-tay-dang-nhan-xet-pr.md) |
 | T-07-22: Claude sửa, Codex review trên Windows | Tài khoản Claude và Codex | thư mục này |
 | T-02-19: đo lại ngưỡng gợi ý workflow với danh sách workflow của app, sau T-02-17 | Khoá Jev, 64 câu mẫu trở lên | ADR-010 |
 | T-05-58: soạn workflow từ quy trình và kit thật | Tài khoản Claude, một kit thật | thư mục này |

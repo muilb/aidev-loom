@@ -110,7 +110,7 @@ describe('tiến độ trên thẻ', () => {
 
   it('AC-17-05: sửa yêu cầu sau khi nhận → "Cần nhận lại", không có nút Bắt đầu', async () => {
     const { user, fake, sent } = await openBoard();
-    await user.click(screen.getByRole('button', { name: /^Nhận các việc/ }));
+    await user.click(screen.getByRole('button', { name: /^Nhận việc của tôi/ }));
     await user.click(await screen.findByRole('button', { name: 'Nhận 1 việc' }));
     await user.click(await screen.findByRole('button', { name: 'Lọc theo ngày' }));
     expect(await screen.findByRole('button', { name: 'Bắt đầu' })).toBeTruthy();

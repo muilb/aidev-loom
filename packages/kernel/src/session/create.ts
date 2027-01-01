@@ -101,7 +101,7 @@ async function prepareSession(rt: KernelRuntime, input: CreateInput, fork: Sessi
   const calls = rt.settings.decisionCalls?.() ?? DEFAULT_DECISION_BUDGET.calls;
   const decisions = { calls, memoryCalls: Math.min(DEFAULT_DECISION_BUDGET.memoryCalls, calls) };
   const budget: Budget = { ...sessionBudget(workflow, input.budget, budgetSettings(rt.settings)), decisions };
-  const agents = await resolveAgents(rt, workflow, { projectId, ...at, fromPr: input.fromPr !== undefined });
+  const agents = await resolveAgents(rt, workflow, { projectId, ...at, fromPr: input.fromPr !== undefined, params: checked.value.params });
 
   const built = await buildSnapshot({
     // Snapshot đọc prompt, ràng buộc, policy ở đúng commit mà cổng đã kiểm (02 §3.9).

@@ -168,7 +168,7 @@ export function ProjectDetail({ project: listed, tab, pickFolder, onTabChange, o
               ) : id === 'memory' ? (
                 <MemoryTab key={project.id} project={project} />
               ) : (
-                <AgentTab key={project.id} project={project} />
+                <AgentTab key={project.id} project={project} onTabChange={onTabChange} />
               )}
             </RenderGuard>
           </Tabs.Content>

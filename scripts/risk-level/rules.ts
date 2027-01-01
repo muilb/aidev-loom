@@ -1,5 +1,6 @@
 // Quy tắc mức rủi ro của PR — 03 §11.2. Tính TỪ DIFF (đường dẫn + chỉ số), không từ mô tả PR.
 // File này là mức 2 (sửa nó = sửa quy tắc uỷ quyền, 03 §11.3).
+import { taskIdFromTitle } from '../lib/task-id.ts';
 
 export type Level = 0 | 1 | 2;
 
@@ -115,7 +116,7 @@ export function escalations(input: RiskInput): Reason[] {
   }
   if (input.coverageDropped) out.push({ level: 2, rule: 'coverage kernel giảm' });
   if (input.majorFinding) out.push({ level: 2, rule: 'Approver/reviewer báo finding mức major' });
-  if (input.title !== undefined && !/\bT-\d{2}-\d{2}\b/.test(input.title) && !plansOnlyOffMain(input)) {
+  if (input.title !== undefined && taskIdFromTitle(input.title) === undefined && !plansOnlyOffMain(input)) {
     out.push({ level: 2, rule: 'PR không gắn được với task T-xx-yy' });
   }
   return out;

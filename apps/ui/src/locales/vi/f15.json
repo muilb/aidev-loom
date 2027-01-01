@@ -80,6 +80,46 @@
     }
   },
   "notes": {
+    "ai": {
+      "ask": "Nhờ AI gom nhóm",
+      "send": "Gửi loại, tiêu đề và ba ô chữ của {{count}} ghi nhớ cho {{provider}} / {{model}} để tìm ghi nhớ trùng nhau. Khoá và mật khẩu nhận ra được sẽ được che. Tốn token.",
+      "noAgent": "Chưa có AI nào dùng được để gom nhóm. Xem ở Settings › Agent.",
+      "agentError": "Chưa biết sẽ gửi cho AI nào ({{code}}).",
+      "running": "AI đang gom nhóm… Sang màn khác thì vẫn chạy tiếp.",
+      "stop": "Dừng",
+      "stopped": "Đã dừng. Không ghi nhớ nào thay đổi.",
+      "none": "AI không thấy ghi nhớ nào trùng nhau.",
+      "show": "Xem gợi ý",
+      "found": "Có {{count}} gợi ý.",
+      "title": "Gợi ý gom nhóm",
+      "from": "Ghi nhớ gốc",
+      "to": "Chữ gộp đề nghị",
+      "accept": "Nhận",
+      "acceptHint": "Nhận thì chữ này thay chữ của \"{{title}}\", các ghi nhớ còn lại gộp vào đó. Tách ra thì chữ cũ trở lại.",
+      "lostTab": "Bấm Thôi chọn, Tạo PR sau, đổi project hoặc đóng app thì không lấy lại chữ cũ được nữa.",
+      "lostSprint": "Bấm Quay lại bảng, chốt bài học, đóng sprint hoặc đóng app thì không lấy lại chữ cũ được nữa.",
+      "acceptFailed": "Chưa làm được ({{code}}). Thử lại.",
+      "accepted": "Đã nhận",
+      "skip": "Bỏ qua",
+      "kept": "Đã tách ra. Ghi nhớ còn lại vẫn giữ phần chữ bạn đã sửa sau khi gom.",
+      "under": "Ghi nhớ này đã nhận thêm chữ từ một gợi ý sau. Hãy tách gợi ý đó ra trước.",
+      "gone": "Đã bỏ {{count}} gợi ý vì ghi nhớ trong đó vừa đổi.",
+      "error": {
+        "busy": "Project này đang có một lượt gom nhóm khác. Đợi xong rồi bấm lại.",
+        "noAgent": "Không còn AI nào dùng được. Chưa gửi gì.",
+        "agentChanged": "AI sẽ dùng vừa đổi nên chưa gửi gì. Xem lại tên AI rồi bấm lại.",
+        "closing": "App đang đóng nên đã dừng gom nhóm.",
+        "notes": "Có ghi nhớ vừa được chọn hoặc bỏ ở nơi khác. Bấm lại để gửi danh sách mới.",
+        "auth": "AI chưa đăng nhập. Xem ở Settings › Agent.",
+        "quota": "Tài khoản AI đã hết hạn mức.",
+        "rateLimited": "AI đang giới hạn tốc độ. Thử lại sau ít phút.",
+        "model": "Không dùng được model này. Chọn model khác ở Settings › Agent.",
+        "timeout": "AI trả lời quá lâu nên đã dừng.",
+        "badAnswer": "AI trả lời sai khuôn nên app đã bỏ. Bấm lại để thử.",
+        "other": "Không gom nhóm được ({{code}}). Bấm lại để thử."
+      }
+    },
+    "add": "Thêm ghi nhớ",
     "group": {
       "success": "Thành công ({{count}})",
       "failure": "Thất bại ({{count}})"
@@ -167,9 +207,15 @@
       "updateHint": "Nội dung cũ của mục đó sẽ được thay toàn bộ bằng bài học này.",
       "deprecateHint": "Chỉ đánh dấu bỏ mục đó. Bài học này không được ghi vào kho."
     },
+    "paths": {
+      "hint": "Không bắt buộc. Mỗi dòng một file, thư mục hay mẫu trong repo, ví dụ src/auth/**.",
+      "over": "Tối đa {{max}} đường dẫn, mỗi đường dẫn {{chars}} ký tự.",
+      "bad": "Có đường dẫn không dùng được. Chỉ nhận đường dẫn trong repo, không có .. và không nằm trong .aidev/."
+    },
     "source": {
       "label": "Nguồn",
-      "hint": "Ghi nhớ này chưa có nguồn. Thêm link PR hoặc đường dẫn trong repo. App chỉ lưu chữ, không mở link.",
+      "hint": "Bài học cần có nguồn: link PR hoặc đường dẫn trong repo. App chỉ lưu chữ, không mở link.",
+      "addHint": "Không cần nếu \"Áp dụng cho\" đã có một file hoặc thư mục trong repo. Không có cả hai thì chưa tạo được PR bài học. Nhận link PR hoặc đường dẫn trong repo. App chỉ lưu chữ, không mở link.",
       "example": "https://…/pull/812 hoặc docs/auth.md",
       "bad": "Cần link PR bắt đầu bằng https, hoặc đường dẫn trong repo."
     },
@@ -180,7 +226,9 @@
     "inPr": "{{count}} file sẽ vào PR",
     "waiting": "{{count}} ghi nhớ chưa vào được",
     "stays": "Ghi nhớ chưa vào PR vẫn còn trong danh sách sau khi tạo PR.",
+    "unsigned": "Commit bài học không ký và không chạy hook của repo. Repo bắt buộc chữ ký thì phải ký lại mới gộp được.",
     "problem": {
+      "on_station": "Đã lên trạm nên chọn ở Bảng việc: lúc đóng sprint, hoặc ở màn Ghi nhớ của sprint đã đóng",
       "missing_what": "Thiếu: Chuyện gì",
       "missing_why": "Thiếu: Vì sao",
       "missing_next": "Thiếu: Lần sau làm gì",
@@ -202,7 +250,8 @@
       "provider_auth": "agent chưa đăng nhập",
       "no_changes": "agent không sửa file nào",
       "dirty_tree": "còn thay đổi chưa commit",
-      "unchecked_commit": "có commit chưa qua kiểm tra"
+      "unchecked_commit": "có commit chưa qua kiểm tra",
+      "no_agent": "chưa có agent cho vai trò của bước"
     },
     "cut": {
       "badge": "bỏ bớt phần cũ",
@@ -210,6 +259,72 @@
       "paths": "{{count}} đường dẫn",
       "sources": "{{count}} nguồn",
       "line": "Mục cũ đã đầy, phần sau đây của mục cũ sẽ bị bỏ: {{items}}."
+    },
+    "tab": {
+      "label": "Phần của màn Memory",
+      "entries": "Mục trong kho",
+      "notes": "Ghi nhớ tạm"
+    },
+    "show": {
+      "open": "Chưa chọn",
+      "chosen": "Đã thành bài học",
+      "dropped": "Đã bỏ"
+    },
+    "nothing": {
+      "open": "Chưa có ghi nhớ tạm nào. Agent ghi lại sau mỗi session khi workflow có bước ghi nhớ.",
+      "chosen": "Chưa có ghi nhớ nào thành bài học.",
+      "dropped": "Không có ghi nhớ nào đã bỏ."
+    },
+    "pick": "Chọn một ghi nhớ để xem.",
+    "loadFailed": "Không đọc được ghi nhớ ({{code}}).",
+    "actionFailed": "Chưa làm được ({{code}}).",
+    "drop": "Bỏ",
+    "restore": "Lấy lại",
+    "dropHint": "Ghi nhớ đã bỏ được giữ {{days}} ngày, sau đó xoá hẳn.",
+    "openSession": "Mở session",
+    "start": "Chọn bài học",
+    "stop": "Thôi chọn",
+    "sum": "Đã chọn {{count}} · {{left}} ghi nhớ còn lại vẫn ở đây",
+    "preview": "Xem trước",
+    "previewTitle": "Xem trước bài học",
+    "back": "Quay lại",
+    "make": {
+      "building": "Đang dựng bản xem trước…",
+      "nothing": "Không còn bài học nào để đưa vào PR.",
+      "unsaved": "Còn chữ chưa lưu ở {{count}} ghi nhớ. Bản xem trước dùng chữ đã lưu.",
+      "previewFailed": "Chưa dựng được bản xem trước ({{code}}).",
+      "later": "Tạo PR sau",
+      "create": "Tạo PR",
+      "creating": "Đang tạo PR…",
+      "failed": "Chưa tạo được PR ({{code}}).",
+      "changed": "Ghi nhớ hoặc kho memory đã đổi từ lúc xem trước. App đã dựng lại, hãy đọc lại rồi tạo PR.",
+      "noteChanged": "Có ghi nhớ vừa đổi. Quay lại để đọc lại trước khi tạo PR.",
+      "kept": "Đã giữ phần sửa của các bài học. Lần sau chọn lại thì thấy đúng như vậy.",
+      "result": "Kết quả tạo PR",
+      "made": "Đã tạo PR bài học:",
+      "onBranch": "Bài học đã có trong một commit ở branch {{branch}}, chưa có PR. Repo không có remote, hoặc app không biết trang tạo PR của host này.",
+      "pushed": "Đã đẩy branch {{branch}} nhưng chưa có PR. Mở trang này để tạo:",
+      "unpushed": "Chưa đẩy được branch {{branch}}. Commit vẫn còn trên máy này, bấm \"Tạo PR lại\" để làm tiếp.",
+      "again": "Tạo PR lại",
+      "done": "Xong"
+    },
+    "station": {
+      "sent": "Đã lên trạm, cả nhóm xem được.",
+      "send": "Đưa lên trạm",
+      "noOpenSprint": "Trạm chưa có sprint nào đang mở để nhận ghi nhớ này.",
+      "notOpen": "Ghi nhớ này vừa thành bài học hoặc vừa bị bỏ, nên không đưa lên trạm nữa.",
+      "why": {
+        "queued": "Đang chờ gửi lên trạm.",
+        "stationOld": "Trạm cần cập nhật mới nhận được ghi nhớ. Cập nhật xong thì app tự gửi.",
+        "full": "Sprint hoặc thẻ này đã đủ số ghi nhớ trên trạm.",
+        "closed": "Sprint đã đóng quá lâu nên trạm không nhận thêm. Ghi nhớ vẫn ở máy này.",
+        "refused": "Trạm không nhận ghi nhớ này.",
+        "written": "Chữ do người viết hoặc sửa thì app không tự gửi.",
+        "noSprint": "Session không làm thẻ nào trong sprint nên app không tự gửi.",
+        "off": "Project đã tắt ghi nhớ tạm nên app không tự gửi.",
+        "read": "Agent đã đọc thêm nội dung khác ngoài thẻ (repo, memory, góp ý, file đính kèm…) nên app không tự gửi. Đọc lại trước khi đưa lên.",
+        "unknown": "App không rõ agent đã đọc những gì nên không tự gửi. Đọc lại trước khi đưa lên."
+      }
     }
   }
 }

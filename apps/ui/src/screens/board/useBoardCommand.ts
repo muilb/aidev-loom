@@ -1,6 +1,7 @@
 // Lệnh ghi của bảng (F17 §6; T-17-21, T-17-23): xong hay bị từ chối đều đọc lại bảng và thẻ, vì chúng có thể vừa đổi ở nơi khác (R28).
-import type { ApiInput, ApiOutput } from '@aidev/contracts';
+import type { ApiError, ApiInput, ApiOutput } from '@aidev/contracts';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import type { TFunction } from 'i18next';
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../engine/EngineProvider.tsx';
@@ -12,7 +13,13 @@ type CommandName =
   | 'board.card.start' | 'board.card.release' | 'board.card.setPrLink' | 'board.card.review' | 'board.card.comment' | 'board.card.accept'
   | 'board.pause' | 'board.resume' | 'board.stopAll';
 
-const KNOWN = ['card_changed', 'card_claimed', 'claim_expired', 'transition_not_allowed', 'station_offline', 'sprint_already_open', 'sprint_cards', 'not_implemented', 'fix_running', 'pr_unreadable'] as const;
+const KNOWN = ['card_changed', 'card_claimed', 'claim_expired', 'transition_not_allowed', 'station_offline', 'sprint_already_open', 'sprint_cards', 'not_implemented', 'fix_running', 'pr_unreadable', 'agent_unavailable'] as const;
+
+/** Câu cho lý do bị từ chối của một lệnh ghi. */
+export function refusedText(t: TFunction<'f17'>, { reason, code }: Pick<ApiError, 'reason' | 'code'>): string {
+  const known = KNOWN.find((r) => r === reason);
+  return known ? t(`refused.${known}`) : t('refused.other', { code: reason ?? code });
+}
 
 /** `projectId` vắng = lệnh cho cả máy, không riêng project nào. */
 export function useBoardCommand<K extends CommandName>(name: K, projectId: string | undefined, onDone?: (sent: ApiInput<K>, result: ApiOutput<K>) => void) {
@@ -36,7 +43,5 @@ export function useBoardCommand<K extends CommandName>(name: K, projectId: strin
     command.mutate(input);
   };
   const refused = command.isError ? toApiError(command.error) : null;
-  const known = KNOWN.find((r) => r === refused?.reason);
-  const error = known ? t(`refused.${known}`) : t('refused.other', { code: refused?.reason ?? refused?.code });
-  return { run, pending: command.isPending, error: refused ? error : undefined };
+  return { run, pending: command.isPending, error: refused ? refusedText(t, refused) : undefined };
 }

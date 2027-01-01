@@ -1,0 +1,53 @@
+/* Màn "Đóng sprint" (F17 R52): hàng nút ở dưới đứng yên, phần giữa cuộn riêng. */
+.bd-close-parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bd-close-parts [aria-current='step'] {
+  border-color: var(--accent);
+  font-weight: 600;
+}
+
+.bd-close-body {
+  flex: 1;
+  min-height: 0;
+  padding: 3px; /* chỗ cho viền khi ô nhận focus */
+  overflow: auto;
+}
+
+.bd-close-cards,
+.bd-close-next {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: 720px;
+}
+
+.bd-close-cards p {
+  margin: 0;
+}
+
+.bd-close-end {
+  justify-content: flex-end;
+}
+
+.bd-lesson-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* Cửa sổ hẹp vẫn giữ hàng nút trong tầm mắt; cửa sổ quá thấp thì cả màn cuộn. */
+.bd:has(> .bd-notes.bd-close) {
+  height: 100%;
+}
+
+.bd-close {
+  min-height: 420px;
+}

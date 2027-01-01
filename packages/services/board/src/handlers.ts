@@ -3,6 +3,7 @@ import type { ApiParsedInput, BoardStatus, DomainEventPayloads } from '@aidev/co
 import type { KernelRouter } from '@aidev/kernel';
 import { createClaims, createLinks, createOutbox, createTrack } from '@aidev/service-board-claims';
 import { createDraftSender } from '@aidev/service-board-drafts';
+import { registerSprintNotes } from '@aidev/service-board-notes';
 import { createPlanSender, createPlanStore, type PlanStore } from '@aidev/service-board-plan';
 import { createRunControl, createTaker, type RunControl, type Taker } from '@aidev/service-board-take';
 import { type Connection, createConnection } from '@aidev/service-station-link';
@@ -12,6 +13,7 @@ import { claimed, createEdits, createSend, linkedStation, type Send } from './ed
 import { createMembership } from './join.ts';
 import { createHeld } from './held.ts';
 import { createMirror } from './mirror.ts';
+import { createBoardNotes } from './notes.ts';
 import { dropRemovedProjects } from './removed.ts';
 import type { BoardDeps } from './ports.ts';
 import { createProjectLinks } from './projects.ts';
@@ -70,6 +72,13 @@ function registerPlanHandlers(router: KernelRouter, deps: BoardDeps, connection:
   return { ...plans, close: () => (sender.close(), drafts.close()) };
 }
 
+function registerViewHandlers(router: KernelRouter, view: ReturnType<typeof createBoardView>, accept: ReturnType<typeof createAccept>, changed: (projectId: string, cardId: null) => void): void {
+  router.handle('board.get', (input) => view.get(input));
+  router.handle('board.card', ({ projectId, cardId }) => view.card(projectId, cardId));
+  router.handle('board.acceptPreview', ({ projectId }) => accept.preview(projectId));
+  router.handle('board.card.accept', (input) => accept.accept(input).then((out) => (changed(input.projectId, null), out)));
+}
+
 /** `changed`: trạng thái tạm dừng vừa đổi. */
 function registerRunHandlers(router: KernelRouter, control: RunControl, taker: Taker, changed: () => void): void {
   router.handle('board.pause', () => (control.pause(), changed(), OK));
@@ -114,7 +123,7 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
   };
   const connection: Connection = createConnection({
     ...deps, now: () => services.now(), onChange: () => (publishStatus(), taker.kick()), onDrop: () => mirror.pause(),
-    onPolled: () => (mirror.resume(), outbox.wake(), void claims.recover()),
+    onPolled: () => (mirror.resume(), outbox.wake(), notes?.wake(), void claims.recover()),
     async onRevoked() {
       await membership.revoked();
       publishStatus();
@@ -134,7 +143,9 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
   const track = createTrack(services, links, outbox, publishChanged);
   const claims = createClaims(services, links, outbox, async (input, id) => claimed(await send('card.claim', input, id)), track.follow);
   const projects = createProjectLinks(services, deps, connection, send, { cache, plans });
-  const mirror = createMirror(cache, deps, connection, { now: () => services.now(), changed: (id, cardId) => (publishChanged(id, cardId), held.doubtful(id).forEach(track.recheck)) });
+  const notesChanged = (projectId: string): void => router.publish('board', [{ type: 'notes', projectId }]);
+  const mirror = createMirror(cache, deps, connection, { now: () => services.now(), notes: notesChanged, changed: (id, cardId) => (publishChanged(id, cardId), held.doubtful(id).forEach(track.recheck)) });
+  const notes = createBoardNotes(services, deps, { connection, links, mirror, onChange: publishStatus });
   const accept = createAccept(services, deps, mirror);
   const view = createBoardView(services, deps, { mirror, connection, accept, track, skipped: (card) => taker.skipped(card) });
   const startAgent = createStart(services, deps, { links, accept, outbox, claims, track, returned: createReturned(services, deps, connection, publishChanged) });
@@ -151,14 +162,12 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
   router.handle('board.linkProject', async (input) => {
     await projects.link(input);
     mirror.close(input.projectId);
-    publishChanged(input.projectId, null);
-    return OK;
+    notes?.sync();
+    return publishChanged(input.projectId, null), OK;
   });
-  router.handle('board.get', (input) => view.get(input));
-  router.handle('board.card', ({ projectId, cardId }) => view.card(projectId, cardId));
-  router.handle('board.acceptPreview', ({ projectId }) => accept.preview(projectId));
-  router.handle('board.card.accept', (input) => accept.accept(input).then((out) => (publishChanged(input.projectId, null), out)));
+  registerViewHandlers(router, view, accept, publishChanged);
   registerCardHandlers(router, createEdits(deps, send), self, control, mirror.settled);
+  registerSprintNotes(router, { use: connection.use, linked: (projectId) => void linkedStation(deps, projectId), changed: notesChanged, content: deps.notes?.content ?? ((c) => c), lesson: deps.notes?.lesson ?? ((l) => l) });
   registerRunHandlers(router, control, taker, () => (publishStatus(), taker.kick()));
 
   // Lần ngắt trước chưa xoá được tệp khoá ở main thì xoá nốt.
@@ -167,5 +176,5 @@ export function registerBoardHandlers(router: KernelRouter, deps: BoardDeps): ()
   deps.settings.onEdited(() => (connection.refresh(), taker.kick()));
   track.resume();
   connection.restart();
-  return () => [...offs, plans.close, taker.close, mirror.stop, track.stop, outbox.close, connection.close, cache.flush].forEach((stop) => stop());
+  return () => [...offs, plans.close, taker.close, mirror.stop, track.stop, outbox.close, () => notes?.close(), connection.close, cache.flush].forEach((stop) => stop());
 }

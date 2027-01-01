@@ -125,11 +125,12 @@ function forClaim(watches: Watches, cache: BoardCache, board: (projectId: string
 type Changed = (projectId: string, cardId: string | null) => void;
 
 /** Nghe một bảng từ số `from.seq`, áp từng thay đổi vào bản sao. */
-function listener(cache: BoardCache, connection: Connection, changed: Changed, online: () => boolean) {
+function listener(cache: BoardCache, connection: Connection, changed: Changed, notes: (projectId: string) => void, online: () => boolean) {
   return function listen(projectId: string, w: Watch, client: StationClient, from: BoardSnapshot): () => void {
     return listenChanges(client, { projectId: w.stationId, epoch: from.epoch, after: from.seq }, {
       onOnline() {
         w.stream = 'live';
+        notes(projectId);
         if (!online()) connection.check();
       },
       onChange(change) {
@@ -137,6 +138,7 @@ function listener(cache: BoardCache, connection: Connection, changed: Changed, o
         w.moved();
         changed(projectId, changedCard(change.change));
       },
+      onNotes: () => notes(projectId),
       onOffline(problem) {
         w.stream = problem.kind === 'refused' && problem.error.code === 'too_many_attempts' ? 'refused' : 'waiting';
         w.moved();
@@ -152,10 +154,10 @@ function listener(cache: BoardCache, connection: Connection, changed: Changed, o
   };
 }
 
-export function createMirror(cache: BoardCache, deps: BoardDeps, connection: Connection, { now, changed }: { now(): number; changed: Changed }) {
+export function createMirror(cache: BoardCache, deps: BoardDeps, connection: Connection, { now, changed, notes }: { now(): number; changed: Changed; /** Ghi nhớ của project trên trạm vừa đổi, hoặc vừa nghe lại được. */ notes(projectId: string): void }) {
   const watches = createWatches();
   const online = (): boolean => connection.view().connection === 'online';
-  const listen = listener(cache, connection, changed, online);
+  const listen = listener(cache, connection, changed, notes, online);
 
   async function load(projectId: string, w: Watch): Promise<void> {
     w.askedAt = now();

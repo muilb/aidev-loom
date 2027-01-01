@@ -1,5 +1,6 @@
 // T-17-14 phần 2: nghe thay đổi trạm đẩy xuống, tự nối lại (F17 R24, R32; plan F17 §5.1).
 import https from 'node:https';
+import { STATION_NOTES_LINE } from '@aidev/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { listenChanges, readStationCert, RETRY_MS, SILENCE_MS, STABLE_MS, StationClient } from '../src/index.ts';
 import { HELLO, fakeStation, json } from './station.ts';
@@ -40,7 +41,7 @@ async function setup(streams: ((res: Res) => void)[], hello: () => unknown = () 
   const client = new StationClient({ address: s.address, cert: s.cert, deviceKey: () => KEY });
   const got: unknown[] = [];
   const stop = listenChanges(client, { projectId: ID, epoch: ID, after: 4 }, {
-    onOnline: () => got.push('nối'), onChange: (c) => (before(), got.push(c.change.type === 'members' ? c.change.members[0]?.name : c.seq)), onOffline: (p) => got.push(p), onEnd: (p) => got.push({ dừng: p }),
+    onOnline: () => got.push('nối'), onChange: (c) => (before(), got.push(c.change.type === 'members' ? c.change.members[0]?.name : c.seq)), onNotes: () => got.push('ghi nhớ'), onOffline: (p) => got.push(p), onEnd: (p) => got.push({ dừng: p }),
   });
   cleanups.push(stop, () => client.close(), s.close);
   return { got, stop, asked: () => s.paths().filter((p) => p !== '/v1/hello').map((p) => p.split('after=')[1]) };
@@ -59,6 +60,12 @@ describe('T-17-14 — nghe thay đổi của trạm', () => {
       setTimeout(() => res.write(raw.subarray(cut)), 20);
     }]);
     await vi.waitFor(() => expect(t.got).toEqual(['nối', 'Đỗ Bình', 6]), { timeout: 10_000 });
+  });
+
+  it('R50: tin báo ghi nhớ không có nội dung, tới giữa các thay đổi; không đổi số đang nghe', async () => {
+    const t = await setup([events(`${line(5)}${STATION_NOTES_LINE}\n\n${line(6)}`)]);
+    await vi.waitFor(() => expect(t.got).toEqual(['nối', 5, 'ghi nhớ', 6, lost, 'nối']), { timeout: 10_000 });
+    expect(t.asked()).toEqual(['4', '6']);
   });
 
   it('R24: đứt → báo mất nối, nối lại và nghe tiếp từ thay đổi cuối đã nhận', async () => {

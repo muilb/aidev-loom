@@ -27,7 +27,7 @@ export { CleanCopyRemoteError, withCleanCopy, type CleanCopyRequest } from './cl
 export { originHash, readOrigin, shownAddress, type OriginAddress } from './origin-address.ts';
 export { isOriginKey, type OriginState, readOriginState, settleOrigin } from './origin-state.ts';
 export { cleanTree, inSparseCone, initializedSubmodules, worktreeGitDir, type CleanTreeRequest } from './clean.ts';
-export { commitsBetween, filePatch, isAncestorOf, parseNumstat, parseRaw, rangePatch, readDiff, showFile, type DiffStatus, type FilePatch, type RawDiffEntry } from './diff.ts';
+export { commitsBetween, filePatch, isAncestorOf, parseNumstat, parseRaw, readDiff, showFile, withRangeDiff, type DiffStatus, type FilePatch, type RangeDiff, type RawDiffEntry } from './diff.ts';
 export { createGitWorkspace, type GitWorkspace, type GitWorkspaceOptions } from './workspace.ts';
 export { filesAt, readTextsAt, type SizedFile } from './files-at.ts';
 export { checkIgnored } from './ignore.ts';
@@ -59,7 +59,7 @@ export { createRepoInspector, stripCredentials } from './inspect.ts';
 export type { GitIdentityInfo, RepoInspectionResult, RepoInspectorImpl, RepoInspectorOptions } from './inspect.ts';
 export { clearCreating, halfWorktreesIn, type HalfRecord, markCreating, markedIn } from './creating-mark.ts';
 export { isForgotten } from './half-worktree.ts';
-export { branchName, namespaceTaken, resolveNamespace, sessionSlug } from './branch.ts';
+export { branchName, memoryBranchName, namespaceTaken, resolveNamespace, sessionSlug } from './branch.ts';
 export type { BranchNameRequest, NamespaceRequest, NamespaceSource } from './branch.ts';
 export { GH_AUTH_ENV, createGhClient, ghLogin, ghOk } from './gh.ts';
 export type { GhClient, GhClientOptions } from './gh.ts';
@@ -82,6 +82,7 @@ export { baseStatus, type BaseStatusRequest } from './base-status.ts';
 
 /** Biến xác thực git cần khi push / fetch (F10 R5), chỉ truyền cho lệnh ra mạng: không có biến `GIT_*` chuyển hướng repo. */
 export const GIT_AUTH_ENV: readonly string[] = ['SSH_AUTH_SOCK', 'GIT_ASKPASS', 'SSH_ASKPASS'];
+export { existingPrOf } from './pr-existing.ts';
 export { createPr, type CreatePrRequest, type CreatePrResult } from './pr.ts';
 export { AIDEV_LABEL } from './pr-gh.ts';
 export { type GhRate, type PrReadRequest, type PrReadResult, readPr } from './pr-read.ts';
@@ -91,6 +92,7 @@ export { type PrReviewSent, type PrReviewState, type PrReviewTarget, findPrRevie
 export { prDiffLines } from './pr-diff-lines.ts';
 export type { PrWatchRequest, PrWatchResult } from './pr-watch.ts';
 export { type PrForeignRequest, type PrForeignResult, readForeignCommits } from './pr-foreign.ts';
+export { assertTreePaths, type TreeCommitRequest } from './tree-commit.ts';
 export { assertOwnBranch, pushChecked, type PushCtx } from './push.ts';
 export { BRANCH_MOVED, deleteRemoteBranches, type DeleteRemoteBranchesRequest, listRemoteBranches, PR_LIST_LIMIT, removeWorktree } from './cleanup.ts';
 

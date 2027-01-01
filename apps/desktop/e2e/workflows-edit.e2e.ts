@@ -23,6 +23,7 @@ const SEEN_WITHIN = { timeout: 2_000 };
 
 const SCRIPT = `schema: aidev/fake-script@1
 steps:
+  ghi-nho: { text: "không có gì đáng ghi", structured: { notes: [] } }
   plan:
     - text: "Plan E2E: thêm ok.txt"
   code:
@@ -130,7 +131,7 @@ test('AC-05-01: nhân bản implement, thêm bước check lint, lưu → có tr
 
     await toLineEnd(win, lineOf(IMPLEMENT, 'on_fail: { goto: code'));
     await win.keyboard.insertText(`\n${LINT}`);
-    await expect.poll(() => previewIds(win)).toEqual(['plan', 'approve-plan', 'code', 'commit', 'test', 'lint', 'approve', 'policy', 'pr']);
+    await expect.poll(() => previewIds(win)).toEqual(['plan', 'approve-plan', 'code', 'commit', 'test', 'lint', 'approve', 'policy', 'pr', 'ghi-nho']);
     await expect(button(win, /lỗi/)).toHaveCount(0);
     await button(win, 'Lưu').click();
     await expect(win.getByText('Đã lưu.', { exact: true })).toBeVisible();
@@ -140,7 +141,7 @@ test('AC-05-01: nhân bản implement, thêm bước check lint, lưu → có tr
     const expected = IMPLEMENT.replace('id: implement\n', 'id: implement-2\n').replace('title: Thực hiện một thay đổi\n', `title: ${COPY_TITLE}\n`)
       .replaceAll('prompt_file: prompts/', 'prompt_file: prompts/implement-2/').replace(/(on_fail: \{ goto: code.*)/, `$1\n${LINT}`);
     expect(saved.replaceAll('\r\n', '\n')).toBe(expected);
-    expect(filesIn(path.join(home, 'workflows'))).toEqual(['implement-2.yaml', 'prompts/implement-2/implement.md', 'prompts/implement-2/plan.md']);
+    expect(filesIn(path.join(home, 'workflows'))).toEqual(['implement-2.yaml', 'prompts/implement-2/ghi-nho.md', 'prompts/implement-2/implement.md', 'prompts/implement-2/plan.md']);
 
     await win.keyboard.press('Control+N');
     const dlg = win.getByRole('dialog', { name: 'Session mới' });

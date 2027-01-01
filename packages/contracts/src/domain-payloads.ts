@@ -60,7 +60,7 @@ export const DOMAIN_EVENT_PAYLOAD_SCHEMAS = {
   repo_lock_wait: z.strictObject({ projectId: IdSchema, waitedMs: count, holder: z.string().min(1).max(200) }),
   /** Ba event ghi nhớ chỉ có mã và số đếm, không có chữ của ghi nhớ (ADR-043). `batchId`: lần tạo PR bài học (`memory_batches`). */
   /** `extra`: số ghi nhớ bị bỏ vì session đã đủ (F15 R34), lúc đó `count` có thể là 0. `stepRunId` vắng = không do bước nào. */
-  memory_noted: z.strictObject({ count, by: z.enum(MEMORY_NOTE_ORIGINS), extra: count.positive().optional(), stepRunId: IdSchema.optional() }),
+  memory_noted: z.strictObject({ count, by: z.enum(MEMORY_NOTE_ORIGINS), extra: count.positive().optional(), sawLessons: z.literal(true).optional(), stepRunId: IdSchema.optional() }),
   memory_lessons_chosen: z.strictObject({ batchId: IdSchema.optional(), chosen: count, dropped: count }),
   memory_committed: z.strictObject({ sha: CommitShaSchema, entryIds: z.array(z.string().min(1).max(200)).max(500), batchId: IdSchema.optional() }),
   memory_consolidate_skipped: z.strictObject({ reason: z.string().min(1).max(64), stepRunId: IdSchema.optional() }),

@@ -267,6 +267,7 @@
     }
   },
   "send": {
+    "hasNotes": "Sprint này có {{count}} ghi nhớ. Chọn bài học ngay, hoặc chọn sau ở \"Ghi nhớ\" trong {{days}} ngày.",
     "area": "Đưa kế hoạch đi",
     "open": "Đưa {{count}} thẻ sang \"Sẵn sàng\"…",
     "offline": "Nối lại trạm rồi mới đưa đi được.",
@@ -378,6 +379,7 @@
     "not_implemented": "Bản app này chưa có chức năng này.",
     "fix_running": "PR của thẻ đang được sửa theo góp ý. Session đó xong thì bắt đầu được.",
     "pr_unreadable": "Chưa đọc lại được PR đang review nên chưa bắt đầu. Kiểm tra kết nối tới GitHub rồi thử lại.",
+    "agent_unavailable": "Máy này chưa có agent cho một bước của workflow, nên chưa bắt đầu. Xem Settings › Agent.",
     "other": "Không thực hiện được ({{code}})."
   },
   "action": {
@@ -434,9 +436,74 @@
     "sprintClose": "Đóng sprint",
     "moved": "{{from}} → {{to}}"
   },
+  "close": {
+    "cards": "Thẻ chưa xong",
+    "lessons": "Bài học",
+    "preview": "Xem trước",
+    "steps": "Các phần",
+    "choose": "Chọn bài học",
+    "later": "Đóng sprint, chọn sau",
+    "prLater": "Đóng sprint, tạo PR sau",
+    "pr": "Đóng sprint và tạo PR",
+    "decideLater": "Chốt, tạo PR sau",
+    "decidePr": "Chốt và tạo PR",
+    "makePr": "Tạo PR bài học",
+    "sum": "Đã chọn {{count}} · {{left}} ghi nhớ còn lại bị xoá sau {{days}} ngày",
+    "sumClosed": "Đã chọn {{count}} · {{left}} ghi nhớ còn lại bị xoá ngày {{date}}",
+    "has": "Sprint này có {{count}} ghi nhớ. Chọn bài học bây giờ, hoặc đóng sprint rồi chọn sau.",
+    "noNotes": "Chưa tải được ghi nhớ của sprint. Vẫn đóng được; chọn bài học sau ở \"Ghi nhớ\".",
+    "closed": "{{name}} đã đóng.",
+    "closedByOther": "{{name}} đã được máy khác đóng.",
+    "fixNext": "Sprint sau còn thiếu tên hoặc ngày. Điền ở phần \"Thẻ chưa xong\".",
+    "chooseTitle": "Bài học của {{name}}",
+    "error": {
+      "note_changed": "Có ghi nhớ vừa đổi ở nơi khác nên chưa chốt. Xem lại rồi bấm lần nữa.",
+      "already_decided": "Người khác vừa chốt bài học của sprint này. Danh sách đang hiện bản mới."
+    }
+  },
+  "notes": {
+    "toPr": "{{count}} bài học đã chốt, chưa có PR.",
+    "making": "Một máy khác đang tạo PR cho {{count}} bài học.",
+    "lessonPr": "PR bài học:",
+    "open": "Ghi nhớ",
+    "openCount": "Ghi nhớ ({{count}})",
+    "title": "Ghi nhớ của {{sprint}}",
+    "add": "Thêm ghi nhớ",
+    "pick": "Chọn một ghi nhớ để xem.",
+    "empty": "Sprint này chưa có ghi nhớ nào.",
+    "want": "Muốn giữ",
+    "unwant": "Bỏ \"Muốn giữ\"",
+    "stationOld": "Trạm cần cập nhật thì mới giữ được ghi nhớ của sprint.",
+    "refused": "Đã đủ chỗ nên trạm không nhận {{count}} ghi nhớ.",
+    "closed": "Sprint đã đóng. Ghi nhớ không được chọn sẽ bị xoá ngày {{date}}.",
+    "offline": "Đang mất kết nối nên chưa tải được ghi nhớ.",
+    "loadError": "Không tải được ({{code}}).",
+    "failed": "Chưa gửi được ({{code}}).",
+    "decided": "Ghi nhớ này vừa được chốt nên không lưu được nữa. Chữ bạn gõ vẫn còn ở đây để chép lại.",
+    "refusal": {
+      "note_changed": "Ghi nhớ này vừa đổi ở nơi khác. Xem bản mới rồi làm lại.",
+      "already_decided": "Ghi nhớ này vừa được chốt.",
+      "limit_reached": "Sprint này đã đủ {{max}} ghi nhớ nên không thêm được.",
+      "too_old": "Sprint đã đóng quá {{days}} ngày nên không thêm ghi nhớ được.",
+      "station_not_found": "Ghi nhớ hoặc sprint này không còn trên trạm.",
+      "station_reply": "App và trạm có thể khác bản. Cập nhật cả hai rồi thử lại.",
+      "pr_taken": "{{who}} đang tạo PR từ bài học này. Chờ xong rồi sửa; nếu đã có PR thì sửa trong PR đó.",
+      "pr_exists": "Bài học này đã có PR. Muốn sửa thì sửa trong PR đó.",
+      "device": "Máy {{device}} của {{member}}",
+      "someDevice": "Một máy trong nhóm"
+    },
+    "history": "Lịch sử",
+    "did": {
+      "add": "thêm ghi nhớ",
+      "save": "sửa ghi nhớ",
+      "want": "đổi \"Muốn giữ\"",
+      "decide": "chốt ghi nhớ"
+    }
+  },
   "accept": {
-    "open": "Nhận các việc của tôi ({{count}})",
-    "title": "Nhận các việc của tôi",
+    "open": "Nhận việc của tôi ({{count}})",
+    "openLabel": "Nhận việc của tôi ({{count}})",
+    "title": "Nhận việc của tôi",
     "hint": "Khung chữ của mỗi thẻ là đúng chữ sẽ đưa cho agent. Đọc hết rồi chọn thẻ muốn nhận; thẻ có ký tự ẩn không được chọn sẵn. Thẻ bị sửa sau khi nhận thì phải nhận lại.",
     "empty": "Không có việc nào chờ bạn nhận.",
     "submit": "Nhận {{count}} việc",
@@ -466,9 +533,9 @@
     }
   },
   "progress": {
-    "stale": "Thẻ hoặc workflow đã đổi sau khi bạn nhận nên chưa chạy. Mở \"Nhận các việc của tôi\" để đọc và nhận lại.",
-    "prChanged": "PR đang review đã đổi sau khi bạn nhận nên chưa chạy. Mở \"Nhận các việc của tôi\" để xem lại nơi sửa rồi nhận lại.",
-    "placeMissing": "Cách tính nơi sửa đã đổi, cần nhận lại. Mở \"Nhận các việc của tôi\" để chọn nơi sửa rồi nhận.",
+    "stale": "Thẻ hoặc workflow đã đổi sau khi bạn nhận nên chưa chạy. Mở \"Nhận việc của tôi\" để đọc và nhận lại.",
+    "prChanged": "PR đang review đã đổi sau khi bạn nhận nên chưa chạy. Mở \"Nhận việc của tôi\" để xem lại nơi sửa rồi nhận lại.",
+    "placeMissing": "Cách tính nơi sửa đã đổi, cần nhận lại. Mở \"Nhận việc của tôi\" để chọn nơi sửa rồi nhận.",
     "branch": "Nhánh",
     "checks": {
       "passed": "Check đạt",

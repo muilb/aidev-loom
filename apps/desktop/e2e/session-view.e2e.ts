@@ -26,6 +26,7 @@ const CANCEL_MAX_MS = 10_000;
 
 const SCRIPT = `schema: aidev/fake-script@1
 steps:
+  ghi-nho: { text: "không có gì đáng ghi", structured: { notes: [] } }
   plan:
     - text: "Plan E2E: sửa a.ts"
   code:
@@ -172,7 +173,8 @@ test('T-03-23, AC-03-14, AC-03-15: hết slot → chip ◌ "Chờ slot (2/2 đan
     await app.evaluate(({ clipboard }) => clipboard.clear());
     await copy.click();
     await expect.soft(header(win).getByRole('status')).toHaveText('Đã chép tên branch.');
-    expect.soft(await clipboardText(app)).toBe(branch);
+    // T-16-77: lần đọc đầu có lúc chưa ra chữ vừa chép (clipboard.e2e.ts).
+    await expect.soft.poll(() => clipboardText(app), { timeout: 5_000 }).toBe(branch);
     // Link PR nằm trong "Chi tiết" (F03 R1a).
     await header(win).getByRole('button', { name: 'Chi tiết' }).click();
     const prLink = header(win).getByRole('link', { name: 'Mở PR' });

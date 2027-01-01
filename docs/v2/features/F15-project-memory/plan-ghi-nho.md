@@ -1,6 +1,6 @@
 # F15, F17 — Ghi nhớ tạm và bài học: plan Phase 3
 
-Đặc tả: [F15 §4.5](spec.md), [F17 §4.9](../F17-team-board/spec.md), F06 R21, 02 §3.7. Quyết định: ADR-043. Plan này chia T-15-30 và T-17-98 thành 15 task, mỗi task một PR vào `int/p3-board`. AC của từng task: [tasks F15](tasks.md), [tasks F17](../F17-team-board/tasks.md).
+Đặc tả: [F15 §4.5](spec.md), [F17 §4.9](../F17-team-board/spec.md), F06 R21, 02 §3.7. Quyết định: ADR-043. Plan này chia T-15-30 và T-17-98 thành 16 task, mỗi task một PR vào `int/p3-board`. AC của từng task: [tasks F15](tasks.md), [tasks F17](../F17-team-board/tasks.md).
 
 ## 1. Thứ tự
 
@@ -11,7 +11,8 @@
 | 3 | T-15-35 dựng file · T-15-36 lưu ghi nhớ · T-15-38 component dùng chung · T-17-99 trạm | Ghi nhớ được lưu; màn hình chạy với dữ liệu giả |
 | 4 | T-15-37 xem trước và tạo PR · T-17-100 gửi lên trạm | Tạo được PR bài học |
 | 5 | T-15-39 tab Ghi nhớ tạm · T-17-101 ghi nhớ trong sprint | Dùng được trên một máy và trong sprint |
-| 6 | T-15-40 AI gom nhóm và Jev · T-15-41 bật sẵn và E2E · T-17-102 đóng sprint ba phần | Đủ tính năng |
+| 6 | T-15-40 AI gom nhóm · T-15-41 bật sẵn và E2E · T-17-103 bài học từ ghi nhớ trên trạm | Nhóm dùng trạm tạo được PR bài học |
+| 7 | T-17-102 đóng sprint ba phần | Đủ tính năng |
 
 - **Khoá chung đi trước và riêng.** `memory: off` đã có từ Phase 2, nên chỉ thêm test ở T-15-33.
 - **T-15-31 và T-15-33 đổi khai báo đang có** (thêm giá trị `on_fail`, bỏ hai event): code trước được, Owner duyệt từng PR lúc gộp.
@@ -27,8 +28,9 @@
 | Bước phụ hỏng thì đi tiếp | `kernel/src/runner/flow.ts`, trước chỗ xét các lý do luôn dừng |
 | Dựng tóm tắt session | `service-session-views`, từ dữ liệu có sẵn; bước `agent` nhận qua một cổng |
 | Lưu, giới hạn, thay bản cũ, ghi nhớ của lần thất bại, xoá sau 30 ngày | gói mới `service-memory-notes` |
-| Từ ghi nhớ thành file | `service-memory-notes/src/files/`, hàm thuần: vào là ghi nhớ và kho ở base, ra là danh sách file |
+| Từ ghi nhớ thành file | `service-memory-lessons` (ADR-047), hàm thuần: vào là ghi nhớ và kho ở base, ra là danh sách file |
 | Xem trước, khoá mã băm, tạo PR | `service-memory-notes`; git, `policy` và cách tạo PR đi qua cổng của `engine-host` |
+| "Nhờ AI gom nhóm" | gói mới `service-memory-assist` (ADR-046); gọi AI đi qua cổng của `engine-host` |
 | Gửi ghi nhớ lên trạm | gói mới `service-board-notes`, hàng chờ riêng nên không làm kẹt hàng chờ của thẻ |
 | Trạm giữ ghi nhớ | `station-board`, migration số 2 của trạm |
 | Danh sách, khung chi tiết, màn xem trước | `apps/ui/src/components/memory-notes/` |

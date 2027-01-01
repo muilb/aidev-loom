@@ -2,16 +2,26 @@
 import {
   ApiFailure, apiError, cardAgentRequest, cardHashInput,
   type boardCommands, type boardQueries, type ApiOutput, type ApiParsedInput, type BoardCard, type BoardSettings, type BoardSnapshot, type BoardStatus, type BoardTopicEvent, type Card,
-  type CardLog, type StationProject,
+  type CardLog, type StationNote, type StationProject,
 } from '@aidev/contracts';
 import { FAKE_PROJECT_IDS } from '../projects/fake.ts';
 import { defaultFakeBoard, FAKE_DEVICES, FAKE_JOINED, FAKE_MEMBERS, fakeBoardStatus, fakeId } from './fake-data.ts';
 
 type Name = keyof typeof boardCommands | keyof typeof boardQueries;
 export type Handlers = { [N in Name]: (i: ApiParsedInput<N>) => ApiOutput<N> };
-type Reason = 'drafts_sending' | 'limit_reached' | 'card_changed' | 'transition_not_allowed' | 'project_not_linked' | 'station_offline' | 'not_joined' | 'cert_not_confirmed' | 'cert_changed' | 'sprint_already_open' | 'sprint_cards' | 'project_exists' | 'card_claimed' | 'claim_expired' | 'not_accepted' | 'plan_changed' | 'plan_not_ready' | 'plan_sending';
+type Reason = 'note_changed' | 'already_decided' | 'drafts_sending' | 'limit_reached' | 'card_changed' | 'transition_not_allowed' | 'project_not_linked' | 'station_offline' | 'not_joined' | 'cert_not_confirmed' | 'cert_changed' | 'sprint_already_open' | 'sprint_cards' | 'project_exists' | 'card_claimed' | 'claim_expired' | 'not_accepted' | 'plan_changed' | 'plan_not_ready' | 'plan_sending';
+
+export interface FakeNotes {
+  notes?: StationNote[];
+  refused?: number;
+  closedAt?: number | null;
+  /** Trạm chưa nhận ghi nhớ. */
+  old?: boolean;
+}
 
 export interface FakeBoardOptions {
+  /** Ghi nhớ của các sprint trên trạm. */
+  notes?: FakeNotes;
   status?: Partial<BoardStatus>;
   /** Theo id project trên máy này; vắng = chưa ghép. */
   boards?: Record<string, BoardSnapshot>;

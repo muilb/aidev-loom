@@ -299,7 +299,8 @@ export type MemoryUsageRecord = z.infer<typeof MemoryUsageRecordSchema>;
 
 /**
  * Chi phí memory tách riêng (R47), theo step run và session. `*Est` là **ước lượng** (bộ đếm cục bộ, R11);
- * `consolidateTokens` đo chính xác từ `agent_turns` và tính vào budget session; `decision*` từ bảng `decisions`.
+ * `consolidateTokens` đo chính xác: bước ghi nhớ lấy từ `agent_turns`, tính vào budget session; lượt "Nhờ AI gom nhóm" lấy từ
+ * `memory_group_runs`, không thuộc session nào nên chỉ có ở số của project và báo cáo; `decision*` từ bảng `decisions`.
  */
 export const MemoryUsageTotalsSchema = z.strictObject({
   injectTokensEst: count,

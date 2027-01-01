@@ -9,8 +9,8 @@ import { StepRunReasonSchema } from './session.ts';
 import { schemaProperty, schemaTypeIs } from './workflow-fail-when.ts';
 import { StepIdSchema } from './workflow.ts';
 
-/** `perSession`: cộng mọi bước (R34). `title`, `text`: ký tự. `page`: một trang của `memory.notes`. */
-export const MEMORY_NOTE_LIMITS = { perSession: 3, title: 80, text: 500, paths: 20, tags: 8, path: 500, tag: 100, page: 200, lessons: 100, merged: 20 } as const;
+/** `perSession`: cộng mọi bước (R34). `title`, `text`: ký tự. `page`: một trang của `memory.notes`. `unfinished`: số lần tạo PR bài học làm dở trả về, `unfinishedDays`: nhắc trong chừng này ngày. `droppedDays`: ghi nhớ đã bỏ được giữ bao lâu (R35). */
+export const MEMORY_NOTE_LIMITS = { perSession: 3, title: 80, text: 500, paths: 20, tags: 8, path: 500, tag: 100, page: 200, lessons: 100, merged: 20, unfinished: 20, unfinishedDays: 30, droppedDays: 30 } as const;
 
 export const MEMORY_NOTE_OUTCOMES = ['success', 'failure'] as const;
 export const MemoryNoteOutcomeSchema = z.enum(MEMORY_NOTE_OUTCOMES);
@@ -64,6 +64,17 @@ export type MemoryLessonEdit = z.infer<typeof MemoryLessonEditSchema>;
 
 export const MEMORY_NOTE_ORIGINS = ['agent', 'engine', 'user'] as const;
 export const MEMORY_NOTE_STATES = ['open', 'chosen', 'dropped'] as const;
+/**
+ * Vì sao ghi nhớ chưa lên trạm (R37). `queued`: đang chờ gửi; `station_old`: chờ trạm cập nhật. Ba mã của trạm: `limit_reached`, `too_old`, `refused`.
+ * Từ `typed` trở đi là lý do app không tự gửi: người gõ hay đã sửa chữ; session không làm thẻ, thẻ không ở sprint nào, session sửa theo góp ý;
+ * prompt của bước có memory, nội dung repo, kết quả bước khác, lỗi review hay lời người duyệt, file đính kèm; `disabled`: project
+ * đã tắt ghi nhớ tạm trước lúc gửi; `unknown`: có từ bản app cũ.
+ */
+export const MEMORY_NOTE_HOLDS = [
+  'queued', 'station_old', 'limit_reached', 'too_old', 'refused',
+  'typed', 'edited', 'no_card', 'no_sprint', 'from_pr', 'memory', 'repo', 'output', 'feedback', 'attachments', 'disabled', 'unknown',
+] as const;
+export type MemoryNoteHold = (typeof MEMORY_NOTE_HOLDS)[number];
 /** Một ghi nhớ trên máy này (`memory_notes`, 02 §10.1). `rev` tăng mỗi lần sửa chữ. `onStation`: đã gửi lên trạm. */
 export const MemoryNoteSchema = z.strictObject({
   id: IdSchema,
@@ -79,6 +90,8 @@ export const MemoryNoteSchema = z.strictObject({
   lesson: MemoryLessonEditSchema.nullable(),
   source: MemoryNoteSourceSchema,
   onStation: z.boolean(),
+  /** Chỉ có khi project đã ghép với trạm, ghi nhớ chưa chốt và chưa lên trạm. */
+  hold: z.enum(MEMORY_NOTE_HOLDS).optional(),
   createdAt: TimestampSchema,
   decidedAt: TimestampSchema.nullable(),
 }).refine((n) => (n.origin === 'engine') === (n.stop !== null), { message: 'stop_engine_only', path: ['stop'] })

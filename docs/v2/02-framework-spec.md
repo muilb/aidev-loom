@@ -109,6 +109,10 @@ params:
     type: boolean
     default: false
     label: Duyệt plan trước khi code
+  ghiNho:
+    type: boolean
+    default: true
+    label: Ghi nhớ tạm sau khi xong
 workspace: worktree               # none | worktree
 budget: { tokens: 2_000_000, minutes: 60 }
 steps:
@@ -137,6 +141,18 @@ steps:
     with: { title: "Duyệt thay đổi", show: [diff, checks], on_changes: code }   # "Yêu cầu sửa" → chạy lại code kèm nhận xét, tối đa 3 lần
   - id: pr
     uses: git.pr
+  - id: ghi-nho
+    uses: agent
+    when: params.ghiNho           # F15 R34: bật sẵn, tắt được lúc tạo session
+    timeout: 5
+    with:
+      role: assistant
+      profile: none
+      memory: off
+      summary: session
+      prompt_file: prompts/ghi-nho.md
+      notes: true
+    on_fail: ignore               # hỏng thì session vẫn xong, PR đã tạo
 ```
 
 **`implement-review`** (built-in, Phase 3, F07): như `implement`, thêm bước `review` giữa `test` và `approve`. `implement` giữ nguyên và vẫn là workflow cho máy chỉ có một model.
@@ -247,7 +263,9 @@ Ngữ pháp tối thiểu: `<đường.dẫn>` (truthy) | `not <đường.dẫn>
 - Bộ đếm `max_attempts` theo cặp (bước fail, đích), lưu ở bảng `loop_counters` và tăng **cùng transaction** với quyết định goto. Resume, crash hay restart không bao giờ reset bộ đếm (INV-18). Hết lượt → xử lý như `stop`.
 - **Bước soát không cho ra kết quả** (hết giờ, mất mạng, tiến trình AI chết; bước `review`, hoặc bước `agent` có `fail_when`): bước báo `cutOff`, `on_fail.goto` không nhảy lùi mà chạy lại chính bước đó, vẫn cùng vòng. Mỗi lần chạy lại tính một lượt vào bộ đếm của cặp (bước fail, đích). Tiến trình AI chết thì `continue` xử lý như `stop`. Chi tiết: F07 R3b.
 - **`on_fail: ignore`** (bước phụ, chỉ bước `agent`): bước không cho ra kết quả vì **bất cứ lý do nào**, kể cả hết hạn mức, mất đăng nhập, model không có, tiến trình AI chết, hết giờ hay chạm budget → bước `failed` kèm lý do, session đi tiếp; là bước cuối thì session vẫn xong. `continue` không đỡ được các trường hợp đó. Bước agent phía sau vẫn chịu đủ luật budget và đăng nhập của nó.
-  - Người dùng huỷ hay tạm dừng, và app bị tắt giữa chừng, vẫn theo luật chung.
+  - Người dùng huỷ hay tạm dừng vẫn theo luật chung.
+  - App bị tắt giữa bước phụ: còn bước chính phía sau thì vẫn theo luật chung (`interrupted`, chạy tiếp được). Mọi bước chính đã xong thì lúc mở lại app, session thành `succeeded`, không gọi AI lại. Bước đang chạy là `failed: interrupted`, bước phụ phía sau không có lần chạy nào; `session.steps` đánh dấu các bước này bằng `cutShort` và tab Hội thoại nói rõ. Cấu hình git của lượt dở vẫn được so trước; có thay đổi thì session `failed: workspace_error` (INV-21).
+  - Lúc tạo session mà vai trò của bước chưa có agent thì session vẫn tạo được, tới bước đó thì bỏ qua (§7.2).
   - Guard `.aidev/` chưa được tin cậy (INV-21) hay cấu hình git bị đổi trong lúc chạy vẫn dừng session, vì cần người xem.
   - Bước ghi file, bước có `fail_when`, hoặc bước mà bước sau lấy output → không dùng được `ignore` (lỗi validate).
 - `feedback: findings` → các finding đang `open`/`reopened` mà bước fail báo ra được đưa vào prompt của bước đích (step `agent` đọc `ctx.feedback`).
@@ -279,6 +297,7 @@ Cảnh báo không chặn (vẫn tạo được session) trả trong `WorkflowPr
 - `unknown_decide_label {stepId, decideStepId, label}`: `when` so với nhãn mà bước `decide` không khai (F14 R17);
 - `findings_not_used {stepId}`: bước có `fail_when` và `output_schema` có khoá `findings` nhưng không đúng khuôn của F06 R18, nên app không tách được từng vấn đề;
 - `notes_not_used {stepId}`: `output_schema` có khoá `notes` khác khuôn F15 R36 và bước không khai `notes: true`, nên app không lưu thành ghi nhớ tạm; có thể là khoá riêng của người viết;
+- `step_without_agent {stepId, role}`: bước `on_fail: ignore` mà vai trò chưa có agent, nên session sẽ bỏ qua bước này (§7.2);
 - `changes_not_committed {stepId, after}`: bước có `changes` đứng sau bước `agent` ghi file (`after`) mà giữa hai bước không có `git.commit`, nên phần vừa sửa có thể không nằm trong diff (F06 R19);
 - `pr_without_approval {stepId}`: bước `git.pr` mà không chắc có bước `approval` chạy trước (F12 R2d). Chỉ lưu ý, không chặn.
 
@@ -574,7 +593,11 @@ Provider phải ánh xạ profile sang cơ chế riêng; provider không ánh x�
   - `diversity` (chỉ cho reviewer, so với implementer đã resolve trong cùng session; mặc định `model` = khác `family`).
 - **Bước `review`** (F07, Phase 3): mỗi reviewer được chọn agent riêng, sau mọi vai trò khác, lưu snapshot theo khoá `<bước>#<thứ tự>` (`review#1`). `with.diversity` ghi trong bước thì thay mức của vai trò. Các reviewer trong **cùng một bước** luôn phải khác model với nhau (không trùng cả provider lẫn model), ở mọi mức `diversity`; cùng `family` thì được. `agentErrors` của reviewer cũng theo khoá này. Dự phòng lúc chạy giữ cả luật này.
 - Thứ tự resolve trong một session: vai trò của **bước ghi file đầu tiên** (base `implementer`, có thể là vai trò tuỳ chỉnh như `tester`) trước, rồi tới các vai trò khác, để `diversity` có giá trị để so. Workflow có nhiều vai trò base `implementer` → reviewer phải khác **tất cả** các agent đã resolve của chúng.
-- Không mục nào dùng được → `session.create` trả `validation_failed` với `agentErrors[role] = [{ref, reason}]`. Không tạo session.
+- Không mục nào dùng được → `session.create` trả `validation_failed` với `agentErrors[role] = [{ref, reason}]`. Không tạo session. Ngoại lệ (T-06-70): vai trò được phép thiếu agent khi **mọi** bước dùng nó thuộc một trong hai trường hợp, chỉ xét theo khai báo sẵn có, mọi workflow như nhau:
+  - `when` của bước chỉ tra `params.*` và đã sai với tham số của session;
+  - bước khai `on_fail: ignore`. Tới lượt, bước thành `skipped` với lý do `no_agent`, không gọi AI; Hội thoại, nhật ký và `summary: session` đều nêu lý do. Bước sau thấy nó như mọi bước `skipped` khác.
+  - `when` tra `steps.*` hay giá trị khác thì lúc tạo chưa biết chắc, nên vẫn chặn. Reviewer của bước `review` xét theo từng bước, và chỉ có trường hợp thứ nhất.
+  - Kết quả chốt lúc tạo: có agent sau đó thì session đang chạy vẫn bỏ qua bước. Xem trước đánh dấu vai trò này `optional`, không chặn nút Bắt đầu; điều kiện tự chạy của thẻ (F17) cũng theo dấu đó.
 - Kết quả (mục chọn + lý do bỏ qua từng mục trước nó + phần còn lại của chuỗi, cho dự phòng lúc chạy) được snapshot (§3.10) và hiển thị nguyên văn trên UI — UI **không** tự tính lại.
 - Dự phòng lúc chạy (`onUnavailable: next`):
   - chỉ khi lỗi `model_unavailable` hoặc `quota`;
@@ -717,11 +740,13 @@ memory_notes(id PK, project_id FK, session_id FK?, step_run_id FK?, origin, note
 memory_batches(id PK, project_id FK, station_sprint_id?, decided_by?, decided_at?, base_sha, content_hash, note_ids_json, branch?, pr_url?, state, created_at)
              -- một lần xem trước và tạo PR bài học (F15 R39); state: draft (lúc xem trước)|committed|pushed|failed
 memory_commits(sha PK, session_id FK?, approval_id FK?, batch_id FK?, content_hash, entry_ids_json, created_at)
+memory_group_runs(id PK, project_id FK, provider, model, input_tokens, output_tokens, cache_read, cache_write, error_code?, created_at)
+             -- một lượt "Nhờ AI gom nhóm" (F15 R38, R47), không thuộc session nào; chỉ số đếm và mã lỗi, không có chữ. Migration 021
              -- đúng một kiểu: (session_id, approval_id) hoặc batch_id
 personal_memory(id PK, project_id FK?, title, summary, body, tags_json, paths_json, created_at, updated_at)
 memory_eval_runs(id PK, project_id FK, strategies_json, dataset_hash, metrics_json, created_at)
 leases(session_id PK FK, executor_id, acquired_at)
-board_link, board_accept, board_outbox, board_cache, board_plan   -- Phase 3 (F17 §6): thẻ ↔ session, nội dung đã nhận (mã băm), hàng chờ gửi trạm, bản sao bảng việc (tải lại được), kế hoạch sprint đang soạn và mã của lần đưa đi (migration 012); cột chốt ở plan F17. Thẻ nháp (F17 R42) không có bảng riêng: thẻ nháp nào đã thành thẻ nào đọc từ event `board_drafts_sent`, `board_draft_created`. Bảng của trạm nằm trong DB riêng của trạm, không ở đây
+board_link, board_accept, board_outbox, board_note_outbox, board_cache, board_plan   -- Phase 3 (F17 §6): thẻ ↔ session, nội dung đã nhận (mã băm), hàng chờ gửi trạm, hàng chờ gửi ghi nhớ (migration 020, kèm `memory_notes.auto_send` là lý do ở lại máy hoặc `ok` và sprint lúc bắt đầu của `board_link`), bản sao bảng việc (tải lại được), kế hoạch sprint đang soạn và mã của lần đưa đi (migration 012); cột chốt ở plan F17. Thẻ nháp (F17 R42) không có bảng riêng: thẻ nháp nào đã thành thẻ nào đọc từ event `board_drafts_sent`, `board_draft_created`. Bảng của trạm nằm trong DB riêng của trạm, không ở đây
 session_inputs   -- Phase 3 (F18 §6): ảnh và file chữ đính kèm, theo yêu cầu của session hoặc theo một tin chat; nội dung ở <AIDEV_HOME>/sessions/<id>/inputs/
 pr_watch(pr_url PK, project_id FK, session_id FK, state, snapshot_json, head_sha, changed_at, approved, changes_requested, new_count, read_at, next_read_at, error)   -- Phase 3 (F10 R11, R12), migration 011: lần đọc gần nhất của PR do máy này tạo
              -- session_id: session đẩy gần nhất lên PR; state: open | merged | closed | unknown; snapshot_json: góp ý đã che secret, mỗi lần đọc thay bản cũ; error: mã lý do, không có thông điệp của `gh`
@@ -833,8 +858,8 @@ Khai báo trong `contracts/api.ts`, mỗi mục có schema input/output (zod). `
 | command | `memory.eval.run` | F15 |
 | command | `memory.note.save / drop / restore / toStation`, `memory.lessons.preview / createPr / group`, `memory.personal.save / remove` | F15 |
 | command | `project.trust({projectId, configSha, commandsHash})` (tin cậy / tin cậy lại; hai hash phải khớp bản người dùng đã xem trong `project.trustInfo`, lệch → `conflict`) | F12 |
-| query | `board.get({projectId})`, `board.card({cardId})`, `board.status()`, `board.plan.get({projectId})`, `board.drafts.get({projectId, source})` (Phase 3) | F17 |
-| command | `board.join / confirmCert / leave / linkProject`, `board.card.save / move / accept / start / release / review`, `board.sprint.open / close`, `board.plan.save / discard / send / resume`, `board.drafts.create`, `board.pause / resume / stopAll` (Phase 3; chỉ từ UI, INV-10; danh sách và schema chốt ở plan F17) | F17 |
+| query | `board.get({projectId})`, `board.card({cardId})`, `board.status()`, `board.plan.get({projectId})`, `board.drafts.get({projectId, source})`, `board.notes({projectId, sprintId})`, `board.note.log({projectId, noteId})` (Phase 3) | F17 |
+| command | `board.join / confirmCert / leave / linkProject`, `board.card.save / move / accept / start / release / review`, `board.sprint.open / close`, `board.plan.save / discard / send / resume`, `board.drafts.create`, `board.note.add / save / want`, `board.notes.decide`, `board.pause / resume / stopAll` (Phase 3; chỉ từ UI, INV-10; danh sách và schema chốt ở plan F17) | F17 |
 | query | `pr.feedback({sessionId})` → PR, góp ý đã đọc, số người duyệt / yêu cầu sửa, giờ đọc cuối, lỗi, sửa tiếp được không và vì sao, commit cuối, các commit không do app đẩy và file chúng đổi; `pr.fixSummary({sessionId})` → câu trả lời cuối của lần sửa, đã bị cắt bớt chưa, và commit đã đẩy (F10 R16); `pr.pushBlocked({sessionId})` → vì sao không đẩy tiếp được vào PR cũ, hoặc `null` (F10 R8b); `pr.feedbackSummary({projectId})` → số góp ý mới và session đang sửa theo từng PR (Phase 3) | F10, F03, F17 |
 | command | `pr.feedback.refresh({sessionId})`, `pr.feedback.start({sessionId, headSha, items: [{id, contentHash}], note?, frameId, newPr?})` → `{session}` (Phase 3; chỉ từ UI, INV-10). `session.resume` nhận thêm `newPr?: true` (F10 R8b) | F10, F03 |
 | query | `ping()` → `{pong, apiVersion}` (kiểm kết nối và phiên bản API, 01 §4) | |

@@ -25,7 +25,7 @@ async function openAccept(cards: Partial<Card>[] = [], over: Partial<Item> = {})
   const r = await openBoard({ board });
   const read = r.fake.handlers['board.acceptPreview'];
   r.engine.handle('board.acceptPreview', ((i: { projectId: string }) => ({ items: read(i).items.map((x) => (x.cardId === fakeId('C', 30) ? { ...x, ...over } : x)) })) as never);
-  await r.user.click(button(/^Nhận các việc của tôi/));
+  await r.user.click(button(/^Nhận việc của tôi/));
   await screen.findByRole('checkbox', { name: /WS-12/ });
   return r;
 }
@@ -42,7 +42,7 @@ describe('màn nhận việc', () => {
     expect([pick(/WS-12/).checked, pick(/WS-30/).checked]).toEqual([true, false]);
     await user.click(pick(/WS-30/));
     await user.click(button('Nhận 2 việc'));
-    await waitFor(() => expect(document.activeElement).toBe(button('Nhận các việc của tôi (0)')));
+    await waitFor(() => expect(document.activeElement).toBe(button('Nhận việc của tôi (0)')));
     const { items } = fake.handlers['board.acceptPreview']({ projectId: WEB });
     expect(items).toEqual([]);
     expect(sent('board.card.accept')).toEqual([{ projectId: WEB, items: [expect.objectContaining({ cardId: fakeId('C', 12), fromBase: false }), expect.objectContaining({ cardId: fakeId('C', 30) })] }]);
@@ -129,12 +129,12 @@ describe('màn nhận việc', () => {
 it('AC-17-40: thẻ vừa bị trả lại → nút nhận đếm lại thẻ đó, và màn nhận có thẻ để nhận lần nữa', async () => {
   const board = defaultFakeBoard();
   const { fake, user, engine } = await openBoard({ board });
-  await user.click(button('Nhận các việc của tôi (1)'));
+  await user.click(button('Nhận việc của tôi (1)'));
   await user.click(await screen.findByRole('button', { name: 'Nhận 1 việc' }));
-  await waitFor(() => expect(button('Nhận các việc của tôi (0)')).toBeTruthy());
+  await waitFor(() => expect(button('Nhận việc của tôi (0)')).toBeTruthy());
   const at = () => ({ projectId: WEB, cardId: fakeId('C', 12), expectedRev: fake.handlers['board.get']({ projectId: WEB }).board?.cards.find((c) => c.card.id === fakeId('C', 12))?.card.rev ?? 0 });
   await act(() => engine.call('board.card.start', at()));
   await act(() => engine.call('board.card.release', { ...at(), reason: 'Chưa làm được' }));
-  await user.click(await screen.findByRole('button', { name: 'Nhận các việc của tôi (1)' }));
+  await user.click(await screen.findByRole('button', { name: 'Nhận việc của tôi (1)' }));
   expect(await screen.findByRole('checkbox', { name: /WS-12/ })).toBeTruthy();
 });

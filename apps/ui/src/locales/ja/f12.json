@@ -40,7 +40,6 @@
       "large-repo": "大規模リポジトリ"
     },
     "cancel": "キャンセル",
-    "save": "保存",
     "savedForNew": "保存しました — 新しいセッションに適用されます。",
     "saveError": "実行できませんでした（コード {{code}}）。",
     "loadError": "データを読み込めませんでした（コード {{code}}）。",
@@ -482,7 +481,17 @@
       "noRemote": "なし（プロジェクトにリモート origin がありません）。",
       "unknownHint": "origin のチーム版を読み込めないため、チームの規定を確認できません。「概要」タブで fetch し直すか、ベースブランチを変更してください。下の表（ある場合）は、このマシンで定義された制約だけです。",
       "empty": "適用中の制約はありません。",
-      "invalidHint": "{{file}} の形式が正しくない場合、その制約はここに表示されず、ファイルを修正するまでセッションを作成できません。",
+      "problem": {
+        "invalid": {
+          "team": "{{file}}（チーム版）の形式が正しくないため、チームの規定を確認できません。origin でこのファイルを修正し、「概要」タブで fetch し直すまでセッションを作成できません。",
+          "local": "{{file}}（このマシンの版）の形式が正しくないため、チームの規定を確認できません。このファイルを修正してベースブランチにコミットするまでセッションを作成できません。"
+        },
+        "unsupported_major": "{{file}}（{{where}}）には新しいバージョンの aidev が必要です。更新するまでセッションを作成できません。",
+        "where": {
+          "team": "チーム版",
+          "local": "このマシンの版"
+        }
+      },
       "loadError": "プロジェクトの .aidev/ の設定を読み込めないため（コード {{code}}）、チームの規定を確認できません。",
       "unmet": "実行中の aidev は条件を満たしていません。aidev を更新するまで、このプロジェクトではセッションを作成できません。",
       "col": {
@@ -501,7 +510,7 @@
         "providers": "プロバイダー",
         "minReadScope": "読み取り範囲",
         "allowUnscopedProviders": "読み取り範囲を強制できないプロバイダー",
-        "memoryProposals": "メモリの提案"
+        "memoryProposals": "一時メモ"
       },
       "value": {
         "requires": "{{range}} が必要です。",
@@ -510,7 +519,7 @@
         "noProvider": "使用できるプロバイダーがありません。2 つの版のリストに共通のプロバイダーがないためです。",
         "minReadScope": "ワークツリー内のみ。これより広く設定できません。",
         "allowUnscopedProviders": "使用できません。",
-        "memoryProposals": "セッションからメモリを提案しません。既存のメモリは引き続き読み取ります。"
+        "memoryProposals": "セッションからメモを記録しません。既存のメモリは引き続き読み取ります。"
       }
     },
     "memory": {
@@ -521,7 +530,7 @@
       "strategy": "戦略",
       "holdout": "ホールドアウト",
       "wiki": "wiki ソース",
-      "consolidator": "コンソリデーター",
+      "consolidator": "一時メモ",
       "phase3": "Phase 3 で対応します。",
       "coreFiles": "CLAUDE.md / AGENTS.md のサイズ",
       "coreFilesHint": "コアファイルは 8 KB 未満を推奨します。超える場合は一部をメモリストア（.aidev/memory/）へ移してください。",
@@ -531,7 +540,7 @@
       "costHint": "この端末での数値です。「推定」はローカルのカウンターで数えたもので、プロバイダーの課金値ではありません。",
       "inject": "ステップに挿入したメモリブロック",
       "read": "エージェントによるメモリファイルの読み取り",
-      "consolidate": "コンソリデーター",
+      "consolidate": "一時メモ",
       "decisions": "Jev 呼び出し（memory.*）",
       "tokens": "{{n}} トークン",
       "tokensEst": "{{n}} トークン（推定）",
@@ -549,9 +558,7 @@
       "off": "無効",
       "active": "active 戦略",
       "shadow": "shadow：",
-      "consolidateOff": "無効（off）",
-      "consolidatorPhase3": "コンソリデーターは Phase 3 で対応します。値はそのときのために保存されます。",
-      "consolidatorTeamOff": "設定にかかわらずコンソリデーターは実行されません。",
+      "consolidatorTeamOff": "設定にかかわらず一時メモは記録されません。",
       "holdoutInput": "ホールドアウト（%）",
       "holdoutNotNumber": "0〜100 の整数を入力してください。",
       "holdoutWarn": "セッションの {{n}} % がメモリなしで実行されます。",
@@ -567,7 +574,8 @@
       "coreFileTooLarge": "{{n}} バイト（8 KB 超）",
       "configUnsupported": "エンジンはまだメモリ設定を返しません。",
       "configNotFound": "プロジェクトが見つかりません。",
-      "configNoCommit": "この端末にはプロジェクトの設定コミットがまだありません。"
+      "configNoCommit": "この端末にはプロジェクトの設定コミットがまだありません。",
+      "consolidatorHint": "有効にすると、メモのステップがあるワークフローでは、セッションごとにエージェントが学びを記録します。メモリ画面で確認して選べます。無効にすると記録せず、そのためのトークンも使いません。"
     },
     "largeRepo": {
       "sparseTitle": "部分チェックアウト",
@@ -620,7 +628,7 @@
       "result": "整理の結果",
       "branches": "リモートブランチの整理",
       "cleanBranches": "リモートブランチを整理…",
-      "branchesHint": "自分の {{prefix}}* のうち、PR がマージ / クローズ済み、または PR がなくセッション終了から {{days}} 日を超えたブランチのみ。",
+      "branchesHint": "自分の {{prefix}}* のうち、PR がマージ / クローズ済み、または PR がなくセッション終了から {{days}} 日を超えたブランチのみ。教訓のブランチは、PR がマージ済みの場合だけ表示されます。マージ済みの PR より新しいコミットがあるブランチと、プロジェクトのベースブランチは表示されません。",
       "noBranches": "整理するブランチはありません。",
       "pickBranches": "削除するブランチを選択",
       "tooManyBranches": "一度に削除できるブランチは {{max}} 件までです。",
@@ -641,7 +649,8 @@
         "pr_open": "PR がオープン中です",
         "pr_unknown": "PR の状態を取得できません",
         "session_active": "セッションが終了していません",
-        "too_recent": "セッション終了からの日数が足りません"
+        "too_recent": "セッション終了からの日数が足りません",
+        "base_branch": "プロジェクトのベースブランチです"
       }
     },
     "openWindow": "プロジェクトを新しいウィンドウで開く"
@@ -1450,7 +1459,6 @@
     }
   },
   "limits": {
-    "save": "保存",
     "parallel": {
       "title": "並列実行",
       "maxParallel": "同時に実行するセッション数",

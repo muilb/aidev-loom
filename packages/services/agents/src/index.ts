@@ -15,6 +15,7 @@ export {
 } from './resolve.ts';
 // Tầng project của resolve (T-12-20).
 export { loadProjectLayer, type ProjectAgentConfig } from './project.ts';
+export { type OneTurn, oneTurn, type OneTurnOptions } from './one-turn.ts';
 // Kiểm chuỗi sắp lưu ở `settings.update` / `project.update` (AC-06-11; T-06-32).
 export { implementerChainCheck } from './chain-check.ts';
 

@@ -2,15 +2,15 @@
 // `KernelRuntime.decide`, `recordHuman` → `service-review`, API `decisions.*` / `decision.test`, dọn file state mồ côi lúc
 // khởi động. Khoá chỉ đọc từ biến môi trường ngay trước khi gọi, trong `decision-jev`; ở đây chỉ có tên biến (INV-12).
 import {
-  type DecisionProvider, type DecisionsAppSettings, DEFAULT_PROJECT_DECISIONS_SETTINGS, type StepGatewayAt,
+  DecisionError, type DecisionProvider, type DecisionsAppSettings, DEFAULT_PROJECT_DECISIONS_SETTINGS, type StepGatewayAt,
 } from '@aidev/contracts';
 import type { FakeDecisionOptions } from '@aidev/decision-fake';
 import { createJevProvider, LATEST_ALIAS, type JevDecisionProvider, type JevOptions } from '@aidev/decision-jev';
-import { createDecisionProviderRegistry, decisionLedger, type HandlerRegistrar, type KernelRuntime, type KernelServices, readSnapshot, type SnapshotScope } from '@aidev/kernel';
-import { createDecisionGateway, type DecisionPorts, humanRecorder, registerDecisionsHandlers } from '@aidev/service-decisions';
+import { createDecisionProviderRegistry, decisionLedger, decisionsLeft, type HandlerRegistrar, type KernelRuntime, type KernelServices, readSnapshot, type SnapshotScope } from '@aidev/kernel';
+import { createDecisionGateway, type DecisionPorts, decisionsOn, humanRecorder, registerDecisionsHandlers } from '@aidev/service-decisions';
 import type { DiagnosticsOptions } from '@aidev/service-diagnostics';
 import { createProjectStore } from '@aidev/service-project';
-import { decisionStore, readDecisionState, sweepDecisionStates } from './decision-store.ts';
+import { answeredBefore, decisionStore, readDecisionState, sweepDecisionStates } from './decision-store.ts';
 import type { SuggestJev } from './workflow-suggest.ts';
 import { addDecisionKeyEnv, decisionsSettingsReader, jevKeyEnv } from './decisions-settings.ts';
 
@@ -39,6 +39,11 @@ export interface DecisionsWiring {
   /** Nối `ctx.decide` và khe `decisions` của snapshot vào runtime; gọi trước khi session đầu tiên được tạo. */
   attach(runtime: Pick<KernelRuntime, 'decide' | 'snapshotSlots'>): void;
   recorder: ReturnType<typeof humanRecorder>;
+  /**
+   * Lần hỏi sắp tới ở step run này có dùng được câu trả lời của Jev không. `false` thì nơi gọi không cần đọc dữ liệu để gửi; vẫn hỏi
+   * để có bản ghi, và lần hỏi đó chắc chắn không gửi gì, kể cả khi người dùng vừa bật Jev, thêm lượt hay thêm khoá (T-08-38).
+   */
+  willAnswer(at: StepGatewayAt): Promise<boolean>;
   register: HandlerRegistrar;
   /** Jev cho lần hỏi không có session (`workflow.suggest`, F14 R12). */
   suggest: SuggestJev;
@@ -84,15 +89,23 @@ export function createDecisions(d: DecisionsDeps): DecisionsWiring {
     },
     teamDenied: (at) => teamDenied(services, at),
   };
+  const hasKey = (): boolean => d.provider !== undefined || jev.build().hasKey();
+  const held = heldBack(ports, () => `Chưa đặt ${settings().keyEnv}`);
   const closing = new AbortController();
   return {
     attach(runtime) {
-      runtime.decide = (at) => createDecisionGateway(ports, at);
+      runtime.decide = (at) => createDecisionGateway(held.ports(at), at);
       // Chỉ ghi khi đang shadow: snapshot khác giữ nguyên hash, snapshot cũ đọc như "không shadow".
       const build = ({ projectId: id }: SnapshotScope) => Promise.resolve(id !== null && ofProject(id).shadow ? { shadow: true } : null);
       runtime.snapshotSlots = [...(runtime.snapshotSlots ?? []), { key: 'decisions', build }];
     },
     recorder: humanRecorder(ports),
+    async willAnswer(at) {
+      held.set(at, 'failed'); // các bước đọc dưới đây mà lỗi thì giữ nguyên: nơi gọi cũng bỏ qua diff
+      const why = !(await decisionsOn(ports, at)) ? 'disabled' : answeredBefore(services, at) ? null : !decisionsLeft(services, at.sessionId) ? 'budget' : hasKey() ? null : 'no_key';
+      held.set(at, why);
+      return why === null;
+    },
     register: (router) => registerDecisionsHandlers(router, {
       now: services.now, settings, provider, signal: closing.signal, readState: (at) => readDecisionState(aidevHome, at),
       playground(model) {
@@ -101,12 +114,50 @@ export function createDecisions(d: DecisionsDeps): DecisionsWiring {
         return { provider: d.provider ?? latest, model: d.provider ? LATEST_ALIAS : latest.profile.defaultModel };
       },
     }),
-    suggest: { provider, settings, hasKey: () => d.provider !== undefined || jev.build().hasKey() },
+    suggest: { provider, settings, hasKey },
     start() {
       sweepDecisionStates(services, aidevHome, startedAt).catch((err: unknown) => {
         if (!closing.signal.aborted) d.onError(err);
       });
       return () => closing.abort(new Error('engine-host: engine đang tắt'));
+    },
+  };
+}
+
+/** `failed`: đọc cài đặt hay ràng buộc nhóm bị lỗi, khác với `disabled` là đã biết chắc đang tắt. */
+type HeldBack = 'failed' | 'disabled' | 'budget' | 'no_key';
+
+/**
+ * Giữ kết quả `willAnswer` cho lần hỏi kế tiếp của cùng step run: nơi gọi đã bỏ phần dữ liệu, nên lần hỏi đó phải dừng đúng ở chỗ đã
+ * thấy. Hết hiệu lực khi bản ghi của lần hỏi được gom.
+ */
+function heldBack(ports: DecisionPorts, noKey: () => string) {
+  const held = new Map<string, HeldBack>();
+  return {
+    set: ({ stepRunId }: StepGatewayAt, why: HeldBack | null) => void (why === null ? held.delete(stepRunId) : held.set(stepRunId, why)),
+    ports({ stepRunId }: StepGatewayAt): DecisionPorts {
+      const is = (why: HeldBack): boolean => held.get(stepRunId) === why;
+      return {
+        ...ports,
+        async settings(at) {
+          if (is('failed')) throw new DecisionError('internal', 'không đọc được cài đặt hay ràng buộc nhóm');
+          const s = await ports.settings(at);
+          return is('disabled') ? { ...s, project: { ...s.project, mode: 'off' } } : s;
+        },
+        providers: {
+          get(id) {
+            const p = ports.providers.get(id);
+            return p && is('no_key') ? { manifest: p.manifest, status: () => p.status(), ask: () => Promise.reject(new DecisionError('auth', noKey())) } : p;
+          },
+        },
+        ledger: {
+          reserve: (sessionId) => (is('budget') ? 'exhausted' : (ports.ledger.reserve?.(sessionId) ?? 'ok')),
+          stage(rec) {
+            held.delete(stepRunId);
+            ports.ledger.stage(rec);
+          },
+        },
+      };
     },
   };
 }

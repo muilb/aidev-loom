@@ -2,7 +2,7 @@
 // `output_schema`, slash command theo plugin snapshot, `max_turns` với provider không áp được. Hàm thuần; danh sách lệnh do
 // engine-host đọc ở commit cấu hình rồi đưa vào.
 import {
-  type AgentRef, type AgentResolution, type AgentStep, agentSteps, ApiFailure, PREVIEW_NOTICE_LIMITS, type PreviewNotice, apiError, checkStrictJsonSchema, decideLabelWarnings, failWhenProblem, findingsShape, isAgentStep, notesShape, parseWhen, slashCommandOf, surelyPassed, type Workflow, type WorkflowStep, workflowSlashCalls,
+  type AgentRef, type AgentResolution, type AgentStep, agentSteps, ApiFailure, PREVIEW_NOTICE_LIMITS, type PreviewNotice, apiError, checkStrictJsonSchema, decideLabelWarnings, failWhenProblem, findingsShape, isAgentStep, notesShape, optionalAgents, parseWhen, slashCommandOf, stepAgentNeed, surelyPassed, type Workflow, type WorkflowStep, workflowSlashCalls,
 } from '@aidev/contracts';
 import { type ProviderRegistry, reviewSteps, sensitiveRepoPath } from '@aidev/kernel';
 
@@ -152,6 +152,25 @@ export function maxTurnsNotices(w: Pick<Workflow, 'steps'>, agents: readonly { s
   });
 }
 
+type StepAgent = { step: string; resolution: AgentResolution };
+
+/**
+ * Vai trò chưa có agent mà session vẫn tạo được (02 §7.2): đánh dấu `optional`, và một lưu ý cho mỗi bước sẽ bị bỏ qua. Bước đã tắt bằng tham số
+ * thì không cần lưu ý. Vai trò dùng ở nhiều bước xét theo bước đầu tiên, như `session.create`.
+ */
+export function markOptional(w: Pick<Workflow, 'steps'>, params: Readonly<Record<string, unknown>>, agents: readonly StepAgent[]): { agents: AgentResolution[]; notices: PreviewNotice[] } {
+  const optional = optionalAgents(w, params);
+  const notices = w.steps.flatMap((s): PreviewNotice[] => {
+    const role = isAgentStep(s) && stepAgentNeed(s, params) === 'ignored' && optional.has(s.with.role) ? s.with.role : null;
+    const first = agents.find((a) => a.resolution.reviewer === undefined && a.resolution.role === role);
+    return role !== null && first?.resolution.selected === null ? [{ code: 'step_without_agent', stepId: s.id, role }] : [];
+  });
+  return {
+    agents: agents.map(({ resolution: r }) => (r.selected === null && optional.has(r.reviewer ?? r.role) ? { ...r, optional: true } : r)),
+    notices,
+  };
+}
+
 /** File của `.claude/` bị sửa hoặc bỏ lúc làm sạch, gộp theo file; `files` cắt theo trần của contracts, `total` là số thật. */
 export function sanitizedNotice(plugin: Pick<WorkflowPlugin, 'changes'>): PreviewNotice | null {
   const L = PREVIEW_NOTICE_LIMITS;
@@ -202,6 +221,7 @@ export function noticeText(n: PreviewNotice): string {
   if (n.code === 'pr_without_approval') return `bước ${n.stepId}: mở PR mà có thể không có bước approval nào chạy trước`;
   if (n.code === 'findings_not_used') return `bước ${n.stepId}: findings trong output_schema khác khuôn của app nên không tách được từng lỗi`;
   if (n.code === 'notes_not_used') return `bước ${n.stepId}: notes trong output_schema khác khuôn ghi nhớ của app nên không được lưu`;
+  if (n.code === 'step_without_agent') return `bước ${n.stepId}: chưa có agent cho vai trò ${n.role} nên sẽ bị bỏ qua`;
   if (n.code === 'changes_not_committed') return `bước ${n.stepId}: changes chỉ gồm phần đã commit, mà sau bước ${n.after} không có git.commit`;
   return `bước ${n.stepId}: when so với nhãn "${n.label}" không có trong bước decide ${n.decideStepId}`;
 }

@@ -90,6 +90,8 @@ export interface FakeNewSessionOptions {
   workflows?: WorkflowSummary[];
   /** Vai trò không resolve được (Xem trước, F02 R6) → `selected: null`. */
   unresolvedRoles?: string[];
+  /** Vai trò không resolve được ở trên chỉ dùng ở bước bỏ qua được (T-06-70). */
+  optionalRoles?: boolean;
   /** Bước của Xem trước theo workflow (vắng → `stepCount` bước không điều kiện); `when` tính trên `{params}` (R6). */
   steps?: Partial<Record<string, FakeStep[]>>;
   /** Budget workflow khai trong Xem trước (R6b); vắng → mặc định chat. */
@@ -155,7 +157,7 @@ export function fakePreview(wf: WorkflowSummary, { params = {}, projectId, base 
     steps: decl.map((s) => ({ id: s.id, uses: s.uses ?? 'agent', skipped: skipped(s.when), auto: s.auto ?? false, when: s.when ?? null, onFail: s.onFail ?? 'stop' })),
     agents: [
       opts.unresolvedRoles?.includes(role)
-        ? { role, base: 'assistant', selected: null, skipped: [{ ref: { provider: 'claude', model: 'sonnet' }, reason: 'not_logged_in' }], remaining: [] }
+        ? { role, base: 'assistant', selected: null, skipped: [{ ref: { provider: 'claude', model: 'sonnet' }, reason: 'not_logged_in' }], remaining: [], ...(opts.optionalRoles ? { optional: true as const } : {}) }
         : { role, base: 'assistant', selected: { provider: 'claude', model: 'claude-sonnet-5-5' }, skipped: [], remaining: [] },
       ...decl.flatMap((s) => (s.reviewers ?? []).map((r, i) => ({ ...r, reviewer: reviewerKey(s.id, i) }))),
     ],

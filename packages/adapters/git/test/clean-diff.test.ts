@@ -3,8 +3,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { ProcessResult } from '@aidev/contracts';
 import { describe, expect, it } from 'vitest';
-import { type GitClient, GitCommandError, WorkspaceError, cleanTree, commitsBetween, worktreeGitDir, filePatch, inSparseCone, initializedSubmodules, parseNumstat, parseRaw, pinGit, rangePatch, readDiff, showFile } from '../src/index.ts';
+import { type GitClient, GitCommandError, WorkspaceError, cleanTree, commitsBetween, worktreeGitDir, filePatch, inSparseCone, initializedSubmodules, parseNumstat, parseRaw, pinGit, readDiff, showFile } from '../src/index.ts';
 import { copyDir, initRepo, makeKit, refresh, tmp, write } from './helpers.ts';
+import { rangePatch } from './range-patch.ts';
 import { copyTemplate, once } from './template.ts';
 
 const { git, ws } = makeKit();
@@ -564,7 +565,7 @@ describe('showFile / commitsBetween / filePatch', { timeout: 60_000 }, () => {
     expect(p).toContain('+ngoặc');
     expect(p).not.toContain('MAT=1');
     expect(p).not.toContain('+khác');
-    const small = { ...git, run: (d: string, a: readonly string[], o?: object) => git.run(d, a, { ...o, ...(a.includes('diff') ? { maxOutputBytes: 20 } : {}) }) };
+    const small = { ...git, run: (d: string, a: readonly string[], o?: object) => git.run(d, a, { ...o, ...(a.includes('-p') ? { maxOutputBytes: 20 } : {}) }) };
     expect(await rangePatch(small, repo, range, { show: ['a.ts'], hide: [] })).toBeNull();
   });
 
@@ -620,14 +621,14 @@ describe('rangePatch / filePatch: git trả quá trần đầu ra (kết quả `
   const result = (over: Partial<ProcessResult>): ProcessResult => ({
     outcome: 'exited', exitCode: 0, stdout: '+phần cuối của patch\n', stderr: '', truncated: false, durationMs: 1, treeKill: 'job-object', ...over,
   });
-  /** Như `createGitClient`: `outcome` khác `exited` hoặc exit ≠ 0 → ném. */
-  const client = (r: ProcessResult): GitClient => {
-    const run: GitClient['run'] = (dir, args, o) => (!args.includes('diff') ? git.run(dir, args, o) : r.outcome === 'exited' && r.exitCode === 0 ? Promise.resolve(r) : Promise.reject(new GitCommandError(args, r)));
+  /** Lệnh có `cmd` trả `r` (danh sách file của `rangePatch` đọc trước, quá trần thì ném). Như `createGitClient`: `outcome` khác `exited` hoặc exit ≠ 0 → ném. */
+  const client = (r: ProcessResult, cmd: 'diff' | '-p'): GitClient => {
+    const run: GitClient['run'] = (dir, args, o) => (!args.includes(cmd) ? git.run(dir, args, o) : r.outcome === 'exited' && r.exitCode === 0 ? Promise.resolve(r) : Promise.reject(new GitCommandError(args, r)));
     return { run, out: async (d, a, o) => (await run(d, a, o)).stdout.trim() };
   };
   const both = async (r: ProcessResult) => {
     const { repo, ...range } = await twoCommits();
-    return { patch: () => rangePatch(client(r), repo, range, { show: ['a.ts'], hide: [] }), file: () => filePatch(client(r), repo, range, { path: 'a.ts' }, 1000) };
+    return { patch: () => rangePatch(client(r, '-p'), repo, range, { show: ['a.ts'], hide: [] }), file: () => filePatch(client(r, 'diff'), repo, range, { path: 'a.ts' }, 1000) };
   };
 
   it.each([

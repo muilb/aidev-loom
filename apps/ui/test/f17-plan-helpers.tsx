@@ -70,7 +70,7 @@ function Host({ onClose }: { onClose(): void }) {
   useBoardEvents();
   const status = useBoardStatus().data;
   const data = useBoard(WEB, true).data;
-  return status && data?.board ? <PlanView projectId={WEB} board={data.board} local={data.local} me={FAKE_MEMBERS.an} offline={status.connection !== 'online'} onClose={onClose} /> : null;
+  return status && data?.board ? <PlanView projectId={WEB} board={data.board} local={data.local} me={FAKE_MEMBERS.an} onLessons={() => undefined} offline={status.connection !== 'online'} onClose={onClose} /> : null;
 }
 
 /** Dựng màn trên engine có sẵn; gọi lần nữa sau khi gỡ là mở lại app. */

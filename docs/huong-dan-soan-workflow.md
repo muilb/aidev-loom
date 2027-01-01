@@ -81,6 +81,8 @@ Ví dụ bước phụ viết tóm tắt ở cuối:
 
 `ignore` chỉ dùng được ở bước `agent` không sửa file, không có `fail_when`, và không có bước sau nào dùng kết quả của nó. Dùng sai chỗ thì ô soạn báo ngay. Bạn bấm dừng thì session vẫn dừng. App bản cũ không hiểu `ignore`, nên cả nhóm nâng cấp app trước khi đưa vào repo.
 
+Máy chưa có agent cho vai trò của bước `ignore` thì session vẫn chạy được: hộp Session mới báo trước bước nào sẽ bị bỏ qua, và Hội thoại ghi lại. Cũng không cần agent cho bước có `when: params.…` đang tắt. Mọi bước khác thiếu agent thì chưa tạo được session.
+
 ### Ghi lại điều đáng nhớ: `notes`
 
 Thêm một bước `agent` ở cuối, AI xem lại cả session và viết tối đa 3 ghi nhớ: cách làm tốt, hoặc điều đã hỏng và lần sau nên làm gì.
@@ -106,6 +108,7 @@ Nên để ghi nhớ ở một bước riêng có `on_fail: ignore` như trên: 
 - Session làm lại bước thì ghi nhớ mới thay ghi nhớ cũ, trừ cái bạn đã sửa.
 - Session thất bại trước khi tạo PR thì app tự ghi một dòng "dừng ở bước nào, vì sao", không gọi AI.
 - Bước khác tự viết `output_schema` có khoá `notes` đúng khuôn cũng được lưu.
+- `implement` và `implement-review` của app có sẵn bước này sau khi tạo PR. Không muốn dùng cho một session thì tắt công tắc "Ghi nhớ tạm sau khi xong" lúc tạo. Workflow bạn tự viết hay đã nhân bản từ trước không tự có thêm bước: muốn có thì chép đoạn yml ở trên vào.
 - Tắt cho cả project: `consolidate: off` trong `.aidev/memory.yaml`. Tắt cho cả nhóm: `memory_proposals: deny` trong phần `restrict` của `.aidev/project.yaml`. Khi tắt, bước có `notes: true` được bỏ qua và không tốn token.
 - Bản này mới lưu ghi nhớ. Màn để xem và chọn thành bài học sẽ có ở bản sau.
 

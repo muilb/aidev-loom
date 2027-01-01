@@ -55,6 +55,7 @@ function From({ item }: { item: PickNote }) {
           {from.map((f) => <bdi key={f}>{shown(f)}</bdi>)}
           {source.prUrl !== null && <PrLink url={source.prUrl} label={pr === null ? undefined : t('notes.pr', { number: pr })} />}
           {from.length === 0 && source.prUrl === null && t(`notes.origin.${item.note.origin}`)}
+          {item.note.lesson?.source !== undefined && <bdi>{shown(item.note.lesson.source)}</bdi>}
         </dd>
       </div>
       {(item.wanted ?? []).length > 0 && <div><dt>{t('notes.wantedBy')}</dt><dd>{item.wanted?.map((w) => <bdi key={w}>{shown(w)}</bdi>)}</dd></div>}
@@ -110,32 +111,38 @@ function Detail({ item, merged = [], onUnmerge, targets = [], onMerge, pick, onR
   const textOf = useNoteText();
   const { note } = item;
   const text = textOf(note);
-  const edit = editing?.drafts.get(note.id);
+  const edit = editing?.drafts[note.id];
+  const box = useRef<HTMLElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const was = useRef(edit !== undefined);
   useEffect(() => {
-    // Ô sửa vừa đóng (NFR-09). Con trỏ đã ở chỗ khác thì không kéo về.
-    if (was.current && edit === undefined && document.activeElement === document.body) button.current?.focus();
-    was.current = edit !== undefined;
+    // Ô sửa vừa mở hay vừa đóng: nút vừa bấm đã mất (NFR-09). Con trỏ đã ở chỗ khác thì không kéo về.
+    const now = edit !== undefined;
+    if (was.current !== now && document.activeElement === document.body) (now ? box.current?.querySelector<HTMLElement>('[name="title"]') : (button.current ?? box.current))?.focus();
+    was.current = now;
   }, [edit]);
+  /** Nút biến mất sau khi bấm: đưa con trỏ về khung trước. */
+  const leaving = <T,>(fn: ((x: T) => void) | undefined) => fn && ((x: T) => (box.current?.focus(), fn(x)));
   return (
-    <article className="nt-detail" aria-label={shown(text.title)}>
+    <article ref={box} className="nt-detail" aria-label={shown(text.title)} tabIndex={-1}>
       <h2><bdi>{shown(text.title)}</bdi> <span className="sh-badge">{t(`notes.outcome.${note.content.outcome}`)}</span></h2>
-      <Changed note={note} pick={pick} onReviewed={edit ? undefined : onReviewed} />
+      <Changed note={note} pick={pick} onReviewed={edit ? undefined : leaving(onReviewed)} />
       {edit && editing ? (
         <NoteForm note={note} edit={edit} editing={editing} />
       ) : (
         <>
-          <Parts note={note} />
-          <From item={item} />
+          <div className="nt-facts">
+            <Parts note={note} />
+            <From item={item} />
+          </div>
           <div className="nt-actions">
-            {editing && <button ref={button} type="button" className="sh-btn" onClick={() => editing.onDraft(note.id, { rev: note.rev, content: null })}>{t('notes.edit')}</button>}
+            {editing && editing.locked === undefined && <button ref={button} type="button" className="sh-btn" onClick={() => editing.onDraft(note.id, { rev: note.rev, content: null })}>{t('notes.edit')}</button>}
             {onMerge && <Merge targets={targets} onMerge={onMerge} />}
             {actions}
           </div>
         </>
       )}
-      <Merged merged={merged} onUnmerge={onUnmerge} pick={pick} onReviewed={onReviewed} />
+      <Merged merged={merged} onUnmerge={leaving(onUnmerge)} pick={pick} onReviewed={leaving(onReviewed)} />
     </article>
   );
 }

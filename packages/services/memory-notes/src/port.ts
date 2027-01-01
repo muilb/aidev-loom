@@ -2,7 +2,7 @@
 import { evalWhen, isAgentStep, MEMORY_NOTE_LIMITS, type NOTES_OFF_REASONS, parseWhen, StepRunReasonSchema, stepTakesNotes, type WorkflowStep } from '@aidev/contracts';
 import { type KernelServices, type NotesPort, pinOf, readSnapshot, requireSessionRow, rowBudget, rowUsage, type SessionRow, type Snapshot } from '@aidev/kernel';
 import { agentNotes } from './clean.ts';
-import { usableNotePaths } from './files/paths.ts';
+import { usableNotePaths } from '@aidev/service-memory-lessons';
 import type { NoteStore } from './store.ts';
 
 /** Commit hiện tại của session và mọi file ở đó. null = session không có worktree. */
@@ -51,18 +51,19 @@ function notesOn(row: SessionRow, snap: Snapshot): boolean {
   });
 }
 
+/** Bước dừng, lý do và số lần quay lại: chỉ mã và số đếm (R35). */
+function stopOf(db: NotesPortDeps['services']['db'], row: SessionRow) {
+  const run = row.currentStepId === null ? undefined
+    : db.prepare('SELECT state, reason FROM step_runs WHERE session_id = ? AND step_id = ? ORDER BY id DESC LIMIT 1').get<{ state: string; reason: string | null }>(row.id, row.currentStepId);
+  const reason = StepRunReasonSchema.safeParse(run?.state === 'failed' ? run.reason : null);
+  const loops = db.prepare('SELECT TOTAL(count) AS n FROM loop_counters WHERE session_id = ?').get<{ n: number }>(row.id)?.n ?? 0;
+  return { stepId: row.currentStepId, reason: reason.success ? reason.data : (row.stateReason ?? 'internal_error'), loops };
+}
+
 export function createNotesPort({ services: { db }, store, files, onError }: NotesPortDeps): NotesPort {
   const open = (sessionId: string) => {
     const row = requireSessionRow(db, sessionId);
     return { row, snap: readSnapshot(db, row.snapshot) };
-  };
-  /** Bước dừng, lý do và số lần quay lại: chỉ mã và số đếm (R35). */
-  const stopOf = (row: SessionRow) => {
-    const run = row.currentStepId === null ? undefined
-      : db.prepare('SELECT state, reason FROM step_runs WHERE session_id = ? AND step_id = ? ORDER BY id DESC LIMIT 1').get<{ state: string; reason: string | null }>(row.id, row.currentStepId);
-    const reason = StepRunReasonSchema.safeParse(run?.state === 'failed' ? run.reason : null);
-    const loops = db.prepare('SELECT TOTAL(count) AS n FROM loop_counters WHERE session_id = ?').get<{ n: number }>(row.id)?.n ?? 0;
-    return { stepId: row.currentStepId, reason: reason.success ? reason.data : (row.stateReason ?? 'internal_error'), loops };
   };
   /** Ghi nhớ hỏng thì báo lỗi và thôi: bước vẫn đạt, session vẫn đi tiếp. */
   const orElse = <T>(instead: T, fn: () => T): T => {
@@ -86,19 +87,20 @@ export function createNotesPort({ services: { db }, store, files, onError }: Not
       return null;
     });
     const ready = await Promise.all(notes.map(async (n) => ({ ...n, paths: n.paths.length > 0 ? await usableNotePaths(n.paths, at?.files ?? []) : [] })));
+    const { notesAutoSend: autoSend, notesSawLessons } = (output ?? {}) as { notesAutoSend?: string; notesSawLessons?: boolean };
     return (emit) => {
       // Transaction lồng (SAVEPOINT): ghi dở thì chỉ bỏ phần ghi nhớ, không bỏ kết quả của bước.
       const count = orElse(null, () => db.tx(() => {
-        store.clearStep(row.id, step.id);
+        const old = store.clearStep(row.id, step.id);
         const save = ready.slice(0, Math.max(0, MEMORY_NOTE_LIMITS.perSession - store.kept(row.id)));
-        const from = { projectId, sessionId: row.id, stepRunId, origin: 'agent' as const, stepId: step.id, cardId: store.cardOf(row.id), commit: at?.commit ?? null };
-        for (const n of save) store.add({ ...from, content: n });
+        const from = { projectId, sessionId: row.id, stepRunId, origin: 'agent' as const, stepId: step.id, cardId: store.cardOf(row.id), commit: at?.commit ?? null, autoSend };
+        save.forEach((n, i) => store.add({ ...from, content: n, id: old[i] }));
         return save.length;
       }));
       if (notes.length === 0) return;
       if (count === null) return notSaved(row.id, stepRunId, 'save_failed')(emit);
       const extra = notes.length - count;
-      emit({ type: 'memory_noted', actor: 'system', sessionId: row.id, payload: { count, by: 'agent', stepRunId, ...(extra > 0 ? { extra } : {}) } });
+      emit({ type: 'memory_noted', actor: 'system', sessionId: row.id, payload: { count, by: 'agent', stepRunId, ...(extra > 0 ? { extra } : {}), ...(notesSawLessons === true ? { sawLessons: true } : {}) } });
     };
   };
   return {
@@ -120,11 +122,11 @@ export function createNotesPort({ services: { db }, store, files, onError }: Not
       const saved = orElse(false, () => db.tx(() => {
         const { row, snap } = open(sessionId);
         // Chạy tiếp mà xong thì ghi nhớ thất bại tự bỏ; thất bại lần nữa thì bản mới thay bản cũ. Bản đã có người sửa hay bỏ thì giữ nguyên.
-        const free = store.clearFailure(sessionId);
+        const { free, id } = store.clearFailure(sessionId);
         if (row.state !== 'failed' || !free || row.projectId === null || row.prOutputJson !== null || offReason(row, snap) !== null || !notesOn(row, snap)) return false;
-        const stop = stopOf(row);
+        const stop = stopOf(db, row);
         const content = { outcome: 'failure' as const, title: '', what: '', why: '', next: '', paths: [], tags: [] };
-        store.add({ projectId: row.projectId, sessionId, origin: 'engine', content, stop, stepId: stop.stepId, cardId: store.cardOf(sessionId) });
+        store.add({ projectId: row.projectId, sessionId, origin: 'engine', content, stop, stepId: stop.stepId, cardId: store.cardOf(sessionId), id, autoSend: 'ok' });
         return true;
       }));
       if (saved) orElse(undefined, () => void emit({ type: 'memory_noted', actor: 'system', sessionId, payload: { count: 1, by: 'engine' } }));
