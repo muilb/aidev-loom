@@ -55,6 +55,13 @@ Mỗi task một PR. T-15-31 (#1251) và T-15-34 (#1258) đã vào `int`. Thứ 
 | T-10-51: chỉ mục tìm phiên của một PR | Không cần hỏi lúc này. Chỉ làm lại khi có máy thấy chậm, hoặc gộp kèm một migration khác | 2 | xong ở nhánh |
 | #1050: thêm `gh-login.json` vào danh sách file ở 01 §5.1 | Đồng ý thêm một dòng vào tài liệu đã duyệt không? | 1 | nhỏ |
 
+**Dung lượng gói giao diện** (đo 2027-01-01 ở `p3/ghep/ghi-nho-5` cộng T-16-75): **2 596 025 B** trên trần 2 621 440 B, còn 25 415 B. Chưa tính T-17-102.
+
+- Không thư viện nào vào gói hai lần, không file nào nằm ở hai gói. Phần lớn nhất là chữ: tiếng Nhật 229 KB, tiếng Việt 174 KB.
+- Làm gọn chữ lúc đóng gói thì bớt được 135 tới 228 KB. Duet chọn **chưa làm**, vì người dùng không được gì: lúc mở app vẫn phải dựng lại chữ, mà chữ trong bản đóng gói thì khó tìm hơn.
+- Bỏ câu lỗi tiếng Anh có sẵn của `zod` bớt 3 KB. **Không làm**: câu lỗi đó có thể hiện ở màn soạn workflow.
+- Khi gần chạm trần, Duet hỏi Owner chọn một: đếm riêng phần chữ dịch, hay nâng trần.
+
 ## 3. Chờ máy thật hoặc tài khoản thật
 
 Code đã xong, còn phần chạy thử. Các bài thử có dùng AI sẽ tốn token, nên Owner chọn lúc chạy.
@@ -62,7 +69,7 @@ Code đã xong, còn phần chạy thử. Các bài thử có dùng AI sẽ tố
 | Việc | Cần gì | Ghi vào đâu |
 |---|---|---|
 | T-10-42: thử `gh` thật, vòng sửa theo góp ý trên PR | Một repo thử trên GitHub | [thu-tay-gop-y-pr.md](thu-tay-gop-y-pr.md) |
-| T-10-66: review, đăng nhận xét, đọc lại rồi giao sửa | Một repo thử trên GitHub, tài khoản Claude, và lời Owner cho đăng lên PR thật | phần bắt đầu từ PR: [thu-tay-bat-dau-tu-pr.md](thu-tay-bat-dau-tu-pr.md); phần đăng chưa có bài thử |
+| T-10-66: review, đăng nhận xét, đọc lại rồi giao sửa | Một repo thử trên GitHub, tài khoản Claude, và lời Owner cho đăng lên PR thật | phần bắt đầu từ PR: [thu-tay-bat-dau-tu-pr.md](thu-tay-bat-dau-tu-pr.md); phần đăng: [thu-tay-dang-nhan-xet-pr.md](thu-tay-dang-nhan-xet-pr.md) |
 | T-07-22: Claude sửa, Codex review trên Windows | Tài khoản Claude và Codex | thư mục này |
 | T-02-19: đo lại ngưỡng gợi ý workflow với danh sách workflow của app, sau T-02-17 | Khoá Jev, 64 câu mẫu trở lên | ADR-010 |
 | T-05-58: soạn workflow từ quy trình và kit thật | Tài khoản Claude, một kit thật | thư mục này |
