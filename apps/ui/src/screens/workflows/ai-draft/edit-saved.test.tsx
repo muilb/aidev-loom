@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Sửa workflow đã lưu bằng lời (F05 R12, AC-05-34; T-05-60): nhờ sửa, so với bản đang lưu, nhận. Engine giả, kho bản nháp thật.
-import type { WorkflowDraftBlock } from '@aidev/contracts';
+import { type TranscriptEntry, type WorkflowDraftBlock, workflowJsonSchemas, workflowMessage } from '@aidev/contracts';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeEngine, type FakeHandlers } from '../../../dev/fake-engine.ts';
@@ -22,6 +22,9 @@ const yaml = (title: string, note = '# giữ bước kiểm\n') =>
   `schema: aidev/workflow@1\nid: sua-loi\ntitle: ${title}\n${note}steps:\n  - id: code\n    uses: agent\n    with: { role: implementer, profile: workspace-write, prompt_file: prompts/sua-loi/code.md }\n  - id: kiem\n    uses: check\n    with: { checks: [unit] }\n`;
 const SAVED = { yaml: yaml('Sửa lỗi'), prompts: [{ path: 'prompts/sua-loi/code.md', text: 'Sửa một lỗi.\n' }] };
 const block = (over: Partial<WorkflowDraftBlock> = {}): WorkflowDraftBlock => ({ yaml: yaml('Sửa lỗi kho'), prompts: [{ path: 'prompts/sua-loi/code.md', text: 'Sửa đúng một lỗi.' }], why: [], map: [], missing: [], ...over });
+
+/** Phần kèm của tin nhờ soạn; bộ này chỉ cần câu đứng trước. */
+const NO_CONTEXT = { roles: [], checks: null, workflows: [], budget: { tokens: null, turns: null, minutes: null }, schemas: workflowJsonSchemas() };
 
 const sent = (names: string[]) => (names.length === 0 ? {} : { attachments: names.map((name, i) => ({ id: `${i}`.padStart(26, '0'), name, kind: 'text' as const, bytes: 10, state: 'kept' as const })) });
 
@@ -71,6 +74,18 @@ describe('sửa workflow đã lưu bằng lời', () => {
     expect(myDrafts(t.store)).toEqual([{ id: 'sua-loi', draft: { yaml: yaml('Sửa lỗi kho'), prompts: [{ path: 'prompts/sua-loi/code.md', text: 'Sửa đúng một lỗi.\n' }], hash: t.hash(), base: 'unconfirmed' } }]);
     expect(t.shell.setExtra).toHaveBeenCalledWith({ workflows: { projectId: '01J00000000000000000000PRJ', workflow: { source: 'user', id: 'sua-loi' } } });
     expect(t.writes()).toEqual([]);
+  });
+
+  it.each([
+    ['bấm "Soạn" ở một mục, rồi nhờ AI sửa lỗi', ['(id: muc-kho) Soạn workflow "Kho"', 'Workflow nháp vừa rồi chưa dùng được. Sửa các lỗi sau rồi gửi lại cả bản:\n- x'], { fromChat: { sessionId: FROM.sessionId, id: 'muc-kho' } }],
+    ['tự gõ câu nhờ sửa', ['(id: muc-kho) Soạn workflow "Kho"', 'Sửa workflow sua-loi giúp tôi'], {}],
+  ])('AC-05-32, AC-05-34: chat có danh sách của kit, %s → nhận bản sửa thì nhớ đúng mục của kit, không đoán', async (_n, asks, fromChat) => {
+    const items = asks.map((text, i): TranscriptEntry => ({ id: `e:${i}`, stepRunId: FROM.stepRunId, turn: FROM.turn - asks.length + 1 + i, ts: i, item: { type: 'user', text: workflowMessage({ ...NO_CONTEXT, text }).text } }));
+    const kit = { ref: { ...FROM, turn: 1 }, items: [{ id: 'muc-kho', state: 'draft' as const }, { id: 'sua-loi', state: 'todo' as const }], changed: [] };
+    const t = setup({ over: { 'workflow.kitStates': () => ({ kits: [kit] }), 'session.transcript': () => ({ items, nextCursor: null }) } });
+    fireEvent.click((await compare()).getByRole('button', ACCEPT));
+    await waitFor(() => expect(t.shell.navigate).toHaveBeenCalledWith('workflows'));
+    expect(myDrafts(t.store)).toEqual([{ id: 'sua-loi', draft: { yaml: yaml('Sửa lỗi kho'), prompts: [{ path: 'prompts/sua-loi/code.md', text: 'Sửa đúng một lỗi.\n' }], hash: t.hash(), base: 'unconfirmed', ...fromChat } }]);
   });
 
   it('AC-05-34: ô soạn đang có phần sửa dở của workflow này thì không nhận, phần đó còn nguyên', async () => {
