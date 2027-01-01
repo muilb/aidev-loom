@@ -1,5 +1,5 @@
 # F09 — Người tham gia: `approval` và `input`
-Trạng thái: approved (Owner duyệt 2026-12-09; §6 thêm query `approval.get`, Owner chốt 2026-12-17; §7 "Theo phase": AC-09-13 sang Phase 3, Owner chốt 2026-12-23 (Q-F09-3); thêm R15, R16, AC-09-14–17 kiểu nút Duyệt và kết quả check cũ, Owner chốt 2026-12-28 (issue #447), chờ Owner duyệt câu chữ khi merge PR; R14, AC-09-13 bỏ khối memory, Owner chốt hướng 2027-01-01, chờ Owner duyệt câu chữ (ADR-043))   Phase: 2   Liên quan: 02 §9, INV-05, INV-10, INV-15, F03, F08, F14
+Trạng thái: approved (Owner duyệt 2026-12-09; §6 thêm query `approval.get`, Owner chốt 2026-12-17; §7 "Theo phase": AC-09-13 sang Phase 3, Owner chốt 2026-12-23 (Q-F09-3); thêm R15, R16, AC-09-14–17 kiểu nút Duyệt và kết quả check cũ, Owner chốt 2026-12-28 (issue #447), chờ Owner duyệt câu chữ khi merge PR; R14, AC-09-13 bỏ khối memory, Owner chốt 2027-01-01 (ADR-043))   Phase: 2   Liên quan: 02 §9, INV-05, INV-10, INV-15, F03, F08, F14
 
 ## 1. Mục tiêu
 Người dùng quyết định ở những điểm workflow khai báo; quyết định chỉ có thể đến từ người, qua UI.

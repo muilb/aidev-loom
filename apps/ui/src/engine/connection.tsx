@@ -29,7 +29,8 @@ function next(current: EngineConnection, raw: unknown): EngineConnection {
   return parsed.success && parsed.data.generation >= current.generation ? parsed.data : current;
 }
 
-function useConnectionState(bridge: EngineConnectionBridge | null): EngineConnection {
+/** Cho nơi vẽ trước khi có `EngineProvider` (khung chờ lúc mở app); nơi khác dùng `useEngineConnection()`. */
+export function useConnectionState(bridge: EngineConnectionBridge | null): EngineConnection {
   const [connection, setConnection] = useState<EngineConnection>(ALWAYS_READY);
   useEffect(() => {
     if (!bridge) return;

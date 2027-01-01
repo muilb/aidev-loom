@@ -59,7 +59,7 @@ describe('Gợi ý khi gõ (F05 R4)', () => {
 
   it('giá trị: enum, đúng / sai, nhánh nhận nhiều kiểu, kiểu tham số', () => {
     expect(labels(`${HEAD}workspace: |`)).toEqual(['worktree', 'none']);
-    expect(labels(`${HEAD}steps:\n  - id: a\n    on_fail: |`)).toEqual(['stop', 'continue']);
+    expect(labels(`${HEAD}steps:\n  - id: a\n    on_fail: |`)).toEqual(['stop', 'continue', 'ignore']);
     expect(labels(`${HEAD}steps:\n  - id: a\n    on_fail:\n      |`)).toEqual(['goto', 'max_attempts', 'feedback']);
     expect(labels(`${HEAD}params:\n  ten:\n    type: |`)).toEqual(['string', 'integer', 'boolean', 'enum', 'list']);
     expect(labels(`${HEAD}params:\n  ten: { required: |`)).toEqual(['true', 'false']);

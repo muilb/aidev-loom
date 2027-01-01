@@ -14,7 +14,7 @@ import { stepAttachments } from './attachments.ts';
 import { createGitConfigGuard, settleGitConfigFailure, type GitConfigFailure, type GitConfigGuard } from './git-config-guard.ts';
 import { createGitGateway } from './git-gateway.ts';
 import { headRecorder } from './heads.ts';
-import { openStepRun, renderConfig, renderCriteria, sessionReason, settleStep, skipStep, templateRoot, whenHolds } from './flow.ts';
+import { advance, openStepRun, renderConfig, renderCriteria, sessionReason, settleStep, skipStep, templateRoot, whenHolds } from './flow.ts';
 import { ReviewConflict } from './findings.ts';
 import { readSnapshot, type Snapshot } from './snapshot.ts';
 import { chatState, closeCancelledRuns, finishStepRun, fromEmptyReview, gotoOrigin, latestStepRun, readStepRun, writeChatState, type StepRunRow } from './step-runs.ts';
@@ -221,11 +221,12 @@ async function runStep(d: RunnerDeps, row: SessionRow, snap: Snapshot, step: Wor
     config = type.parseConfig(renderConfig(step, root, snap));
     criteria = renderCriteria(step, root, snap);
   } catch (err) {
-    services.events.transact((emit) => {
+    return services.events.transact((emit) => {
       finishStepRun(services, emit, sr, 'failed', { reason: err instanceof TemplateError ? 'template_error' : 'config_error' });
+      if (step.on_fail === 'ignore') return advance(services, emit, row, snap, step.id);
       transitionIn(services, emit, row.id, 'failed', { reason: 'config_error', from: ['running'] });
+      return false;
     });
-    return false;
   }
   const guard = ws && rt.worktrees ? createGitConfigGuard({ services, port: rt.worktrees, sessionId: row.id, ws }) : null;
   // Ảnh chụp của lượt agent trước chưa được so (engine dừng giữa lượt): so trước khi bước chạy lệnh git nào.
@@ -258,7 +259,9 @@ async function runStep(d: RunnerDeps, row: SessionRow, snap: Snapshot, step: Wor
       if (requireSessionRow(services.db, row.id).state !== 'running') return false;
       writeDecisions(services, emit, decisions); // INV-16: cùng transaction với kết quả bước
       if (step.loop !== 'input' && settleHumanWait(services, emit, sr, result, human, rt.findings)) return false;
-      if (step.loop !== 'input') return settleStep(services, emit, { row, snap, step, sr, result, type, findings: rt.findings });
+      // Guard chưa tin cậy thì người phải xem, kể cả ở bước phụ (INV-21).
+      const settled = untrusted && step.on_fail === 'ignore' ? { ...step, on_fail: 'stop' as const } : step;
+      if (step.loop !== 'input') return settleStep(services, emit, { row, snap, step: settled, sr, result, type, findings: rt.findings });
       settleLoop(services, emit, row, sr, result, a);
       return false;
     });

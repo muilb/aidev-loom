@@ -42,7 +42,7 @@ async function start(root: HTMLElement): Promise<void> {
   createRoot(root, { onUncaughtError: (err, info) => reportBlank(err, info.componentStack ?? '') }).render(
     <StrictMode>
       <I18nextProvider i18n={i18n}>
-        <Boot ready={ready}>{(engine) => <App engine={engine} i18n={i18n} queryClient={queryClient} />}</Boot>
+        <Boot ready={ready} bridge={window.aidev?.engine ?? null}>{(engine) => <App engine={engine} i18n={i18n} queryClient={queryClient} />}</Boot>
       </I18nextProvider>
     </StrictMode>,
   );

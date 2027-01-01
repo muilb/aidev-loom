@@ -28,6 +28,11 @@ describe('EngineConnection (01 §4, F16 R29)', () => {
     expect(EngineConnectionSchema.safeParse({ state: 'gone', generation: 1 }).success).toBe(false);
   });
 
+  it('AC-16-31: `oldDataNotKeptAt` chỉ có khi `ready`', () => {
+    const ok = (c: object): boolean => EngineConnectionSchema.safeParse({ generation: 1, oldDataNotKeptAt: 5, ...c }).success;
+    expect([ok({ state: 'ready' }), ok({ state: 'starting' }), ok({ state: 'down', cause: 'exited', restarting: true })]).toEqual([true, false, false]);
+  });
+
   it('lần mở đầu chưa phải ngắt, mở lại thì là; engine_unavailable là reason hợp lệ của internal (02 §13)', () => {
     expect(isEngineUp({ state: 'ready', generation: 3 })).toBe(true);
     expect(isEngineUp({ state: 'starting', generation: 1 })).toBe(true);
