@@ -50,7 +50,7 @@ Memory cá nhân là lớp phủ lên M3 / M4. Vault [project-wiki](https://gith
 - `Consolidator` — rút đề xuất từ các episode. **Chỉ tạo đề xuất**, người duyệt.
 - `MemoryEval` — đo chất lượng và chi phí của chiến lược trên dataset của project.
 
-**Chiến lược v1:** truy xuất `score@1` (`active`) và `navigate@1` (`shadow`); ghi vào `session_end@1` (mặc định) và `per_step@1` (phần ghi vào được thay bởi ADR-043, đang chờ Owner duyệt). Chiến lược chỉ có **built-in** (đổi bằng code + ADR); không nạp code chiến lược từ repo hay từ ngoài ở v1.
+**Chiến lược v1:** truy xuất `score@1` (`active`) và `navigate@1` (`shadow`); ghi vào `session_end@1` (mặc định) và `per_step@1` (phần ghi vào được thay bởi ADR-043). Chiến lược chỉ có **built-in** (đổi bằng code + ADR); không nạp code chiến lược từ repo hay từ ngoài ở v1.
 
 **Ngân sách memory tính theo % context của model**, không theo số mục: `lean` 2 %, `standard` 5 % (mặc định), `deep` 10 % của `ModelInfo.contextTokens`. Đây là điểm xuất phát; eval chốt lại.
 
