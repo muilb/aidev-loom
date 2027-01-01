@@ -13,7 +13,7 @@ import { transitionIn } from '../session/transition.ts';
 import { runReviewWrite, type FindingScope, type FindingsPort } from './findings.ts';
 import { emitStepResult } from './result-events.ts';
 import type { Snapshot } from './snapshot.ts';
-import { chatState, finishStepRun, latestStepRun, startStepRun, type StepRunRow } from './step-runs.ts';
+import { chatState, finishStepRun, isEmptyReview, isJudge, latestStepRun, startStepRun, type StepRunRow } from './step-runs.ts';
 import type { StepResult, StepRunCause, StepType } from './step-type.ts';
 import { renderDeep, renderTemplate } from './template.ts';
 import { redactDeep } from './transcript.ts';
@@ -188,10 +188,11 @@ const HALTING: ReadonlySet<StepRunReason> = new Set<StepRunReason>([
 
 /**
  * Bước không chạy đủ phạm vi → finding không xét `resolved` (02 §10.3: "chỉ xét khi check đã chạy hết, review không
- * lỗi"): mọi lý do dừng ở trên + lượt agent / review không cho ra kết quả dùng được, worktree bẩn trước `check`.
+ * lỗi"): mọi lý do dừng ở trên + lượt agent / review không cho ra kết quả dùng được, worktree bẩn trước `check`, không có
+ * thay đổi nào để xem (F07 R1e).
  */
 const INCOMPLETE: ReadonlySet<StepRunReason> = new Set<StepRunReason>([
-  ...HALTING, 'output_invalid', 'output_limit', 'max_turns', 'dirty_tree',
+  ...HALTING, 'output_invalid', 'output_limit', 'max_turns', 'dirty_tree', 'no_changes',
 ]);
 
 const SESSION_REASONS: ReadonlySet<string> = new Set(SESSION_FAIL_REASONS);
@@ -244,10 +245,23 @@ function acceptDismissed(s: Settle): Settle {
   };
 }
 
-/** Reviewer lỗi giữa chừng (quá giờ, mất mạng) cũng là `step_failed`, nhưng bước không có output: chưa xem xong nên chưa nói gì về finding cũ (F07 R3). */
-const cutReview = (s: Settle, r: FailedResult): boolean => s.step.uses === 'review' && r.output === undefined;
+/** Không có gì để review thì chỉ quay lại một lần (F07 R1e): lần ra kết quả gần nhất trước đó của bước cũng vậy → dừng. Lần không có kết quả (bị ngắt, reviewer lỗi) không tính. */
+function emptyAgain(db: Db, sr: StepRunRow): boolean {
+  const prev = db.prepare(
+    `SELECT reason FROM step_runs WHERE session_id = ? AND step_id = ? AND id < ?
+        AND (output_json IS NOT NULL OR reason IN ('no_changes', 'dirty_tree')) ORDER BY id DESC LIMIT 1`,
+  ).get<{ reason: string | null }>(sr.sessionId, sr.stepId, sr.id);
+  return isEmptyReview({ uses: 'review' }, prev?.reason ?? null);
+}
 
-const ranFully = (s: Settle, r: FailedResult): boolean => !INCOMPLETE.has(r.reason) && !cutReview(s, r) && (s.step.fail_when === undefined || selfFailed(s, r));
+/**
+ * Lần chạy trượt này có chạy đủ phạm vi không; dùng cả lúc ghi finding lẫn lúc đọc lại từ `step_runs` (F03 R12). Lượt của bước tự chấm lỗi giữa
+ * chừng (quá giờ, mất mạng) cũng là `step_failed` nhưng không có output: chưa xem xong nên chưa nói gì về finding cũ (F07 R3).
+ */
+export const failedInFull = (step: WorkflowStep, reason: string | null, hasOutput: boolean): boolean =>
+  !INCOMPLETE.has(reason as StepRunReason) && (!isJudge(step) || hasOutput);
+
+const ranFully = (s: Settle, r: FailedResult): boolean => failedInFull(s.step, r.reason, r.output !== undefined) && (s.step.fail_when === undefined || selfFailed(s, r));
 
 /** Kết quả bước thường (trong transaction của người gọi); trả `true` nếu runner chạy tiếp. */
 export function settleStep(services: KernelServices, emit: Emit, settle: Settle): boolean {
@@ -272,11 +286,12 @@ export function settleStep(services: KernelServices, emit: Emit, settle: Settle)
   // Tiến trình AI chết là lỗi hệ thống như không khởi động được: chưa ai chấm thì không đi tiếp (F07 R3b).
   if (result.cutOff === 'died' && onFail === 'continue') onFail = 'stop';
   if (onFail === 'continue') return advance(services, emit, row, s.snap, step.id);
+  const empty = isEmptyReview(step, reason);
   if (onFail !== 'stop' && result.cutOff) {
     if (rerunStep(services, emit, sr, onFail.goto, onFail.max_attempts)) return true;
-  } else if (onFail !== 'stop' && gotoStep(services, emit, s.snap, { from: sr, to: onFail.goto, max: onFail.max_attempts, cause: 'goto' })) {
+  } else if (onFail !== 'stop' && !(empty && emptyAgain(services.db, sr)) && gotoStep(services, emit, s.snap, { from: sr, to: onFail.goto, max: onFail.max_attempts, cause: 'goto' })) {
     const target = onFail.feedback === 'findings' && s.findings ? latestStepRun(services.db, sr.sessionId, onFail.goto) : undefined;
-    if (target && s.findings) runReviewWrite(services.db, emit, s.findings.selectFeedback(sr, target.id));
+    if (target && s.findings) runReviewWrite(services.db, emit, s.findings.selectFeedback(sr, target.id, empty));
     return true;
   }
   const resumable = s.type.defaults.resumable || reason === 'budget_exceeded';

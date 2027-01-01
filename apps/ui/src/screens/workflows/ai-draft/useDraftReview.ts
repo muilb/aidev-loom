@@ -1,6 +1,6 @@
 // Kiểm bản nháp do AI viết (F05 R12; T-05-46): `workflow.validate` theo project của chat, kể cả luật riêng cho bản AI viết, rồi `workflow.dryRun`.
 // Chỉ hỏi engine, không ghi gì. Giao diện không tự đọc YAML (AC-05-06).
-import { AI_DRAFT_PROBLEMS, dryRunScenarios, type DryRunOutput, type ParamDecl, type PreviewStep, type WorkflowGrants, type WorkflowPromptDraft } from '@aidev/contracts';
+import { AI_DRAFT_PROBLEMS, dryRunScenarios, LOST_GUARDS, type DryRunOutput, type ParamDecl, type PreviewStep, type WorkflowDraftBlock, type WorkflowGrants, type WorkflowPromptDraft } from '@aidev/contracts';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -11,29 +11,38 @@ import { visibleCode, visibleName } from '../../sessions/common/visibleText.ts';
 import { endText } from '../dry-run/RunResult.tsx';
 import { toEditorIssue } from '../editor/issue-text.ts';
 import { askedParams, fillParams, type UsedParam } from './sample-params.ts';
+import { type MappingState, useMapping } from './useMapping.ts';
 
 /** Khối AI trả về, đã đúng khuôn. */
 export interface AiDraft {
+  /** Chỗ của khối trong chat. */
+  from?: { sessionId: string; stepRunId: string; turn: number };
   yaml: string;
   prompts: readonly WorkflowPromptDraft[];
   /** Bước → lý do, chữ của AI. */
   reasons: ReadonlyMap<string, string>;
   /** Điều người dùng cần mà AI nói app chưa làm được. */
   missing: readonly string[];
+  /** Đối chiếu với quy trình cũ; không có quy trình cũ thì bảng rỗng (R13). */
+  mapping: Pick<WorkflowDraftBlock, 'map' | 'added' | 'fit'>;
 }
 
 const AI_ONLY: ReadonlySet<string> = new Set(AI_DRAFT_PROBLEMS);
+const LOST: ReadonlySet<string> = new Set(LOST_GUARDS);
 
 export interface DraftReviewState {
   checking: boolean;
   checkError: unknown;
-  recheck(): void;
+  recheck(): Promise<unknown>;
   steps: readonly PreviewStep[] | null;
   /** Workflow được làm gì; null = chưa đọc được YAML. */
   grants: WorkflowGrants | null;
   /** Mỗi lỗi một câu, dùng cả để hiện lẫn để nhờ AI sửa. */
   errors: readonly string[];
   warnings: readonly string[];
+  /** Phần của `warnings` nói về bước chắn bị bỏ hay bớt chạy: màn so sánh nhắc lại. */
+  lost: readonly string[];
+  mapping: MappingState;
   /** Đọc được YAML và không trái luật riêng; lỗi khác thì sửa tay trong ô soạn được. */
   canOpen: boolean;
   run: {
@@ -54,9 +63,10 @@ export function useDraftReview(projectId: string, draft: AiDraft): DraftReviewSt
   const engine = useEngine();
   const text = { yaml: draft.yaml, prompts: [...draft.prompts] };
   const check = useQuery({ ...engineQuery(engine, 'workflow.validate', { ...text, projectId, author: 'ai' }), staleTime: 0 });
-  const issues = (check.data?.issues ?? []).map((i) => ({ code: i.code, severity: i.severity, text: `${t('dryRun.line', { line: i.line })} ${toEditorIssue(i18n, i).message}` }));
+  const issues = (check.data?.issues ?? []).map((i) => ({ code: i.code, severity: i.severity, text: `${LOST.has(i.code) ? '' : `${t('dryRun.line', { line: i.line })} `}${toEditorIssue(i18n, i).message}` }));
   const found = issues.filter((i) => i.severity === 'error');
   const steps = check.data?.steps ?? null;
+  const mapping = useMapping(projectId, draft, steps);
 
   const params = check.data?.params ?? {};
   const asked = askedParams(params);
@@ -79,11 +89,13 @@ export function useDraftReview(projectId: string, draft: AiDraft): DraftReviewSt
   return {
     checking: check.isPending,
     checkError: check.isError && !check.isFetching ? check.error : null,
-    recheck: () => void check.refetch(),
+    recheck: () => check.refetch(),
     steps,
     grants: check.data?.grants ?? null,
-    errors: [...found.map((i) => i.text), ...invalid, ...stopped],
+    errors: [...found.map((i) => i.text), ...invalid, ...stopped, ...mapping.errors],
+    mapping,
     warnings: issues.filter((i) => i.severity === 'warning').map((i) => i.text),
+    lost: issues.filter((i) => LOST.has(i.code)).map((i) => i.text),
     canOpen: steps !== null && !found.some((i) => AI_ONLY.has(i.code)),
     run: { asked, waiting, running: runs.some((r) => r.isFetching), output, error: invalid.length > 0 ? null : runError, used: filled.used, start: setTyped, retry: () => void Promise.all(runs.map((r) => r.isError && r.refetch())) },
   };

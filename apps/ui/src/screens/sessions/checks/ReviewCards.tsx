@@ -148,11 +148,15 @@ function SelfReport({ self, failed, diff }: { self: SelfReportView; failed: bool
 
 type FromPr = SessionDetail['fromPr'];
 
-export function ReviewBody({ run, diff, fromPr }: { run: ReviewRunView; diff: OpenDiff; fromPr?: FromPr }) {
+interface BodyProps { run: ReviewRunView; diff: OpenDiff; fromPr?: FromPr }
+
+function Result({ run, diff, fromPr }: BodyProps) {
   const { t } = useTranslation('f03');
   if (run.self) return <SelfReport self={run.self} failed={run.state === 'failed'} diff={diff} />;
+  if (run.cutOff) return <p className="ck-note">{t(`checks.review.cutOff.${run.cutOff}`)}</p>;
   if (run.output === null) {
     if (run.reason === null) return <p className="ck-note">{t('checks.noOutput')}</p>;
+    if (run.reason === 'no_changes' || run.reason === 'dirty_tree') return <p className="ck-note">{t(`checks.review.${run.reason}`)}</p>;
     // Lý do riêng của bước mà chưa có câu chữ thì hiện mã, để không lần dừng nào im lặng.
     const known = SessionFailReasonSchema.safeParse(run.reason);
     const reason = known.success ? t(`failReason.${known.data}`) : run.reason === 'review_invalid' ? t('checks.review.invalid') : run.reason;
@@ -173,6 +177,16 @@ export function ReviewBody({ run, diff, fromPr }: { run: ReviewRunView; diff: Op
         <ReviewerCard key={r.reporter} r={r} n={i + 1} diff={diff} pr={fromPr !== undefined} />
       ))}
       {findings.length > 0 && <div className="sh-line"><CopyText key={`${checkedSha} ${findings.map((f) => f.id).join()}`} text={markdown} label={t('f10:result.copy')} /></div>}
+    </>
+  );
+}
+
+export function ReviewBody(props: BodyProps) {
+  const { t } = useTranslation('f03');
+  return (
+    <>
+      {props.run.rerun && <p className="ck-note">{t('checks.review.rerun')}</p>}
+      <Result {...props} />
     </>
   );
 }

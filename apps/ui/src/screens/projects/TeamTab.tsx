@@ -1,11 +1,11 @@
 // Tab Ràng buộc nhóm (F12 R2c, R23; AC-12-26, AC-12-27; T-12-28): `requires` và các mục `restrict` đang áp kèm nguồn, lấy
 // nguyên từ `project.config` (bản nhóm hợp commit cấu hình). Chỉ xem: sửa bằng cách đổi `.aidev/project.yaml` trong repo.
-import { TEAM_RESTRICT_KEYS, type Project, type ProjectConfigOutput, type TeamConstraints } from '@aidev/contracts';
+import { CONFIG_FILES, TEAM_RESTRICT_KEYS, type Project, type ProjectConfigOutput, type TeamConstraints } from '@aidev/contracts';
 import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../engine/transport.ts';
 import { useProjectConfig } from './hooks.ts';
-import { Uncommitted } from './ProjectRules.tsx';
-import { PROJECT_FILE } from './security-model.ts';
+import { configFileView } from './config-file-model.ts';
+import { ConfigFileNotes } from './ConfigFileNotes.tsx';
 
 type Item = keyof TeamConstraints['source'];
 
@@ -47,7 +47,7 @@ function Constraints({ project, config }: { project: Project; config: ProjectCon
           {t('projects.team.unknownHint')}
         </p>
       )}
-      <Uncommitted files={config.files} path={PROJECT_FILE} />
+      <ConfigFileNotes config={config} file={CONFIG_FILES.project} />
       {items.length === 0 ? (
         !teamUnknown && <p>{t('projects.team.empty')}</p>
       ) : (
@@ -68,7 +68,7 @@ function Constraints({ project, config }: { project: Project; config: ProjectCon
           </tbody>
         </table>
       )}
-      <p className="pj-hint">{t('projects.team.invalidHint', { file: PROJECT_FILE })}</p>
+      <p className="pj-hint">{t('projects.team.invalidHint', { file: configFileView(config, CONFIG_FILES.project).path })}</p>
     </>
   );
 }
@@ -78,7 +78,7 @@ export function TeamTab({ project }: { project: Project }) {
   const config = useProjectConfig(project.id);
   return (
     <div>
-      <p className="pj-hint">{t('projects.team.intro', { file: PROJECT_FILE })}</p>
+      <p className="pj-hint">{t('projects.team.intro', { file: configFileView(config.data, CONFIG_FILES.project).path })}</p>
       {config.isPending ? (
         <p role="status">{t('common:status.loading')}</p>
       ) : config.isError ? (

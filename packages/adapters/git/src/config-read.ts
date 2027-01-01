@@ -1,6 +1,7 @@
 // Đọc `.aidev/` ở commit cấu hình (02 §3.9, F12 R2) — chỉ đọc, không bao giờ đọc working tree. Trả nội dung thô;
 // parse YAML do engine-host (adapter không có dep `yaml`), kernel/project trích lệnh cần tin cậy. Mọi object đọc qua
 // `proven-objects.ts`: thiếu, hỏng hay sai mã băm thì ném, không coi là không có file.
+import { CONFIG_FILES, type ConfigFile, type ConfigFileUse, configFileInUse, ymlTwin } from '@aidev/contracts';
 import { checkBranch, commitOf, hasOrigin } from './fetch.ts';
 import { assertFullSha, isFullSha, type GitClient } from './git.ts';
 import { TREE_MODE, blobSizes, childrenOf, entryAt, filesUnder, isRegular, proveSizes, readBlobs, type FileEntry } from './proven-objects.ts';
@@ -9,7 +10,7 @@ import { pathOidAt } from './tree-read.ts';
 
 export const AIDEV_DIR = '.aidev';
 /** File cấu hình có lệnh chạy trên máy (check `run` / `setup`, guard `run`, `pr.create`). */
-export const TRUST_FILES = ['.aidev/checks.yaml', '.aidev/guards.yaml', '.aidev/project.yaml'] as const;
+export const TRUST_FILES = [CONFIG_FILES.checks, CONFIG_FILES.guards, CONFIG_FILES.project] as const;
 /** Workflow project (F05 R3): `.aidev/workflows/*.yaml` và `*.yml`, chỉ file nằm trực tiếp trong thư mục. */
 export const WORKFLOWS_DIR = '.aidev/workflows';
 export const MAX_CONFIG_BYTES = 64 * 1024;
@@ -20,7 +21,9 @@ export interface ConfigTree {
   sha: string;
   /** Mọi file dưới `.aidev/` ở commit đó (đường dẫn `/`, tối đa 500). */
   files: string[];
-  /** Nội dung thô của `TRUST_FILES` có mặt (≤ 64 KB, file lớn hơn bị bỏ và báo trong `tooLarge`). */
+  /** File cấu hình có mặt, đuôi nào đang dùng (02 §3.9). */
+  configFiles: ConfigFileUse[];
+  /** Nội dung thô của `TRUST_FILES` đang dùng (≤ 64 KB, file lớn hơn bị bỏ và báo trong `tooLarge`). */
   texts: { path: string; text: string }[];
   /** Nội dung thô của workflow (≤ 64 KB mỗi file, F05 R3): mọi `.yaml` trước, rồi tới `.yml`; parse do engine-host. */
   workflows: { path: string; text: string }[];
@@ -44,6 +47,13 @@ export async function listFilesAt(git: GitClient, root: string, sha: string, dir
 
 /** `notFile`: đường dẫn đó là thư mục hay submodule. */
 export type FileAt = { text: string } | { tooLarge: true; size: number } | { notFile: true };
+
+/** File đang dùng của `file` ở commit `sha`, đuôi `.yaml` hay `.yml` (02 §3.9); không có file nào → null. */
+export async function configFileAt(git: GitClient, root: string, sha: string, file: ConfigFile): Promise<ConfigFileUse | null> {
+  const has = new Set<string>();
+  for (const path of [file, ymlTwin(file)]) if ((await entryAt(git, root, sha, path)) !== null) has.add(path);
+  return configFileInUse(file, (path) => has.has(path));
+}
 
 const isBlob = (e: { mode: string }): boolean => e.mode.startsWith('1') && e.mode !== '160000';
 
@@ -110,15 +120,21 @@ export async function readConfigTree(git: GitClient, root: string, ref: string):
   if (!sha) return null;
   const files = await listFilesAt(git, root, sha, AIDEV_DIR);
   // Đọc theo đường dẫn, không dựa vào `files` (bị cắt ở 500 file).
+  const configFiles: ConfigFileUse[] = [];
   const trust: FileEntry[] = [];
-  for (const path of TRUST_FILES) {
+  for (const file of [...TRUST_FILES, CONFIG_FILES.policy, CONFIG_FILES.roles, CONFIG_FILES.memory]) {
+    const use = await configFileAt(git, root, sha, file);
+    if (!use) continue;
+    configFiles.push(use);
+    if (!TRUST_FILES.some((f) => f === file)) continue;
+    const { path } = use;
     const e = await entryAt(git, root, sha, path);
     if (e && isBlob(e)) trust.push({ path, mode: e.mode, oid: e.oid });
   }
   const { load, notLoaded } = await workflowEntries(git, root, sha, MAX_TREE_FILES);
   const wanted = [...trust, ...load];
   const read = await textsOf(git, root, wanted, MAX_CONFIG_BYTES);
-  const out: ConfigTree = { sha, files, texts: [], workflows: [], tooLarge: [], notLoaded };
+  const out: ConfigTree = { sha, files, configFiles, texts: [], workflows: [], tooLarge: [], notLoaded };
   wanted.forEach(({ path }, i) => {
     const f = read[i];
     if (f && 'text' in f) (i < trust.length ? out.texts : out.workflows).push({ path, text: f.text });

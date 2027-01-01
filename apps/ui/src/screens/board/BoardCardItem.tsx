@@ -25,6 +25,8 @@ export interface BoardCardItemProps {
   local: CardLocal | undefined;
   feedback: CardFeedback | undefined;
   opened: boolean;
+  /** Lệnh chuyển thẻ này chưa xong. */
+  saving: boolean;
   hasOpenSprint: boolean;
   /** Mình trên trạm. */
   me: string | null;
@@ -57,6 +59,7 @@ export const BoardCardItem = memo(function BoardCardItem({ row, code, hasOpenSpr
           me={me}
           steps={{ up, down }}
           disabled={readOnly}
+          locked={shown.saving}
           onMove={(to) => actions.moveTo(row, to)}
           onReorder={(afterId) => actions.reorder(row, afterId)}
         />

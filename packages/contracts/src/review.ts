@@ -151,8 +151,8 @@ export interface ReviewMerge {
  * (AC-07-14), và đã che khoá.
  */
 export interface ReviewGateway {
-  /** `checkedSha`: HEAD lúc bước bắt đầu. `round`: commit trước và sau bước sửa gần nhất, `null` ở vòng đầu. */
-  target(): Promise<{ checkedSha: string; baseSha: string; round: { from: string; to: string } | null }>;
+  /** `checkedSha`: HEAD lúc bước bắt đầu. `round`: commit trước và sau bước sửa gần nhất, `null` ở vòng đầu. `changed`: có file nào khác giữa `baseSha` và `checkedSha` không, tính cả file nhạy cảm và file nhị phân (R1e). */
+  target(): Promise<{ checkedSha: string; baseSha: string; changed: boolean; round: { from: string; to: string } | null }>;
   /** Commit mà lần chạy trước gần nhất của bước `agent` này đã đưa vào prompt (`changes` trong output, F06 R19); chưa có → null. */
   seen(): string | null;
   /** Diff cắt theo `maxChars`; file nhạy cảm chỉ có tên. `unseen`: các file bị cắt, có khi `truncated`. */

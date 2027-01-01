@@ -161,6 +161,93 @@ it('lostGuards: bước kiểm tra hay duyệt vốn luôn chạy mà bị bỏ,
   expect(lost([code(), check], [check, { ...approval, ...when }])).toEqual([]);
 });
 
+describe('aiDraftProblems, bản sửa của workflow đang lưu (AC-05-22)', () => {
+  const agent = 'claude/opus';
+  const own = (o: object = {}) => ({ ...code(), with: { ...code().with, agent, ...o } });
+  const maybe = { ...approval, when: 'params.hoi' };
+  const saved = flow([own(), { id: 'soat', uses: 'review', on_fail: 'continue', with: { reviewers: [{ role: 'reviewer', agent }] } }, maybe, pr], {
+    policy: 'chat-che', budget: { turns: 300 }, params: { hoi: { type: 'boolean', default: true } },
+  });
+  /** Mã của chỗ bị chặn và chỗ chỉ nhắc, sau khi `edit` sửa bản đang lưu. */
+  const after = (edit: (w: Workflow) => void) => {
+    const w = JSON.parse(JSON.stringify(saved)) as Workflow;
+    edit(w);
+    const all = aiDraftProblems(w, CAP, saved);
+    return { blocked: all.filter((p) => !p.existing).map((p) => `${p.code} ${p.path.join('.')}`), kept: all.filter((p) => p.existing).length };
+  };
+  const step = (w: Workflow, id: string) => w.steps.find((s) => s.id === id) as WorkflowStep & { with: Record<string, unknown> };
+
+  it('sửa một dòng, bớt đi, hạ ngân sách, chèn hay chuyển bước: chỗ có sẵn không bị chặn', () => {
+    expect(after((w) => (w.title = 'Tên mới'))).toEqual({ blocked: [], kept: 6 });
+    expect(after((w) => w.steps.unshift(step(flow([{ ...code(), id: 'moi' }]), 'moi')))).toEqual({ blocked: [], kept: 6 });
+    expect(after((w) => (w.budget = { turns: 250 }))).toEqual({ blocked: [], kept: 6 });
+    expect(after((w) => { delete step(w, 'code').with['agent']; delete w.policy; delete w.budget; })).toEqual({ blocked: [], kept: 3 });
+    expect(after((w) => (step(w, 'pr').when = 'params.hoi')).blocked).toEqual([]);
+  });
+
+  it.each<[string, (w: Workflow) => void, string[]]>([
+    ['đổi model', (w) => (step(w, 'code').with['agent'] = 'claude/sonnet'), ['ai_model steps.0.with.agent']],
+    ['chọn model ở bước khác', (w) => w.steps.unshift(step(flow([{ ...own(), id: 'moi' }]), 'moi')), ['ai_model steps.0.with.agent']],
+    ['thêm một reviewer giống hệt', (w) => (step(w, 'soat').with['reviewers'] = [0, 1].map(() => ({ role: 'reviewer', agent }))), ['ai_model steps.1.with.reviewers.1.agent']],
+    ['đổi policy', (w) => (w.policy = 'khac'), ['ai_policy policy']],
+    ['nâng ngân sách', (w) => (w.budget = { turns: 301 }), ['ai_budget budget.turns']],
+    ['thêm một loại ngân sách trên trần', (w) => (w.budget = { turns: 300, tokens: 2_000_001 }), ['ai_budget budget.tokens']],
+    ['thêm bước tạo PR', (w) => w.steps.push(step(flow([code(), { ...pr, id: 'pr2' }]), 'pr2')), ['ai_pr_without_check steps.4.uses', 'ai_pr_without_approval steps.4.uses']],
+    ['bỏ bước duyệt', (w) => w.steps.splice(2, 1), ['ai_pr_without_approval steps.2.uses']],
+    ['duyệt trượt vẫn đi tiếp', (w) => (step(w, 'duyet').on_fail = 'continue'), ['ai_pr_without_approval steps.3.uses']],
+    ['đổi điều kiện của bước duyệt', (w) => (step(w, 'duyet').when = 'not params.hoi'), ['ai_pr_without_approval steps.3.uses']],
+  ])('%s → chặn', (_, edit, blocked) => {
+    expect(after(edit).blocked).toEqual(blocked);
+  });
+
+  it('bớt điều kiện của bước tạo PR → chặn; bỏ bước kiểm tra đang chắc chắn đạt → chặn', () => {
+    const was = flow([code(), check, { ...pr, when: 'params.hoi' }], { params: { hoi: { type: 'boolean', default: true } } });
+    const blocked = (steps: WorkflowStep[]) => aiDraftProblems({ ...was, steps }, CAP, was).filter((p) => !p.existing).map((p) => p.code);
+    expect(blocked(was.steps)).toEqual([]);
+    expect(blocked(was.steps.map(({ when: _, ...s }) => s))).toEqual(['ai_pr_without_approval']);
+    expect(blocked(was.steps.filter((s) => s.id !== 'test'))).toEqual(['ai_pr_without_check']);
+  });
+
+  it.each([['check', 'test', 'ai_pr_without_check'], ['review', 'soat', 'ai_pr_without_check'], ['approval', 'duyet', 'ai_pr_without_approval']] as const)(
+    'bước %s đang luôn chạy mà thành có lúc không chạy → chặn, dù `on_fail` là gì', (_, id, code) => {
+      const review = { id: 'soat', uses: 'review', with: { reviewers: [{ role: 'reviewer' }] } };
+      const params = { hoi: { type: 'boolean', default: true }, ky: { type: 'boolean', default: true } };
+      const others = [check, approval].filter((s) => s.id !== id && (id !== 'soat' || s.id !== 'test'));
+      const guard = [check, review, approval].find((s) => s.id === id) as object;
+      const build = (o: object) => flow([...others, { ...guard, ...o }, pr], { params });
+      const blocked = (was: object, now: object) => aiDraftProblems(build(now), CAP, build(was)).filter((p) => !p.existing).map((p) => p.code);
+      const [go, hoi] = [{ on_fail: 'continue' }, { when: 'params.hoi' }];
+      expect(blocked(go, { ...go, ...hoi })).toEqual([code]);
+      expect(blocked(go, hoi)).toEqual([code]);
+      expect(blocked({}, hoi)).toEqual([code]);
+      expect(blocked({ ...go, ...hoi }, { ...go, when: 'params.ky' })).toEqual([code]);
+      expect(blocked(go, go)).toEqual([]);
+      expect(blocked({ ...go, ...hoi }, { ...go, ...hoi })).toEqual([]);
+    });
+});
+
+it('lostGuards: bước kiểm tra hay duyệt vốn luôn chạy mà bị bỏ, đổi loại, hoặc có thêm `when` → nêu tên bước; bước khác thì không', () => {
+  const soat = { id: 'soat', uses: 'review', with: { reviewers: [{ role: 'reviewer' }] } };
+  const params = { hoi: { type: 'boolean', default: true } };
+  const lost = (was: object[], now: object[]) => lostGuards(flow(now, { params }), flow(was, { params })).map(({ code: c, stepId, path }) => [c, stepId, path.join('.')]);
+  const when = { when: 'params.hoi' };
+  expect(lost([code(), check, soat, approval], [code()])).toEqual([check, soat, approval].map((s) => ['guard_removed', s.id, 'steps']));
+  // Vẫn còn một bước chắn khác, hay trượt thì đi tiếp, cũng nhắc.
+  expect(lost([check, soat, { ...approval, on_fail: 'continue' }], [check, { ...soat, ...when }, { ...approval, on_fail: 'continue', ...when }])).toEqual([['guard_sometimes', 'soat', 'steps.1.when'], ['guard_sometimes', 'duyet', 'steps.2.when']]);
+  expect(lost([check], [{ ...code(), id: 'test' }])).toEqual([['guard_removed', 'test', 'steps']]);
+  expect(lost([code(), check, { ...approval, ...when }], [{ ...soat, id: 'test' }, approval])).toEqual([]);
+  expect(lost([code(), check], [check, { ...approval, ...when }])).toEqual([]);
+  // Bỏ hẳn bước vốn có `when`: trước đây nó cũng có lúc không chạy.
+  expect(lost([check, { ...approval, ...when }], [check])).toEqual([]);
+  // Dời ra sau lúc tạo PR, hay không đạt mà vẫn đi tiếp: cả với bước vốn có `when`.
+  const go = { on_fail: 'continue' };
+  expect(lost([check, approval, pr], [check, pr, approval])).toEqual([['guard_after_pr', 'duyet', 'steps.2.uses']]);
+  expect(lost([check, { ...approval, ...when }, pr], [{ ...check, ...go }, pr, { ...approval, ...when, ...go }])).toEqual([['guard_continues', 'test', 'steps.0.on_fail'], ['guard_after_pr', 'duyet', 'steps.2.uses'], ['guard_continues', 'duyet', 'steps.2.on_fail']]);
+  expect(lost([check, soat], [{ ...pr, id: 'pr-moi' }, check, soat]).map(([c]) => c)).toEqual(['guard_after_pr', 'guard_after_pr']);
+  // Vốn đã đứng sau, vốn đã đi tiếp, đổi chỗ mà vẫn trước lúc tạo PR, hay bớt bước tạo PR thì không nhắc.
+  expect([lost([pr, { ...check, ...go }], [pr, { ...check, ...go }]), lost([check, approval, pr], [approval, check, pr]), lost([check, pr], [check])]).toEqual([[], [], []]);
+});
+
 it('workflowGrants: đọc từ YAML bước nào sửa code, tạo PR, dừng chờ người, và mỗi file prompt một lần', () => {
   const plan = { id: 'plan', uses: 'agent', with: { role: 'planner', profile: 'read-only', prompt_file: 'prompts/w/code.md' } };
   const w = flow([plan, code(), check, { id: 'soat', uses: 'review', with: { criteria_file: 'prompts/w/soat.md' } }, approval, pr]);

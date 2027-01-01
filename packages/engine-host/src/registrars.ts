@@ -9,6 +9,7 @@ import {
 } from '@aidev/kernel';
 import { type AgentServices, implementerChainCheck, type ProjectAgentConfig, registerAgentsHandlers, registerRolesHandlers } from '@aidev/service-agents';
 import { registerAuditHandlers } from '@aidev/service-audit';
+import { registerDataCleanupHandlers } from '@aidev/service-data-cleanup';
 import { type DiagnosticsOptions, registerDiagnosticsHandlers } from '@aidev/service-diagnostics';
 import { registerProjectHandlers, type SelfTestPort } from '@aidev/service-project';
 import { registerFindingsHandlers } from '@aidev/service-findings';
@@ -19,7 +20,7 @@ import { registerSettingsHandlers } from '@aidev/service-settings';
 import { memoryTotals, registerChatListHandlers, registerTreeViewHandlers, registerApprovalViewHandlers } from '@aidev/service-views';
 import { type LayeredCatalog, registerWorkflowCatalogHandlers, type WorkflowSourcePort } from '@aidev/service-workflow-catalog';
 import { registerWorkflowDryRunHandlers } from '@aidev/service-workflow-dry-run';
-import { registerRepoOutlineHandlers } from '@aidev/service-repo-outline';
+import { createKitStore, registerRepoOutlineHandlers } from '@aidev/service-repo-outline';
 import { workflowKit } from '@aidev/service-workflow-kit';
 import { type PreviewPorts, registerWorkflowLibraryHandlers, registerWorkflowPreviewHandler, registerWorkflowStoreHandlers } from '@aidev/service-workflow-library';
 import { attachmentCleanup, type Drafts } from '@aidev/service-attachments';
@@ -132,8 +133,15 @@ function auditRegistrar({ diagnostics, onError, onClose }: RegistrarDeps): Handl
     // duyệt thư mục của SDK. Nén nền khi rảnh chỉ bật khi có chỗ đăng ký việc dừng.
     const { providers } = r.services as AgentServices;
     const attachments = homeRoot ? attachmentCleanup({ db: r.services.db, home: homeRoot, onError: onError ?? (() => {}) }) : undefined;
-    const jobs = registerAuditHandlers(r, { attachments, ...(onError ? { onError } : {}), ...anchors, ...exportPorts, providers, every: onClose && repeat, forget: createPrStore(r.services).forget });
-    onClose?.(() => jobs.close());
+    const [prs, kits] = [createPrStore(r.services), createKitStore(r.services)];
+    const forget = (sessionId: string) => [prs, kits].forEach((s) => s.forget(sessionId));
+    const report = onError ? { onError } : {};
+    const jobs = registerAuditHandlers(r, { ...report, ...anchors, ...exportPorts });
+    const stopIdle = registerDataCleanupHandlers(r, jobs, { ...report, home: homeRoot, attachments, providers, every: onClose && repeat, forget });
+    onClose?.(() => {
+      stopIdle();
+      jobs.close();
+    });
   };
 }
 
@@ -145,7 +153,9 @@ function libraryRegistrars({ userFiles, catalog, workflows, git, onError = () =>
     const ports = { promptText: (file: string) => Promise.resolve(userFiles.promptText(file)) };
     registerWorkflowDryRunHandlers(r, { ...ports, dryRun: runDry });
     const project = { ...(git ? { config: projectConfigCheck({ git, db, appVersion, onError }), agents: agents(r) } : {}), onError };
-    registerWorkflowLibraryHandlers(r, ports, project);
+    // Bản đang lưu sai luật hay không có → null: bản AI viết chịu đủ luật như bản mới.
+    const saved = (id: string) => (catalog ? catalog.find(id, { source: 'user' }).then((e) => e.workflow, () => null) : Promise.resolve(null));
+    registerWorkflowLibraryHandlers(r, { ...ports, saved }, project);
     if (!catalog) return;
     const existing = userPromptReader(userFiles);
     const { promptFile, replaceable } = openedPrompts(catalog, existing);

@@ -18,6 +18,12 @@ export type EngineConnectionState = (typeof ENGINE_CONNECTION_STATES)[number];
 /** Vì sao engine `down`: tiến trình thoát (`exited`) hay engine báo `fatal` (vd. lúc khởi động). */
 export const ENGINE_DOWN_CAUSES = ['exited', 'fatal'] as const;
 
+/** Mã engine báo trong `fatal` khi dữ liệu do bản app mới hơn ghi. Engine không đổi gì trong DB. */
+export const STORE_SCHEMA_TOO_NEW = 'store_schema_too_new';
+
+/** Lỗi mà mở lại engine cũng vẫn vậy, và người dùng tự xử lý được. `data_too_new`: dữ liệu do bản app mới hơn ghi, cần cập nhật app. */
+export const ENGINE_DOWN_PROBLEMS = ['data_too_new'] as const;
+
 export const EngineConnectionSchema = z
   .strictObject({
     state: z.enum(ENGINE_CONNECTION_STATES),
@@ -27,11 +33,14 @@ export const EngineConnectionSchema = z
     cause: z.enum(ENGINE_DOWN_CAUSES).optional(),
     /** Chỉ khi `down`: main sẽ tự mở lại (`true`) hay đã thôi, chờ người bấm "Thử lại" (`false`). */
     restarting: z.boolean().optional(),
+    /** Chỉ khi `down` vì `fatal` và main không tự mở lại. Vắng = không biết rõ nguyên nhân. */
+    problem: z.enum(ENGINE_DOWN_PROBLEMS).optional(),
   })
   .refine((c) => [c.cause, c.restarting].every((v) => (v !== undefined) === (c.state === 'down')), {
     message: 'cause_restarting_only_when_down',
     path: ['state'],
-  });
+  })
+  .refine((c) => c.problem === undefined || (c.cause === 'fatal' && c.restarting === false), { message: 'problem_only_when_given_up', path: ['problem'] });
 export type EngineConnection = z.infer<typeof EngineConnectionSchema>;
 
 /**

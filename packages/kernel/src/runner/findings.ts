@@ -26,8 +26,11 @@ export interface FindingsPort {
   accepted(stepRun: StepRunRow, reported: readonly Finding[]): boolean;
   /** Bước `review`, hoặc bước có `fail_when`, trượt lần này với đúng các finding còn mở của lần trước (F07 R6). Gọi sau `applyFindings`, cùng transaction. */
   stuck(stepRun: StepRunRow): boolean;
-  /** `on_fail.feedback: findings`: ghi `step_run_feedback` cho step run đích từ finding còn mở của step run fail (02 §3.7). */
-  selectFeedback(from: StepRunRow, stepRunId: string): ReviewWrite;
+  /**
+   * `on_fail.feedback: findings`: ghi `step_run_feedback` cho step run đích từ finding còn mở của step run fail (02 §3.7). `wholeStep`: của mọi
+   * lần chạy bước đó, khi lần này không xem gì nên không báo gì (F07 R1e).
+   */
+  selectFeedback(from: StepRunRow, stepRunId: string, wholeStep?: boolean): ReviewWrite;
   /** `ctx.feedback` của step run: mục đã ghi còn `open` / `reopened` (không bao giờ `dismissed`, INV-18). */
   feedback(stepRunId: string): readonly Finding[];
 }

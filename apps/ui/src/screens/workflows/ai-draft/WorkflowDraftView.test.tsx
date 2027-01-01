@@ -72,10 +72,14 @@ describe('mở bản nháp của AI trong ô soạn', () => {
   it.each([['đóng', false], ['T-05-65: sang Settings', true]])('AC-05-23: rời màn xem khi engine chưa trả lời thì thôi: không tạo bản nháp, không nhảy sang Workflows (%s)', async (_, hidden) => {
     let answer: () => unknown = () => undefined;
     const real = createFakeWorkflows().handlers['workflow.list'];
-    const t = setup({ over: { 'workflow.list': (i: Parameters<typeof real>[0]) => new Promise((done) => (answer = () => done(real(i)))) } });
+    let hold = false;
+    const t = setup({ over: { 'workflow.list': (i: Parameters<typeof real>[0]) => (hold ? new Promise((done) => (answer = () => done(real(i)))) : real(i)) } });
     await checked();
+    hold = true;
+    const asked = () => t.engine.calls.filter((c) => c.name === 'workflow.list').length;
+    const before = asked();
     fireEvent.click(button('Mở trong ô soạn'));
-    await waitFor(() => expect(t.engine.calls.some((c) => c.name === 'workflow.list')).toBe(true));
+    await waitFor(() => expect(asked()).toBe(before + 1));
     if (hidden) t.goTo('settings');
     else t.unmount();
     await act(async () => {

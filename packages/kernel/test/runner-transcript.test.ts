@@ -1,7 +1,8 @@
 // T-06-02: transcript qua bộ che secret (INV-12), `agent_turns` + usage không cộng đôi, cache % của thẻ lượt.
 import fs from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
-import { cachePercent, listTurnFiles } from '../src/runner/index.ts';
+import { cachePercent } from '@aidev/contracts';
+import { listTurnFiles } from '../src/runner/index.ts';
 import { chatHarness, type ChatHarness } from './helpers/chat-harness.ts';
 import { reply } from './helpers/fake-agent.ts';
 import { PROJECT_ID } from './helpers/runtime-stub.ts';

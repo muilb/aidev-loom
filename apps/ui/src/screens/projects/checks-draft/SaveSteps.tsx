@@ -1,6 +1,6 @@
 // Đưa bản nháp vào repo (F08 R16, AC-08-17; T-08-33): nút lưu vào thư mục repo, rồi ba việc còn lại của người dùng.
 // App chỉ tạo một file khi được bấm; không ghi đè, không commit, không push.
-import { CHECKS_SAVE_CONFLICTS } from '@aidev/contracts';
+import { CHECKS_SAVE_CONFLICTS, CONFIG_FILES } from '@aidev/contracts';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -37,14 +37,14 @@ export function SaveDraft({ projectId, draft, onSaved }: { projectId: string; dr
         {t('projects.checks.save.button')}
       </button>
       <p role={error ? 'alert' : 'status'} className={error ? 'pj-error' : 'sh-hint'}>
-        {!error ? t(save.isPending ? 'projects.checks.save.saving' : 'projects.checks.save.hint') : refused ? t(`projects.checks.save.refused.${refused}`) : t('projects.checks.save.error', { code: error.code })}
+        {!error ? t(save.isPending ? 'projects.checks.save.saving' : 'projects.checks.save.hint') : refused ? t(`projects.checks.save.refused.${refused}`, { file: error.details?.file ?? CONFIG_FILES.checks }) : t('projects.checks.save.error', { code: error.code })}
       </p>
     </div>
   );
 }
 
-/** File đã ở thư mục repo mà commit cấu hình chưa có. `focus`: vừa lưu xong, nút đã bấm không còn trên màn. */
-export function NextSteps({ focus, onOpenOverview }: { focus: boolean; onOpenOverview(): void }) {
+/** File đã ở thư mục repo mà commit cấu hình chưa có. `file`: tên file đó. `focus`: vừa lưu xong, nút đã bấm không còn trên màn. */
+export function NextSteps({ file, focus, onOpenOverview }: { file: string; focus: boolean; onOpenOverview(): void }) {
   const { t } = useTranslation('f12');
   const body = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -53,9 +53,9 @@ export function NextSteps({ focus, onOpenOverview }: { focus: boolean; onOpenOve
   return (
     <Card title={t('projects.checks.steps.title')}>
       <div ref={body} tabIndex={-1}>
-        <p>{t('projects.checks.steps.intro')}</p>
+        <p>{t('projects.checks.steps.intro', { file })}</p>
         <ol aria-label={t('projects.checks.steps.title')}>
-          <li>{t('projects.checks.steps.commit')}</li>
+          <li>{t('projects.checks.steps.commit', { file })}</li>
           <li>{t('projects.checks.steps.base')}</li>
           <li>
             {t('projects.checks.steps.fetch')}{' '}

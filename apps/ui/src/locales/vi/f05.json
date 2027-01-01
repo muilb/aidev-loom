@@ -230,8 +230,8 @@
       "role_undeclared": "Vai trò này chưa khai báo trong cài đặt app hay trong project.",
       "role_needs_project": "Vai trò này chưa khai báo trong cài đặt app. Chọn project để kiểm theo vai trò của project.",
       "role_capability": "Vai trò này của project có agent không ghi được file nên không dùng được.",
-      "roles_file_invalid": "File .aidev/roles.yaml của project không đọc được nên không dùng được vai trò tuỳ chỉnh. Hãy sửa file, hoặc cập nhật app nếu file cần bản mới hơn.",
-      "role_instructions_invalid": "Vai trò này khai sai trong .aidev/roles.yaml nên không dùng được. Hãy sửa mục đó, gồm cả file hướng dẫn.",
+      "roles_file_invalid": "File roles trong .aidev/ của project không đọc được nên không dùng được vai trò tuỳ chỉnh. Hãy sửa file, hoặc cập nhật app nếu file cần bản mới hơn.",
+      "role_instructions_invalid": "Vai trò này khai sai trong file roles của .aidev/ nên không dùng được. Hãy sửa mục đó, gồm cả file hướng dẫn.",
       "provider_cannot_write": "Agent của bước này không ghi được file.",
       "team_restricted": "Project không cho dùng agent của bước này.",
       "reserved_id": "Id “chat” dành riêng cho app, hãy đặt id khác.",
@@ -244,6 +244,10 @@
       "ai_budget": "Ngân sách lớn hơn trần trong Cài đặt.",
       "ai_pr_without_check": "Có thể mở PR mà chưa chắc bước kiểm tra (check hoặc review) đã đạt.",
       "ai_pr_without_approval": "Có thể mở PR mà chưa chắc đã có người duyệt.",
+      "guard_removed": "Bản sửa bỏ bước “{{detail}}”, bước này trước đây luôn chạy.",
+      "guard_sometimes": "Bước “{{detail}}” trước đây luôn chạy, theo bản sửa thì có lúc sẽ không chạy.",
+      "guard_after_pr": "Theo bản sửa, PR được tạo trước khi chạy bước “{{detail}}”.",
+      "guard_continues": "Theo bản sửa, bước “{{detail}}” không đạt thì workflow vẫn chạy tiếp.",
       "unknown_decide_label": "when so với một lựa chọn không có trong bước decide.",
       "fail_when_unknown_key": "fail_when dùng một khoá không có trong output_schema.",
       "fail_when_nullable": "Khoá này được phép để null nên fail_when chỉ so được với null.",
@@ -257,10 +261,10 @@
       "prompt_not_found": "Không tìm thấy file prompt này trong thư mục workflows.",
       "prompt_too_large": "File prompt này quá lớn.",
       "prompts_too_large": "Các file prompt cộng lại quá lớn.",
-      "check_unknown": "Project không có check tên này trong .aidev/checks.yaml.",
+      "check_unknown": "Project không có check tên này trong file checks của .aidev/.",
       "checks_missing": "Project chưa có file .aidev/checks.yaml nên bước check không chạy được.",
-      "checks_invalid": "File .aidev/checks.yaml của project đang có lỗi. Chi tiết: {{detail}}",
-      "checks_unsupported_major": "File .aidev/checks.yaml của project cần bản aidev mới hơn.",
+      "checks_invalid": "File checks trong .aidev/ của project đang có lỗi. Chi tiết: {{detail}}",
+      "checks_unsupported_major": "File checks trong .aidev/ của project cần bản aidev mới hơn.",
       "checks_need_project": "Chọn project để kiểm các tên check này.",
       "agent_needs_project": "Chọn project để biết agent này có được phép dùng không.",
       "requires_unmet": "Project cần bản aidev mới hơn. Chi tiết: {{detail}}",
@@ -276,6 +280,12 @@
       "plugin_too_large": "Phần lệnh và skill của project quá lớn nên chưa kiểm được.",
       "plugin_failed": "Không đọc được lệnh và skill của project nên chưa kiểm được.",
       "reserved_file": "Windows không cho đặt tên file theo id này, hãy đặt id khác."
+    },
+    "kept": {
+      "ai_model": "Bước này chọn model cụ thể. Bản đang lưu cũng vậy.",
+      "ai_policy": "Workflow này đặt policy. Bản đang lưu cũng vậy.",
+      "ai_budget": "Ngân sách lớn hơn trần trong Cài đặt. Bản đang lưu cũng vậy.",
+      "ai_pr_without_check": "Có thể mở PR mà chưa chắc bước kiểm tra (check hoặc review) đã đạt. Bản đang lưu cũng vậy."
     }
   },
   "prompts": {
@@ -514,6 +524,132 @@
       "not_json": "Bản nháp không đúng định dạng JSON.",
       "shape": "Bản nháp không đúng khuôn.",
       "field": "Mục \"{{field}}\" thiếu, sai hoặc không có trong khuôn."
+    },
+    "unfit": "AI cho rằng quy trình này không hợp để làm thành workflow:"
+  },
+  "aiMap": {
+    "title": "So với quy trình cũ",
+    "fit": {
+      "full": "Theo AI, app làm được mọi bước của quy trình cũ.",
+      "partial": "Còn bước app chưa làm được, bạn phải tự làm."
+    },
+    "from": "Bước cũ",
+    "to": "Bước mới",
+    "note": "Ghi chú",
+    "none": "Không có",
+    "manual": "Bạn tự làm",
+    "unused": "Chưa dùng tới",
+    "unusedHeading": "{{path}}, dòng {{line}}: {{heading}}",
+    "failed": "Chưa đọc được quy trình cũ trong repo nên chưa kiểm được bảng này (mã {{code}}).",
+    "problem": {
+      "no_map": "Thiếu bảng đối chiếu bước cũ với bước mới.",
+      "no_fit": "Thiếu kết luận app làm được hết hay chỉ một phần quy trình cũ.",
+      "step_missing": "Bước {{step}} không có trong bảng đối chiếu và không ghi là thêm mới.",
+      "step_unknown": "Bảng đối chiếu nhắc tới bước {{step}} không có trong workflow.",
+      "fit_overstated": "Dòng {{row}} của bảng đối chiếu là bước app chưa làm được, nên không thể kết luận app làm được hết.",
+      "file": "Dòng {{row}} của bảng đối chiếu ghi file {{path}} không có trong repo.",
+      "heading": "Dòng {{row}} của bảng đối chiếu ghi mục \"{{heading}}\" không có trong {{path}}."
     }
+  },
+  "aiKit": {
+    "ask": "Nhờ AI đọc kit…",
+    "title": "Nhờ AI đọc kit",
+    "about": "Kit là nhiều lệnh, skill hay tài liệu đi cùng nhau. AI đọc cả kit rồi đề xuất các workflow nên có; bạn chọn từng mục để soạn.",
+    "place": "Kit nằm ở đâu",
+    "from": {
+      "repo": "Trong repo",
+      "attached": "Ngoài repo"
+    },
+    "groups": "File theo thư mục",
+    "root": "Thư mục gốc",
+    "inGroup_other": "{{on}} trên {{count}} file",
+    "picked_other": "Đã chọn {{n}} file.",
+    "over_other": "Đã chọn {{n}} file, tối đa {{max}}. Hãy bỏ bớt thư mục hoặc file.",
+    "left_other": "Repo còn {{n}} file không hiện hết ở đây.",
+    "empty": "Chưa có lệnh, skill hay tài liệu Markdown nào được commit trong repo.",
+    "listFailed": "Chưa đọc được danh sách file trong repo (mã {{code}}).",
+    "outside": "Chọn tối đa {{files}} file chữ, tổng cộng {{chars}} ký tự.",
+    "outsideOver": "Kit lớn hơn thì commit vào repo, rồi chọn \"Trong repo\".",
+    "cancel": "Huỷ",
+    "submit": "Gửi cho AI",
+    "request_other": "Đọc kit này ({{count}} file) rồi đề xuất các workflow nên có.",
+    "tooLong": "Chưa gửi gì: đường dẫn của các file này dài quá một tin. Hãy bỏ bớt thư mục hoặc file.",
+    "changed": "Chưa gửi gì: file trong repo vừa đổi. Hãy xem lại danh sách rồi gửi lại.",
+    "writing": "Đang viết danh sách workflow…",
+    "list": "Workflow nên có",
+    "pickOne": "Đây chưa phải bản nháp. Bấm \"Soạn\" ở từng mục để AI viết bản nháp của mục đó.",
+    "old": "Đã có danh sách mới hơn bên dưới.",
+    "files": "Từ: {{files}}",
+    "after": "Chạy sau: {{ids}}",
+    "fit": {
+      "fit": "Chuyển được trọn.",
+      "partial": "Chuyển được một phần.",
+      "none": "Không hợp để làm thành workflow."
+    },
+    "draft": "Soạn",
+    "draftOne": "Soạn {{title}}",
+    "draftAgain": "Soạn lại",
+    "draftAgainOne": "Soạn lại {{title}}",
+    "skip": "Bỏ qua",
+    "skipOne": "Bỏ qua {{title}}",
+    "restore": "Đưa lại",
+    "restoreOne": "Đưa lại {{title}}",
+    "state": {
+      "todo": "Chưa soạn",
+      "draft": "Đang soạn",
+      "skipped": "Đã bỏ qua",
+      "saved": "Đã lưu",
+      "savedAs": "Đã lưu với id {{id}}"
+    },
+    "progressFailed": "Chưa đọc hay ghi được tiến độ của danh sách (mã {{code}}).",
+    "changedTitle": "File của kit đã đổi sau khi AI đọc.",
+    "fileNow": {
+      "changed": "{{file}}: nội dung đã đổi",
+      "missing": "{{file}}: không còn trong repo"
+    },
+    "changedHint": "Workflow đã lưu vẫn giữ nguyên. Đọc lại kit thì AI viết danh sách mới; làm tiếp thì dùng danh sách này với file hiện tại.",
+    "readAgain": "Đọc lại kit…",
+    "keepGoing": "Làm tiếp",
+    "itemTooLong": "Mục này dựa vào quá nhiều file nên không gửi được trong một tin. Hãy nhờ AI tách mục này ra.",
+    "checkFailed": "Chưa kiểm được file nguồn của danh sách (mã {{code}}).",
+    "sending": "Đang gửi…",
+    "broken": "Danh sách workflow này có chỗ sai:",
+    "brokenItems": "Danh sách có mục sai. Lý do ghi ở từng mục.",
+    "fixMessage": "Danh sách workflow vừa rồi có chỗ sai. Sửa các lỗi sau rồi gửi lại cả danh sách:",
+    "problem": {
+      "duplicate_id": "Mục {{row}} trùng id \"{{name}}\" với mục khác.",
+      "unknown_file": "Mục {{row}} dựa vào file không có thật: {{name}}.",
+      "unknown_after": "Mục {{row}} chạy sau \"{{name}}\", nhưng danh sách không có mục này.",
+      "after_loop": "Mục {{row}} (\"{{name}}\") phải chờ chính nó."
+    },
+    "block": {
+      "unclosed": "Danh sách bị dừng giữa chừng, chưa viết xong.",
+      "several": "Câu trả lời có hơn một danh sách.",
+      "not_json": "Danh sách không đúng định dạng JSON.",
+      "shape": "Danh sách không đúng khuôn."
+    },
+    "message": {
+      "draft": "(id: {{id}}) Soạn workflow \"{{title}}\" theo danh sách vừa rồi. {{does}}",
+      "attached": "Dựa vào file đính kèm: {{files}}.",
+      "after": "Ghi trong mô tả của workflow: chạy sau {{ids}}, và cần kết quả gì từ đó."
+    }
+  },
+  "aiEdit": {
+    "ask": "Nhờ AI sửa",
+    "askHint": "Mở chat mới của project, đính kèm sẵn workflow này. Nói điều cần đổi rồi bấm \"Soạn workflow\".",
+    "askDirty": "Lưu hoặc bỏ phần đang sửa rồi mới nhờ AI sửa được.",
+    "about": "Đây là bản sửa của workflow đang lưu. Bản đang lưu chưa đổi gì.",
+    "compare": "So với bản đang lưu",
+    "openNew": "Mở thành workflow mới",
+    "accept": "Nhận và mở trong ô soạn",
+    "compareTitle": "So bản AI sửa với bản đang lưu: {{name}}",
+    "legend": "Dòng có dấu − là của bản đang lưu, dòng có dấu + là của bản AI sửa. Nhận rồi vẫn chưa ghi gì cho tới khi bạn bấm Lưu.",
+    "stale": "File workflow đã đổi từ lúc bạn nhờ AI. Bản của AI có thể thiếu phần đã đổi, hãy xem kỹ các dòng có dấu −.",
+    "only": {
+      "disk": "File này chỉ có ở bản đang lưu, bản AI sửa không dùng nữa.",
+      "mine": "File này chỉ có ở bản AI sửa."
+    },
+    "busy": "Workflow này đang có phần sửa dở trong ô soạn. Lưu hoặc bỏ phần đó rồi nhận bản của AI.",
+    "changed": "Bản đang lưu vừa đổi, nên chưa nhận được. Hãy so sánh lại."
   }
 }

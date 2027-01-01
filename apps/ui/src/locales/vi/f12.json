@@ -85,7 +85,7 @@
       },
       "teamUnreadable": {
         "team_ref_missing": "Không đọc được bản nhóm trên origin nên có thể thiếu lệnh guard của nhóm. Bấm Fetch lại hoặc đổi branch base rồi xem lại; tới lúc đó chưa tin cậy được.",
-        "team_config_invalid": "Không đọc được .aidev/guards.yaml của bản nhóm trên origin (file hỏng hoặc quá lớn) nên có thể thiếu lệnh guard của nhóm. Sửa file đó trên origin rồi Fetch lại; tới lúc đó chưa tin cậy được."
+        "team_config_invalid": "Không đọc được file guards trong .aidev/ của bản nhóm trên origin (file hỏng hoặc quá lớn) nên có thể thiếu lệnh guard của nhóm. Sửa file đó trên origin rồi Fetch lại; tới lúc đó chưa tin cậy được."
       },
       "trust": "Tin cậy project này",
       "trusting": "Đang tin cậy…",
@@ -144,7 +144,40 @@
         "timeout": "Fetch lỗi: quá thời gian chờ. Mạng chậm hoặc repo lớn thì chạy lệnh dưới đây trong terminal ở thư mục project, xong thì bấm Fetch lại.",
         "other": "Fetch lỗi. Chạy lệnh dưới đây trong terminal ở thư mục project để xem lỗi đầy đủ."
       },
-      "gitSaid": "Git báo: {{text}}"
+      "gitSaid": "Git báo: {{text}}",
+      "config": "Cấu hình",
+      "fromLocal": "Đọc từ branch {{branch}} trên máy",
+      "fromHead": "Đọc từ commit đang mở trên máy",
+      "readAgain": "Đọc lại",
+      "reading": "Đang đọc…",
+      "read": "Đã đọc lại.",
+      "readFailed": "Không đọc được cấu hình (mã {{code}}).",
+      "pr": {
+        "label": "Tạo PR",
+        "host": {
+          "github": "GitHub",
+          "gitlab": "GitLab",
+          "bitbucket": "Bitbucket",
+          "other": "Host khác"
+        },
+        "method": {
+          "command": "lệnh của project",
+          "gh": "gh",
+          "link": "chỉ có link"
+        },
+        "fallback": {
+          "gh": "Máy chưa cài gh, hoặc gh chạy không tạo được PR (ví dụ chưa đăng nhập), thì app chỉ đưa link.",
+          "command": "Lệnh chưa được tin cậy, chạy lỗi, quá giờ hoặc không in link PR dùng được thì app chỉ đưa link."
+        },
+        "guessed": "App đoán loại host theo địa chỉ remote.",
+        "unreadable": "Không đọc được file project trong .aidev/."
+      }
+    },
+    "baseNotice": {
+      "title": "Branch mặc định của remote là \"{{suggested}}\", project này đang dùng \"{{current}}\".",
+      "why": "Lúc thêm project, remote không trả lời nên app chọn branch theo dữ liệu trên máy.",
+      "switch": "Đổi sang {{branch}}",
+      "keep": "Giữ {{branch}}"
     },
     "namespace": {
       "label": "Namespace của branch",
@@ -186,7 +219,7 @@
       },
       "roles": {
         "title": "Vai trò của project",
-        "hint": "Khai trong .aidev/roles.yaml ở commit cấu hình. Chỉ xem: muốn đổi thì sửa file đó trong repo.",
+        "hint": "Khai trong file roles của .aidev/ ở commit cấu hình. Chỉ xem: muốn đổi thì sửa file đó trong repo.",
         "empty": "Project này chưa có vai trò riêng.",
         "col": {
           "role": "Vai trò",
@@ -240,7 +273,7 @@
       "error": {
         "team_restricted": "Không lưu được: ràng buộc của nhóm không cho đặt giá trị này.",
         "team_ref_missing": "Không lưu được: không đọc được bản nhóm trên origin. Fetch lại hoặc đổi branch base ở tab Tổng quan rồi thử lại.",
-        "team_config_invalid": "Không lưu được: không đọc được ràng buộc nhóm trong .aidev/project.yaml. Sửa file đó rồi thử lại."
+        "team_config_invalid": "Không lưu được: không đọc được ràng buộc nhóm trong file project của .aidev/. Sửa file đó rồi thử lại."
       },
       "scope": {
         "app": "Theo cài đặt app (đang là: {{value}})",
@@ -392,7 +425,7 @@
         "saving": "Đang lưu…",
         "refused": {
           "draft_changed": "Chưa ghi gì: bản nháp vừa đổi. Xem lại rồi lưu.",
-          "checks_exists": "Chưa ghi gì: thư mục repo đã có .aidev/checks.yaml. File đó vẫn nguyên.",
+          "checks_exists": "Chưa ghi gì: thư mục repo đã có {{file}}. File đó vẫn nguyên.",
           "checks_dir_linked": "Chưa ghi gì: .aidev trong thư mục repo là liên kết hoặc là một file, không phải thư mục thường. Đổi lại thành thư mục thường rồi lưu.",
           "draft_invalid": "Chưa ghi gì: bản nháp có lỗi hoặc chưa có check nào."
         },
@@ -400,8 +433,8 @@
       },
       "steps": {
         "title": "Ba việc còn lại",
-        "intro": "Thư mục repo đã có .aidev/checks.yaml, nhưng commit cấu hình chưa có. Session chỉ dùng file này sau khi bạn làm xong:",
-        "commit": "Commit file .aidev/checks.yaml.",
+        "intro": "Thư mục repo đã có {{file}}, nhưng commit cấu hình chưa có. Session chỉ dùng file này sau khi bạn làm xong:",
+        "commit": "Commit file {{file}}.",
         "base": "Đưa commit đó vào branch base của nhóm (thường qua PR).",
         "fetch": "Bấm Fetch lại ở tab Tổng quan.",
         "trust": "Sau đó project cần tin cậy lại, vì có lệnh mới.",
@@ -429,9 +462,11 @@
     "team": {
       "locked": "Nhóm quy định.",
       "lockedFrom": {
-        "team": "Khai trong .aidev/project.yaml của bản nhóm trên origin; muốn đổi thì sửa file đó.",
-        "local": "Khai trong .aidev/project.yaml ở commit cấu hình trên máy này; muốn đổi thì sửa file đó.",
-        "both": "Khai trong .aidev/project.yaml (bản nhóm và bản trên máy); muốn đổi thì sửa file đó."
+        "team": "Khai trong {{file}} của bản nhóm trên origin; muốn đổi thì sửa file đó.",
+        "local": "Khai trong {{file}} ở commit cấu hình trên máy này; muốn đổi thì sửa file đó.",
+        "both": "Khai trong {{file}} (bản nhóm và bản trên máy); muốn đổi thì sửa file đó.",
+        "bothFiles": "Khai trong {{team}} (bản nhóm) và {{local}} (bản trên máy); muốn đổi thì sửa cả hai file.",
+        "someFile": "file project trong .aidev/"
       },
       "intro": "Ràng buộc đang áp cho project, khai trong {{file}}. Chỉ xem: muốn đổi thì sửa file đó trong repo. Bản trên máy chỉ siết thêm được, không bỏ được ràng buộc của nhóm.",
       "commit": "Commit bản nhóm đã đọc:",
@@ -499,7 +534,7 @@
       "open": "Mở màn Memory",
       "source": {
         "local": "ghi đè trên máy",
-        "file": "theo .aidev/memory.yaml",
+        "file": "theo file memory của .aidev/",
         "default": "mặc định"
       },
       "on": "Bật",
@@ -513,7 +548,7 @@
       "holdoutNotNumber": "Nhập số nguyên từ 0 đến 100.",
       "holdoutWarn": "{{n}} % session sẽ chạy không có memory.",
       "holdoutPhase2": "Phase 2 chỉ lưu giá trị, chưa chạy holdout (F15 R52).",
-      "resetToFile": "Bỏ ghi đè (theo .aidev/memory.yaml)",
+      "resetToFile": "Bỏ ghi đè (theo file memory của .aidev/)",
       "resetToDefault": "Bỏ ghi đè (về mặc định)",
       "resetAll": "Bỏ mọi ghi đè memory trên máy",
       "invalid": "Giá trị không hợp lệ.",
@@ -798,7 +833,7 @@
       "workflowsUsing": "Dùng trong {{count}} workflow",
       "remove": "Xoá vai trò",
       "removeTitle": "Xoá vai trò {{name}}?",
-      "removeHint": "Xoá khỏi cài đặt app. Vai trò cùng id trong .aidev/roles.yaml của project vẫn còn.",
+      "removeHint": "Xoá khỏi cài đặt app. Vai trò cùng id trong file roles của project vẫn còn.",
       "removeUnused": "Không workflow nào đang dùng vai trò này.",
       "removeUsed": "{{count}} workflow đang dùng vai trò này sẽ lỗi validate và không tạo session được:",
       "workflowsList": "Workflow đang dùng vai trò",
@@ -960,7 +995,7 @@
         "title": "Guard của project",
         "pick": "Project để xem và thử",
         "none": "Không chọn (chỉ guard cấp app)",
-        "hint": "Chỉ xem, khai trong .aidev/guards.yaml. Chỉ chạy khi lệnh đã được tin cậy ở màn Projects.",
+        "hint": "Chỉ xem, khai trong file guards của .aidev/. Chỉ chạy khi lệnh đã được tin cậy ở màn Projects.",
         "spawn": "Guard chạy mới mỗi lần gọi tool, làm agent chậm: {{names}}.",
         "error": "Không đọc được guard của project (mã {{code}})."
       },
@@ -1065,6 +1100,7 @@
         "ja": "日本語"
       },
       "languageHint": "Đổi có hiệu lực ngay. Ngôn ngữ giao diện không đổi ngôn ngữ agent trả lời.",
+      "languageError": "Không đọc được tệp chữ của ngôn ngữ này nên chưa đổi. Hãy chọn lại. Nếu vẫn lỗi, hãy cài lại app.",
       "theme": "Giao diện",
       "themeMode": {
         "light": "Sáng",

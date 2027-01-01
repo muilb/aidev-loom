@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Hộp thoại "Chạy tiếp…" (T-03-15): F03 R1, AC-03-05 (UI), 02 §2.5. Engine giả; phía engine ở T-06-13.
-import { ApiFailure, apiError, settingsView, type ApiInput, type SessionDetail } from '@aidev/contracts';
+import { ApiFailure, apiError, settingsView, type ApiInput, type SessionDetail, type StepView } from '@aidev/contracts';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -21,9 +21,9 @@ beforeAll(() => {
 });
 afterEach(cleanup);
 
-function Connected({ id }: { id: string }) {
+function Connected({ id, steps }: { id: string; steps?: StepView[] }) {
   const q = useSessionDetail(id);
-  return q.data ? <SessionHeader session={q.data} /> : null;
+  return q.data ? <SessionHeader session={q.data} {...(steps ? { steps } : {})} /> : null;
 }
 
 const FAILED: Partial<SessionDetail> = {
@@ -31,20 +31,20 @@ const FAILED: Partial<SessionDetail> = {
   budget: { tokens: 300_000, turns: 40, minutes: null },
 };
 
-function setup(patch: Partial<SessionDetail> = {}, o: { lng?: Language; resume?: (i: ApiInput<'session.resume'>) => never } = {}) {
+function setup(patch: Partial<SessionDetail> = {}, o: { lng?: Language; steps?: StepView[]; resume?: (i: ApiInput<'session.resume'>) => never } = {}) {
   const engine = createFakeEngine();
   let current = fakeSession({ ...FAILED, ...patch });
   const settings = fakeSettings();
   settings.budget.session = { tokens: 1_000_000, turns: 100, minutes: 120 };
   engine.handle('settings.get', () => settingsView(settings));
   engine.handle('session.get', () => current);
-  registerFakeSteps(engine, new Map([[current.id, fakeImplementSteps()]]));
+  registerFakeSteps(engine, new Map([[current.id, o.steps ?? fakeImplementSteps()]]));
   engine.handle('session.resume', (input) => {
     if (o.resume) o.resume(input);
     current = { ...current, state: 'queued', stateReason: null, resumable: false, endedAt: null, updatedAt: current.updatedAt + 1 };
     return { session: current };
   });
-  renderWithEngine(<Connected id={current.id} />, { engine, ...(o.lng ? { lng: o.lng } : {}) });
+  renderWithEngine(<Connected id={current.id} {...(o.steps ? { steps: o.steps } : {})} />, { engine, ...(o.lng ? { lng: o.lng } : {}) });
   return { engine, sent: () => engine.calls.filter((c) => c.name === 'session.resume').map((c) => c.input) };
 }
 
@@ -57,6 +57,23 @@ async function openDialog() {
 }
 
 describe('Chạy tiếp… (F03 R1, T-03-15)', () => {
+  it.each<[Language, string, string, string, string]>([
+    ['vi', 'Chạy tiếp…', 'Chi tiết', 'chưa chấm được', 'trượt'],
+    ['ja', '続きから実行…', '詳細', '判定できず', '失敗'],
+  ])('AC-07-31 (%s): bước review hỏng mà không có kết quả → hộp chạy tiếp và chi tiết ghi "chưa chấm được", bước trượt thật giữ nguyên chữ', async (lng, resume, details, noResult, failed) => {
+    const steps = [fakeStep('test', { run: 1, state: 'failed' }), fakeStep('soat', { run: 2, uses: 'review', state: 'failed', cutOff: 'timeout' })];
+    setup({ currentStepId: 'soat' }, { lng, steps });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: details }));
+    const row = async (id: string) => (await screen.findByText((_, el) => el?.tagName === 'LI' && el.textContent?.startsWith(id) === true)).textContent;
+    expect(await row('soat')).toContain(noResult);
+    expect(await row('test')).toContain(failed);
+    await user.click(screen.getByRole('button', { name: resume }));
+    const at = async (id: RegExp) => (await within(await screen.findByRole('dialog')).findByRole('radio', { name: id })).closest('label')?.textContent;
+    expect(await at(/soat/)).toContain(noResult);
+    expect(await at(/test/)).toContain(failed);
+  });
+
   it('AC-03-05 (UI): chỉ chọn được bước đang dở hoặc bước đứng trước; chọn code + ghi chú → session.resume, đóng hộp, header theo queued', async () => {
     const { sent } = setup();
     const { user, dialog } = await openDialog();

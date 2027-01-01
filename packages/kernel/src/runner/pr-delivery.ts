@@ -68,9 +68,10 @@ export function createPrDelivery(d: PrDeliveryDeps) {
     const block = blockFor(target);
     const pushed = await d.git.push({ ...at, branch, user, checkedSha, lfs: ws.lfs, signal: d.signal });
     const content = { title: redactSecrets(row.title), body: block.text };
-    const pr = PrConfigSchema.optional().parse(d.snap.slots.pr);
+    const { file: prFile, ...declared } = (d.snap.slots.pr ?? {}) as { file?: string };
+    const pr = d.snap.slots.pr === undefined ? undefined : PrConfigSchema.parse(declared);
     const session = { id: row.id, snapshotHash: d.snap.hash };
-    const result: PrMade = pushed ? await d.git.createPr({ ...at, session, branch, user, baseBranch, ...content, pr, signal: d.signal }) : { kind: 'local' };
+    const result: PrMade = pushed ? await d.git.createPr({ ...at, session, branch, user, baseBranch, ...content, pr, ...(prFile === undefined ? {} : { prFile }), signal: d.signal }) : { kind: 'local' };
     const { commandStderrTail: stderr, ...made } = result;
     return {
       output: { ...made, ...(stderr === undefined ? {} : { commandStderrTail: shownStderr(stderr) }), ...(made.kind === 'pr' ? { bodyBlockHash: block.hash } : made.kind === 'compare' ? pasteable(content) : {}) },

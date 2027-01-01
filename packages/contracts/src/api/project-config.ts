@@ -13,6 +13,7 @@ import { TeamConstraintsSchema } from '../team.ts';
 import { BranchUserSchema } from '../workspace.ts';
 import { DEFAULT_PROJECT_DECISIONS_SETTINGS, ProjectDecisionsSettingsSchema } from './decisions.ts';
 import { type ProjectMemorySettings, ProjectMemorySettingsSchema } from './memory.ts';
+import { CONFIG_FILES } from '../config-files.ts';
 import { memoryConfigShape } from '../memory.ts';
 
 /** Namespace `<user>` của branch (F10 R1, F12 R3c): slug ≤ 20 ký tự, không trùng tên thiết bị Windows. */
@@ -146,8 +147,8 @@ export const ConfigFileErrorSchema = z.strictObject({
 });
 export type ConfigFileError = z.infer<typeof ConfigFileErrorSchema>;
 
-/** Nguồn của guard project: bản nhóm (`origin/<base>`), commit cấu hình, hay cả hai. */
-const ProjectGuardSchema = GuardDefSchema.extend({ source: z.enum(['team', 'local', 'both']) });
+/** Nguồn của guard project: bản nhóm (`origin/<base>`), commit cấu hình, hay cả hai. `file` = file khai nó, vắng = `guards.yaml`. */
+const ProjectGuardSchema = GuardDefSchema.extend({ source: z.enum(['team', 'local', 'both']), file: z.string().min(1).max(260).optional() });
 
 /**
  * File ràng buộc (`project.yaml`, `policy.yaml`, `guards.yaml`) không đọc được ở bản nhóm hoặc ở commit cấu hình → engine
@@ -179,6 +180,11 @@ export const ProjectConfigOutputSchema = z.strictObject({
   guards: z.strictObject({ items: z.array(ProjectGuardSchema).max(64), errors: z.array(ConfigFileErrorSchema).max(100) }),
   roles: z.strictObject({ items: z.array(RoleDefinitionSchema).max(50), errors: z.array(ConfigFileErrorSchema).max(100) }),
   files: z.array(z.strictObject({ path: z.string().min(1).max(260), uncommitted: z.boolean() })).max(100),
+  /**
+   * File cấu hình đang dùng (02 §3.9), mỗi file ở mỗi nguồn một mục, và file `.yml` bị bỏ vì có `.yaml` cùng tên. `team` = bản nhóm, `local` = commit
+   * cấu hình. Bản nhóm chỉ có file ràng buộc. Vắng = engine chưa điền.
+   */
+  configFiles: z.array(z.strictObject({ path: z.string().min(1).max(260), ignored: z.string().min(1).max(260).optional(), source: z.enum(['team', 'local']) })).max(2 * Object.keys(CONFIG_FILES).length).optional(),
   /**
    * Hai khoá thêm sau (T-12-30): vắng = engine chưa điền, UI không được hiểu là "không có vấn đề". `problems` rỗng = đọc được
    * hết; có mục của `.aidev/project.yaml` → UI khoá các điều khiển nhóm có thể ràng buộc. File policy lỗi không góp vào `policy`.

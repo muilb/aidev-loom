@@ -4,9 +4,9 @@ import { readDraft } from './draft.ts';
 
 /** Đúng một file, `.aidev/checks.yaml` ở gốc `repo`; `engine-host` nối. Lỗi khác (không có quyền, hết chỗ) → ném, không để lại file nào. */
 export interface ChecksFilePort {
-  /** Có thứ gì đó ở đường dẫn này, kể cả chưa commit. */
-  exists(repo: string): boolean;
-  /** `exists`: đã có nên không ghi. `unsafe_dir`: `.aidev` không phải thư mục thường (symlink, junction, file). */
+  /** File checks đang có trong thư mục repo, đuôi `.yaml` hay `.yml`, kể cả chưa commit; không có → null. */
+  existing(repo: string): string | null;
+  /** `exists`: đã có file checks, đuôi nào cũng vậy, nên không ghi. `unsafe_dir`: `.aidev` không phải thư mục thường (symlink, junction, file). */
   create(repo: string, text: string): 'created' | 'exists' | 'unsafe_dir';
 }
 
@@ -17,7 +17,10 @@ export function writeChecksDraft(port: ChecksFilePort, repo: string, { yaml, dra
   if (draft.draftHash !== draftHash) throw conflict('draft_changed', 'Bản nháp đã đổi so với bản đang hiện');
   if (!draft.file) throw new ApiFailure(apiError('invalid_input', 'Bản nháp có lỗi hoặc chưa có check nào', { reason: 'draft_invalid' }));
   const result = port.create(repo, yaml);
-  if (result === 'exists') throw conflict('checks_exists', `Thư mục repo đã có ${CHECKS_DRAFT_PATH}`);
+  if (result === 'exists') {
+    const file = port.existing(repo) ?? CHECKS_DRAFT_PATH;
+    throw new ApiFailure(apiError('conflict', `Thư mục repo đã có ${file}`, { reason: 'checks_exists' satisfies ChecksSaveConflict, details: { file } }));
+  }
   if (result === 'unsafe_dir') throw conflict('checks_dir_linked', 'Thư mục .aidev là liên kết hoặc không phải thư mục nên không ghi vào đó');
   return { path: CHECKS_DRAFT_PATH };
 }

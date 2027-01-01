@@ -9,10 +9,13 @@ const noop = () => undefined;
 /** Lỗi của lần mở gần nhất; `null` = không có. */
 export function useDraftArrival(projectId: string | null): unknown {
   const engine = useEngine();
-  const { open, error } = useOpenDraft(projectId ?? '', noop);
+  const { open, accept, error } = useOpenDraft(projectId ?? '', noop);
   useAnyScreenTarget(projectId === null ? null : 'draft', (id) => {
-    const ref = parseDraftTarget(id);
-    if (ref !== null) open(() => readDraft(engine, ref));
+    const to = parseDraftTarget(id);
+    if (to === null) return;
+    const read = () => readDraft(engine, to.ref);
+    if (to.hash === undefined) open(read);
+    else accept(read, { hash: to.hash });
   });
   return error;
 }

@@ -156,3 +156,8 @@ Khoá `record` của kịch bản `aidev/fake-script@1` (đường dẫn tuyệt
 
 Kit sinh trong thư mục tạm có đủ ca của AC-05-25 đến AC-05-27: file hỏng, trùng workflow có sẵn của app, đuôi `.yml`, thư mục con. Đi từ bảng kiểm tới
 lúc một workflow chạy được, còn các workflow khác vẫn bị từ chối (INV-21). Kit đặt trong `.aidev/workflows/` (AC-05-29) kiểm ở `engine-host/test/workflow-kit.test.ts`.
+
+## Kit lệnh và skill đi qua AI — T-05-57 (`workflow-kit-ai.e2e.ts`)
+
+Một chat đi qua ba lần mở app trên cùng thư mục dữ liệu (AC-05-30 đến AC-05-32): nhờ AI đọc kit và nhận danh sách; soạn, lưu một mục; kit đổi lúc app tắt.
+Agent theo kịch bản chỉ có một câu trả lời cho mỗi lần mở app, nên mỗi lần mở đổi sang câu trả lời kế tiếp.

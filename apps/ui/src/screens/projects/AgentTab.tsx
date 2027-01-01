@@ -34,11 +34,11 @@ export function AgentTab({ project }: { project: Project }) {
         {resolve.data && <ResolveList roles={resolve.data.roles} />}
       </Section>
       <Section title={t('projects.agent.chains.title')} hint={t('projects.agent.chains.hint')}>
-        <AgentChains project={project} roles={roles} team={config.data?.teamConstraints} />
+        <AgentChains project={project} roles={roles} config={config.data} />
       </Section>
       <Section title={t('projects.agent.roles.title')} hint={t('projects.agent.roles.hint')}>
         <LoadNotice queries={[roles]} />
-        {roles.data && <ProjectRoles list={roles.data} files={config.data?.files} />}
+        {roles.data && <ProjectRoles list={roles.data} config={config.data} />}
       </Section>
       <Section title={t('projects.agent.jev.title')} hint={t('projects.agent.jev.intro')}>
         <ProjectJev project={project} config={config} />

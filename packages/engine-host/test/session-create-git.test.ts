@@ -39,6 +39,28 @@ describe('session.create: số lệnh git (T-10-19)', () => {
     expect(await e.blocked('demo')).toMatchObject({ reason: 'requires_unmet' });
   }, 90_000);
 
+  it('T-12-69: đang hỏi ngầm branch mặc định mà app tắt → lệnh git được báo dừng, không ghi gì', async () => {
+    const e = await boot();
+    const { db } = e.engine().services;
+    db.prepare("UPDATE projects SET settings_json = json_set(settings_json, '$.baseUnconfirmed', json('true'))").run();
+    const asked: boolean[] = [];
+    let stopped = (): void => undefined;
+    const done = new Promise<void>((ok) => (stopped = ok));
+    e.hook.run = async (args, signal) => {
+      if (!args.join(' ').startsWith('ls-remote --symref')) return;
+      asked.push(signal?.aborted ?? true);
+      await new Promise<void>((ok) => signal?.addEventListener('abort', () => ok()));
+      asked.push(signal?.aborted ?? false);
+      stopped();
+    };
+    await e.create('demo');
+    await expect.poll(() => asked, { message: 'session tạo xong mà không chờ câu trả lời' }).toEqual([false]);
+    e.engine().close();
+    await done;
+    expect(asked).toEqual([false, true]);
+    expect(e.errors).toEqual([]);
+  }, 90_000);
+
   it('origin/main đổi giữa hai lần tạo (dev tự fetch ở terminal): lần sau đọc bản mới, không dùng lại của lần trước', async () => {
     const e = await boot();
     await e.create('chat');

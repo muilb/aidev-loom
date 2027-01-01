@@ -1,7 +1,7 @@
 // Jev theo project (F12 R19, F14 R9; AC-12-15; T-12-29). Bật = dữ liệu rời máy → luôn qua hộp xác nhận nêu dữ liệu gửi đi và host
 // nhận theo profile đang đặt; đọc lại cài đặt app ngay trước khi hỏi, không biết host thì không cho bật. Tắt thì lưu ngay và luôn
 // làm được (kể cả khi không đọc được cấu hình nhóm). Nhóm đặt `restrict.decisions: deny` → khoá (AC-12-26). Engine tự kiểm lại lúc lưu.
-import { DEFAULT_DECISIONS_APP_SETTINGS, type DecisionProfile, type Project, type ProjectConfigOutput } from '@aidev/contracts';
+import { CONFIG_FILES, configFileOf, DEFAULT_DECISIONS_APP_SETTINGS, type DecisionProfile, type Project, type ProjectConfigOutput } from '@aidev/contracts';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -9,7 +9,6 @@ import { toApiError } from '../../engine/transport.ts';
 import { useSettings } from '../settings/hooks.ts';
 import { JEV_HOSTS } from '../settings/jev-model.ts';
 import { useProjectCommand } from './hooks.ts';
-import { PROJECT_FILE } from './security-model.ts';
 import { SecurityConfirm } from './SecurityConfirm.tsx';
 import { SaveStatus } from './SecurityParts.tsx';
 import { TeamLocked, isTeamLocked } from './TeamLocked.tsx';
@@ -54,14 +53,14 @@ function EnableConfirm({ project, profile, onClose, onConfirm }: { project: Proj
 /** Lý do chưa bật được: chưa biết nhóm quy định gì, hoặc chưa biết host nhận. */
 function CannotEnable({ config, settingsError, onRetry }: { config: UseQueryResult<ProjectConfigOutput>; settingsError: unknown; onRetry(): void }) {
   const { t } = useTranslation('f12');
-  const invalid = config.data?.problems?.some((p) => p.file === PROJECT_FILE);
+  const invalid = config.data?.problems?.find((p) => configFileOf(p.file) === CONFIG_FILES.project);
   if (config.data && !invalid && settingsError === null) return null;
   return (
     <p className="pj-error" role="alert">
       {!config.data
         ? t('projects.team.loadError', { code: toApiError(config.error).code })
         : invalid
-          ? t('projects.agent.jev.teamInvalid', { file: PROJECT_FILE })
+          ? t('projects.agent.jev.teamInvalid', { file: invalid.file })
           : t('projects.agent.jev.hostUnknown', { code: toApiError(settingsError).code })}{' '}
       {t('projects.agent.jev.cannotEnable')}{' '}
       <button
@@ -90,7 +89,7 @@ export function ProjectJev({ project, config }: { project: Project; config: UseQ
   const locked = team !== undefined && isTeamLocked(team, 'decisions');
   const on = decisions.mode === 'on' && !locked;
   const profile = settings.data ? (settings.data.decisions ?? DEFAULT_DECISIONS_APP_SETTINGS).profile : null;
-  const unknown = !config.data || config.data.problems?.some((p) => p.file === PROJECT_FILE) === true;
+  const unknown = !config.data || config.data.problems?.some((p) => configFileOf(p.file) === CONFIG_FILES.project) === true;
   const save = (patch: { decisions?: { mode?: 'on' | 'off'; shadow?: boolean }; workflowSuggest?: boolean }) => update.mutate({ projectId: project.id, settings: patch });
   /** Host trong hộp xác nhận phải là host sẽ nhận: cửa sổ khác có thể vừa đổi profile. */
   const askEnable = async () => {
@@ -101,8 +100,8 @@ export function ProjectJev({ project, config }: { project: Project; config: UseQ
   const to = profile && { host: JEV_HOSTS[profile], profile: t(`jev.profile.${profile}`) };
   return (
     <fieldset className="pj-plain" aria-label={t('projects.agent.jev.title')} disabled={locked || update.isPending}>
-      {team && (
-        <TeamLocked team={team} item="decisions">
+      {config.data && (
+        <TeamLocked config={config.data} item="decisions">
           {decisions.mode === 'on' && t('projects.security.lockedUnscopedIgnored')}
         </TeamLocked>
       )}

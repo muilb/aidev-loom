@@ -5,7 +5,7 @@ import {
   BaseConflictPayloadSchema, GitPrOutputSchema, PushedPayloadSchema, WorkspacePinSchema,
   type BaseStatus, type GitGateway, type GitPrOutput, type GitTrailer,
 } from '@aidev/contracts';
-import { eventList } from '@aidev/event-log';
+import { eventFiles } from '@aidev/event-log';
 import type { SessionWorktreePort } from '../session/runtime.ts';
 import type { PinnedWorktree } from './git-port.ts';
 import { agentTrailers } from './git-provenance.ts';
@@ -82,8 +82,8 @@ export function createGitGateway(d: GitGatewayDeps): GitGateway<BaseStatus, GitP
       services.events.transact((emit) => {
         const sessionId = row.id;
         if (base && base.conflicts.length > 0) {
-          // PR đã tạo ở trên: danh sách dài không được làm hỏng bước. Danh sách đủ nằm ở output của bước (`baseStatus`).
-          emit({ type: 'base_conflict', actor: 'system', sessionId, payload: BaseConflictPayloadSchema.parse({ aheadBy: base.aheadBy, files: eventList(base.conflicts) }) });
+          // PR đã tạo ở trên: danh sách dài không được làm hỏng bước. Danh sách adapter đưa nằm ở output của bước (`baseStatus`).
+          emit({ type: 'base_conflict', actor: 'system', sessionId, payload: BaseConflictPayloadSchema.parse({ aheadBy: base.aheadBy, ...eventFiles(base.conflicts, base.omitted) }) });
         }
         if (done.pushedTo !== null) emit({ type: 'pushed', actor: 'system', sessionId, payload: PushedPayloadSchema.parse({ branch: done.pushedTo, sha: checkedSha, lfs: ws.lfs }) });
         done.announce(emit);

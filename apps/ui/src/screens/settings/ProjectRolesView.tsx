@@ -14,7 +14,7 @@ function OneProject({ projectId }: { projectId: string }) {
   const roles = useProjectRoles(projectId);
   if (roles.isPending) return <p role="status">{t('common:status.loading')}</p>;
   if (roles.isError) return <p className="st-error">{t('settings.loadError', { code: toApiError(roles.error).code })}</p>;
-  return <ProjectRoles list={roles.data} files={undefined} />;
+  return <ProjectRoles list={roles.data} config={undefined} />;
 }
 
 export function ProjectRolesView({ errors }: { errors: readonly RoleConfigError[] }) {
