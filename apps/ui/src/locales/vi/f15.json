@@ -183,6 +183,7 @@
     "waiting": "{{count}} ghi nhớ chưa vào được",
     "stays": "Ghi nhớ chưa vào PR vẫn còn trong danh sách sau khi tạo PR.",
     "problem": {
+      "on_station": "Đã lên trạm, chọn ở màn Đóng sprint",
       "missing_what": "Thiếu: Chuyện gì",
       "missing_why": "Thiếu: Vì sao",
       "missing_next": "Thiếu: Lần sau làm gì",
