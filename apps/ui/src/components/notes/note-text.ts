@@ -10,7 +10,7 @@ export function useNoteText() {
   return (n: MemoryNote): { title: string; what: string } => {
     const { stop, content } = n;
     if (stop === null || n.edited) return { title: content.title, what: content.what };
-    const why = t(`f03:failReason.${stop.reason}`, { defaultValue: stop.reason });
+    const why = t([`f03:failReason.${stop.reason}`, `notes.reason.${stop.reason}`], { defaultValue: stop.reason });
     const title = stop.stepId === null ? t('notes.stopped') : t('notes.stoppedAt', { step: stop.stepId });
     return { title: content.title || title, what: content.what || (stop.loops > 0 ? t('notes.stopWhyLoops', { why, count: stop.loops }) : t('notes.stopWhy', { why })) };
   };

@@ -1,28 +1,25 @@
 // Màn xem trước (F15 R39): đúng chữ sẽ ghi vào từng file, chỗ còn thiếu, và phần sửa được của từng bài học. Nơi gọi dựng lại bản xem trước sau mỗi thay đổi.
-import type { ApiOutput } from '@aidev/contracts';
 import { useTranslation } from 'react-i18next';
 import { Body } from '../HiddenText.tsx';
 import { LessonFields, type LessonEditing } from './LessonFields.tsx';
 import { Parts } from './NoteDetail.tsx';
-import type { PickNote } from './lesson-pick.ts';
+import { filesInPr, fixInNote, notReady, type LessonProblem, type LessonsPreview, type Pick, type PickNote } from './lesson-pick.ts';
 import { shown, useNoteText } from './note-text.ts';
 import './notes.css';
 
-export type LessonsPreview = ApiOutput<'memory.lessons.preview'>;
 type PreviewFile = LessonsPreview['files'][number];
-type Problem = { noteId: string; text: string };
 
 export interface LessonPreviewProps extends LessonEditing {
   preview: LessonsPreview;
-  /** Các ghi nhớ đã chọn, kể cả cái còn thiếu. */
   notes: readonly PickNote[];
+  pick: Pick;
   /** Các bài học sẽ vào PR. File có ký tự ẩn thì nơi gọi không đưa vào sẵn. */
   taken: ReadonlySet<string>;
   onTake(noteId: string, on: boolean): void;
   openId: string;
   onOpen(noteId: string): void;
-  /** Các ghi nhớ còn thiếu, đã viết thành câu. */
-  problems: readonly Problem[];
+  /** Về danh sách, mở đúng ghi nhớ này với ô sửa mở sẵn. Giữ nguyên `pick`, `edits`, `taken`. */
+  onEditNote(noteId: string): void;
 }
 
 const nameOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1, -'.md'.length);
@@ -46,22 +43,28 @@ function FileRow({ file, p }: { file: PreviewFile; p: LessonPreviewProps }) {
   );
 }
 
-function Missing({ p }: { p: LessonPreviewProps }) {
+function useReasons() {
+  const { t } = useTranslation('f15');
+  return (codes: readonly LessonProblem[]): string => codes.map((c) => t(`notes.problem.${c}`)).join(' · ');
+}
+
+function Missing({ p, rows }: { p: LessonPreviewProps; rows: ReturnType<typeof notReady> }) {
   const { t } = useTranslation('f15');
   const textOf = useNoteText();
-  if (p.problems.length === 0) return null;
+  const reasons = useReasons();
+  if (rows.length === 0) return null;
   return (
-    <section className="nt-group" aria-label={t('notes.notReady', { count: p.problems.length })}>
-      <h3>{t('notes.notReady', { count: p.problems.length })}</h3>
+    <section className="nt-group" aria-label={t('notes.notReady', { count: rows.length })}>
+      <h3>{t('notes.notReady', { count: rows.length })}</h3>
       <ul>
-        {p.problems.map(({ noteId, text }) => {
+        {rows.map(({ noteId, codes }) => {
           const item = p.notes.find((n) => n.note.id === noteId);
           return (
             <li key={noteId} className="nt-row" data-open={noteId === p.openId || undefined}>
               <span className="nt-auto" aria-hidden="true" />
               <button type="button" className="nt-open" aria-current={noteId === p.openId ? 'true' : undefined} onClick={() => p.onOpen(noteId)}>
                 <bdi className="nt-title">{item ? shown(textOf(item.note).title) : noteId}</bdi>
-                <span className="sh-warn-line">{text}</span>
+                <span className="sh-warn-line">{reasons(codes)}</span>
               </button>
             </li>
           );
@@ -71,24 +74,43 @@ function Missing({ p }: { p: LessonPreviewProps }) {
   );
 }
 
+/** Dòng cạnh nút "Tạo PR": bao nhiêu file vào PR, bao nhiêu ghi nhớ chưa vào được và chúng đi đâu. */
+export function LessonSummary({ preview, notes, pick, taken }: Omit<LessonPreviewProps, Exclude<keyof LessonPreviewProps, 'preview' | 'notes' | 'pick' | 'taken'>>) {
+  const { t } = useTranslation('f15');
+  const waiting = notReady(pick, notes, preview).length;
+  return (
+    <p className="nt-summary sh-hint" role="status">
+      {t('notes.inPr', { count: filesInPr(preview, taken).length })}
+      {waiting > 0 && ` · ${t('notes.waiting', { count: waiting })}`}
+      {waiting > 0 && <span>{t('notes.stays')}</span>}
+    </p>
+  );
+}
+
 export function LessonPreview(p: LessonPreviewProps) {
   const { t } = useTranslation('f15');
   const textOf = useNoteText();
+  const reasons = useReasons();
   const file = p.preview.files.find((f) => (f.noteIds[0] ?? f.path) === p.openId);
   const item = p.notes.find((n) => n.note.id === p.openId);
+  const rows = notReady(p.pick, p.notes, p.preview);
+  const codes = rows.find((r) => r.noteId === p.openId)?.codes ?? [];
+  const going = filesInPr(p.preview, p.taken).length;
   return (
     <div className="nt-panes">
       <div className="nt-list">
-        <section className="nt-group" aria-label={t('notes.files', { count: p.preview.files.length })}>
-          <h3>{t('notes.files', { count: p.preview.files.length })}</h3>
+        <section className="nt-group" aria-label={t('notes.files', { count: going })}>
+          <h3>{t('notes.files', { count: going })}</h3>
           <ul>{p.preview.files.map((f) => <FileRow key={f.path} file={f} p={p} />)}</ul>
         </section>
-        <Missing p={p} />
+        <Missing p={p} rows={rows} />
       </div>
       <div className="nt-detail">
         {item && <h2><bdi>{shown(textOf(item.note).title)}</bdi></h2>}
+        {item && codes.length > 0 && <p className="sh-warn-line">{reasons(codes)}</p>}
         {item && !file && <Parts note={item.note} />}
-        {item && <LessonFields key={item.note.id} item={item} file={file?.path} p={p} />}
+        {item && fixInNote(codes) && <div className="nt-actions"><button type="button" className="sh-btn" onClick={() => p.onEditNote(item.note.id)}>{t('notes.editThis')}</button></div>}
+        {item && <LessonFields key={item.note.id} item={item} file={file?.path} codes={codes} p={p} />}
         {file && (
           <section className="nt-file">
             <h3><code><bdi>{file.path}</bdi></code></h3>

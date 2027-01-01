@@ -2,14 +2,12 @@
 import { MEMORY_ENTRY_LIMITS, MemoryEntryIdSchema, type MemoryLessonEdit } from '@aidev/contracts';
 import { useTranslation } from 'react-i18next';
 import { DialogField } from '../DialogField.tsx';
-import { needsSource, readSource, type PickNote } from './lesson-pick.ts';
+import { looksLikeSource, needsSource, type LessonProblem, type PickNote } from './lesson-pick.ts';
 
 export interface LessonEditing {
+  /** Chữ đang gõ; `sendableEdit` cho biết phần nào gửi được. */
   edits: ReadonlyMap<string, MemoryLessonEdit>;
   onEdit(noteId: string, edit: MemoryLessonEdit): void;
-  /** Link PR hoặc đường dẫn người chốt thêm cho ghi nhớ không có nguồn (F15 R15). */
-  sources: ReadonlyMap<string, string>;
-  onSource(noteId: string, text: string): void;
   /** Mục đã có trong kho, để cập nhật, thay thế hay đánh dấu bỏ. */
   entries: readonly { id: string; title: string }[];
 }
@@ -45,26 +43,27 @@ function Target({ edit, set, entries }: { edit: MemoryLessonEdit; set(e: MemoryL
   );
 }
 
-function SourceField({ value, onChange }: { value: string; onChange(text: string): void }) {
+function SourceField({ value, refused, onChange }: { value: string; refused: boolean; onChange(text: string): void }) {
   const { t } = useTranslation('f15');
-  const bad = value.trim() !== '' && readSource(value) === null;
+  const bad = value.trim() !== '' && !looksLikeSource(value);
   return (
-    <DialogField label={t('notes.source.label')} hint={t('notes.source.hint')} error={bad ? t('notes.source.bad') : undefined}>
+    <DialogField label={t('notes.source.label')} hint={t('notes.source.hint')} error={bad ? t('notes.source.bad') : refused ? t('notes.problem.bad_source') : undefined}>
       {(c) => <input {...c} required value={value} placeholder={t('notes.source.example')} onChange={(e) => onChange(e.target.value)} />}
     </DialogField>
   );
 }
 
-export function LessonFields({ item, file, p }: { item: PickNote; file: string | undefined; p: LessonEditing }) {
+export function LessonFields({ item, file, codes, p }: { item: PickNote; file: string | undefined; codes: readonly LessonProblem[]; p: LessonEditing }) {
   const { t } = useTranslation('f15');
   const { note } = item;
   const edit = p.edits.get(note.id) ?? {};
   const set = (e: MemoryLessonEdit) => p.onEdit(note.id, e);
   const id = edit.id ?? (file === undefined ? '' : file.slice(file.lastIndexOf('/') + 1, -'.md'.length));
+  const asks = needsSource(note) || edit.source !== undefined || codes.includes('missing_source');
   const summary = edit.summary ?? note.content.next.split('\n')[0]?.slice(0, MEMORY_ENTRY_LIMITS.summaryChars) ?? '';
   return (
     <div className="nt-form">
-      {needsSource(note) && <SourceField value={p.sources.get(note.id) ?? ''} onChange={(text) => p.onSource(note.id, text)} />}
+      {asks && <SourceField value={edit.source ?? ''} refused={codes.includes('bad_source')} onChange={(source) => set({ ...edit, source })} />}
       <div className="sh-dialog-pair">
         <DialogField label={t('notes.id')} error={id === '' || MemoryEntryIdSchema.safeParse(id).success ? undefined : t('notes.idBad')}>
           {(c) => <input {...c} value={id} placeholder={t('notes.idAuto')} onChange={(e) => set({ ...edit, id: e.target.value })} />}

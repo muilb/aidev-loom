@@ -161,3 +161,11 @@
     border-inline-end: 0;
   }
 }
+
+.nt-summary {
+  margin: 0;
+}
+
+.nt-summary span {
+  display: block;
+}

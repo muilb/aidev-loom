@@ -1,7 +1,10 @@
 // T-15-38: luật chọn bài học (F15 R38, R39, F17 R52; AC-15-38).
 import type { MemoryNote } from '@aidev/contracts';
 import { expect, it } from 'vitest';
-import { bytesLeft, choose, justChanged, LESSON_FRAME_BYTES, mergedInto, mergeInto, missingParts, needsSource, pickState, preselected, readSource, review, startPick, unmerge, type PickNote } from './lesson-pick.ts';
+import {
+  bytesLeft, charsLeft, choose, filesInPr, fixInNote, justChanged, LESSON_FRAME_BYTES, looksLikeSource, mergedInto, mergeInto, missingParts, needsSource, notReady, pickState, preselected, prNumber, review,
+  sendableEdit, startPick, unmerge, type LessonsPreview, type PickNote,
+} from './lesson-pick.ts';
 
 const NO_SOURCE = { sessionId: null, stepId: null, cardId: null, commit: null, prUrl: null };
 function item(id: string, o: { outcome?: 'success' | 'failure'; content?: Partial<MemoryNote['content']>; note?: Partial<MemoryNote>; wanted?: string[]; late?: boolean } = {}): PickNote {
@@ -77,20 +80,57 @@ it('chỉ ghi nhớ không có session, commit, PR và đường dẫn mới c�
 });
 
 it.each([
-  ['https://git.example.com/o/r/pull/812', { pr: 'https://git.example.com/o/r/pull/812' }],
-  [' https://git.example.com/o/r/-/merge_requests/7#note ', { pr: 'https://git.example.com/o/r/-/merge_requests/7#note' }],
-  ['docs/auth.md', { doc: 'docs/auth.md' }],
-  ['docs\\auth.md', { doc: 'docs/auth.md' }],
-  ['https://git.example.com/o/r', null],
-  ['http://git.example.com/o/r/pull/1', null],
-  ['https://u:p@git.example.com/o/r/pull/1', null],
-  ['javascript:alert(1)', null],
-  ['../ngoai/a.md', null],
-  ['/etc/a.md', null],
-  ['C:\\a.md', null],
-  ['docs//a.md', null],
-  ['docs/\u202ea.md', null],
-  ['   ', null],
+  ['https://git.example.com/o/r/pull/812', true],
+  [' https://git.example.com/o/r/-/merge_requests/7#note ', true],
+  ['docs/auth.md', true],
+  ['docs\\auth.md', true],
+  ['docs/', true],
+  ['https://git.example.com/o/r', false],
+  ['http://git.example.com/o/r/pull/1', false],
+  ['https://u:p@git.example.com/o/r/pull/1', false],
+  ['javascript:alert(1)', false],
+  ['../ngoai/a.md', false],
+  ['/etc/a.md', false],
+  ['C:\\a.md', false],
+  ['docs//a.md', false],
+  ['docs/\u202ea.md', false],
+  ['   ', false],
 ])('nguồn người dùng gõ %j → %j', (text, want) => {
-  expect(readSource(text)).toEqual(want);
+  expect(looksLikeSource(text)).toBe(want);
+});
+
+it('số của PR đọc từ link; link không có số thì không đoán', () => {
+  expect(['https://git.example.com/o/r/pull/812', 'https://git.example.com/o/r/-/merge_requests/7#note', 'https://git.example.com/o/r', 'https://git.example.com/o/r?x=/9'].map(prNumber)).toEqual(['812', '7', null, null]);
+});
+
+it('ký tự còn lại: không hứa quá trần từng ô, tiếng Nhật ít hơn tiếng Việt, quá trần byte thì âm', () => {
+  const c = (what: string, why = '', next = '') => ({ what, why, next });
+  expect(charsLeft(c(''), 'ja')).toBe(616);
+  expect(charsLeft(c(''), 'vi')).toBeGreaterThan(charsLeft(c(''), 'ja'));
+  expect(charsLeft(c('a'.repeat(400)), 'vi')).toBe(1100);
+  expect(charsLeft(c('あ'.repeat(500), 'あ'.repeat(116)), 'vi')).toBe(0);
+  expect(charsLeft(c('あ'.repeat(500), 'あ'.repeat(117)), 'vi')).toBe(-1);
+});
+
+it('phần sửa gửi lên: ô xoá trống thì bỏ để app gợi ý lại; ô sai khuôn thì chưa gửi', () => {
+  expect(sendableEdit({ id: ' ', source: ' docs/auth.md ', type: 'howto' })).toEqual({ type: 'howto', source: 'docs/auth.md' });
+  expect(sendableEdit({ source: '' })).toEqual({});
+  expect([sendableEdit({ id: 'Có Dấu' }), sendableEdit({ summary: ' ' }), sendableEdit({ source: '../a.md' })]).toEqual([null, null, null]);
+});
+
+const preview = (o: Partial<LessonsPreview>): LessonsPreview => ({ batchId: null, baseSha: 'a'.repeat(40), contentHash: null, files: [], problems: [], ...o });
+const lessonFile = (name: string, noteIds: string[]) => ({ path: `.aidev/memory/${name}.md`, change: 'added' as const, text: '', noteIds, hidden: false });
+
+it('AC-15-38, AC-15-42: chỗ chưa vào PR gồm ô còn thiếu và điều engine báo; ghi nhớ không chọn thì không kể', () => {
+  const notes = [item('a', { content: { why: '' } }), item('b'), item('c'), item('d', { content: { why: '' } })];
+  const pick = ['a', 'b', 'c'].reduce((p, id) => choose(p, id, true), startPick(notes));
+  const rows = notReady(pick, notes, preview({ problems: [{ noteId: 'a', code: 'missing_why' }, { noteId: 'b', code: 'missing_source' }] }));
+  expect(rows).toEqual([{ noteId: 'a', codes: ['missing_why'] }, { noteId: 'b', codes: ['missing_source'] }]);
+  expect(rows.map((r) => fixInNote(r.codes))).toEqual([true, false]);
+});
+
+it('chỉ đếm file thật sự vào PR; không còn bài học nào thì trang mục lục cũng không vào', () => {
+  const p = preview({ files: [lessonFile('a', ['a', 'x']), lessonFile('b', ['b']), lessonFile('moc', [])] });
+  expect(filesInPr(p, new Set(['a'])).map((f) => f.path)).toEqual(['.aidev/memory/a.md', '.aidev/memory/moc.md']);
+  expect(filesInPr(p, new Set())).toEqual([]);
 });

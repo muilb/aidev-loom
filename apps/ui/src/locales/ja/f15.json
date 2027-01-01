@@ -121,17 +121,15 @@
     "unmerge": "統合を解除",
     "changedHint": "このメモは他の人が変更しました。確定する前に読み直してください。",
     "reviewed": "読み直した",
-    "kind": "種類",
+    "kind": "結果",
     "title": "タイトル",
     "tooLong": "現在 {{count}} 文字です。最大 {{max}} 文字です。",
-    "bytesLeft": "3 つの欄の合計で残り約 {{count}} バイトです。",
-    "bytesOver": "3 つの欄が上限を約 {{count}} バイト超えています。短くするとプレビューできます。",
     "newer": "このメモには新しい版があります。入力中の内容は残っています。",
     "keepMine": "確認した、自分の内容で保存",
     "save": "保存",
     "cancel": "キャンセル",
     "saveFailed": "保存できませんでした ({{code}})。入力中の内容は残っています。",
-    "files": "書き込むファイル ({{count}})",
+    "files": "PR に入るファイル ({{count}})",
     "notReady": "まだ PR に入れられません ({{count}})",
     "take": "PR に入れる: {{file}}",
     "change": {
@@ -165,6 +163,37 @@
       "hint": "このメモには情報源がありません。PR のリンクかリポジトリ内のパスを追加してください。文字として保存するだけで、リンクは開きません。",
       "example": "https://…/pull/812 または docs/auth.md",
       "bad": "https で始まる PR のリンクか、リポジトリ内のパスが必要です。"
+    },
+    "charsLeft": "3 つの欄の合計で残り約 {{count}} 文字です。",
+    "charsOver": "3 つの欄の合計が約 {{count}} 文字長すぎます。短くするとプレビューできます。",
+    "pr": "PR #{{number}}",
+    "editThis": "このメモを編集",
+    "inPr": "{{count}} 件のファイルが PR に入ります",
+    "waiting": "{{count}} 件のメモはまだ入りません",
+    "stays": "PR に入らなかったメモは、PR の作成後も一覧に残ります。",
+    "problem": {
+      "missing_what": "未記入: 何が起きたか",
+      "missing_why": "未記入: なぜか",
+      "missing_next": "未記入: 次はどうするか",
+      "missing_summary": "1 行の要約が必要です",
+      "missing_source": "情報源が必要です",
+      "bad_source": "情報源がこのリポジトリの PR ではないか、パスがリポジトリにありません",
+      "body_too_large": "長さの上限を超えています",
+      "target_missing": "選んだ項目がリポジトリにありません",
+      "id_taken": "同じ名前のファイルがすでにあります"
+    },
+    "reason": {
+      "template_error": "ステップの内容を組み立てられない",
+      "review_invalid": "レビュアーの回答形式が不正",
+      "env_error": "ツールの不足、またはコマンドを実行できない",
+      "decision_uncertain": "Jev の確信度が足りない",
+      "max_turns": "エージェントのターン数の上限",
+      "output_limit": "エージェントの回答が長すぎる",
+      "output_invalid": "エージェントの回答形式が不正",
+      "provider_auth": "エージェント未ログイン",
+      "no_changes": "エージェントがファイルを変更しなかった",
+      "dirty_tree": "コミットされていない変更がある",
+      "unchecked_commit": "チェックを通っていないコミットがある"
     }
   }
 }

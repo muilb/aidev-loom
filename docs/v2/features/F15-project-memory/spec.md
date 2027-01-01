@@ -267,7 +267,7 @@ refresh dùng chung, các request khác chờ promise đó… Xem [[auth-moc]].
   | Thân | Ba đoạn "Chuyện gì", "Vì sao", "Lần sau làm gì", dòng mâu thuẫn nếu có, rồi dòng cuối: `Chốt: <tên hiển thị>, <ngày>. Lấy từ: <thẻ>, <sprint>` |
 
   - **Người chốt** do trạm điền (máy này điền khi không có trạm), không phải email. Người khác bấm tạo PR thay thì vẫn ghi người chốt.
-  - **Trần 2 KB của thân** tính theo byte: ba ô 500 ký tự tiếng Nhật là khoảng 4,5 KB. Ô sửa hiện số byte còn lại; vượt thì bài học đó chưa xem trước được, app không tự cắt.
+  - **Trần 2 KB của thân** tính theo byte: ba ô 500 ký tự tiếng Nhật là khoảng 4,5 KB. Ô sửa hiện số ký tự còn gõ được, tính từ số byte còn lại; vượt thì bài học đó chưa xem trước được, app không tự cắt.
   - **Trang mục lục**: thêm dòng vào MOC có `paths` khớp. Không có MOC nào khớp, hay MOC đó đầy 8 KB → ghi vào `lesson-moc`; chưa có thì tạo trong cùng PR, đầy thì `lesson-moc-2`.
 - R40. **Policy** (02 §8): `.aidev/**` vẫn là `protected_paths`. Ngoại lệ **duy nhất**: thay đổi `.aidev/memory/**` nằm trong commit có ở `memory_commits` **và** nội dung khớp `contentHash` đã khoá ở R39. Agent sửa `.aidev/memory/**` → vi phạm như thường (INV-20).
 - R41. **Ghi nhớ tạm không vào prompt của agent nào**, kể cả trong cùng sprint và trên cùng máy: đó là chữ của agent, chưa ai duyệt. Cần dùng ngay thì chọn thành bài học giữa sprint. Dòng "Lần trước" (R26) vẫn như cũ.

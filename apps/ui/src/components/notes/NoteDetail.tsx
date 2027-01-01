@@ -3,7 +3,7 @@ import type { MemoryNote, MemoryNoteContent } from '@aidev/contracts';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PrLink } from '../PrLink.tsx';
-import { LESSON_PARTS, missingParts, type PickNote } from './lesson-pick.ts';
+import { LESSON_PARTS, missingParts, prNumber, type PickNote } from './lesson-pick.ts';
 import { shown, useNoteText } from './note-text.ts';
 import { NoteForm } from './NoteForm.tsx';
 import './notes.css';
@@ -21,6 +21,8 @@ export interface NoteDetailProps {
   onReviewed?(): void;
   /** `rev`: bản người dùng đã thấy lúc bắt đầu sửa. Vắng = chỉ đọc. Trả lỗi thì chữ đang gõ vẫn còn. */
   onSave?(content: MemoryNoteContent, rev: number): Promise<void>;
+  /** Tới từ "Sửa ghi nhớ này" ở màn xem trước: ô sửa mở sẵn. Nơi gọi đặt `key` theo ghi nhớ. */
+  startEditing?: boolean;
   actions?: ReactNode;
 }
 
@@ -44,6 +46,7 @@ function From({ item }: { item: PickNote }) {
   const { t } = useTranslation('f15');
   const { content, source } = item.note;
   const from = item.from ?? [];
+  const pr = source.prUrl === null ? null : prNumber(source.prUrl);
   return (
     <dl className="nt-from">
       {content.paths.length > 0 && <div><dt>{t('detail.paths')}</dt><dd>{content.paths.map((p) => <code key={p}><bdi>{shown(p)}</bdi></code>)}</dd></div>}
@@ -52,7 +55,7 @@ function From({ item }: { item: PickNote }) {
         <dt>{t('notes.from')}</dt>
         <dd>
           {from.map((f) => <bdi key={f}>{shown(f)}</bdi>)}
-          {source.prUrl !== null && <PrLink url={source.prUrl} />}
+          {source.prUrl !== null && <PrLink url={source.prUrl} label={pr === null ? undefined : t('notes.pr', { number: pr })} />}
           {from.length === 0 && source.prUrl === null && t('notes.byHand')}
         </dd>
       </div>
@@ -90,10 +93,10 @@ function Merged({ merged, onUnmerge }: { merged: readonly PickNote[]; onUnmerge:
   );
 }
 
-export function NoteDetail({ item, merged = [], onUnmerge, targets = [], onMerge, changed = false, onReviewed, onSave, actions }: NoteDetailProps) {
+export function NoteDetail({ item, merged = [], onUnmerge, targets = [], onMerge, changed = false, onReviewed, onSave, startEditing = false, actions }: NoteDetailProps) {
   const { t } = useTranslation('f15');
   const textOf = useNoteText();
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(startEditing);
   const { note } = item;
   const text = textOf(note);
   return (
@@ -105,7 +108,7 @@ export function NoteDetail({ item, merged = [], onUnmerge, targets = [], onMerge
         </p>
       )}
       {editing && onSave ? (
-        <NoteForm note={note} start={{ ...note.content, ...text }} onCancel={() => setEditing(false)} onSave={async (c, rev) => { await onSave(c, rev); setEditing(false); }} />
+        <NoteForm note={note} start={{ ...note.content, ...text }} toMissing={startEditing} onCancel={() => setEditing(false)} onSave={async (c, rev) => { await onSave(c, rev); setEditing(false); }} />
       ) : (
         <>
           <Parts note={note} />

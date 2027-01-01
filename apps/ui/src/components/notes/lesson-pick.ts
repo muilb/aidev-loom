@@ -1,5 +1,8 @@
 // Luật chọn bài học (F15 R38, R39, F17 R52, AC-15-38): hàm thuần, dùng chung cho tab Ghi nhớ tạm, ghi nhớ trong sprint và đóng sprint.
-import { MEMORY_ENTRY_LIMITS, PrUrlInputSchema, utf8Bytes, type MemoryLesson, type MemoryNote, type MemoryNoteContent, type MemoryNoteOutcome } from '@aidev/contracts';
+import {
+  type ApiOutput, MEMORY_ENTRY_LIMITS, MEMORY_NOTE_LIMITS, MemoryLessonEditSchema, PrUrlInputSchema, utf8Bytes, type MemoryLesson, type MemoryLessonEdit,
+  type MemoryNote, type MemoryNoteContent, type MemoryNoteOutcome,
+} from '@aidev/contracts';
 
 /** Một ghi nhớ kèm phần chỉ nơi gọi biết: ai muốn giữ, có đến muộn không (F17 R50, R51), và chữ cho dòng "Lấy từ". */
 export interface PickNote {
@@ -43,6 +46,7 @@ export function choose(pick: Pick, id: string, on: boolean): Pick {
   return { ...pick, chosen };
 }
 
+/** Người dùng đã đọc bản này, hoặc chính họ vừa lưu nó: cái đang chọn vẫn dùng được. */
 export const review = (pick: Pick, note: MemoryNote): Pick => ({ ...pick, seen: new Map(pick.seen).set(note.id, note.rev) });
 
 /** Gộp `id` vào `target`: cái nhận được chọn, và nhận luôn những cái đã gộp vào `id`. */
@@ -98,17 +102,60 @@ export function pickState(pick: Pick, notes: readonly PickNote[]): PickState {
 export const LESSON_FRAME_BYTES = 200;
 /** Số byte còn gõ được; âm = quá trần 2 KB của thân. */
 export const bytesLeft = (c: Parts): number => MEMORY_ENTRY_LIMITS.bodyBytes - LESSON_FRAME_BYTES - LESSON_PARTS.reduce((n, p) => n + utf8Bytes(c[p]), 0);
+/**
+ * Số ký tự còn gõ được, để hiện cho người dùng: trần tính theo byte, nên ước theo cỡ chữ đang gõ (ít chữ quá thì theo ngôn ngữ). Âm = phải bớt.
+ */
+export function charsLeft(c: Parts, language: string): number {
+  const text = LESSON_PARTS.map((p) => c[p]).join('');
+  const perChar = text.length < 20 ? (language.startsWith('ja') ? 3 : 1.4) : utf8Bytes(text) / text.length;
+  const left = bytesLeft(c);
+  return left < 0 ? Math.floor(left / perChar) : Math.min(Math.floor(left / perChar), MEMORY_NOTE_LIMITS.text * LESSON_PARTS.length - text.length);
+}
 type Parts = { readonly [K in LessonPart]: MemoryNoteContent[K] };
+
+/** Số của PR trong link, để hiện "PR #812"; null = không đọc được số. */
+export const prNumber = (url: string): string | null => /^https:\/\/[^?#]+\/(\d{1,9})(?:[/?#]|$)/i.exec(url)?.[1] ?? null;
 
 /** Ghi nhớ gõ tay không có session, commit, PR hay đường dẫn nào: kho bắt mỗi mục có nguồn (F15 R15), nên người chốt phải thêm. */
 export const needsSource = ({ source, content }: MemoryNote): boolean =>
   source.sessionId === null && source.commit === null && source.prUrl === null && content.paths.length === 0;
 
-/** Nguồn người dùng gõ: link PR (https) hoặc đường dẫn trong repo. Chỉ lưu làm chữ, app không mở. `null` = chưa đúng dạng nào. */
-export function readSource(text: string): { pr: string } | { doc: string } | null {
+/**
+ * Nguồn người dùng gõ có giống link PR (https) hoặc đường dẫn trong repo không, để báo ngay lúc gõ. Engine mới biết repo này là repo nào và có
+ * file nào (`bad_source`).
+ */
+export function looksLikeSource(text: string): boolean {
   const s = text.trim();
-  if (/^https:\/\//i.test(s)) return PrUrlInputSchema.safeParse(s).success && /\/\d+(?:[/?#]|$)/.test(s) ? { pr: s } : null;
-  const doc = s.replaceAll('\\', '/');
-  const bad = doc === '' || doc.length > 500 || /^\/|^[a-z][a-z0-9+.-]*:/i.test(doc) || /[\p{Cc}\p{Cf}]/u.test(doc) || doc.split('/').some((p) => p === '' || p === '.' || p === '..');
-  return bad ? null : { doc };
+  if (/^https:\/\//i.test(s)) return PrUrlInputSchema.safeParse(s).success && prNumber(s) !== null;
+  const doc = s.replaceAll('\\', '/').replace(/\/$/, '');
+  return doc !== '' && doc.length <= 500 && !/^\/|^[a-z][a-z0-9+.-]*:|[\p{Cc}\p{Cf}]/iu.test(doc) && !doc.split('/').some((p) => p === '' || p === '.' || p === '..');
+}
+
+/** Phần sửa gửi được lên engine: ô xoá trống = để app gợi ý lại. Còn ô sai khuôn → null, giữ bản xem trước đang có. */
+export function sendableEdit({ id, source, ...rest }: MemoryLessonEdit): MemoryLessonEdit | null {
+  const edit = { ...rest, ...(id?.trim() ? { id: id.trim() } : {}), ...(source?.trim() ? { source: source.trim() } : {}) };
+  return edit.source !== undefined && !looksLikeSource(edit.source) ? null : (MemoryLessonEditSchema.safeParse(edit).data ?? null);
+}
+
+// ───────────────────────── Màn xem trước (R39) ─────────────────────────
+
+export type LessonsPreview = ApiOutput<'memory.lessons.preview'>;
+export type LessonProblem = LessonsPreview['problems'][number]['code'];
+
+/** Ghi nhớ đã chọn mà chưa vào PR được, và vì sao: thiếu ô thì chưa gửi lên engine, còn lại do engine báo. */
+export function notReady(pick: Pick, notes: readonly PickNote[], preview: LessonsPreview): { noteId: string; codes: LessonProblem[] }[] {
+  return notes.flatMap(({ note }) => {
+    if (note.state !== 'open' || !pick.chosen.has(note.id)) return [];
+    const codes = new Set<LessonProblem>([...missingParts(note).map((p) => `missing_${p}` as const), ...preview.problems.filter((p) => p.noteId === note.id).map((p) => p.code)]);
+    return codes.size === 0 ? [] : [{ noteId: note.id, codes: [...codes] }];
+  });
+}
+
+/** Sửa ở ghi nhớ mới hết, không sửa được ở màn xem trước. */
+export const fixInNote = (codes: readonly LessonProblem[]): boolean => codes.some((c) => c === 'missing_what' || c === 'missing_why' || c === 'missing_next' || c === 'body_too_large');
+
+/** File thật sự vào PR: file của bài học đang đánh dấu, và trang mục lục khi có ít nhất một bài học như vậy. */
+export function filesInPr(preview: LessonsPreview, taken: ReadonlySet<string>): LessonsPreview['files'] {
+  const own = preview.files.filter((f) => f.noteIds[0] !== undefined && taken.has(f.noteIds[0]));
+  return own.length === 0 ? [] : preview.files.filter((f) => own.includes(f) || f.noteIds.length === 0);
 }
