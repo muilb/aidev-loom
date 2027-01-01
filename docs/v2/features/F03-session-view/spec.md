@@ -92,7 +92,7 @@ Nhìn một session là biết: đang ở bước nào, agent đang làm gì, c�
     - Số của một vòng là **lúc vòng đó kết thúc** (vòng mới nhất: lúc đang xem). Việc xảy ra về sau không đổi số của vòng cũ: bỏ qua ở vòng 3 thì vòng 1, 2 vẫn ghi còn mở; đóng ở vòng 2 rồi mở lại ở vòng 3 thì vòng 2 vẫn ghi đã xử lý.
     - "Còn mở" gồm cả finding mang từ vòng trước sang. "Mở lại" là một phần của "còn mở". Finding đã gộp vào finding khác thì không tính.
     - Vòng chưa có bước kiểm nào (`check`, `review`, bước có `fail_when`) chạy xong thì ghi "chưa kiểm lại", không ghi số. Hết giờ, mất mạng, lỗi môi trường, không có gì để xem là chưa chạy xong; đã có một lần xong thì lần chạy lại bị huỷ không làm mất số.
-    - Giới hạn: bước có `fail_when` mà danh sách finding quá dài, phải cắt bớt (F06 R20), thì finding bị cắt có thể được ghi đã xử lý sớm hơn một vòng.
+    - Giới hạn: bước có `fail_when` mà danh sách finding quá dài, phải cắt bớt (F06 R20), thì một vòng **cũ** có thể ghi đã xử lý, rồi mở lại, một finding thật ra vẫn mở. Vòng mới nhất luôn khớp danh sách ở tab Kiểm tra.
   - Vòng mở vì người yêu cầu sửa: hiện lời người đó ghi.
   - Bật công tắc thì xoá bộ lọc theo bước (R2). Session mới có một vòng thì không hiện công tắc.
 

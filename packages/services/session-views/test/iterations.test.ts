@@ -30,11 +30,12 @@ function seed(iteration: number) {
     for (const r of runs) x.db.prepare("INSERT INTO finding_occurrences (finding_id, step_run_id, reporter, severity) VALUES (?, ?, '', 'major')").run(findingId, r);
     return findingId;
   };
+  const closedBy = (runId: string, ...ids: string[]) => ids.forEach((f) => x.db.prepare('UPDATE findings SET resolved_in_run = ? WHERE id = ?').run(runId, f));
   /** Người dùng bỏ qua / mở lại ngay sau lần chạy gần nhất. */
   const user = (type: 'finding_dismissed' | 'finding_reopened', findingId: string) =>
     x.db.prepare("INSERT INTO events (ts, session_id, type, actor, payload_json, key_id, hash_prev, hash, mac) VALUES (?, ?, ?, 'user', ?, 'k', '', '', '')").run(n * 10 + 7, SESSION, type, JSON.stringify({ findingId }));
   const read = async () => ENGINE_QUERIES['session.iterations'].output.parse(await x.call<ApiOutput<'session.iterations'>>('session.iterations', { sessionId: SESSION })).items;
-  return { db: x.db, run, finding, user, read, call: x.call };
+  return { db: x.db, run, finding, closedBy, user, read, call: x.call };
 }
 
 const counts = (found: number, resolved: number, reopened: number, open: number, dismissed: number) => ({ found, resolved, reopened, open, dismissed });
@@ -43,12 +44,13 @@ const FAILED = { state: 'failed', reason: 'step_failed' };
 it('AC-03-10: số của một vòng là lúc vòng đó kết thúc: đóng rồi mở lại thì vòng trước giữ "đã xử lý"; bỏ qua về sau không đổi vòng trước', async () => {
   const s = seed(4);
   const [one, two, three] = [1, 2, 3].map((n) => s.run('soat', n, FAILED)) as [string, string, string];
-  s.finding('resolved', [one, three]);
+  const again = s.finding('resolved', [one, three]);
   const skipped = s.finding('dismissed', [one, two, three]);
-  s.finding('resolved', [two]);
+  const once = s.finding('resolved', [two]);
   s.finding('merged_into', [one]);
   s.user('finding_dismissed', skipped);
-  s.run('soat', 4);
+  s.closedBy(three, once);
+  s.closedBy(s.run('soat', 4), again);
   expect((await s.read()).map((r) => r.findings)).toEqual([counts(0, 1, 0, 0, 0), counts(0, 1, 1, 1, 1), counts(1, 1, 0, 2, 0), counts(2, 0, 0, 2, 0)]);
   // Mở lại sau khi session đã xong: tính vào vòng cuối.
   s.user('finding_reopened', skipped);
@@ -80,9 +82,9 @@ it('review xong rồi lần chạy lại trong cùng vòng bị huỷ → vẫn 
 it('check dừng sớm → chỉ đóng finding của check đã chạy xong', async () => {
   const s = seed(2);
   const both = s.run('unit', 1, FAILED);
-  s.finding('resolved', [both], { source: 'check:lint' });
+  const lint = s.finding('resolved', [both], { source: 'check:lint' });
   s.finding('reopened', [both], { source: 'check:unit' });
-  s.run('unit', 2, { ...FAILED, output: JSON.stringify({ results: [{ name: 'lint', status: 'passed' }] }) });
+  s.closedBy(s.run('unit', 2, { ...FAILED, output: JSON.stringify({ results: [{ name: 'lint', status: 'passed' }] }) }), lint);
   expect((await s.read())[0]).toMatchObject({ checked: true, findings: counts(0, 1, 0, 1, 0) });
 });
 
@@ -92,6 +94,18 @@ it('finding đang `open` là chưa từng đóng, kể cả khi có lần chạy
   s.run('cham', 2, FAILED);
   s.finding('open', [one, s.run('cham', 3, FAILED)]);
   expect((await s.read()).map((r) => r.findings)).toEqual([counts(0, 0, 0, 1, 0), counts(0, 0, 0, 1, 0), counts(1, 0, 0, 1, 0)]);
+});
+
+it('finding đã mở lại mà các lần sau bước chưa được xem nó (F06 R20) → vòng mới nhất vẫn ghi còn mở; đóng ở vòng nào thì ghi ở vòng đó', async () => {
+  const s = seed(5);
+  const one = s.run('cham', 1, FAILED);
+  s.run('cham', 2, FAILED);
+  const three = s.run('cham', 3, FAILED);
+  s.finding('reopened', [one, three]);
+  const late = s.finding('resolved', [one, three]);
+  s.run('cham', 4, FAILED);
+  s.closedBy(s.run('cham', 5, FAILED), late);
+  expect((await s.read()).slice(0, 2).map((r) => r.findings)).toEqual([counts(0, 1, 0, 1, 0), counts(0, 0, 0, 2, 0)]);
 });
 
 it('một vòng có nhiều commit → từ commit đầu tới commit cuối; commit không đổi → không có; lời dài thì che khoá rồi cắt; kết quả bước trước hỏng thì bỏ lời người', async () => {
