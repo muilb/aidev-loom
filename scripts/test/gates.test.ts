@@ -5,7 +5,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { countLines, isTestFile } from '../lib/files.ts';
 import { scanText } from '../secret-scan.ts';
 import { DEFERRED, MANIFEST, SCREENS, WITH_SCREEN } from '../lib/opening-size.ts';
-import { PACKAGE_LOC_BUDGETS, RENDERER_BUNDLE_BUDGET, RENDERER_OPENING_BUDGET, hasRendererBuild, measure, unmeasured } from '../size-check.ts';
+import { PACKAGE_LOC_BUDGETS, RENDERER_CODE_BUDGET, RENDERER_OPENING_BUDGET, RENDERER_TEXT_BUDGETS, hasRendererBuild, measure, unmeasured } from '../size-check.ts';
 import { loadSpec, parseFeatureSpec, parseInvs, trace } from '../trace-check.ts';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev-gates-'));
@@ -96,7 +96,8 @@ describe('size-check', () => {
       'packages/station-board': 1200,
       'apps/station': 1600,
     });
-    expect(RENDERER_BUNDLE_BUDGET).toBe(2_621_440);
+    expect(RENDERER_CODE_BUDGET).toBe(2_228_224);
+    expect(RENDERER_TEXT_BUDGETS).toEqual({ vi: 188_416, ja: 245_760 });
     expect(RENDERER_OPENING_BUDGET).toBe(1_572_864);
   });
 
@@ -132,7 +133,7 @@ describe('size-check', () => {
     expect(r.warnings[0]).toContain('packages/services/agents 900 / 1000');
   });
 
-  it('bundle renderer: đếm JS + CSS trong apps/ui/dist, vượt 2,5 MiB là lỗi (01 §3.2)', () => {
+  it('bundle renderer: đếm JS + CSS trong apps/ui/dist, vượt trần code là lỗi; bản build không có manifest thì mọi byte là code (01 §3.2)', () => {
     const r0 = path.join(tmp, 'ui-budget');
     expect(measure(r0).rendererBundleBytes).toBeNull();
     expect(hasRendererBuild(r0)).toBe(false);
@@ -145,8 +146,8 @@ describe('size-check', () => {
     const ok = measure(r0);
     expect(ok.rendererBundleBytes).toBe(1_000_000);
     expect(ok.errors).toEqual([]);
-    write('ui-budget/apps/ui/dist/assets/screen.js', 'x'.repeat(RENDERER_BUNDLE_BUDGET - 1_000_000 + 1));
-    expect(measure(r0).errors).toEqual([`Bundle renderer ${RENDERER_BUNDLE_BUDGET + 1} B > ${RENDERER_BUNDLE_BUDGET} B`]);
+    write('ui-budget/apps/ui/dist/assets/screen.js', 'x'.repeat(RENDERER_CODE_BUDGET - 1_000_000 + 1));
+    expect(measure(r0).errors).toEqual([expect.stringContaining(`Code giao diện ${RENDERER_CODE_BUDGET + 1} B > ${RENDERER_CODE_BUDGET} B`)]);
   });
 
   describe('T-05-64: phần nạp lúc mở app', () => {
@@ -195,6 +196,32 @@ describe('size-check', () => {
       const room = RENDERER_OPENING_BUDGET - (SHELL_AND_JA - SIZES.shell) - own;
       expect(shell(room)).toEqual([]);
       expect(shell(room + 1)).toEqual([expect.stringContaining(`Nạp lúc mở app ${RENDERER_OPENING_BUDGET + 1} B > ${RENDERER_OPENING_BUDGET} B (nặng nhất: ${WORKFLOWS}`)]);
+    });
+
+    it('T-16-78: code và chữ của từng ngôn ngữ có trần riêng; vừa đúng trần thì đạt, vượt một byte thì lỗi nêu đúng phần đó', () => {
+      const root = path.join(tmp, 'split-caps');
+      const first = run('split-caps', base);
+      expect([first.rendererTextBytes, first.errors]).toEqual([{ vi: SIZES.vi, ja: SIZES.ja }, []]);
+      const fill = (name: string, bytes: number) => (write(`split-caps/apps/ui/dist/assets/${name}.js`, 'x'.repeat(bytes)), measure(root).errors);
+      const [vi, ja] = [RENDERER_TEXT_BUDGETS['vi'] ?? 0, RENDERER_TEXT_BUDGETS['ja'] ?? 0];
+      // `other` không thuộc phần nạp lúc mở app, nên trần kia không đỏ theo.
+      const code = (first.rendererBundleBytes ?? 0) - SIZES.vi - SIZES.ja - SIZES.other;
+      expect([fill('vi', vi), fill('ja', ja), fill('other', RENDERER_CODE_BUDGET - code)]).toEqual([[], [], []]);
+      expect(fill('other', RENDERER_CODE_BUDGET - code + 1)).toEqual([expect.stringContaining(`Code giao diện ${RENDERER_CODE_BUDGET + 1} B > ${RENDERER_CODE_BUDGET} B`)]);
+      // Bớt code không bù được cho chữ, và ngôn ngữ này không bù cho ngôn ngữ kia.
+      fill('other', 0);
+      expect(fill('ja', ja + 1)).toEqual([expect.stringContaining(`Chữ dịch "ja" ${ja + 1} B > ${ja} B`)]);
+      fill('ja', 0);
+      expect(fill('vi', vi + 1)).toEqual([expect.stringContaining(`Chữ dịch "vi" ${vi + 1} B > ${vi} B`)]);
+    });
+
+    it('T-16-78: ngôn ngữ mới chưa khai trần → lỗi nêu tên; khai trần mà bản build không có → lỗi', () => {
+      // `constructor`: tên có sẵn ở mọi object, không được coi là đã khai.
+      for (const lang of ['en', 'constructor']) {
+        expect(run(`lang-${lang}`, { ...base, [`aidev-strings-${lang}`]: later('draft') }).errors, lang).toEqual([expect.stringContaining(`Chữ dịch "${lang}" (${SIZES.draft} B) chưa có trần trong RENDERER_TEXT_BUDGETS`)]);
+      }
+      const { 'aidev-strings-vi': _vi, ...noVi } = base;
+      expect(run('lang-gone', noVi).errors).toEqual([expect.stringContaining('RENDERER_TEXT_BUDGETS có "vi" nhưng bản build không có')]);
     });
 
     it('có bản build mà thiếu manifest → lỗi, không bỏ qua trần lúc mở app; chưa build thì không bắt', () => {

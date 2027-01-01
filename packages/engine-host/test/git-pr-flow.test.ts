@@ -534,16 +534,17 @@ console.log('${MR_URL}');
     expect(fs.existsSync(path.join(out, 'hook.txt'))).toBe(false);
   }, 120_000);
 
-  it('AC-10-71: địa chỉ `origin` đổi sau khi tạo session → lệnh có `pr.env` không chạy, link kèm lý do; session tách ra từ đó cũng vậy', async () => {
+  it('AC-10-71: địa chỉ `origin` đổi sau khi đẩy → lệnh có `pr.env` không chạy, link kèm lý do; session tách ra từ đó không đẩy gì (F10 R5)', async () => {
     vi.stubEnv(ENV_NAME, ENV_VALUE);
     const out = tempHome('aidev env ');
     // Đổi lúc app đẩy branch: sau bước check, trước lệnh tạo PR.
     const e = await bootEngine({ ...withEnv(tool(out, 'nhóm')), onPush: (repo, bare) => git(repo, 'config', 'remote.origin.pushurl', `${bare}/`) });
     const first = await e.start((cwd) => write(cwd, 'a.ts', 'export const a = 2;\n'));
     expect(await first.waitState(SUCCEEDED_OR_END)).toMatchObject({ state: 'succeeded' });
+    expect(JSON.parse(first.run('pr')?.out ?? '{}')).toMatchObject({ kind: 'compare', fallbackReason: 'remote_changed' });
+    // Nơi đẩy lên giờ là địa chỉ khác repo của project: session tách ra không đẩy gì.
     const second = await e.start((cwd) => write(cwd, 'b.ts', 'export const b = 1;\n'), 'làm tiếp', first.sessionId);
-    expect(await second.waitState(SUCCEEDED_OR_END)).toMatchObject({ state: 'succeeded' });
-    for (const s of [first, second]) expect(JSON.parse(s.run('pr')?.out ?? '{}')).toMatchObject({ kind: 'compare', fallbackReason: 'remote_changed' });
+    expect(await second.waitState(SUCCEEDED_OR_END)).toMatchObject({ state: 'failed', reason: 'workspace_error' });
     expect(fs.readdirSync(out)).toEqual([]);
   }, 120_000);
 
@@ -753,10 +754,10 @@ describe('engine-host — kịch bản git.pr trên remote bare + gh giả (T-10
     const { path: wt, gitDir } = JSON.parse(s.db.prepare('SELECT workspace_json AS w FROM sessions WHERE id = ?').get<{ w: string }>(s.sessionId)?.w ?? '{}') as { path: string; gitDir: string };
     const head = git(wt, 'rev-parse', 'HEAD');
     for (const branch of ['main', 'refs/heads/main', `${own}:refs/heads/main`, `aidev/khac/${own.split('/')[2] ?? ''}`]) {
-      await expect(port.push({ path: wt, gitDir, branch, user, checkedSha: head, lfs: false, signal: new AbortController().signal })).rejects.toMatchObject({ reason: 'namespace_violation' });
+      await expect(port.push({ path: wt, gitDir, sessionId: 'S1', branch, user, checkedSha: head, lfs: false, signal: new AbortController().signal })).rejects.toMatchObject({ reason: 'namespace_violation' });
     }
     expect(s.remoteRef('main')).toBe(mainBefore);
-    expect(await port.push({ path: wt, gitDir, branch: own, user, checkedSha: head, lfs: false, signal: new AbortController().signal })).toBe(true);
+    expect(await port.push({ path: wt, gitDir, sessionId: 'S1', branch: own, user, checkedSha: head, lfs: false, signal: new AbortController().signal })).toBe(true);
     expect(s.remoteRef(own)).toBe(head);
   }, 120_000);
 

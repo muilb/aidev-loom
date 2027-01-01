@@ -36,9 +36,9 @@ export interface SessionGitPort {
   commit(r: PinnedWorktree & { message: string; identity: GitIdentity; trailers: readonly GitTrailer[]; baseSha: string; signal: AbortSignal }): Promise<{ sha: string | null }>;
   baseStatus(r: PinnedWorktree & { baseRef: string; baseSha: string; sha: string; signal: AbortSignal }): Promise<BaseStatus | null>;
   /** Có remote → push đúng `checkedSha` lên branch của dev (R5, R7), trả `true`; không có remote → `false`, không push. */
-  push(r: PinnedWorktree & { branch: string; user: string; checkedSha: string; lfs: boolean; signal: AbortSignal }): Promise<boolean>;
+  push(r: PinnedWorktree & { sessionId: string; branch: string; user: string; checkedSha: string; lfs: boolean; signal: AbortSignal }): Promise<boolean>;
   /** Đẩy `checkedSha` vào branch của PR đang review (R8b), sau khi kiểm lại PR còn mở và branch chưa đổi; không đẩy được → ném lỗi. */
-  pushContinued(r: PinnedWorktree & { continues: PrContinues; user: string; checkedSha: string; lfs: boolean; signal: AbortSignal }): Promise<void>;
+  pushContinued(r: PinnedWorktree & { sessionId: string; continues: PrContinues; user: string; checkedSha: string; lfs: boolean; signal: AbortSignal }): Promise<void>;
   /** Mô tả của PR (R8b); không đọc / ghi được → ném lỗi, bên gọi coi là chưa cập nhật. */
   readPrBody(r: PinnedWorktree & { prUrl: string }): Promise<string>;
   writePrBody(r: PinnedWorktree & { prUrl: string; body: string }): Promise<void>;

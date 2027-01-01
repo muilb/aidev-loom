@@ -3,6 +3,8 @@ import type { ApiOutput, Project, ProjectSettingsPatch } from '@aidev/contracts'
 import { type KernelServices, redactDeep } from '@aidev/kernel';
 import { projectFail } from './register.ts';
 import { type ConfigGitPort, type ConfigHealth, configHealthOf, isBranchName, readTeamConstraints } from '@aidev/service-config';
+import { originAsk } from './origin-ask.ts';
+import { withOriginCheck } from './origin-check.ts';
 import { redactRemote } from './remote.ts';
 import type { RepoInspector } from './repo-port.ts';
 import { patchProjectSettings, settingsChangeEvents } from './settings.ts';
@@ -101,9 +103,12 @@ export async function freshIdentity(repo: Pick<RepoInspector, 'identity'> | unde
 
 /**
  * Remote `origin` thêm sau khi đăng ký (F12 R3): lưu lại, từ lần fetch được kế tiếp cấu hình và quy tắc của nhóm đọc ở `origin/<base>`.
- * Chỉ theo chiều thêm: đã có remote rồi thì gỡ hay đổi `origin` trong repo không làm app quay về đọc branch trên máy.
+ * Chỉ theo chiều thêm: đã có remote rồi thì gỡ hay đổi `origin` trong repo không làm app quay về đọc branch trên máy. Sau đó kiểm địa chỉ `origin` (F10 R5).
  */
-export async function withNewRemote(db: KernelServices['db'], store: ProjectStore, repo: Pick<RepoInspector, 'remote'> | undefined, row: ProjectRow): Promise<ProjectRow> {
+export const withNewRemote = async (db: KernelServices['db'], store: ProjectStore, repo: Pick<RepoInspector, 'remote' | 'origin'> | undefined, row: ProjectRow): Promise<ProjectRow> =>
+  withOriginCheck(db, store, repo, await addNewRemote(db, store, repo, row));
+
+async function addNewRemote(db: KernelServices['db'], store: ProjectStore, repo: Pick<RepoInspector, 'remote'> | undefined, row: ProjectRow): Promise<ProjectRow> {
   if (!repo || row.meta.remote !== null) return row;
   const remote = redactRemote(await repo.remote(row.path).catch(() => null));
   return remote === null ? row : (db.tx(() => store.patch(row.id, ({ meta }) => ({ remote: meta.remote ?? remote }))) ?? row);
@@ -140,14 +145,15 @@ export async function projectsHealth(
 ): Promise<ApiOutput<'projects.health'>> {
   const rows = projectId === undefined ? listable(store) : [requireActive(store, projectId)];
   const one = async (saved: ProjectRow): Promise<ApiOutput<'projects.health'>['items'][number]> => {
-    const row = await withNewRemote(services.db, store, deps.repo, saved);
-    const [identity, configHealth] = await Promise.all([freshIdentity(deps.repo, row), freshConfigHealth(deps, row)]);
-    let current = row;
+    const row = await addNewRemote(services.db, store, deps.repo, saved);
+    // Kiểm địa chỉ `origin` (F10 R5) cùng lúc với phần còn lại, không chờ nối tiếp.
+    const [identity, configHealth, checked] = await Promise.all([freshIdentity(deps.repo, row), freshConfigHealth(deps, row), withOriginCheck(services.db, store, deps.repo, row)]);
+    let current = checked;
     if (JSON.stringify([identity, configHealth]) !== JSON.stringify([row.meta.identity, row.meta.configHealth])) {
       // Chỉ ghi hai khoá này lên dòng đọc lại: không ghi đè thay đổi xen giữa lúc chờ git.
       current = services.db.tx(() => store.patch(row.id, () => ({ identity, configHealth }))) ?? current;
     }
-    return { projectId: row.id, health: healthOf(current), trust: trustOf(current) };
+    return { projectId: row.id, health: healthOf(current), trust: trustOf(current), ...originAsk(current.meta) };
   };
   // Tới 500 project, mỗi project vài lần gọi git: chạy song song có giới hạn, giữ thứ tự kết quả theo danh sách.
   const items = new Array<ApiOutput<'projects.health'>['items'][number]>(rows.length);

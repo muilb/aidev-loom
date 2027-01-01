@@ -5,7 +5,7 @@ import {
   assertTreePaths, existingPrOf, type GhLoginReader, type GitClient, type GitWorkspace, hasOrigin, listPathsAt, memoryBranchName, readDiff, readOrigin, readTreeFiles, withCleanCopy, WorkspaceError,
 } from '@aidev/adapter-git';
 import { createProcessRunner, runPrCommand } from '@aidev/adapter-process';
-import { ApiFailure, apiError, type GitIdentity, type PrConfig, repoKey, type SessionCreateBlockReason } from '@aidev/contracts';
+import { ApiFailure, apiError, type GitIdentity, type PrConfig, type SessionCreateBlockReason } from '@aidev/contracts';
 import type { KernelServices } from '@aidev/kernel';
 import { type ConfigGitPort, createRuntimeTrust, createTeamConstraints, prCommand, readPolicy } from '@aidev/service-config';
 import { MEMORY_DIR, MEMORY_STORE_LIMITS } from '@aidev/service-memory';
@@ -14,6 +14,7 @@ import { createProjectStore } from '@aidev/service-project';
 import { createSettingsStore } from '@aidev/service-settings';
 import { evaluatePolicy } from '@aidev/steps';
 import { gitMemoryTree } from './memory-tree.ts';
+import { lessonOriginExpect, projectOriginCheck } from './origin-expect.ts';
 import { PR_COPY_DIR } from './pr-clean-copy.ts';
 import { runDeclared, webOf } from './pr-command.ts';
 import type { EngineGit } from './runtime.ts';
@@ -56,9 +57,9 @@ function lessonProject(services: KernelServices, d: LessonGitDeps) {
   const project = (id: string, configAt?: string) => {
     const row = projects.getActive(id);
     if (!row) throw new ApiFailure(apiError('not_found', 'Không có project', { reason: 'project_not_found' }));
-    const { remote, baseBranch, lastFetchAt, fetchedBase } = row.meta;
+    const { remote, origin, baseBranch, lastFetchAt, fetchedBase } = row.meta;
     if (baseBranch === null) throw refuse('base_unavailable', 'Project chưa có branch base');
-    return { path: row.path, remote, baseBranch, lastFetchAt, fetchedBase, namespace: row.meta.settings.namespace, ...(configAt === undefined ? {} : { configAt }) };
+    return { path: row.path, remote, origin, baseBranch, lastFetchAt, fetchedBase, namespace: row.meta.settings.namespace, ...(configAt === undefined ? {} : { configAt }) };
   };
   const user = async (p: { path: string; namespace: string | null }): Promise<string> => {
     const name = await precheck.namespace({ repo: p.path, configured: p.namespace });
@@ -106,8 +107,8 @@ function byCommand(d: LessonGitDeps, { trust }: Ctx, p: Project, pr: PrConfig & 
     trusted: trust.isTrusted(r.projectId, prCommand(pr.create, prFile, env)),
     origin: () => readOrigin(git, p.path, { signal }), signal,
     async run(origin) {
-      // Lệnh có nhận biến của máy: `origin` phải còn là repo lúc thêm project.
-      if (env.length > 0 && repoKey(origin.fetch[0] ?? null) !== repoKey(p.remote)) return { fallbackReason: 'remote_changed' };
+      // Lệnh có nhận biến của máy: mọi nơi lấy về và đẩy lên của `origin` phải là địa chỉ project đã ghi nhận.
+      if (env.length > 0 && projectOriginCheck(p)?.(origin) !== true) return { fallbackReason: 'remote_changed' };
       const commonDir = path.resolve(p.path, await git.out(p.path, ['rev-parse', '--git-common-dir']));
       const { branch, title, body, sha } = r;
       return withCleanCopy(git, { commonDir, sha, parent: path.join(d.aidevHome, PR_COPY_DIR), branch, baseBranch: p.baseBranch, origin, signal }, (worktree) =>
@@ -176,7 +177,7 @@ export function lessonGit(services: KernelServices, d: LessonGitDeps): LessonGit
     async push({ projectId, branch, sha }) {
       const p = project(projectId);
       if (!(await hasOrigin(git, p.path))) return false;
-      await workspace.pushCommit({ repo: p.path, remote: 'origin', branch, user: branch.split('/')[1] ?? '', checkedSha: sha, signal });
+      await workspace.pushCommit({ repo: p.path, remote: 'origin', branch, user: branch.split('/')[1] ?? '', checkedSha: sha, expectOrigin: lessonOriginExpect(p), signal });
       return true;
     },
     openPr: (r) => openPr(d, ctx, r),

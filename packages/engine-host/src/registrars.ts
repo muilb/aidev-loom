@@ -12,7 +12,7 @@ import { registerAuditHandlers } from '@aidev/service-audit';
 import { registerDataCleanupHandlers } from '@aidev/service-data-cleanup';
 import { prEnvPresent } from '@aidev/adapter-process';
 import { type DiagnosticsOptions, registerDiagnosticsHandlers } from '@aidev/service-diagnostics';
-import { registerProjectHandlers, type SelfTestPort } from '@aidev/service-project';
+import { createProjectStore, registerProjectHandlers, type SelfTestPort } from '@aidev/service-project';
 import { registerFindingsHandlers } from '@aidev/service-findings';
 import { type NoteStation, registerMemoryNoteHandlers } from '@aidev/service-memory-notes';
 import { createPrStore } from '@aidev/service-pr-feedback';
@@ -219,7 +219,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
       appVersion, envPresent: envPresent(diagnostics),
       // Dọn worktree / branch remote (F10 R9, T-10-13): cần workspace git dùng chung.
       cleanup: git.workspace
-        ? cleanupPort({ git: git.git, workspace: git.workspace, gh: git.gh ?? null, prHeads: () => prHeadsInUse(r.services.db), onError, beforeGit: deps.beforeGit, worktreesDir: homeRoot && path.join(homeRoot, 'worktrees') })
+        ? cleanupPort({ git: git.git, workspace: git.workspace, gh: git.gh ?? null, prHeads: () => prHeadsInUse(r.services.db), onError, beforeGit: deps.beforeGit, projectOrigin: (repo) => createProjectStore(r.services.db).findByPath(repo)?.meta ?? null, worktreesDir: homeRoot && path.join(homeRoot, 'worktrees') })
         : undefined,
       selfTest: deps.selfTest,
       repoRoot: repoRootPort(git.git), checksFile: checksFilePort(), // F08 R13, R16

@@ -7,16 +7,24 @@ import { shown } from './note-text.ts';
 import { PrLink } from '../PrLink.tsx';
 import { useEngine } from '../../engine/EngineProvider.tsx';
 import { toApiError, type EngineTransport } from '../../engine/transport.ts';
+import { useOriginBlocked } from '../useOriginBlocked.ts';
 import type { Explain } from './NoteForm.tsx';
 import type { Batch } from './usePreview.ts';
 
-/** `unpushed`: đã có commit ở branch này mà chưa đẩy được. */
-export type Made = { batch: Batch } & ({ out: ApiOutput<'memory.lessons.createPr'>; unpushed?: never } | { unpushed: string; out?: never });
+/** `unpushed`: đã có commit ở branch này mà chưa đẩy được; `cause`: `origin` khác địa chỉ project đã ghi nhận (F10 R5). */
+export type Made = { batch: Batch } & ({ out: ApiOutput<'memory.lessons.createPr'>; unpushed?: never } | { unpushed: string; cause?: 'remote_changed'; out?: never });
 
 function Result({ made }: { made: Made }) {
   const { t } = useTranslation('f15');
   const branch = shown(made.out ? made.out.branch : made.unpushed);
-  if (!made.out) return <p className="sh-warn-line">{t('notes.make.unpushed', { branch })}</p>;
+  if (!made.out) {
+    return (
+      <>
+        <p className="sh-warn-line">{t('notes.make.unpushed', { branch })}</p>
+        {made.cause === 'remote_changed' && <p className="sh-hint">{t('notes.make.remoteChanged')}</p>}
+      </>
+    );
+  }
   const { prUrl, compareUrl, fallbackReason } = made.out;
   if (prUrl !== null) return <p>{t('notes.make.made')} <PrLink url={prUrl} /></p>;
   return (
@@ -35,24 +43,29 @@ export async function createLessonsPr(engine: EngineTransport, projectId: string
     const { reason, details } = toApiError(err);
     if (reason !== 'push_failed') throw err;
     const branch = details?.['branch'];
-    return { batch, unpushed: typeof branch === 'string' ? branch : '' };
+    return { batch, unpushed: typeof branch === 'string' ? branch : '', ...(details?.['cause'] === 'remote_changed' && { cause: 'remote_changed' as const }) };
   }
 }
 
 export function MadeStep({ projectId, made, explain, onMade, onDone }: { projectId: string; made: Made; explain?: Explain; onMade(made: Made): void; onDone(): void }) {
   const { t } = useTranslation('f15');
   const engine = useEngine();
+  const originBlocked = useOriginBlocked();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const box = useRef<HTMLElement>(null);
   useEffect(() => void box.current?.focus(), []);
+  useEffect(() => void (!made.out && made.cause === 'remote_changed' && originBlocked()), [made, originBlocked]);
   const again = async () => {
     setBusy(true);
     setError(null);
     try {
       onMade({ batch: made.batch, out: await engine.call('memory.lessons.createPr', { projectId, ...made.batch }) });
     } catch (err) {
-      setError(explain?.(err) ?? t('notes.make.failed', { code: toApiError(err).code }));
+      const { code, details } = toApiError(err);
+      const changed = details?.['cause'] === 'remote_changed';
+      if (changed) originBlocked();
+      setError(changed ? t('notes.make.remoteChanged') : explain?.(err) ?? t('notes.make.failed', { code }));
     } finally {
       setBusy(false);
     }

@@ -6,6 +6,9 @@ import { type FetchError, fetchError } from './fetch-why.ts';
 import { type GitClient, NETWORK_TIMEOUT_MS } from './git.ts';
 import { dropHalfRecords } from './creating-mark.ts';
 import { RepoMutex } from './lock.ts';
+import { type OriginRecord, originRecord, readOrigin, stripCredentials } from './origin-address.ts';
+
+export { stripCredentials };
 
 export interface GitIdentityInfo {
   name: string;
@@ -21,6 +24,8 @@ export type RepoInspectionResult =
       hasCommit: boolean;
       identity: GitIdentityInfo | null;
       remote: string | null;
+      /** Nơi lấy về và nơi đẩy lên thật của `origin`, đã bỏ đăng nhập; null = không có `origin`. */
+      origin: OriginRecord | null;
       remoteDefaultBranch: string | null;
       /** `origin` có trả lời trong {@link REMOTE_HEAD_TIMEOUT_MS}; không có `origin` → false. */
       remoteReachable: boolean;
@@ -61,9 +66,11 @@ function sameDir(a: string, b: string): boolean {
   return norm(a) === norm(b);
 }
 
-/** Bỏ `user:pass@` khỏi URL remote (INV-12). */
-export function stripCredentials(url: string): string {
-  return url.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^@/]*@/i, '$1');
+
+/** Nơi lấy về và nơi đẩy lên của `origin` sau `insteadOf`, `pushurl`, đã bỏ đăng nhập (F10 R5); null = không có `origin`. */
+async function originOf(git: GitClient, root: string): Promise<OriginRecord | null> {
+  const at = await readOrigin(git, root).catch(() => null);
+  return at === null ? null : originRecord(at);
 }
 
 const SAFE_BRANCH = /^(?!-)(?!.*\.\.)[^\s~^:?*[\\]+$/;
@@ -132,15 +139,16 @@ export function createRepoInspector(o: RepoInspectorOptions) {
     const root = path.resolve(real(top));
     if (!sameDir(root, abs)) return { kind: 'not_root', root };
     const hasCommit = (await tryOut(root, ['rev-parse', '--verify', '-q', 'HEAD^{commit}'])) !== null;
-    const origin = await remote(root);
+    const url = await remote(root);
     const lfs = usesLfs(root);
     return {
       kind: 'ok',
       root,
       hasCommit,
       identity: await identity(root),
-      remote: origin,
-      ...(origin ? await remoteHead(root) : { remoteDefaultBranch: null, remoteReachable: false }),
+      remote: url,
+      origin: url ? await originOf(git, root) : null,
+      ...(url ? await remoteHead(root) : { remoteDefaultBranch: null, remoteReachable: false }),
       headBranch: await tryOut(root, ['symbolic-ref', '-q', '--short', 'HEAD']),
       usesLfs: lfs,
       lfsAvailable: lfs ? (await tryOut(root, ['lfs', 'version'])) !== null : false,
@@ -164,6 +172,6 @@ export function createRepoInspector(o: RepoInspectorOptions) {
     }
   }
 
-  return { inspect, fetchBranch, remote, identity, remoteDefault };
+  return { inspect, fetchBranch, remote, origin: (root: string) => originOf(git, root), identity, remoteDefault };
 }
 export type RepoInspectorImpl = ReturnType<typeof createRepoInspector>;

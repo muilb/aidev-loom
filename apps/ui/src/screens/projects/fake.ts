@@ -48,7 +48,8 @@ type ProjectHandlerName =
   | 'project.remove'
   | 'project.trust'
   | 'project.trustInfo'
-  | 'project.fetch';
+  | 'project.fetch'
+  | 'project.confirmOrigin';
 
 /** Cấu hình lệnh của một project ở commit cấu hình (F12 R2): lệnh + hai hash mà `project.trust` phải gửi lại. */
 interface FakeConfig {
@@ -140,9 +141,15 @@ export function createFakeProjects(initial: FakeProject[] = defaultFakeProjects(
     handlers: {
       'projects.list': () => ({ items: items.map((project) => ({ project, running: 0, waiting: 0 })) }),
       'projects.health': ({ projectId }) => ({
-        items: (projectId === undefined ? items : [find(projectId)]).map((p) => ({ projectId: p.id, health: p.health, trust: p.trust })),
+        items: (projectId === undefined ? items : [find(projectId)]).map((p) => ({ projectId: p.id, health: p.health, trust: p.trust, ...(p.originToConfirm && { originToConfirm: p.originToConfirm }) })),
       }),
       'project.register': (input) => registerFake(items, configs, input),
+      // F10 R5: như engine, chỉ nhận đúng địa chỉ đã hiện.
+      'project.confirmOrigin': ({ projectId, fetch, push }) => {
+        const now = find(projectId).originToConfirm?.now;
+        if (JSON.stringify(now) !== JSON.stringify({ fetch, push })) throw new ApiFailure(apiError('conflict', 'origin đã đổi', { reason: 'origin_changed' }));
+        return patch(projectId, { originToConfirm: undefined });
+      },
       'project.update': ({ projectId, settings, ...over }) =>
         patch(projectId, { ...over, ...(over.baseBranch !== undefined && { suggestedBase: undefined }), ...(settings ? { settings: applyProjectSettingsPatch(find(projectId).settings, settings) } : {}) }),
       'project.trustInfo': ({ projectId }) => {

@@ -39,6 +39,12 @@ export function startPin(db: Db, sessionId: string): WorkspacePin | null {
   return null;
 }
 
+/** Base đã chốt của chính session, không đi ngược chuỗi. */
+export function ownPin(db: Db, sessionId: string): WorkspacePin | null {
+  const row = db.prepare(`${ROW_SQL} WHERE id = ?`).get<Row>(sessionId);
+  return row ? pinOf(row) : null;
+}
+
 export interface PrCopyRequest extends PinnedWorktree {
   branch: string;
   baseBranch: string;

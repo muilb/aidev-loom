@@ -152,6 +152,11 @@ export interface HealthRead {
  * dùng bấm "Mở màn tin cậy". Khác danh sách → làm mới badge. Đang đọc, đọc lỗi → bản đang có, và `reading` / `errorCode` để màn nói rõ;
  * `readAt` = giờ đọc của bản đó, `null` khi mới chỉ có bản trong danh sách.
  */
+/** Sức khoẻ, tin cậy và địa chỉ `origin` cần xác nhận (F10 R5) của lần đọc sức khoẻ mới nhất. */
+function withHealth({ originToConfirm: _, ...project }: Project, item: Pick<Project, 'health' | 'trust' | 'originToConfirm'>): Project {
+  return { ...project, health: item.health, trust: item.trust, ...(item.originToConfirm && { originToConfirm: item.originToConfirm }) };
+}
+
 export function useFreshProject(project: Project): { project: Project; health: HealthRead } {
   const engine = useEngine();
   const qc = useQueryClient();
@@ -164,7 +169,7 @@ export function useFreshProject(project: Project): { project: Project; health: H
     // Một lần cho mỗi lần đọc sức khoẻ, không lặp theo danh sách.
   }, [q.dataUpdatedAt]);
   return {
-    project: item === undefined ? project : { ...project, health: item.health, trust: item.trust },
+    project: item === undefined ? project : withHealth(project, item),
     health: { reading: q.isFetching, readAt: item === undefined ? null : q.dataUpdatedAt, errorCode: q.isError ? toApiError(q.error).code : null },
   };
 }
