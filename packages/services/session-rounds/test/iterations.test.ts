@@ -88,6 +88,13 @@ it.each([
   expect((await s.read())[0]).toMatchObject({ checked, findings: counts(0, 0, 0, 0, 0) });
 });
 
+it('test tìm ra vấn đề mà review hỏng → chưa kiểm xong nhưng vẫn trả số thật', async () => {
+  const s = seed(1);
+  s.finding('open', [s.run('unit', 1, { ...FAILED, output: UNIT({ status: 'failed' }) })], { source: 'check:unit' });
+  s.run('soat', 1, { ...FAILED, output: null });
+  expect((await s.read())[0]).toMatchObject({ checked: false, findings: counts(1, 0, 0, 1, 0) });
+});
+
 it('review hỏng rồi chạy lại xong trong cùng vòng → đã kiểm; vòng sau tính lại từ đầu', async () => {
   const s = seed(2);
   s.run('soat', 1, { ...FAILED, output: null });

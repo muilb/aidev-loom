@@ -157,6 +157,15 @@ it('đang xem diff của vòng còn chạy mà có commit mới → diff tự đ
   expect(screen.getByRole('button', { name: /src\/a\.ts/ }).getAttribute('aria-expanded')).toBe('true');
 });
 
+it('AC-03-10: chưa kiểm xong mà đã biết vấn đề → vẫn hiện số, kèm "chưa kiểm lại"; kiểm xong và không có gì mới ghi "không có vấn đề"', async () => {
+  const [now, second, first] = fakeThreeIterations() as [SessionIteration, SessionIteration, SessionIteration];
+  const none = { found: 0, resolved: 0, reopened: 0, open: 0, dismissed: 0 };
+  const { user } = setup([{ ...now, checked: false, findings: { ...none, found: 3, open: 3 } }, { ...second, checked: false, findings: none }, { ...first, checked: true, findings: none }]);
+  await user.click(await toggle());
+  const results = (await screen.findByRole('list', { name: 'Các vòng, mới nhất trước' })).querySelectorAll('.rd-result');
+  expect([...results].map((x) => x.textContent)).toEqual(['3 mới · 3 còn mở · chưa kiểm lại', 'chưa kiểm lại', 'không có vấn đề']);
+});
+
 it('bỏ qua một vấn đề → số của vòng đọc lại', async () => {
   const [now, second, first] = fakeThreeIterations() as [SessionIteration, SessionIteration, SessionIteration];
   const at = (open: number, dismissed: number): SessionIteration[] => [{ ...now, checked: true, findings: { found: 0, resolved: 0, reopened: 0, open, dismissed } }, second, first];

@@ -97,6 +97,8 @@ function Round({ r, headRef, steps, open, onToggle, onOpenDiff }: RoundProps) {
   const { commits, opened } = r;
   const why = opened ? t(opened.by === 'goto' ? 'rounds.failed' : 'rounds.asked', { step: opened.stepId }) : r.iteration === 1 ? t('rounds.first') : null;
   const results = RESULTS.filter((k) => r.findings[k] > 0).map((k) => t(`rounds.${k}`, { count: r.findings[k] }));
+  // Chưa kiểm xong thì vẫn hiện số đã biết; "không có vấn đề" chỉ nói khi đã kiểm hết.
+  if (!r.checked) results.push(t('rounds.unchecked'));
   return (
     <li className="rd-round">
       <button ref={headRef} type="button" className="rd-head" aria-expanded={open} aria-controls={open ? bodyId : undefined} onClick={onToggle}>
@@ -104,7 +106,7 @@ function Round({ r, headRef, steps, open, onToggle, onOpenDiff }: RoundProps) {
         <strong>{t('rounds.name', { n: r.iteration })}</strong>
         {why && <span className="rd-why">{why}</span>}
         <span className="rd-steps">{steps.map((s) => <StepMark key={s.stepId} s={s} />)}</span>
-        <span className="rd-result">{!r.checked ? t('rounds.unchecked') : results.length > 0 ? results.join(' · ') : t('rounds.clean')}</span>
+        <span className="rd-result">{results.length > 0 ? results.join(' · ') : t('rounds.clean')}</span>
       </button>
       {open && (
         <div id={bodyId} className="rd-body">
