@@ -45,10 +45,13 @@ Nhóm có [trạm](huong-dan-tram.md) thì một số ghi nhớ **tự lên tr�
 | **Session không làm thẻ nào trong sprint…** | Session bạn tự mở, không từ thẻ | Đọc lại, thấy cần thì bấm **Đưa lên trạm** |
 | **Agent đã đọc thêm nội dung khác ngoài thẻ…** | Ghi nhớ có thể chứa điều không nên chia sẻ | Đọc kỹ rồi mới bấm **Đưa lên trạm** |
 | **Chữ do người viết hoặc sửa…** | App không tự gửi chữ của bạn | Bấm **Đưa lên trạm** nếu muốn |
+| **App không rõ agent đã đọc những gì…** | App thiếu thông tin để tự quyết | Đọc kỹ rồi mới bấm **Đưa lên trạm** |
 | **Project đã tắt ghi nhớ tạm…** | Đã tắt ở mục 2 | Vẫn tự bấm **Đưa lên trạm** được |
 | **Sprint hoặc thẻ này đã đủ số ghi nhớ…** | Trạm giữ tối đa 20 ghi nhớ mỗi thẻ, 500 mỗi sprint | Ghi nhớ vẫn ở máy bạn |
+| **Sprint đã đóng quá lâu…** | Trạm không nhận thêm cho sprint đó, bấm gửi lại cũng vậy | Ghi nhớ vẫn ở máy bạn. Chọn nó ở màn **Memory** như [mục 5](#5-chọn-bài-học-khi-không-có-trạm) |
+| **Trạm không nhận ghi nhớ này.** | Trạm đã từ chối | Ghi nhớ vẫn ở máy bạn, cũng chọn được ở màn **Memory** |
 
-Bấm **Đưa lên trạm** mà session không thuộc thẻ nào thì ghi nhớ vào sprint đang mở.
+Bấm **Đưa lên trạm** mà session không thuộc thẻ nào thì ghi nhớ vào sprint đang mở. Không có sprint nào đang mở thì app báo **Trạm chưa có sprint nào đang mở…**, và ghi nhớ ở lại máy.
 
 ## 4. Chọn bài học khi có trạm
 
@@ -87,13 +90,14 @@ Có nhiều ghi nhớ giống nhau thì bấm **Nhờ AI gom nhóm** ở màn ch
 - PR chỉ có file trong `.aidev/memory/`, không đụng tới code hay thư mục bạn đang mở.
 - Bài học có hiệu lực **sau khi PR được gộp**. Nhóm review PR này như mọi PR khác.
 - Commit trong PR **không có chữ ký** và app **không chạy hook của repo**. Repo bắt buộc chữ ký thì phải ký lại commit mới gộp được.
-- Muốn app tự tạo PR thì cần công cụ `gh` đã đăng nhập, hoặc [lệnh tạo PR của project](huong-dan-tao-pr.md). Không có thì app đẩy branch lên và đưa link để bạn tự tạo.
+- Muốn app tự tạo PR thì cần công cụ `gh` đã đăng nhập, hoặc [lệnh tạo PR của project](huong-dan-tao-pr.md). Không có thì app đẩy branch lên và đưa link để bạn tự tạo. Repo không có remote thì app chỉ tạo commit ở một branch trên máy.
 
 | Bạn thấy | Làm gì |
 |---|---|
-| **Ghi nhớ hoặc kho memory đã đổi từ lúc xem trước…** | Không phải lỗi. Nội dung file đã đổi, đọc lại rồi bấm tạo lần nữa. Xem trước hôm nay mà sang ngày mới mới bấm tạo thì cũng gặp câu này, vì trong file có ngày chốt |
-| **Chưa đẩy được branch…** | Kiểm tra mạng và quyền ghi vào repo, rồi bấm **Tạo PR lại**. App làm tiếp, không tạo PR thứ hai |
+| **Ghi nhớ hoặc kho memory đã đổi từ lúc xem trước…** | Không phải lỗi. Nội dung file đã đổi, đọc lại rồi bấm tạo lần nữa. Cũng gặp câu này khi: chọn bài học trên máy mà để bản xem trước quá **24 giờ**; hoặc xem trước bài học của sprint hôm nay mà sang ngày mới mới chốt, vì trong file có ngày chốt |
+| **Chưa đẩy được branch…** | Kiểm tra mạng và quyền ghi vào repo, rồi bấm **Tạo PR lại** trước khi rời màn này. App làm tiếp, không tạo PR thứ hai |
 | **Đã đẩy branch … nhưng chưa có PR…** | Mở link trên màn hình để tạo |
+| **Bài học đã có trong một commit ở branch …, chưa có PR…** | Repo không có remote, hoặc app không biết trang tạo PR của nơi chứa repo. Màn hình không có link: tự đẩy branch đó lên nếu cần, rồi tự tạo PR |
 | **Cần thêm nguồn** (thường gặp ở ghi nhớ bạn tự thêm) | Thêm link một PR của repo này, hoặc đường dẫn một file trong repo |
 | App báo máy khác đang tạo PR | Đợi. Máy đó không tạo được thì app nhường ngay; máy đó tắt giữa chừng thì 15 phút sau máy khác tạo được |
 | App báo bài học đã có PR | Mở link đó, không cần tạo nữa |
@@ -125,6 +129,8 @@ CẦN SOÁT LẠI khi các màn vào `int` (chữ trên nút, chỗ đặt nút)
 - Mục 1, 2: công tắc "Ghi nhớ tạm sau khi xong" (T-15-41, #1279).
 - Mục 2, 3, 5, 7, 9: tab "Ghi nhớ tạm", "Chọn bài học", "Tạo PR" (T-15-39, #1278); câu về chữ ký và hook ở màn xem trước, và nút thêm ghi nhớ ở màn Memory (T-15-43, chưa có PR).
 - Mục 4, phần trong sprint: "Ghi nhớ (n)", "Muốn giữ", "Thêm ghi nhớ" (T-17-101, #1276).
+- Mục 5, câu cuối (ghi nhớ đã lên trạm không chọn ở màn Memory): engine ở #1280, câu trên màn ở #1286.
+- Mục 7, dòng "Chưa đẩy được branch…": màn có hiện lại lần tạo PR còn dở (`memory.lessons.unfinished`, #1280) thì bỏ chữ "trước khi rời màn này".
 - Mục 4, phần đóng sprint, và hai dòng cuối bảng mục 7: màn ba phần, "Tạo PR bài học" (T-17-102, chưa có PR, chép từ ảnh mẫu đã duyệt); engine ở T-17-103, #1280.
 - Mục 6: "Nhờ AI gom nhóm", "Nhận", "Bỏ qua" (T-15-44, chưa có PR, chép từ bảng chữ đã gửi duyệt).
 -->

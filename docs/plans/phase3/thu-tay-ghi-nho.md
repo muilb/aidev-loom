@@ -8,11 +8,11 @@ Thử với `gh` thật, PR thật và Claude thật. Phần tự động đã c
 |---|---|---|---|
 | [A](#a-một-máy-không-trạm) | Một máy, không trạm | Bước A3 | Bước A9, A10 |
 | [B](#b-hai-máy-một-trạm) | Hai máy, một trạm: ghi nhớ lên trạm, cùng xem và sửa | Bước B3 | Bước B3 |
-| [C](#c-nhờ-ai-gom-nhóm) | Nhờ AI gom nhóm | Bước C3, C6 | Không |
+| [C](#c-nhờ-ai-gom-nhóm) | Nhờ AI gom nhóm | Bước C3, C5 | Không |
 | [D](#d-đóng-sprint-máy-khác-tạo-pr-thay) | Đóng sprint, máy khác tạo PR thay | Không | Bước D5, D6 |
 | [E](#e-mất-mạng-giữa-chừng) | Mất mạng giữa chừng | Bước E1 | Bước E1, E5 |
 
-**Bước tốn token** có dấu 💲: ba session ngắn (A3, B3, E1) và hai lượt gom nhóm (C3, C6). **Bước cần tài khoản GitHub thật** có dấu 🔑. Mọi bước khác không gọi AI và không đụng tới GitHub.
+**Bước tốn token** có dấu 💲: ba session ngắn (A3, B3, E1) và hai lượt gom nhóm (C3, C5). **Bước cần tài khoản GitHub thật** có dấu 🔑. Mọi bước khác không gọi AI và không đụng tới GitHub.
 
 | Cần | |
 |---|---|
@@ -150,11 +150,11 @@ C3. 💲 Bấm **Nhờ AI gom nhóm**. Chờ xong thì mở phần gợi ý.
 C4. Bấm **Nhận**, rồi bấm **Tách ra**.
 → Nhận xong thì một ghi nhớ có chữ gộp, cái kia nằm trong nó. Tách ra thì chữ cũ trở lại đủ cả hai.
 
-C5. Xem **Projects** › tab **Memory**, bảng chi phí 30 ngày.
-→ Có thêm token của lượt gom nhóm. Ghi lại con số.
-
-C6. 💲 Quay lại phần **Bài học**, bấm **Nhờ AI gom nhóm** lần nữa, rồi bấm **Dừng** ngay.
+C5. 💲 Bấm **Nhờ AI gom nhóm** lần nữa, rồi bấm **Dừng** ngay.
 → Lượt dừng trong vài giây, không ghi nhớ nào đổi chữ.
+
+C6. Xem **Projects** › tab **Memory**, bảng chi phí 30 ngày.
+→ Có thêm token của lượt gom nhóm. Ghi lại con số.
 
 **Sai thì ghi thêm:** câu báo lỗi; AI nào đang được chọn cho vai trò trợ lý.
 
