@@ -2,7 +2,7 @@
 
 Rà ngày 2027-01-01, theo `int/p3-board` sau #1255. Nguồn là bảng việc của từng phần (`docs/v2/features/*/tasks.md`); việc nào xong thì sửa bảng đó trước, rồi bỏ dòng ở đây.
 
-**Đang làm, có PR mở:** T-15-36 (#1262). Vừa vào `int`: T-15-32 (#1257), T-15-33 (#1259), T-03-41 (#1241, #1256), T-03-43 (#1253), T-10-52 (#1248), T-15-31 (#1251), T-15-34 (#1258), đặc tả T-02-17 (#1252).
+**Đang làm, có PR mở:** T-15-36 (#1262), T-15-37 (#1266). Vừa vào `int`: T-15-32 (#1257), T-15-33 (#1259), T-03-41 (#1241, #1256), T-03-43 (#1253), T-10-52 (#1248), T-15-31 (#1251), T-15-34 (#1258), đặc tả T-02-17 (#1252).
 
 **Owner đã chốt ngày 2027-01-01:**
 
@@ -34,7 +34,6 @@ Mỗi task một PR. T-15-31 (#1251) và T-15-34 (#1258) đã vào `int`. Thứ 
 | 1 | T-15-32 | Tóm tắt session từ dữ liệu có sẵn (`summary: session`) | — | Cloud 2 |
 | 3 | T-15-38 | Ba phần màn hình dùng chung | T-15-33 | Cloud 3 |
 | 3 | T-17-99 | Trạm giữ ghi nhớ của sprint | T-15-33 | Cloud 2 |
-| 4 | T-15-37 | Xem trước và tạo PR bài học | T-15-35, T-15-36 | Cloud 1 |
 | 4 | T-17-100 | App gửi ghi nhớ lên trạm | T-15-36, T-17-99 | Cloud 2 |
 | 5 | T-15-39 | Tab "Ghi nhớ tạm" ở màn Memory | T-15-37, T-15-38 | Cloud 3 |
 | 5 | T-17-101 | "Ghi nhớ (n)" trong sprint | T-15-38, T-17-100 | Cloud 3 |

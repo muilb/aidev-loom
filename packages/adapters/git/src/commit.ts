@@ -26,7 +26,7 @@ export interface SessionCommitRequest {
 }
 
 /** Danh tính rỗng / có ký tự xuống dòng hay `<>` → lỗi; không bao giờ dùng danh tính dự phòng (R4). */
-function checkIdentity(id: GitIdentity): void {
+export function checkIdentity(id: GitIdentity): void {
   const name = id.name.trim();
   const email = id.email.trim();
   if (name === '' || email === '' || BAD.test(name) || BAD.test(email)) {

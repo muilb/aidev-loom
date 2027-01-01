@@ -64,7 +64,7 @@ export function createNoteStore({ db, now }: Pick<KernelServices, 'db' | 'now'>)
       db.prepare("UPDATE memory_notes SET note_json = json_set(note_json, '$.content', json(?), '$.lesson', json(?), '$.edited', json('true')), rev = rev + 1 WHERE id = ?")
         .run(JSON.stringify(content), JSON.stringify(lesson), note.id);
     },
-    setState: (id: string, state: 'open' | 'dropped'): void =>
+    setState: (id: string, state: MemoryNote['state']): void =>
       void db.prepare('UPDATE memory_notes SET state = ?, decided_at = ? WHERE id = ?').run(state, state === 'open' ? null : now(), id),
     /** Bản cũ của chính bước này mà chưa ai sửa hay quyết: lần chạy mới thay nó (R34). */
     clearStep: (sessionId: string, stepId: string): void =>
