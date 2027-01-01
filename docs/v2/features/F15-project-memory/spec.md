@@ -212,7 +212,7 @@ refresh dùng chung, các request khác chờ promise đó… Xem [[auth-moc]].
   ```
   - `notes: true` chỉ là cách viết tắt. Có `output_schema` thì app thêm khoá `notes` vào đó; khuôn tự viết đã có `notes` đúng dạng thì không cần `notes: true`.
   - Người dùng xoá bước, đổi chỗ, đổi vai trò, đổi prompt, thêm khoá khác vào khuôn hay thêm `when` đều được. Workflow nào không có bước này thì app không tự chèn.
-  - **Số lượng**: tối đa 3 ghi nhớ mỗi session, cộng mọi bước, lấy theo thứ tự bước chạy; phần dư bị bỏ và tab Hội thoại ghi rõ. Danh sách rỗng là kết quả bình thường.
+  - **Số lượng**: tối đa 3 ghi nhớ mỗi session, cộng mọi bước, lấy theo thứ tự bước chạy; phần dư bị bỏ và tab Hội thoại ghi rõ đã lưu mấy, bỏ mấy. Danh sách rỗng là kết quả bình thường.
   - **Chạy lại** (vòng lặp, "Chạy tiếp…", "Sửa tiếp"): bản mới của cùng bước thay bản cũ trong cùng session. Ghi nhớ đã có người sửa hoặc bấm "Muốn giữ" thì không bị thay và vẫn tính vào số 3.
   - **Không lưu** từ session con của `fanout` (session cha có `summary: session` gồm kết quả các con) và từ session bắt đầu từ một PR (F10 R20, F17 R21b): bước có `notes: true` là `skipped`, 0 token; bước tự viết khuôn vẫn chạy nhưng app không lưu `notes`.
   - **Workflow có sẵn** (`implement`, `implement-review`) có bước này ở cuối, sau khi tạo PR. **Mặc định bật**, khoảng 3 000–6 000 token vào và tối đa 800 ra mỗi session. Cách tắt:
@@ -231,7 +231,7 @@ refresh dùng chung, các request khác chờ promise đó… Xem [[auth-moc]].
   - Chữ của AI dài quá thì cắt kèm "…"; chữ người gõ quá thì báo, không tự cắt.
   - `paths` do AI viết phải là đường dẫn trong repo và khớp ít nhất một file ở commit của session. Đường dẫn tuyệt đối, có `..`, hoặc thuộc `.aidev/` thì bị bỏ. App không mở file theo các đường dẫn này.
   - Mọi chữ qua bộ che secret **trước khi lưu hoặc gửi đi**, và **khối code** bị bỏ. Chữ thường vẫn có thể nhắc tên hàm hay tên file.
-  - Nhóm cấm hoặc `consolidate: off` → bước có `notes: true` là `skipped`, khoá `notes` của bước khác không được lưu, R35 không chạy. Còn < 5 % budget session → bước cũng `skipped`, ghi `memory_consolidate_skipped {reason: budget}`.
+  - Nhóm cấm hoặc `consolidate: off` → bước có `notes: true` là `skipped`, khoá `notes` của bước khác không được lưu, R35 không chạy. Còn < 5 % budget session → bước cũng `skipped`, ghi `memory_consolidate_skipped {reason: budget}`. Tab Hội thoại có một dòng dưới cùng nói vì sao bước bị bỏ qua (`notes` của `session.steps`).
 - R37. **Chỗ để ghi nhớ tạm**: trên **máy này**, hoặc trên **trạm** để cả nhóm xem.
   - **Tự gửi lên trạm** chỉ khi đủ mọi điều sau:
     1. session làm một thẻ trên trạm, không phải session sửa theo góp ý hay từ PR (F17 R50);
