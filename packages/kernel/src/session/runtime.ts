@@ -10,6 +10,7 @@ import type { GuardHost, GuardScriptHost, GuardTrust, ShellInspector, SnapshotGu
 import type { ProviderRegistry } from '../provider-registry.ts';
 import type { AttachmentPort } from '../runner/attachment-port.ts';
 import type { FindingsPort } from '../runner/findings.ts';
+import type { NotesPort } from '../runner/notes.ts';
 import type { ReviewPort } from '../human/port.ts';
 import type { SessionGitPort } from '../runner/git-port.ts';
 import type { SessionPlugin, StepRegistry } from '../runner/step-type.ts';
@@ -215,6 +216,8 @@ export interface KernelRuntime {
   openPlugin?(slot: unknown, command?: string): Promise<SessionPlugin | null>;
   /** Vòng đời finding (02 §10.3, `service-review` cài — T-06-12); bỏ trống → `StepResult.findings` không ghi. */
   findings?: FindingsPort;
+  /** Ghi nhớ tạm của session (F15 R34–R36, `service-memory-notes` cài); bỏ trống → không lưu ghi nhớ. */
+  notes?: NotesPort;
   /**
    * Port người tham gia (F09, `service-review` cài — T-09-03): có → `ctx.human` của lõi (`kernel/human`), topic `approvals`.
    * Bỏ trống → `ctx.human` lấy từ `stepGateways`.

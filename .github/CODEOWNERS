@@ -26,6 +26,8 @@
 /packages/services/diagnostics/       @muilb
 # ADR-014 §2: bốn package dịch vụ mới (T-06-44).
 /packages/services/decisions/         @muilb
+# ADR-045: gợi ý workflow bằng Jev khi chưa có session.
+/packages/services/workflow-suggest/  @muilb
 /packages/services/audit/             @muilb
 # ADR-042: giữ và dọn dữ liệu, tách từ `audit`.
 /packages/services/data-cleanup/      @muilb

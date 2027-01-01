@@ -4,7 +4,7 @@
 // Mọi lỗi / không chắc / tắt / shadow đi theo `on_uncertain` (R7) hoặc hướng an toàn của điểm built-in (R15). Không ghi store:
 // bản ghi giao `DecisionLedger.stage` (INV-16). Kết quả chỉ là một nhãn đã khai báo hoặc nhãn dự phòng (INV-15).
 import {
-  type AbortSignalLike, type Answer, type DecisionAsk, DecisionError, type DecisionGateway, type DecisionOutcome, type DecisionRecord,
+  type AbortSignalLike, type Answer, type DecisionAsk, DecisionError, type DecisionErrorCode, type DecisionGateway, type DecisionOutcome, type DecisionRecord,
   DecisionRecordSchema, type DecisionRule, DEFAULT_MIN_CONFIDENCE, DEFAULT_THRESHOLD, type EscalateCause, isDecisionError, OTHER_LABEL,
   type ProjectDecisionsSettings, ProviderQuestionSchema, type Question, redactSecrets, resolveDecision, type StepGatewayAt,
 } from '@aidev/contracts';
@@ -98,7 +98,7 @@ export function checkedAnswer(q: Question, raw: unknown): Answer {
 export const probabilitiesOf = (a: Answer): Record<string, number> => (a.type === 'noul' ? { yes: a.p, no: 1 - a.p } : a.probabilities);
 
 /** Lỗi lưu được (R8, ADR-010): mã, status, `request-id`, ≤ 200 ký tự đã che. Lỗi lạ có thể chứa state → không chép message. */
-export function recordError(e: unknown): NonNullable<DecisionRecord['error']> {
+export function recordError(e: unknown): NonNullable<DecisionRecord['error']> & { code: DecisionErrorCode } {
   if (!isDecisionError(e)) return { code: 'internal', status: null, requestId: null, message: 'lỗi ngoài contract khi hỏi decision provider' };
   // Contracts chưa có `DecisionError.requestId`: adapter gắn tạm cùng tên (T-14-02, T-14-03).
   const { requestId } = e as DecisionError & { requestId?: unknown };

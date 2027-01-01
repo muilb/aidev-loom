@@ -14,6 +14,7 @@ import { prEnvPresent } from '@aidev/adapter-process';
 import { type DiagnosticsOptions, registerDiagnosticsHandlers } from '@aidev/service-diagnostics';
 import { registerProjectHandlers, type SelfTestPort } from '@aidev/service-project';
 import { registerFindingsHandlers } from '@aidev/service-findings';
+import { registerMemoryNoteHandlers } from '@aidev/service-memory-notes';
 import { createPrStore } from '@aidev/service-pr-feedback';
 import { registerReviewHandlers } from '@aidev/service-review';
 import { registerIterationsViewHandlers } from '@aidev/service-session-rounds';
@@ -58,6 +59,7 @@ import { prHeadsInUse } from './pr-heads.ts';
 import { sessionDiffDeps } from './session-diff.ts';
 import { openedPrompts } from './workflow-opened.ts';
 import { projectConfigCheck } from './workflow-project-check.ts';
+import { type SuggestJev, workflowSuggestRegistrar } from './workflow-suggest.ts';
 import { type CheckedWorkflowFiles, previewPromptText, projectTrust, registerWorkflowTrustHandlers } from './workflow-trust.ts';
 
 export const ANCHORS_FILE = path.join('logs', 'audit-anchors.log');
@@ -88,6 +90,8 @@ export interface RegistrarDeps {
   diagnostics?: DiagnosticsOptions;
   /** `decisions.*`, `decision.test` (T-14-11, `createDecisions`); vắng → `unsupported`. */
   decisions?: HandlerRegistrar;
+  /** `workflow.suggest` (F02 R10); vắng, hoặc vắng git → `unsupported`. */
+  suggest?: SuggestJev | undefined;
   /** `guard.test` ("Thử guard", F12 R17, T-12-26); vắng → `unsupported`. */
   guardTest?: HandlerRegistrar;
   /** Self-test check (`project.selfTestChecks`, F08 R7, T-08-09): worktree tạm ở HEAD, cùng runner (khoá `exclusive`) với check của session; vắng → `unsupported`. */
@@ -181,6 +185,12 @@ function trustRegistrars({ git, catalog, userTrust, onError }: RegistrarDeps): H
 /** Mục lục của repo cho "Soạn workflow" (F05 R13, T-05-49); vắng git → `unsupported`. */
 const outlineRegistrars = ({ git }: RegistrarDeps): HandlerRegistrar[] => (git ? [(r) => registerRepoOutlineHandlers(r, repoOutlinePort({ git: git.git, db: r.services.db }))] : []);
 
+/** Ghi nhớ tạm (F15 R35, T-15-36): chỉ dọn định kỳ khi có chỗ đăng ký việc dừng. */
+const notesRegistrar = ({ onClose, onError }: RegistrarDeps): HandlerRegistrar => (r) => {
+  const stop = registerMemoryNoteHandlers(r, { every: onClose && repeat, onError });
+  onClose?.(stop);
+};
+
 /** Máy có biến khai ở `pr.env` chưa (F10 R6e); khoá của app thì luôn là chưa, vì lệnh không bao giờ nhận. */
 const envPresent = (d: DiagnosticsOptions | undefined) => (name: string): boolean =>
   !(d?.secretEnvKeys ?? []).some((k) => k.toLowerCase() === name.toLowerCase()) && prEnvPresent(name);
@@ -236,9 +246,9 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
       appVersion, ghLogin: deps.ghLogin, userTrusted: deps.userTrust?.trusted,
     }) : { trusted: async (req) => (await deps.userTrust?.trusted(req)) === true };
     registerWorkflowCatalogHandlers(r, { catalog: shared, baseSha: preview.baseSha?.bind(preview) });
+    if (git && deps.suggest) workflowSuggestRegistrar({ jev: deps.suggest, catalog: shared, preview, onError, onClose: deps.onClose })(r);
     registerWorkflowPreviewHandler(r, {
-      catalog: shared, preview,
-      agents: agentConfig(r),
+      catalog: shared, preview, agents: agentConfig(r),
       ...(onError ? { onWarning: (file: string, message: string) => onError(new Error(`engine-host: workflow ${file}, cảnh báo: ${message}`)) } : {}),
     });
   };
@@ -256,7 +266,7 @@ export function handlerRegistrars(deps: RegistrarDeps): readonly HandlerRegistra
     // Hàng / thẻ "Cần bạn" (T-09-07, T-09-13): chỉ đọc DB. `session.steps` / `memoryUsage` / `audit.list` / `usage.report` /
     // `session.checks` đăng ký cùng `tree`; `session.diff` cũng vậy khi có git.
     registerApprovalViewHandlers,
-    memory,
+    memory, notesRegistrar(deps),
     roles,
     ...(deps.decisions ? [deps.decisions] : []),
     ...(deps.guardTest ? [deps.guardTest] : []),

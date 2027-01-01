@@ -11,6 +11,7 @@ import { createDecisionGateway, type DecisionPorts, humanRecorder, registerDecis
 import type { DiagnosticsOptions } from '@aidev/service-diagnostics';
 import { createProjectStore } from '@aidev/service-project';
 import { decisionStore, readDecisionState, sweepDecisionStates } from './decision-store.ts';
+import type { SuggestJev } from './workflow-suggest.ts';
 import { addDecisionKeyEnv, decisionsSettingsReader, jevKeyEnv } from './decisions-settings.ts';
 
 /** Hằng số build (desktop `build/bundle.ts`); không bundle thì không tồn tại. */
@@ -39,6 +40,8 @@ export interface DecisionsWiring {
   attach(runtime: Pick<KernelRuntime, 'decide' | 'snapshotSlots'>): void;
   recorder: ReturnType<typeof humanRecorder>;
   register: HandlerRegistrar;
+  /** Jev cho lần hỏi không có session (`workflow.suggest`, F14 R12). */
+  suggest: SuggestJev;
   /** Dọn file state mồ côi có trước lúc engine khởi động, ở nền; trả hàm dừng (huỷ `decision.test` đang chạy). */
   start(): () => void;
 }
@@ -98,6 +101,7 @@ export function createDecisions(d: DecisionsDeps): DecisionsWiring {
         return { provider: d.provider ?? latest, model: d.provider ? LATEST_ALIAS : latest.profile.defaultModel };
       },
     }),
+    suggest: { provider, settings, hasKey: () => d.provider !== undefined || jev.build().hasKey() },
     start() {
       sweepDecisionStates(services, aidevHome, startedAt).catch((err: unknown) => {
         if (!closing.signal.aborted) d.onError(err);
