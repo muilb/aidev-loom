@@ -6,7 +6,7 @@ import { readSnapshot, requireSessionRow } from '@aidev/kernel';
 /** Phần gói này không tự đọc; engine-host nối. */
 export interface SummaryDeps {
   db: Db;
-  /** File đã commit trong session so với lúc bắt đầu. Session không có worktree → mảng rỗng. */
+  /** File đã commit trong session so với lúc bắt đầu. Session không có worktree → mảng rỗng; không đọc được → null. */
   files(sessionId: string): Promise<SessionSummary['files']>;
   /** Cùng hàm với query `session.findings` (`service-findings`). */
   findings(input: ApiParsedInput<'session.findings'>): ApiOutput<'session.findings'>;
