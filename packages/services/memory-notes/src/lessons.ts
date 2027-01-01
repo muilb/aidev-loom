@@ -7,9 +7,9 @@ import { parseEntry } from '@aidev/service-memory';
 import {
   buildLessonFiles, fromEdit, type LessonChoice, type LessonFile, type LessonIssue, type LessonLang, type LessonNote, type LessonPlan, typedSource,
 } from '@aidev/service-memory-lessons';
-import { type Batch, createBatchStore, DRAFT_KEEP_MS, type KeptLesson } from './batches.ts';
+import { type Batch, createBatchStore, DRAFT_KEEP_MS, idsOf, type KeptLesson } from './batches.ts';
 import { filesHash, type LessonBase, type LessonGit } from './lesson-git.ts';
-import { idsOf, type LessonDesk, localDesk, stationDesk } from './lesson-desk.ts';
+import { type LessonDesk, localDesk, stationDesk } from './lesson-desk.ts';
 import { type Hold, lessonHolds } from './lesson-holds.ts';
 import type { NoteStation } from './station.ts';
 import type { NoteStore } from './store.ts';
@@ -177,6 +177,11 @@ export function registerLessonHandlers(router: KernelRouter, store: NoteStore, g
     void next.catch(() => undefined).finally(() => tails.get(projectId) === next && tails.delete(projectId));
     return next;
   };
+  /** Đẩy hỏng rồi tạo lại từ "Ghi nhớ" thì ra commit mới: dọn branch của lần hỏng (F15 R39). Chạy sau khi đã trả lời, hỏng thì branch cũ vẫn còn như trước. */
+  async function tidy(projectId: string, b: Batch): Promise<void> {
+    if (b.sprintId === null) return;
+    for (const old of batches.replacedBy(projectId, b)) if (await git.drop({ projectId, branch: old.branch, sha: old.sha })) batches.dropped(old.id);
+  }
   router.handle('memory.lessons.createPr', ({ projectId, batchId, contentHash }) => inTurn(projectId, async () => {
     const read = (): Batch => {
       const b = batches.get(projectId, batchId);
@@ -184,11 +189,14 @@ export function registerLessonHandlers(router: KernelRouter, store: NoteStore, g
       return b;
     };
     const b = read();
-    if (b.contentHash !== contentHash) throw changed();
+    // Lần đã được lần sau thay và dọn branch thì không còn gì để làm tiếp.
+    if (b.contentHash !== contentHash || (b.state !== 'draft' && b.branch === null)) throw changed();
     const made = async (hold: Hold): Promise<PrOutput> => {
       if (b.state === 'draft') await commit(projectId, b, hold);
       else if (b.prUrl === null) await hold(b.lessons);
-      return publish(projectId, read(), b.state !== 'draft');
+      const out = await publish(projectId, read(), b.state !== 'draft');
+      if (read().state === 'pushed') void inTurn(projectId, () => tidy(projectId, read())).catch(onError);
+      return out;
     };
     const { sprintId } = b;
     return sprintId === null ? made(() => Promise.resolve()) : holds.during(projectId, { ...b, sprintId }, made);

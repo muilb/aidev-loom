@@ -7,6 +7,8 @@ export const DRAFT_KEEP_MS = 24 * 3_600_000;
 /** `rev`: số bản của ghi nhớ gốc lúc dựng file. Chữ trên trạm sang bản khác thì commit đã có không còn đúng nữa (F15 R39). */
 export type KeptLesson = MemoryLesson & { rev?: number };
 
+export const idsOf = (l: MemoryLesson): string[] => [l.noteId, ...(l.merged ?? [])];
+
 export interface Batch {
   id: string;
   baseSha: string;
@@ -56,9 +58,19 @@ export function createBatchStore({ db, now }: Pick<KernelServices, 'db' | 'now'>
     unfinished: (projectId: string, sprintId: string | null): (Pick<Batch, 'id' | 'contentHash' | 'sprintId' | 'state'> & { branch: string; sha: string; decidedAt: number; lessons: KeptLesson[] })[] =>
       db.prepare(`SELECT b.id, b.content_hash AS contentHash, b.station_sprint_id AS sprintId, b.state, b.branch, c.sha, b.decided_at AS decidedAt, b.note_ids_json AS lessons
         FROM memory_batches b JOIN memory_commits c ON c.batch_id = b.id
-        WHERE b.project_id = ? AND b.state <> 'draft' AND b.pr_url IS NULL AND b.station_sprint_id IS ? AND b.decided_at >= ? ORDER BY b.decided_at DESC, b.id DESC LIMIT ?`)
+        WHERE b.project_id = ? AND b.state <> 'draft' AND b.pr_url IS NULL AND b.branch IS NOT NULL AND b.station_sprint_id IS ? AND b.decided_at >= ? ORDER BY b.decided_at DESC, b.id DESC LIMIT ?`)
         .all<Pick<Batch, 'id' | 'contentHash' | 'sprintId' | 'state'> & { branch: string; sha: string; decidedAt: number; lessons: string }>(projectId, sprintId, now() - MEMORY_NOTE_LIMITS.unfinishedDays * 86_400_000, MEMORY_NOTE_LIMITS.unfinished)
         .map((r) => ({ ...r, lessons: JSON.parse(r.lessons) as KeptLesson[] })),
+    /** Các lần chưa đẩy được của cùng sprint mà mọi bài học đều nằm trong lần `b` đã đẩy: không còn cần nữa. */
+    replacedBy: (projectId: string, b: Batch): { id: string; branch: string; sha: string }[] => {
+      const ids = new Set(b.lessons.flatMap(idsOf));
+      return db.prepare(`SELECT b.id, b.branch, c.sha, b.note_ids_json AS lessons FROM memory_batches b JOIN memory_commits c ON c.batch_id = b.id
+        WHERE b.project_id = ? AND b.station_sprint_id = ? AND b.id <> ? AND b.state = 'failed' AND b.branch IS NOT NULL AND b.pr_url IS NULL`)
+        .all<{ id: string; branch: string; sha: string; lessons: string }>(projectId, b.sprintId, b.id)
+        .filter((r) => (JSON.parse(r.lessons) as KeptLesson[]).flatMap(idsOf).every((id) => ids.has(id)));
+    },
+    /** Branch của lần chốt đã dọn: lần đó thôi hiện và không làm tiếp được. Dòng commit vẫn giữ. */
+    dropped: (id: string): void => void db.prepare('UPDATE memory_batches SET branch = NULL WHERE id = ?').run(id),
     /** Số lần đã chốt của project: gốc để đặt số cho branch kế tiếp. */
     count: (projectId: string): number =>
       db.prepare("SELECT COUNT(*) AS n FROM memory_batches WHERE project_id = ? AND state <> 'draft'").get<{ n: number }>(projectId)?.n ?? 0,

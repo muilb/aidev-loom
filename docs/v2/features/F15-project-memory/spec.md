@@ -259,6 +259,7 @@ refresh dùng chung, các request khác chờ promise đó… Xem [[auth-moc]].
      - File ràng buộc nhóm ở base (`project.yaml`, `policy.yaml`) không đọc được, hay cần bản app mới hơn → không tạo, như khi tạo session.
      - Lệnh tạo PR của project (F10 R6e) chạy trong bản sạch ở đúng commit này, và chỉ khi đúng lệnh đã tin cậy lúc đó.
      - **Làm dở thì bấm lại.** Chưa đẩy được hay chưa có PR → nói tên branch, giữ commit; bấm lại thì làm tiếp từ commit đó, và **tìm PR đã có của commit trước khi tạo** (GitHub, GitLab; host khác không cho biết qua git). Hai lần bấm không ra hai PR. Bài học từ trạm đã được sửa sau commit đó, hoặc máy khác đã có PR → lần dở không làm tiếp được nữa và thôi hiện.
+     - **Dọn branch của lần đẩy hỏng.** Bài học từ trạm mà tạo lại từ đầu, không bấm tiếp lần dở, thì ra commit và branch mới. Lần mới đẩy được rồi thì app xoá branch của các lần đẩy hỏng trước đó có cùng các bài học ấy, trên máy này. Chỉ xoá khi branch còn ở đúng commit app tạo, không branch, tag hay worktree nào khác dùng commit đó, và remote không có branch cùng tên; không chắc thì giữ.
      - Commit **không ký và không chạy hook của repo**. Màn xem trước nói một câu: repo bắt buộc chữ ký thì phải ký lại mới gộp được.
      - **Tên người chốt** là `user.name` của git. Tên đó chứa `@` → dùng `<user>` của branch, để không có email nào vào kho. Bài học từ trạm ghi **người đã chốt trên trạm và ngày chốt** của từng bài, không phải người bấm tạo PR; tên thành viên chứa `@` (kể cả `＠` toàn khổ) → chỉ lấy phần trước, để máy nào dựng cũng ra cùng một file.
 

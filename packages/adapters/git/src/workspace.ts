@@ -20,7 +20,7 @@ import { type PrHeadRequest, type PrHeadResult, dropPrHeads, fetchPrHead } from 
 import { type PrWatchRequest, type PrWatchResult, watchPr } from './pr-watch.ts';
 import { readOnce } from './ref-view.ts';
 import { pushChecked, pushCommit, type PushCommitRequest, type PushCtx } from './push.ts';
-import { type TreeCommitRequest, commitFiles, createBranchAt } from './tree-commit.ts';
+import { type BranchAt, type TreeCommitRequest, commitFiles, createBranchAt, dropUnusedBranch } from './tree-commit.ts';
 import { assertCommitSafe, cleanTree, worktreeGitDir, type CleanTreeRequest } from './clean.ts';
 import { deleteRemoteBranches, listRemoteBranches, removeWorktree } from './cleanup.ts';
 import { captureGitConfig, enforceGitConfig, type CaptureGitConfigOptions, type EnforceGitConfigRequest, type GitConfigEnforceResult, type GitConfigSnapshot } from './config-guard.ts';
@@ -83,7 +83,9 @@ export interface GitWorkspace
   /** Commit dựng thẳng trong kho git, không qua worktree (F15 R39); chưa branch nào trỏ tới. */
   commitFiles(req: TreeCommitRequest): Promise<string>;
   /** Branch mới ở đúng commit `sha`; đã có branch cùng tên → lỗi. */
-  createBranchAt(req: { repo: string; branch: string; sha: string; signal?: AbortSignalLike | undefined }): Promise<void>;
+  createBranchAt(req: BranchAt): Promise<void>;
+  /** Xoá branch ở đúng commit `sha` khi chưa ai dùng; không chắc thì giữ và trả false. */
+  dropUnusedBranch(req: BranchAt): Promise<boolean>;
   pushCommit(req: PushCommitRequest): Promise<void>;
   /** Chụp khoá cấu hình git nguy hiểm ngay trước mỗi bước agent (xem `config-guard.ts`). */
   captureConfig(req: CaptureGitConfigOptions): Promise<GitConfigSnapshot>;
@@ -92,10 +94,11 @@ export interface GitWorkspace
 }
 
 /** Đẩy đúng commit đã kiểm, và commit dựng thẳng trong kho, không worktree (F15 R39). */
-const checkedCommits = (c: PushCtx): Pick<GitWorkspace, 'pushChecked' | 'commitFiles' | 'createBranchAt' | 'pushCommit'> => ({
+const checkedCommits = (c: PushCtx): Pick<GitWorkspace, 'pushChecked' | 'commitFiles' | 'createBranchAt' | 'dropUnusedBranch' | 'pushCommit'> => ({
   pushChecked: (req) => pushChecked(c, req),
   commitFiles: (req) => commitFiles(c, req),
   createBranchAt: (req) => createBranchAt(c, req),
+  dropUnusedBranch: (req) => dropUnusedBranch(c, req),
   pushCommit: (req) => pushCommit(c, req),
 });
 
