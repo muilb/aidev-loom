@@ -53,6 +53,18 @@ describe('Bước dừng vì cấu hình git (F10 R2b, T-10-17)', () => {
     expect(asked().map((c) => c.input)).toEqual([{ sessionId: S.id }]);
   });
 
+  it('AC-10-72: địa chỉ `origin` app vừa bỏ hiện kèm cách làm; không có thì không hiện', async () => {
+    const result = { changes: [change({ kind: 'changed', key: 'remote.origin.url', values: undefined, restored: true, fromMemory: true })] };
+    const error = { cause: 'git_config_changed' as const, message: 'x' };
+    setup(() => view({ gitConfig: { ...result, droppedOrigin: ['https://khac.example.test/a.git'] }, gitConfigError: error }));
+    const el = await panel();
+    expect(el.textContent).toContain('đổi giá trị remote.origin.url đã đặt lại');
+    expect(el.textContent).toContain('Địa chỉ của origin lúc đó, app vừa bỏ: https://khac.example.test/a.git Nếu chính bạn đổi địa chỉ này thì hãy đặt lại, rồi chạy tiếp.');
+    cleanup();
+    setup(() => view({ gitConfig: result, gitConfigError: error }));
+    expect((await panel()).textContent).not.toContain('app vừa bỏ');
+  });
+
   it('INV-12: token và khoá PEM trong giá trị không có trên màn; ký tự ẩn hiện thành dạng thấy được', async () => {
     const token = ['gh', 'p_', 'A1b2C3d4'.repeat(5)].join('');
     const body = 'MIIEvQIBADANBgkqhkiG9w0BAQEFAASC';

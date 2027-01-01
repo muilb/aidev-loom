@@ -3,7 +3,7 @@
 // `null` (bước tự báo lỗi git của nó), không làm hỏng bước.
 import type { WorkspaceInfo } from '@aidev/contracts';
 import type { KernelServices } from '../services.ts';
-import type { SessionWorktreePort } from '../session/runtime.ts';
+import type { SessionWorktreePort } from '../session/worktree-port.ts';
 
 export interface HeadRecorder {
   before(): Promise<void>;
