@@ -40,6 +40,26 @@ Workflow lưu trên máy bạn và dùng được cho mọi project. Muốn cả
 
 Mở workflow có sẵn, bấm **Nhân bản** rồi sửa bản sao. Ô soạn gợi ý tên mục khi gõ, **Chạy thử** cho bạn chọn bước nào trượt để xem workflow rẽ đi đâu.
 
+### Khi một bước hỏng: `on_fail`
+
+| Viết | Session làm gì | Dùng cho |
+|---|---|---|
+| không viết, hoặc `stop` | Dừng | Bước phải xong thì mới đi tiếp |
+| `{ goto: code, max_attempts: 3, feedback: findings }` | Quay lại bước trước để sửa, tối đa 3 lần | Bước kiểm tra, bước soát |
+| `continue` | Kết quả chưa đạt thì vẫn đi tiếp. Hết hạn mức, mất đăng nhập hay AI dừng giữa chừng thì vẫn dừng | Bước kiểm tra chỉ để tham khảo |
+| `ignore` | Đi tiếp dù bước hỏng vì lý do gì | Bước phụ: có thì tốt, không có cũng được |
+
+Ví dụ bước phụ viết tóm tắt ở cuối:
+
+```yaml
+  - id: tom-tat
+    uses: agent
+    on_fail: ignore
+    with: { role: planner, profile: read-only, prompt: "Tóm tắt thay đổi cho người đọc." }
+```
+
+`ignore` chỉ dùng được ở bước `agent` không sửa file, không có `fail_when`, và không có bước sau nào dùng kết quả của nó. Dùng sai chỗ thì ô soạn báo ngay. Bạn bấm dừng thì session vẫn dừng. App bản cũ không hiểu `ignore`, nên cả nhóm nâng cấp app trước khi đưa vào repo.
+
 - Bước soát theo luật của nhóm: [Tự viết bước soát](huong-dan-buoc-soat.md).
 - Vai trò có hướng dẫn riêng: [Viết vai trò riêng](huong-dan-vai-tro-rieng.md).
 - Có sẵn nhiều file workflow: [Nhập kit workflow](huong-dan-nhap-kit.md).

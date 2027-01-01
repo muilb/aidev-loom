@@ -47,6 +47,7 @@
     "when": "Chỉ chạy khi",
     "goto": "trượt thì quay lại {{step}} · tối đa {{max}} lần",
     "continue": "trượt vẫn chạy tiếp",
+    "ignore": "bước phụ: hỏng thì bỏ qua, chạy tiếp",
     "reviewer": "Reviewer {{n}} ({{role}})"
   },
   "editor": {
@@ -188,6 +189,9 @@
       "fail_when_syntax": "Điều kiện fail_when viết chưa đúng. Ví dụ: output.structured.verdict == fail.",
       "fail_when_agent_only": "Chỉ bước agent không có loop mới dùng được fail_when.",
       "fail_when_needs_schema": "Bước có fail_when cần khai output_schema.",
+      "ignore_agent_only": "Chỉ bước agent không có loop mới dùng được on_fail: ignore.",
+      "ignore_no_writes": "Bước được ghi file không dùng được on_fail: ignore, vì hỏng giữa chừng thì file sửa dở sẽ đi tiếp.",
+      "ignore_no_fail_when": "Bước có fail_when không dùng được on_fail: ignore, vì kết quả chưa đạt sẽ bị bỏ qua.",
       "duplicate_step_id": "Có hai bước trùng id. Mỗi bước cần một id riêng.",
       "too_many_params": "Có quá nhiều tham số, tối đa {{params}}.",
       "loop_agent_only": "Chỉ bước agent mới dùng được loop.",
@@ -217,6 +221,7 @@
       "policy_manual": "Không tự viết bước policy: app tự thêm bước này trước khi mở PR.",
       "nested_fanout": "Workflow chạy trong fanout không được có bước fanout.",
       "goto_not_before": "goto phải trỏ tới một bước đứng trước bước này.",
+      "ignore_output_used": "Bước có on_fail: ignore có thể không có kết quả, mà bước “{{detail}}” lại dùng kết quả đó. Hãy bỏ phần dùng kết quả hoặc đổi on_fail.",
       "on_changes_not_before": "on_changes phải trỏ tới một bước đứng trước bước này.",
       "approval_when_not_params": "Điều kiện when của bước duyệt chỉ được dùng tham số (params).",
       "unknown_param": "Tham số này chưa khai báo trong params.",
