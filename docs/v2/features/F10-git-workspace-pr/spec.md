@@ -333,7 +333,7 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
 ## 8. Câu hỏi mở
 - (Owner chốt 2026-12-25) **Phase:** R6b–R6e thuộc Phase 3 (Q-F10-PR-1).
 - (Owner chốt 2026-12-29) **Chỗ khai báo:** khối `pr` trong `.aidev/project.yaml`, để cả nhóm dùng chung (Q-F10-PR-2; R6b, 02 §12.1).
-- (Owner chốt 2026-12-29) **Chỗ chạy lệnh của project:** worktree của session, như `gh` (Q-F10-PR-3; R6e). Project khai `pr.env` thì chạy từ bản sạch ở commit cấu hình (T-10-52, chờ Owner đồng ý khi gộp #1248).
+- (Owner chốt 2026-12-29) **Chỗ chạy lệnh của project:** worktree của session, như `gh` (Q-F10-PR-3; R6e). Project khai `pr.env` thì chạy từ bản sạch ở commit cấu hình (T-10-52, Owner duyệt 2027-01-02).
 - (Để tới plan) Thử thật `glab` trên Windows với body nhiều dòng, và cách để lệnh trả URL của merge request đang mở khi chạy lại bước.
 - (Để sau) GitLab tạo merge request ngay trong lệnh push (`git push -o merge_request.create`, Q-F10-PR-4): chưa cần, vì `glab` nhận body từ file.
 - (Để sau) Trạng thái PR ở host ngoài GitHub (Q-F10-PR-5): "Dọn branch trên remote" (R9) đọc trạng thái qua `gh`; host khác thì trạng thái là "không rõ PR" và app không cho xoá branch đó. Cần thì thêm lệnh `pr.state` cùng cách với `pr.create`.
