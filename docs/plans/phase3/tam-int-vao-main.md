@@ -1,8 +1,7 @@
 # Tạm: đưa `int/p3-board` vào `main`
 
 > File tạm để chuẩn bị, xoá khi PR `int` → `main` đã gộp. Chưa mở PR nào.
-> Tính theo `main` `b3a9cedcb`, `int` `404755f88` (2027-01-02, đã có #1312 đến #1315).
-> Dấu **⏳** là phần **chưa vào `int`**: #1316 (chỉ tài liệu, ghi Owner duyệt ba chỗ câu chữ cuối).
+> Tính theo `main` `b3a9cedcb`, `int` `15976f0ea` (2027-01-02, đã có #1312 đến #1316). Không còn PR nào ghi trong bảng mà chưa vào `int`.
 
 ## 1. Tóm tắt
 
@@ -72,7 +71,7 @@ Cột PR chỉ ghi PR có nội dung riêng. PR gom ghi ở cuối mục. "D" l�
 | Chỉnh giới hạn và bộ lọc chữ | | #1035 #1134 #1140 #1192 #1198 #1199 #1223 #1228 #1242 #1264 #1275 #1282 |
 | CI và gói trạm | Chia bộ Windows làm hai job, giới hạn giờ, lưu gói trạm ở `int`, ghim bản Node của trạm | #1038 #1041 #1054 #1132 |
 | Test | | #949 #978 #998 #1012 #1022 #1024 #1042 #1069 #1072 #1073 #1086 #1087 #1121 #1133 #1141 #1150 #1151 #1157 #1158 #1160 #1164 #1165 #1168 #1170 #1172 #1173 #1174 #1176 #1178 #1181 #1182 #1184 #1185 #1186 #1188 #1190 #1191 #1193 #1194 #1195 #1197 #1200 #1201 #1202 #1211 #1231 #1300 #1301 #1307 #1309 #1314 |
-| Tài liệu | Hướng dẫn, bảng việc, đặc tả | #1153 #1156 #1171 #1175 #1187 #1214 #1224 #1229 #1237 #1250 #1252 #1254 #1255 #1281 #1291 #1315, ⏳ #1316 |
+| Tài liệu | Hướng dẫn, bảng việc, đặc tả | #1153 #1156 #1171 #1175 #1187 #1214 #1224 #1229 #1237 #1250 #1252 #1254 #1255 #1281 #1291 #1315, #1316 |
 
 Migration 019 cho ghi nhớ nằm ở #1258.
 
@@ -170,7 +169,7 @@ Trạm đã nâng thì bản trạm cũ không mở được dữ liệu đó. Q
 
 - **11 quyết định về cách chia code**, ADR 033, 034, 035, 037, 040, 041, 042, 044, 045, 046, 047: Owner duyệt 2027-01-02, ghi ở #1315.
 - **10 chỗ câu chữ đặc tả**: F02 R10 và F14 R9; F05 R3, AC-05-36; F06 R20; F07 R3b, AC-07-31; F10 R6e; F15 R39, AC-15-42; F15 R39 phần #1277; F16 R29; F16 R32; 03 §11.2. Owner duyệt 2027-01-02, ghi ở #1315.
-- F14 R12, R19 và dòng "Chỗ chạy lệnh của project" ở F10: Owner duyệt câu chữ 2027-01-02, ghi ở ⏳ #1316.
+- F14 R12, R19 và dòng "Chỗ chạy lệnh của project" ở F10: Owner duyệt câu chữ 2027-01-02, ghi ở #1316.
 - ADR 043 (ghi nhớ tạm và bài học) duyệt 2027-01-01. ADR 048 (trần riêng cho code và chữ) đồng ý 2027-01-02.
 - F10 R5, AC-10-71 (kiểm địa chỉ `origin`, #1311): Owner duyệt câu chữ 2027-01-02.
 
@@ -191,15 +190,14 @@ Không thuộc lần đưa này:
 
 ## 7. Đề nghị thứ tự
 
-1. #1316 vào `int`.
-2. PR cập nhật 31 ảnh chuẩn vào `int`; xem từng ảnh mới bằng mắt.
-3. Chạy bài thử quay lại bản trước. Nên xong trước khi phát bản mới, vì lúc cần mà không quay lại được thì mất dữ liệu.
-4. Ghép `main` vào `int`, chạy đủ Windows và E2E ở đúng đầu đó.
-5. Tính lại bảng này, rồi mới mở PR `int` → `main`.
+1. PR cập nhật 31 ảnh chuẩn vào `int`; xem từng ảnh mới bằng mắt.
+2. Chạy bài thử quay lại bản trước. Nên xong trước khi phát bản mới, vì lúc cần mà không quay lại được thì mất dữ liệu.
+3. Ghép `main` vào `int`, chạy đủ Windows và E2E ở đúng đầu đó.
+4. Tính lại bảng này, rồi mới mở PR `int` → `main`.
 
 ## 8. Đã kiểm
 
-- **Ghép thử** `int` `708359bee` vào `main` `b3a9cedcb`: sạch, cây trùng cây của `int`.
-- **Linux:** trọn bộ test gần nhất ở `d9ca1775` (có #1310, **chưa có #1311**): 13 133 đạt, 47 đỏ, đúng 47 ca đã biết là chỉ chạy đúng trên Windows.
+- **Ghép thử** `int` `15976f0ea` vào `main` `b3a9cedcb`: sạch, cây trùng cây của `int`.
+- **Linux:** trọn bộ test ở `404755f88`: 13 185 đạt, 47 đỏ, đúng 47 ca đã biết là chỉ chạy đúng trên Windows. Sau đó `int` chỉ thêm #1316, toàn tài liệu.
 - **E2E Windows:** lượt 53171330436 ở #1309 (`757a00c8`, có đủ đợt bảy), xem mục 5.
-- **Chưa kiểm:** Windows và E2E ở chính bản ghép với `main`, và ở bản có đủ các phần ⏳. Trọn bộ Linux ở bản có #1311.
+- **Chưa kiểm:** Windows và E2E ở chính bản ghép với `main`.
