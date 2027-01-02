@@ -108,7 +108,12 @@ export async function copyBeforeUpgrade(opts: UpgradeCopyOptions): Promise<'none
     }
     if (version === 0 || version >= latest) return 'none';
     const stamp = new Date(now).toISOString().slice(0, 19).replaceAll(':', '-');
-    await onStart?.();
+    // Báo hỏng thì vẫn chép: câu báo không được làm mất bản để quay lại.
+    try {
+      await onStart?.();
+    } catch (e) {
+      onError(e);
+    }
     await writeCopy(raw, file, path.join(dir, `aidev-v${version}-${stamp}Z.db`), free);
     tidy(() => prune(dir));
     return 'made';

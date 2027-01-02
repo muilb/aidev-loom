@@ -127,9 +127,12 @@ describe('engine-host utilityProcess (parentPort + MessagePort)', () => {
   it('F16 R32: chép chặn cả tiến trình engine (SQLite, ghi xuống đĩa) → vẫn báo main trước khi chặn, để main tự đếm 2 giây', async () => {
     const { parent, statuses, send } = fakeParent();
     const seen: string[] = [];
+    let turned = false;
     const blocking: UtilityOptions['keepOldData'] = async (o) => {
+      setImmediate(() => (turned = true));
       await o.onCopyStart?.();
-      seen.push(...statuses.map((s) => s.type));
+      // Đã nhường một lượt cho vòng sự kiện: tin không còn nằm chờ khi việc chép bắt đầu chặn.
+      seen.push(...statuses.map((s) => s.type), ...(turned ? ['turned'] : []));
       const t = Date.now();
       while (Date.now() - t < 300); // chép chặn tiến trình: không hẹn giờ nào của engine chạy được
       return 'made';
@@ -137,7 +140,7 @@ describe('engine-host utilityProcess (parentPort + MessagePort)', () => {
     runUtilityProcess(parent, { engine: { git: null }, exit: () => undefined, keepOldData: blocking });
     send(init(tempHome()), [electronPair()[0]]);
     await vi.waitFor(() => expect(statuses.map((s) => s.type)).toContain('ready'));
-    expect([seen, statuses.map((s) => s.type)]).toEqual([['copying_old_data'], ['copying_old_data', 'ready']]);
+    expect([seen, statuses.map((s) => s.type)]).toEqual([['copying_old_data', 'turned'], ['copying_old_data', 'ready']]);
   });
 
   it('T-06-41: env E2E sai (kịch bản provider giả không có) → fatal lúc khởi động, không chạy tiếp với provider khác', async () => {

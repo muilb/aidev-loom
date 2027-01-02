@@ -41,6 +41,24 @@ it('F16 R32: cần chép → báo bắt đầu chép đúng một lần, trướ
   expect([seen, copies()]).toEqual([[[]], [expect.stringMatching(/^aidev-v16-.*Z\.db$/)]]);
 });
 
+it('F16 R32: chép chờ bước báo xong mới bắt đầu', async () => {
+  atVersion(16);
+  const seen: string[][] = [];
+  const onStart = () => new Promise<void>((done) => setTimeout(() => (seen.push(copies()), done()), 20));
+  expect(await copy({ onStart })).toBe('made');
+  expect(seen).toEqual([[]]);
+});
+
+it('F16 R32: bước báo bắt đầu chép hỏng → vẫn chép bản sao rồi mới nâng, lỗi chỉ ghi lại', async () => {
+  atVersion(16);
+  const errors: unknown[] = [];
+  const result = await copy({ onStart: () => { throw new Error('không gửi được tin'); }, onError: (e) => void errors.push(e) });
+  expect([result, copies(), errors]).toEqual(['made', [expect.stringMatching(/^aidev-v16-.*Z\.db$/)], [new Error('không gửi được tin')]]);
+  const db = openStore(t.file);
+  closers.push(() => db.close());
+  expect(schemaVersion(db as never)).toBe(LATEST_SCHEMA_VERSION);
+});
+
 it('AC-16-30: cấu trúc 16 có dữ liệu chưa gộp vào file chính → bản chép đủ dữ liệu; nâng xong, thay bằng bản chép thì bản cũ mở được và bản mới nâng lại được', async () => {
   const live = openStore(t.file, MIGRATIONS.slice(0, 16));
   closers.push(() => live.close());

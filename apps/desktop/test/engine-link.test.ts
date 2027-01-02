@@ -240,7 +240,7 @@ describe('F16 R32 — main tự đếm giờ khi engine chép dữ liệu cũ', 
   function copying() {
     const proc = processPair();
     const events: string[] = [];
-    const link = linkEngine(proc.child, portPair([]).main, (e) => void events.push(e), { slowCopyMs: 2000 });
+    const link = linkEngine(proc.child, portPair([]).main, (e) => void events.push(e)); // mặc định 2 giây (F16 R32)
     let shown = false;
     void link.copying.then(() => (shown = true));
     const status = async (m: unknown) => (proc.parent.postMessage(m as never), await vi.advanceTimersByTimeAsync(0));
