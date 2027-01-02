@@ -1,16 +1,16 @@
 # Tạm: đưa `int/p3-board` vào `main`
 
 > File tạm để chuẩn bị, xoá khi PR `int` → `main` đã gộp. Chưa mở PR nào.
-> Tính theo `main` `b3a9cedcb`, `int` `708359bee` (2027-01-02, đã có #1310 và #1311).
-> Dấu **⏳** là phần **chưa vào `int`**: #1312 (T-09-20, thẻ duyệt nói khi không có gợi ý phạm vi), #1313 (câu báo khi máy khác đang tạo PR bài học), #1314 (chỉ test), #1315 (chỉ tài liệu, ghi Owner duyệt).
+> Tính theo `main` `b3a9cedcb`, `int` `404755f88` (2027-01-02, đã có #1312 đến #1315).
+> Dấu **⏳** là phần **chưa vào `int`**: #1316 (chỉ tài liệu, ghi Owner duyệt ba chỗ câu chữ cuối).
 
 ## 1. Tóm tắt
 
 - Ghép thử `int` vào `main`: **không xung đột chỗ nào**. Cây sau khi ghép trùng đúng cây của `int`, tức là `main` không có nội dung nào mà `int` thiếu.
-- Khác `main`: 1 924 file, +88 464 / −5 843.
+- Khác `main`: 1 927 file, +88 588 / −5 856.
 - **Chín migration** của app: 013 đến 021.
 - **Trạm có migration số 2** (#1261), lần đầu trạm đổi cấu trúc dữ liệu.
-- Việc phải xong trước: các phần ⏳, 31 ảnh chuẩn (27 ảnh khác, 4 ảnh mới), và lời đồng ý của Owner cho chính lần đưa này (mục 6).
+- Việc phải xong trước: 31 ảnh chuẩn (27 ảnh khác, 4 ảnh mới), và lời đồng ý của Owner cho chính lần đưa này (mục 6).
 
 ## 2. `int` có gì mà `main` chưa có
 
@@ -51,9 +51,9 @@ Cột PR chỉ ghi PR có nội dung riêng. PR gom ghi ở cuối mục. "D" l�
 | F17 Nhờ AI soạn thẻ | Nút "Soạn thẻ", màn thẻ nháp, tạo nhiều thẻ, tạo tiếp khi dừng | #988 #1005 #1009 #1010 #1011 #1016 #1063 |
 | F17 Dán bảng, mở CSV | Ghép cột thành thẻ nháp | #1064 #1065 #1066 |
 | F17 Gợi ý sprint | Đổ gợi ý vào kế hoạch; lịch sử ghi "AI đề xuất" | #1006 #1043 |
-| F17 Ghi nhớ của sprint | Ghi nhớ của thẻ tự lên trạm khi đủ điều kiện; cả nhóm xem, sửa, "Muốn giữ"; người chốt chọn, máy khác tạo PR thay được. Màn đóng sprint ba phần, có bước chọn bài học; trạm từ chối thì nói đúng lý do | #1261 #1269 #1276 #1280 #1295 #1302, ⏳ #1313 |
+| F17 Ghi nhớ của sprint | Ghi nhớ của thẻ tự lên trạm khi đủ điều kiện; cả nhóm xem, sửa, "Muốn giữ"; người chốt chọn, máy khác tạo PR thay được. Màn đóng sprint ba phần, có bước chọn bài học; trạm từ chối thì nói đúng lý do | #1261 #1269 #1276 #1280 #1295 #1302 #1313 |
 | F17 Bảng việc | Lưu thẻ xong làm tiếp ngay; trạm nối lại lúc đang ở chat thì tạo thẻ được ngay; đầu màn vừa một dòng ở 1280 px | #1159 #1209 #1213 #1244 #1290, D (T-17-97) |
-| F09, F14 Gợi ý phạm vi của Jev | Đọc thay đổi nhanh hơn; Jev tắt, hết lượt hay chưa có khoá thì không đọc; bản ghi nói đúng lý do. ⏳ Thẻ duyệt nói khi đọc quá hạn | #1289 #1293 #1303, ⏳ #1312 |
+| F09, F14 Gợi ý phạm vi của Jev | Đọc thay đổi nhanh hơn; Jev tắt, hết lượt hay chưa có khoá thì không đọc; bản ghi nói đúng lý do. Thẻ duyệt nói khi đọc quá hạn | #1289 #1293 #1303 #1312 |
 | F18 Đính kèm | Ảnh và file chữ ở Session mới và chat; xem, gửi, dọn theo số ngày | #1025 #1029 #1030 #1033 #1048 #1049 #1052 #1053 #1055 #1057 #1058 |
 | F03, F04 Màn session và chat | Nút "+" mở đúng project; tóm tắt chat; cuộn theo; đọc lại khi quay về; bỏ qua loại mục chưa biết | #1021 #1031 #1070 #1074 #1075 #1105 #1135 #1145 #1215 |
 | F13 Xác minh nhật ký | Câu rõ hơn khi chuỗi gãy, bị cắt, hay còn chữ ký chưa kiểm được | D (T-13-27) |
@@ -71,8 +71,8 @@ Cột PR chỉ ghi PR có nội dung riêng. PR gom ghi ở cuối mục. "D" l�
 | Quy trình | Công cụ chấm mức và Approver nhận mã task ba chữ số | #1306 |
 | Chỉnh giới hạn và bộ lọc chữ | | #1035 #1134 #1140 #1192 #1198 #1199 #1223 #1228 #1242 #1264 #1275 #1282 |
 | CI và gói trạm | Chia bộ Windows làm hai job, giới hạn giờ, lưu gói trạm ở `int`, ghim bản Node của trạm | #1038 #1041 #1054 #1132 |
-| Test | | #949 #978 #998 #1012 #1022 #1024 #1042 #1069 #1072 #1073 #1086 #1087 #1121 #1133 #1141 #1150 #1151 #1157 #1158 #1160 #1164 #1165 #1168 #1170 #1172 #1173 #1174 #1176 #1178 #1181 #1182 #1184 #1185 #1186 #1188 #1190 #1191 #1193 #1194 #1195 #1197 #1200 #1201 #1202 #1211 #1231 #1300 #1301 #1307 #1309, ⏳ #1314 |
-| Tài liệu | Hướng dẫn, bảng việc, đặc tả | #1153 #1156 #1171 #1175 #1187 #1214 #1224 #1229 #1237 #1250 #1252 #1254 #1255 #1281 #1291, ⏳ #1315 |
+| Test | | #949 #978 #998 #1012 #1022 #1024 #1042 #1069 #1072 #1073 #1086 #1087 #1121 #1133 #1141 #1150 #1151 #1157 #1158 #1160 #1164 #1165 #1168 #1170 #1172 #1173 #1174 #1176 #1178 #1181 #1182 #1184 #1185 #1186 #1188 #1190 #1191 #1193 #1194 #1195 #1197 #1200 #1201 #1202 #1211 #1231 #1300 #1301 #1307 #1309 #1314 |
+| Tài liệu | Hướng dẫn, bảng việc, đặc tả | #1153 #1156 #1171 #1175 #1187 #1214 #1224 #1229 #1237 #1250 #1252 #1254 #1255 #1281 #1291 #1315, ⏳ #1316 |
 
 Migration 019 cho ghi nhớ nằm ở #1258.
 
@@ -119,7 +119,7 @@ Trạm đã nâng thì bản trạm cũ không mở được dữ liệu đó. Q
 
 ## 4. Người dùng cần biết khi nâng bản
 
-1. **Dữ liệu cũ được chép trước khi nâng.** Lần mở đầu, app chép `aidev.db` vào thư mục `backup` rồi mới đổi, nên có thể lâu hơn bình thường. Ổ đĩa hết chỗ thì app vẫn nâng và báo là không giữ được bản cũ.
+1. **Dữ liệu cũ được chép trước khi nâng.** Lần mở đầu, app chép `aidev.db` vào thư mục `backup` rồi mới đổi, nên có thể lâu hơn bình thường. **Ổ đĩa không đủ chỗ, hoặc không ghi được, thì app vẫn nâng mà không có bản chép**, và báo một dòng; khi đó không quay lại bản trước được. **Bản chép giữ cả những gì đã xoá trong app**, tới khi bản chép bị xoá: app giữ tối đa ba bản, và mỗi lần mở app thì xoá bản quá 30 ngày. Muốn sớm hơn thì tự xoá file trong thư mục `backup`; nút "Dọn ngay" ở Settings không đụng tới bản chép.
 2. **Quay lại bản trước phải làm bằng tay**, theo [hướng dẫn](../../huong-dan-quay-lai-ban-cu.md), và **mất việc làm sau lúc nâng**. Cài lại bản trước mà chưa đưa bản chép về thì app không mở được, chỉ hiện "Không chạy lại được engine.".
 3. **Cả nhóm nâng bản xong rồi mới dùng khoá mới trong repo.** App bản cũ báo workflow lỗi khi gặp `fail_when`, `changes`, `notes`, `summary`, `on_fail: ignore` hay bước `review`; bỏ qua vai trò có `instructions`; và không đọc file đuôi `.yml`.
 4. **File đuôi `.yml` trong `.aidev/` bắt đầu có hiệu lực.** Trước đây app bỏ qua workflow và file cấu hình (`project`, `checks`, `guards`, `policy`, `roles`, `memory`) có đuôi này. Lệnh và workflow trong đó vẫn phải xem và tin cậy trước khi chạy. Có cả hai đuôi thì app dùng `.yaml`. Đổi tên từ `.yaml` sang `.yml` thì phải tin cậy lại một lần.
@@ -131,20 +131,22 @@ Trạm đã nâng thì bản trạm cũ không mở được dữ liệu đó. Q
 10. **Ghi nhớ tạm và bài học.** Sau session, AI ghi vài điều đáng nhớ; người chọn điều nào thành bài học; bài học vào repo bằng một PR riêng. AI khác chỉ đọc bài học đã gộp, không đọc ghi nhớ tạm.
 11. **Bước ghi nhớ bật sẵn, có tốn token.** Chỉ ở hai workflow `implement` và `implement-review`. Ước lượng mỗi session thêm tối đa khoảng 5 000 token vào và thường dưới 800 token ra, **chừng 5 %** của một session nhỏ; chưa đo bằng AI thật. Tắt được ở từng session, từng project, hoặc cho cả nhóm. Workflow tự viết, bản đã nhân bản và session đang chạy không đổi.
 12. **Ghi nhớ của thẻ có thể tự lên trạm** để cả nhóm thấy, khi AI không đọc gì ngoài những thứ app cho phép. Trường hợp khác thì ở lại máy tới khi người dùng bấm. Trên trạm, ghi nhớ không được chọn bị xoá 30 ngày sau khi đóng sprint; ở máy thì còn tới khi bấm "Bỏ".
-13. **Gợi ý workflow gửi chữ ở ô Yêu cầu tới Jev** khi ngừng gõ. Chỉ khi project bật cả Jev lẫn "Gợi ý workflow"; không gửi khi đang chọn Chat. Dưới ô Yêu cầu có dòng nói rõ gửi gì, tới đâu, đã gửi mấy lần.
-14. **Dọn branch trên remote chặt hơn.** PR đã gộp mà có người đẩy thêm commit sau đó thì branch không còn nằm trong danh sách dọn.
-15. **`.aidev/project.yaml` không đọc được** thì không bật mới được Jev, và ô chọn model của chat khoá các agent app không giới hạn được phạm vi đọc. Màn Projects nói file nào hỏng; sửa xong thì tự mở lại.
-16. **Repo đã chuyển địa chỉ** thì app dừng trước khi đẩy, tới khi người dùng bấm xác nhận địa chỉ mới ở tab Tổng quan. Project CodeCommit có profile, thêm từ trước bản này, được hỏi xác nhận một lần.
-17. **Trạm** nâng lúc nào cũng được, xem bảng ở mục 3.
+13. **Gợi ý workflow của Jev mặc định tắt**, người dùng tự bật được ở màn Projects, tab Agent. Bật thì chữ ở ô Yêu cầu được gửi cho Jev. Gợi ý chưa đo với Jev thật (T-02-19). Owner biết và chọn vậy 2027-01-02.
+14. **Gợi ý workflow gửi chữ ở ô Yêu cầu tới Jev** khi ngừng gõ. Chỉ khi project bật cả Jev lẫn "Gợi ý workflow"; không gửi khi đang chọn Chat. Dưới ô Yêu cầu có dòng nói rõ gửi gì, tới đâu, đã gửi mấy lần.
+15. **Dọn branch trên remote chặt hơn.** PR đã gộp mà có người đẩy thêm commit sau đó thì branch không còn nằm trong danh sách dọn.
+16. **`.aidev/project.yaml` không đọc được** thì không bật mới được Jev, và ô chọn model của chat khoá các agent app không giới hạn được phạm vi đọc. Màn Projects nói file nào hỏng; sửa xong thì tự mở lại.
+17. **Repo đã chuyển địa chỉ** thì app dừng trước khi đẩy, tới khi người dùng bấm xác nhận địa chỉ mới ở tab Tổng quan. Project CodeCommit có profile, thêm từ trước bản này, được hỏi xác nhận một lần.
+18. **Thẻ duyệt có câu "Không có gợi ý phạm vi…"** (#1312): bản app không có #1312 thì không mở được thẻ đó. Bản đã phát không gặp, vì nó vốn không mở được dữ liệu đã nâng; chỉ gặp khi đổi qua lại giữa các bản chạy thử của `int`.
+19. **Trạm** nâng lúc nào cũng được, xem bảng ở mục 3.
 
 ## 5. Chỗ vướng
 
 | Chỗ vướng | Cần làm |
 |---|---|
-| **27 ảnh chuẩn khác và 4 ảnh chưa có bản chuẩn**, danh sách ở dưới. Không ca chức năng nào đỏ ở lượt E2E 53171330436 (#1309, có đủ đợt bảy): 94 đạt, 6 đỏ đều do ảnh | `main` bắt buộc "e2e packaged" xanh, nên PR cập nhật ảnh phải vào `int` trước. Chỉ làm một lần, sau khi #1312 và #1313 đã vào |
+| **27 ảnh chuẩn khác và 4 ảnh chưa có bản chuẩn**, danh sách ở dưới. Không ca chức năng nào đỏ ở lượt E2E 53171330436 (#1309, có đủ đợt bảy): 94 đạt, 6 đỏ đều do ảnh | `main` bắt buộc "e2e packaged" xanh, nên PR cập nhật ảnh phải vào `int` trước. Chỉ làm một lần, #1312 và #1313 đã vào nên làm được từ bây giờ |
 | `main` bắt buộc nhánh PR có `main` mới nhất; `main` đang hơn `int` ba commit ghép (#1210, #1219), nội dung đã có đủ ở `int` | Ghép `main` vào `int` một lần ngay trước khi mở PR. Ghép sạch |
 | `risk-level` báo **mức 2** | PR có migration của app và của trạm, tách `guard` khỏi `kernel` và các phần đã xét mức 3, nên đề nghị ghi tay mức 3 để Owner duyệt |
-| 1 924 file trong một PR | GitHub không hiện hết diff. Review theo bảng ở mục 2; từng phần đã được review ở PR của nó |
+| 1 927 file trong một PR | GitHub không hiện hết diff. Review theo bảng ở mục 2; từng phần đã được review ở PR của nó |
 
 **Ảnh chuẩn phải cập nhật**, lấy từ kết quả của lượt E2E trên
 
@@ -163,13 +165,12 @@ Trạm đã nâng thì bản trạm cũ không mở được dữ liệu đó. Q
 | Chỗ | Quyết điều gì |
 |---|---|
 | **Đưa `int` vào `main`** | Hỏi khi mục 7 đã xong tới bước mở PR. Các lần duyệt ở dưới **không** tính là đã đồng ý việc này. |
-| F14 R12, R19 (câu chữ) | R12: gợi ý workflow của Jev chỉ là gợi ý, không tự đổi lựa chọn. R19: token của Jev đếm riêng, không cộng vào token của agent. Cả hai nói thêm về lúc chưa có session. |
-| F10, dòng "Chỗ chạy lệnh của project" (câu chữ) | Project khai `pr.env` thì lệnh tạo PR chạy từ bản sạch ở commit cấu hình. Cùng nội dung với phần R6e đã duyệt. |
 
 Đã duyệt, không còn chờ:
 
-- **11 quyết định về cách chia code**, ADR 033, 034, 035, 037, 040, 041, 042, 044, 045, 046, 047: Owner duyệt 2027-01-02, ghi ở ⏳ #1315.
-- **10 chỗ câu chữ đặc tả**: F02 R10 và F14 R9; F05 R3, AC-05-36; F06 R20; F07 R3b, AC-07-31; F10 R6e; F15 R39, AC-15-42; F15 R39 phần #1277; F16 R29; F16 R32; 03 §11.2. Owner duyệt 2027-01-02, ghi ở ⏳ #1315.
+- **11 quyết định về cách chia code**, ADR 033, 034, 035, 037, 040, 041, 042, 044, 045, 046, 047: Owner duyệt 2027-01-02, ghi ở #1315.
+- **10 chỗ câu chữ đặc tả**: F02 R10 và F14 R9; F05 R3, AC-05-36; F06 R20; F07 R3b, AC-07-31; F10 R6e; F15 R39, AC-15-42; F15 R39 phần #1277; F16 R29; F16 R32; 03 §11.2. Owner duyệt 2027-01-02, ghi ở #1315.
+- F14 R12, R19 và dòng "Chỗ chạy lệnh của project" ở F10: Owner duyệt câu chữ 2027-01-02, ghi ở ⏳ #1316.
 - ADR 043 (ghi nhớ tạm và bài học) duyệt 2027-01-01. ADR 048 (trần riêng cho code và chữ) đồng ý 2027-01-02.
 - F10 R5, AC-10-71 (kiểm địa chỉ `origin`, #1311): Owner duyệt câu chữ 2027-01-02.
 
@@ -190,7 +191,7 @@ Không thuộc lần đưa này:
 
 ## 7. Đề nghị thứ tự
 
-1. #1312, #1313, #1314, #1315 vào `int`.
+1. #1316 vào `int`.
 2. PR cập nhật 31 ảnh chuẩn vào `int`; xem từng ảnh mới bằng mắt.
 3. Chạy bài thử quay lại bản trước. Nên xong trước khi phát bản mới, vì lúc cần mà không quay lại được thì mất dữ liệu.
 4. Ghép `main` vào `int`, chạy đủ Windows và E2E ở đúng đầu đó.
