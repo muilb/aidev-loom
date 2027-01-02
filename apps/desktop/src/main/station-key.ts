@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DeviceKeySchema, type StationKeyOutcome } from '@aidev/contracts';
-import { type Cipher, recoverPrev, writeAtomic } from './audit-keys.ts';
+import { type Cipher, NoSafeStorageError, recoverPrev, writeAtomic } from './audit-keys.ts';
 import type { Log } from './log.ts';
 
 export const STATION_KEY_FILE = 'station-key.json';
@@ -45,6 +45,8 @@ export async function openStationKey({ home, cipher, log }: { home: string; ciph
   async function write(next: string | null): Promise<StationKeyOutcome> {
     try {
       if (next === null) {
+        // Chưa đọc được khoá cũ vì chưa có chỗ cất: giữ nguyên tệp cho lần mở app sau.
+        if (key === null && !(await cipher.isAsyncEncryptionAvailable())) return { ok: true };
         key = null;
         // `.prev` trước: tắt máy giữa hai bước thì `recoverPrev` không đưa khoá đã xoá trở lại.
         for (const f of [`${file}.prev`, file]) fs.rmSync(f, { force: true });
@@ -54,8 +56,8 @@ export async function openStationKey({ home, cipher, log }: { home: string; ciph
         key = next;
       }
       return { ok: true };
-    } catch {
-      return { ok: false, reason: 'write_failed' };
+    } catch (err) {
+      return { ok: false, reason: err instanceof NoSafeStorageError ? 'no_safe_storage' : 'write_failed' };
     }
   }
 

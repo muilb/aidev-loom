@@ -12,7 +12,12 @@ export interface Cipher {
   isAsyncEncryptionAvailable(): Promise<boolean>;
   encryptStringAsync(plain: string): Promise<Buffer>;
   decryptStringAsync(blob: Buffer): Promise<{ result: string; shouldReEncrypt: boolean }>;
+  /** Hệ có hướng dẫn riêng khi không cất được khoá; vắng = hướng dẫn chung. */
+  readonly help?: 'linux';
 }
+
+/** Máy không có chỗ cất khoá an toàn: là `no_safe_storage`, không phải mất khoá. */
+export class NoSafeStorageError extends Error {}
 
 export interface KeyFileEntry {
   id: string;

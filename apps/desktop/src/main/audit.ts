@@ -4,7 +4,7 @@
 import {
   type AuditKeyStatus, type AuditKeyring, ApiFailure, ENGINE_UNAVAILABLE, KEY_RESET_REASON_MAX, KeyResetReasonSchema, apiError,
 } from '@aidev/contracts';
-import { type Cipher, type KeyFile, type KeyringLoad, addKey, loadKeyring } from './audit-keys.ts';
+import { type Cipher, type KeyFile, type KeyringLoad, NoSafeStorageError, addKey, loadKeyring } from './audit-keys.ts';
 import type { EngineState } from './engine-link.ts';
 import type { Log } from './log.ts';
 
@@ -17,6 +17,8 @@ export interface AuditState {
   activeKeyId?: string;
   createdAt?: string;
   keyCount: number;
+  /** Chỉ khi `no_safe_storage`: màn hình dùng hướng dẫn riêng của hệ này. */
+  help?: 'linux';
 }
 
 /** Phía engine mà bridge audit cần (EngineLink). */
@@ -85,7 +87,7 @@ export async function openAuditKeys(opts: OpenAuditKeysOptions): Promise<AuditKe
   } catch (err) {
     // Lỗi I/O khi tạo tệp lần đầu: không có keyring → engine không ghi event; không rơi về lưu khoá rõ.
     opts.log('audit:load-error', { code: (err as NodeJS.ErrnoException).code ?? 'unknown' });
-    load = { status: 'active_key_lost', file: 'unreadable', ring: null, lost: [] };
+    load = err instanceof NoSafeStorageError ? { status: 'no_safe_storage' } : { status: 'active_key_lost', file: 'unreadable', ring: null, lost: [] };
   }
   logLoad(opts.log, load);
   return new AuditKeysImpl(opts, load, now);
@@ -127,7 +129,7 @@ class AuditKeysImpl implements AuditKeys {
 
   state(): AuditState {
     const load = this.load;
-    if (load.status === 'no_safe_storage') return { status: 'no_safe_storage', keyCount: 0 };
+    if (load.status === 'no_safe_storage') return { status: 'no_safe_storage', keyCount: 0, ...(this.opts.cipher.help ? { help: this.opts.cipher.help } : {}) };
     // Engine biết chuỗi đang ký bằng khoá nào: khoá đó không có trong keyring (vd. tệp khoá bị xoá rồi tạo lại) → mất.
     const lost = load.status === 'active_key_lost' || this.engine?.audit() === 'active_key_lost';
     const status: AuditStatus = lost ? 'active_key_lost' : 'ok';

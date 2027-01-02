@@ -72,5 +72,5 @@ Plan: [plan F16, phần Phase 3](../F16-app-shell/plan.md#phase-3--giao-diện-t
 
 | Task | Mô tả | AC / INV | Phụ thuộc | Luồng | Môi trường | Mức | Trạng thái |
 |---|---|---|---|---|---|---|---|
-| T-13-30 | Kho khoá trên Ubuntu: chỉ cất khoá nhật ký và khoá trạm khi kho khoá của hệ điều hành giữ khoá; trường hợp khác báo `no_safe_storage` kèm cách cài hoặc mở khoá kho, giữ nguyên tệp khoá; chuỗi VI / JA | R4b, AC-13-17, F12 R12b | T-16-80 | — | cloud | 2 | — |
+| T-13-30 | Kho khoá trên Ubuntu: chỉ cất khoá nhật ký và khoá trạm khi kho khoá của hệ điều hành giữ khoá; trường hợp khác báo `no_safe_storage` kèm cách cài hoặc mở khoá kho, giữ nguyên tệp khoá; chuỗi VI / JA | R4b, AC-13-17, F12 R12b | T-16-80 | — | cloud | 2 | done |
 | T-13-31 | Thư mục dữ liệu trên Linux ở quyền `0700`, kiểm mỗi lần mở app | F16 R33, AC-16-35, 01 §5.1 | T-16-80 | — | cloud | 2 | — |

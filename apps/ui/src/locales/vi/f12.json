@@ -1067,6 +1067,7 @@
       },
       "hint": {
         "no_safe_storage": "App không lưu khoá dạng rõ nên chưa ghi được nhật ký audit. Đăng nhập lại tài khoản Windows rồi mở lại app.",
+        "noStoreLinux": "App chỉ cất khoá trong kho khoá của Ubuntu. Máy chưa có kho: mở Terminal, chạy lệnh sudo apt install gnome-keyring. Kho đang khoá: thường do máy tự đăng nhập hoặc đăng nhập bằng vân tay. Cả hai trường hợp: đăng xuất Ubuntu, đăng nhập lại bằng mật khẩu, rồi mở lại app. Trước khi làm xong, máy này chưa chạy được session và chưa nối được trạm.",
         "active_key_lost": "Chưa ghi được nhật ký audit cho tới khi tạo khoá mới."
       },
       "keyId": "Mã khoá đang dùng",
