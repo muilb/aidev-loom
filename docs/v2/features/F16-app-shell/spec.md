@@ -1,5 +1,5 @@
 # F16 — Khung ứng dụng và điều hướng
-Trạng thái: approved (Owner duyệt 2026-12-09, gồm §4.8; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; bảng màn Memory sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R20 ghi nguồn đếm của banner, R17 số session ở khay, Owner duyệt 2026-12-10; R22, AC-16-17, AC-16-18 theo T-16-38, Owner đồng ý 2026-12-25, duyệt khi merge PR; §4.9 cửa sổ theo project (R23–R28, AC-16-19 … AC-16-25), Owner duyệt 2026-12-25; §4.10 R29, AC-16-26 engine dừng giữa chừng (T-04-35), Owner chốt 2026-12-27, duyệt khi merge PR; R2 sidebar của Memory, thêm R31, AC-16-28 bề rộng nội dung, Owner chốt 2026-12-28 (issue #447), chờ Owner duyệt câu chữ khi merge PR; R29, AC-16-26 thêm trường hợp engine cũ không dừng được (T-16-44), Owner giao 2026-12-27, duyệt khi merge PR; R30, AC-16-27 mở cửa sổ phóng to (T-16-46), Owner giao 2026-12-28, duyệt khi merge PR; R18 ghi câu hỏi về bản nháp thuộc Phase 3, theo review PR #680, chờ Owner duyệt khi merge PR; §2, R2, R5, R13, R24 màn Bảng việc theo ADR-019 và F17 (bảng việc nhóm), Owner chọn hướng 2026-12-27, chờ Owner duyệt câu chữ khi merge PR; R5 thanh trạng thái hiện project của bảng đang xem, Owner chốt 2026-12-29; R31 thêm màn nhận việc và khung chi tiết thẻ của Bảng việc, Owner chốt 2026-12-29 sau khi xem ảnh; câu về chat ở AC-16-26 sửa cho khớp app, chờ Owner duyệt khi merge PR; R29, AC-16-29 dữ liệu do bản app mới hơn ghi (T-16-72), Owner duyệt câu chữ 2027-01-02; §4.11 R32, AC-16-30 … AC-16-32 chép dữ liệu trước khi nâng cấu trúc (T-16-73), Owner đồng ý 2027-01-01, duyệt câu chữ 2027-01-02; R32 câu báo đang chép tính cả lúc nâng (T-16-89), Owner duyệt câu chữ 2027-01-02)   Phase: 1   Liên quan: NFR-03, NFR-04, NFR-05, NFR-06, NFR-09, NFR-10, F01, F03, F04, F05, F09, F12, F13, F15
+Trạng thái: approved (Owner duyệt 2026-12-09, gồm §4.8; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; bảng màn Memory sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R20 ghi nguồn đếm của banner, R17 số session ở khay, Owner duyệt 2026-12-10; R22, AC-16-17, AC-16-18 theo T-16-38, Owner đồng ý 2026-12-25, duyệt khi merge PR; §4.9 cửa sổ theo project (R23–R28, AC-16-19 … AC-16-25), Owner duyệt 2026-12-25; §4.10 R29, AC-16-26 engine dừng giữa chừng (T-04-35), Owner chốt 2026-12-27, duyệt khi merge PR; R2 sidebar của Memory, thêm R31, AC-16-28 bề rộng nội dung, Owner chốt 2026-12-28 (issue #447), chờ Owner duyệt câu chữ khi merge PR; R29, AC-16-26 thêm trường hợp engine cũ không dừng được (T-16-44), Owner giao 2026-12-27, duyệt khi merge PR; R30, AC-16-27 mở cửa sổ phóng to (T-16-46), Owner giao 2026-12-28, duyệt khi merge PR; R18 ghi câu hỏi về bản nháp thuộc Phase 3, theo review PR #680, chờ Owner duyệt khi merge PR; §2, R2, R5, R13, R24 màn Bảng việc theo ADR-019 và F17 (bảng việc nhóm), Owner chọn hướng 2026-12-27, chờ Owner duyệt câu chữ khi merge PR; R5 thanh trạng thái hiện project của bảng đang xem, Owner chốt 2026-12-29; R31 thêm màn nhận việc và khung chi tiết thẻ của Bảng việc, Owner chốt 2026-12-29 sau khi xem ảnh; câu về chat ở AC-16-26 sửa cho khớp app, chờ Owner duyệt khi merge PR; R29, AC-16-29 dữ liệu do bản app mới hơn ghi (T-16-72), Owner duyệt câu chữ 2027-01-02; §4.11 R32, AC-16-30 … AC-16-32 chép dữ liệu trước khi nâng cấu trúc (T-16-73), Owner đồng ý 2027-01-01, duyệt câu chữ 2027-01-02; R32 câu báo đang chép tính cả lúc nâng (T-16-89), Owner duyệt câu chữ 2027-01-02; R6, R17, R19, R21, §4.12 (R33), AC-16-33 … AC-16-35 app trên Ubuntu (ADR-049), Owner chốt hướng và duyệt câu chữ 2027-01-02 (chat Claude Duet))   Phase: 1   Liên quan: NFR-03, NFR-04, NFR-05, NFR-06, NFR-09, NFR-10, F01, F03, F04, F05, F09, F12, F13, F15
 
 ## 1. Mục tiêu
 Một khung cố định cho mọi màn của app: biết mình đang ở đâu, vào được mọi màn từ một chỗ, thấy ngay việc đang chờ mình và tình trạng hệ thống (slot, provider, Jev, mức cô lập). Phím tắt toàn cục khai báo ở một nơi duy nhất để không trùng nhau.
@@ -44,7 +44,7 @@ Một khung cố định cho mọi màn của app: biết mình đang ở đâu,
 ### 4.3 Cần bạn
 - R6. Badge = số approval + input + quyết định `on_uncertain: human` đang `pending` (subscribe `approvals`), cập nhật ≤ 1 s.
   - Màn Cần bạn: mỗi dòng gồm loại (duyệt plan / duyệt thay đổi / override policy / input / quyết định), session, project, thời gian chờ, hạn (nếu có). Bấm → mở session ở màn Sessions, cuộn tới đúng thẻ.
-  - Cùng số đếm hiện trên icon app ở taskbar Windows (overlay badge).
+  - Cùng số đếm hiện trên icon app: taskbar Windows (overlay badge), thanh Dock của Ubuntu. Màn hình nền không hỗ trợ số trên icon thì bỏ qua, số ở thanh icon vẫn đủ.
 
 ### 4.4 Thanh trạng thái
 - R7. Từ trái qua phải; mỗi mục bấm được, mở đúng nơi liên quan:
@@ -117,7 +117,7 @@ Engine là process con của app (01 §2): app thoát thì engine dừng theo. C
 - R17. **Đóng cửa sổ chính** (nút ✕, `Alt+F4`):
   - Không còn session `running` / `queued` → thoát app như bình thường.
   - Còn session `running` / `queued` → mặc định **thu xuống khay hệ thống**; engine chạy tiếp. Lần đầu xảy ra, hiện thông báo OS một lần: "aidev vẫn chạy N session ở khay hệ thống".
-  - Icon khay không có badge hay overlay số (Windows không hỗ trợ). Tooltip: "aidev — N đang chạy · M đang chờ" (N = `running`, M = `queued`); dòng đầu menu khay hiện cùng nội dung, không bấm được. Cập nhật khi số đổi, gộp tối đa 1 lần/giây. Session cần người dùng xử lý đã có thông báo OS (F09).
+  - Icon khay không có badge hay overlay số (Windows không hỗ trợ; Ubuntu theo cùng cách). Tooltip: "aidev — N đang chạy · M đang chờ" (N = `running`, M = `queued`); dòng đầu menu khay hiện cùng nội dung, không bấm được. Cập nhật khi số đổi, gộp tối đa 1 lần/giây. Session cần người dùng xử lý đã có thông báo OS (F09).
   - Settings › Chung có tuỳ chọn "Khi đóng cửa sổ: thu xuống khay (mặc định) / thoát app" (F12 R13). Chọn "thoát app" thì đi theo R18.
   - Đóng cửa sổ phụ (R12) chỉ đóng cửa sổ đó.
 - R18. **Thoát hẳn** (menu khay › Thoát, hoặc R17 khi chọn "thoát app"):
@@ -128,7 +128,7 @@ Engine là process con của app (01 §2): app thoát thì engine dừng theo. C
     - **Huỷ**: không thoát.
   - Session `waiting` / `paused` không có tiến trình nào đang chạy → giữ nguyên qua lần khởi động sau, không cần xử lý.
   - Phase 3 (F12 R25): còn bản nháp chưa lưu → hỏi về bản nháp trước. "Ở lại" → không thoát. "Bỏ thay đổi" → đi tiếp theo các quy tắc trên; bấm "Huỷ" ở hộp session → không thoát và bản nháp vẫn còn.
-- R19. **Tắt máy, đăng xuất, khởi động lại Windows**: xử lý như Thoát ngay (R18), không hiện hộp xác nhận. Engine ghi trạng thái trước khi tắt nếu kịp; không kịp thì `recover()` ở lần mở sau làm việc đó (NFR-06).
+- R19. **Tắt máy, đăng xuất, khởi động lại máy**: xử lý như Thoát ngay (R18), không hiện hộp xác nhận. Engine ghi trạng thái trước khi tắt nếu kịp; không kịp thì `recover()` ở lần mở sau làm việc đó (NFR-06).
 - R20. **Mở lại app** khi có session `interrupted` từ lần trước: banner trên khung chính "N session bị gián đoạn khi thoát app — [Chạy tiếp tất cả] [Xem]". Không tự chạy lại (01 §7.2). "Chạy tiếp tất cả" = Chạy tiếp từ bước đang dở của từng session (F03 R1), qua scheduler như bình thường. Session `paused` do R18 hiện trong cùng banner với nút "Tiếp tục tất cả".
   - Banner đếm từ cây session đã tải (`SessionNode.stateReason = interrupted`, `resumable`, F01 §6), không gọi `session.get` từng session. Cây phân trang 50 session gốc mỗi thư mục (F01 R11), nên N có thể thiếu khi session gián đoạn nằm ngoài trang đã tải.
 - R21. **Khay hệ thống** (chỉ hiện khi cửa sổ chính đã đóng mà app còn chạy):
@@ -136,6 +136,7 @@ Engine là process con của app (01 §2): app thoát thì engine dừng theo. C
   - Bấm icon → mở lại cửa sổ chính đúng vị trí cũ (R10).
   - Menu: Mở aidev · Cần bạn (N) · Session mới (`Ctrl+N` khi đã mở) · Thoát.
   - Thông báo OS (F09) vẫn hoạt động khi app ở khay.
+  - Ubuntu: khay có trên màn hình nền mặc định. Màn hình nền không có khay thì app vẫn chạy nền; mở app lần nữa từ danh sách ứng dụng thì cửa sổ cũ hiện lại (R22).
 
 - R22. **Một app, một engine mỗi thư mục dữ liệu** (`AIDEV_HOME`): engine khởi động coi mọi session `running` là của engine đã chết (01 §7.2), nên hai engine trên cùng thư mục làm hỏng session của nhau.
   - Mở exe khi app đã chạy trên cùng `AIDEV_HOME` → lần mở sau thoát ngay, app đang chạy hiện lại cửa sổ chính (kể cả đang ở khay); khi có cửa sổ project thì theo R23. `AIDEV_HOME` khác nhau vẫn chạy song song.
@@ -189,6 +190,14 @@ Cửa sổ chính vẫn làm được mọi project như cũ. Cửa sổ project
   - Quay lại bản trước là việc làm bằng tay theo `docs/huong-dan-quay-lai-ban-cu.md`; app chưa có nút. Quay lại thì mất việc làm sau lúc nâng, và màn Audit có thể báo lịch sử bị cắt (mốc đối chiếu nằm ngoài DB). Bản chép còn giữ dữ liệu đã xoá trong app, tới khi bản chép bị xoá; hộp "Dọn ngay" ở Settings nói rõ điều này và rằng việc dọn không đụng tới bản chép.
   - `aidev-cli` không chép: nó không chạy trên thư mục dữ liệu của app.
 
+### 4.12 Cài và gỡ trên Ubuntu (Phase 5)
+- R33. File `.deb` (ADR-049):
+  - Cài bằng `apt` hoặc bấm đúp; gói tự kéo các gói hệ thống cần có. App có icon và tên ở danh sách ứng dụng.
+  - App luôn chạy với hộp cát của Electron bật (01 §6.4). Gói cài kèm hồ sơ AppArmor cần cho việc đó; hộp cát không bật được thì app không mở, không tự mở với hộp cát tắt. Hướng dẫn cài có mục cho trường hợp này.
+  - Cài bản mới đè lên bản cũ giữ nguyên dữ liệu. Gỡ app xoá mọi file do gói cài, **không** xoá dữ liệu của người dùng, như bản Windows.
+  - Máy chưa có kho khoá: app vẫn mở, báo theo F12 R12b kèm cách cài.
+  - Thư mục dữ liệu ở quyền `0700` (01 §5.1), kiểm mỗi lần mở app.
+
 ## 5. Giao diện
 ```
 ┌────┬─────────────────────────────┬──────────────────────────────────────────┐
@@ -221,7 +230,7 @@ Cửa sổ chính vẫn làm được mọi project như cũ. Cửa sổ project
 - Kết nối engine (R29): bridge `window.aidev.engine` (`state`, `onState`, `restart`; kiểu `EngineConnection` trong `contracts`, 01 §4).
 
 ## 7. Tiêu chí chấp nhận
-**Theo phase** (trace-check strict theo phase, 03 §2): Phase 1: AC 01, 02, 07, 08, 09, 10, 11, 12, 16. Phase 2: AC 03, 04, 05, 13, 14, 15, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27. Phase 3: AC 06, 28 (R31), 29 (R29). Ở Phase 1, AC-16-10 chụp 6 màn; Workflows / Memory / Audit là trang trống ghi "có ở phase sau".
+**Theo phase** (trace-check strict theo phase, 03 §2): Phase 1: AC 01, 02, 07, 08, 09, 10, 11, 12, 16. Phase 2: AC 03, 04, 05, 13, 14, 15, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27. Phase 3: AC 06, 28 (R31), 29 (R29). Phase 5: AC 33, 34, 35. Ở Phase 1, AC-16-10 chụp 6 màn; Workflows / Memory / Audit là trang trống ghi "có ở phase sau".
 
 - AC-16-01: Mở app lần đầu → màn Sessions, thanh icon có đủ 5 màn trên + Cần bạn + Settings, mỗi icon có tooltip VI/JA.
 - AC-16-02: `Ctrl+1`…`Ctrl+5`, `Ctrl+,`, `Ctrl+Shift+U` mở đúng màn; `F6` đi vòng qua 4 vùng.
@@ -255,6 +264,9 @@ Cửa sổ chính vẫn làm được mọi project như cũ. Cửa sổ project
 - AC-16-30: Mở app bản mới trên dữ liệu cấu trúc cũ → có một bản chép mở được, còn cấu trúc cũ và đủ dữ liệu, kể cả phần chưa gộp vào file chính; `aidev.db` lên cấu trúc mới. Mở lần nữa → không có bản chép mới. Thay `aidev.db` bằng bản chép thì bản app cũ mở được, và bản app mới nâng lại được. Chép lâu → khung chờ nói đang chép, không có nút tải lại; app chạy được thì vào app.
 - AC-16-31: Không đủ chỗ hoặc không ghi được thư mục `backup` → dữ liệu vẫn được nâng, app mở, cửa sổ chính có dòng báo; đóng dòng báo rồi đóng mở cửa sổ → không hiện lại; không có file dở dang.
 - AC-16-32: Nâng dở rồi mở lại nhiều lần → bản chép của cấu trúc thấp nhất vẫn còn. Bốn số cấu trúc → còn số thấp nhất và hai số gần nhất; bản quá 30 ngày bị xoá khi mở app dù không có gì để nâng.
+- AC-16-33: Trên Ubuntu 24.04 và 26.04 mới cài: cài `.deb`, mở từ danh sách ứng dụng, hộp cát của cửa sổ đang bật, chạy một session có `check` tới khi tạo PR; cài đè bản mới → session cũ còn nguyên; gỡ → không còn file của gói, thư mục dữ liệu còn.
+- AC-16-34: Trên Ubuntu, có một approval đang chờ → số trên icon ở Dock là 1, quyết xong → mất số. Đóng cửa sổ khi còn session chạy → session chạy tiếp, mở lại được từ khay và từ danh sách ứng dụng, vẫn một engine.
+- AC-16-35: Trên Ubuntu, mở app lần đầu → thư mục dữ liệu ở quyền `0700`. Thư mục đang ở quyền khác → mở app xong là `0700`. Không đặt được quyền → cửa sổ chính có dòng báo nêu thư mục.
 
 ## 8. Câu hỏi mở
 - (Đã chốt khi duyệt) Nhãn dưới icon: mặc định chỉ icon + tooltip; Settings › Chung có tuỳ chọn "Hiện nhãn dưới icon" (R2).
