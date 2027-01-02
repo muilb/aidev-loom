@@ -63,7 +63,9 @@ Bấm **Đưa lên trạm** mà session không thuộc thẻ nào thì ghi nhớ
 
 Người đóng sprint là người chốt, và tên người đó được ghi vào bài học. Nhóm không phải bỏ phiếu. Nếu tên trên trạm là địa chỉ email thì app chỉ ghi phần trước dấu `@`.
 
-*Chưa kịp chọn* thì bấm **Đóng sprint, chọn sau** hoặc **Đóng sprint, tạo PR sau**. Trong 30 ngày, ai trong nhóm cũng mở lại sprint đó, bấm **Ghi nhớ** › **Chọn bài học** › **Xem trước**, rồi bấm **Chốt và tạo PR** hoặc **Chốt, tạo PR sau**. Người khác bấm **Tạo PR bài học** thay cũng được; tên trong bài học vẫn là người đã chốt.
+*Chưa kịp chọn* thì bấm **Đóng sprint, chọn sau**. Trong 30 ngày, ai trong nhóm cũng mở lại sprint đó, bấm **Ghi nhớ** › **Chọn bài học** › **Xem trước**, rồi bấm **Chốt và tạo PR** hoặc **Chốt, tạo PR sau**.
+
+*Đã chọn mà chưa muốn tạo PR* thì bấm **Đóng sprint, tạo PR sau**. Sau đó ai trong nhóm cũng mở lại sprint đó, bấm **Ghi nhớ** › **Tạo PR bài học**; tên trong bài học vẫn là người đã chốt.
 
 Ghi nhớ còn thiếu **Vì sao** hay **Lần sau làm gì** vẫn chọn được, nhưng chưa vào PR cho tới khi điền đủ.
 
@@ -95,7 +97,7 @@ Có nhiều ghi nhớ giống nhau thì bấm **Nhờ AI gom nhóm** ở màn ch
 |---|---|
 | **Ghi nhớ hoặc kho memory đã đổi từ lúc xem trước…** | Không phải lỗi. Nội dung file đã đổi, đọc lại rồi bấm tạo lần nữa. Cũng gặp câu này khi: chọn bài học trên máy mà để bản xem trước quá 24 giờ; hoặc xem trước bài học của sprint hôm nay mà sang ngày mới mới chốt, vì trong file có ngày chốt |
 | **Chưa đẩy được branch…** | Kiểm tra mạng và quyền ghi vào repo, rồi bấm **Tạo PR lại** trước khi rời màn này. App làm tiếp, không tạo PR thứ hai |
-| **Lý do: địa chỉ origin của repo khác địa chỉ project đã ghi nhận…** | Tự đổi origin hoặc repo đã chuyển địa chỉ: xác nhận địa chỉ mới ở tab **Tổng quan** của trang project, rồi bấm **Tạo PR lại**. Không phải bạn đổi: trả origin về địa chỉ cũ |
+| **Lý do: địa chỉ origin của repo khác địa chỉ project đã ghi nhận…** | Tự đổi origin hoặc repo đã chuyển địa chỉ: xác nhận địa chỉ mới ở tab **Tổng quan** của trang project, rồi quay lại bấm **Tạo PR lại**. Sang màn **Projects** rồi quay lại thì màn kết quả vẫn còn. Không phải bạn đổi: trả origin về địa chỉ cũ |
 | **Đã đẩy branch … nhưng chưa có PR…** | Mở link trên màn hình để tạo |
 | **Bài học đã có trong một commit ở branch …, chưa có PR…** | Repo không có remote, hoặc app không biết trang tạo PR của nơi chứa repo. Màn hình không có link: tự đẩy branch đó lên nếu cần, rồi tự tạo PR |
 | **Cần thêm nguồn** (thường gặp ở ghi nhớ bạn tự thêm) | Thêm link một PR của repo này, hoặc đường dẫn một file trong repo |
