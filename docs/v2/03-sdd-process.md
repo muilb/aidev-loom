@@ -14,6 +14,7 @@
 > **Sửa đổi 2027-01-01:** §11.7 (PR chỉ thêm trường không bắt buộc ở `packages/contracts` vào thẳng nhánh sóng), Owner đồng ý 2027-01-01 (báo qua #748). Sửa đổi có hiệu lực khi PR này vào nhánh sóng.
 > **Sửa đổi 2027-01-02:** §5 (trần bundle renderer đếm riêng code và chữ của từng ngôn ngữ, nới tổng 40 960 byte (1,6 %), theo ADR-048), Owner đồng ý 2027-01-02 (báo qua #748). Sửa đổi có hiệu lực khi PR này vào nhánh sóng.
 > **Sửa đổi 2027-01-02 (2):** §11.2 (phần cuối mã task có hai hoặc ba chữ số, T-16-76), Owner duyệt câu chữ 2027-01-02 (báo qua #748). Sửa đổi có hiệu lực khi PR này vào nhánh sóng.
+> **Sửa đổi 2027-01-02 (3):** §3 (bước 5), §5, §5.1, §8, §9 thêm Ubuntu theo ADR-049, Owner chốt hướng 2027-01-02 (chat Claude Duet). Sửa đổi có hiệu lực khi Owner merge PR này; cổng Ubuntu bật theo T-16-85 và T-16-86.
 > Mục tiêu: mọi dòng code truy được về một tiêu chí chấp nhận (AC) đã được duyệt; kiến trúc không mục nát dần như PoC.
 > Phạm vi: quy trình **xây dựng chính aidev v2** (repo aidev). Không phải hành vi của sản phẩm: bước `approval` trong workflow của aidev vẫn chỉ do người quyết (02 INV-10, INV-15).
 
@@ -63,7 +64,7 @@ Quy tắc: tài liệu cấp dưới **không được** mâu thuẫn cấp trê
 | 2. Duyệt spec | **Owner** (model mạnh soát trước) | trạng thái `approved` | Mọi câu hỏi mở đã đóng hoặc ghi "để sau" | **Không** |
 | 3. Plan | AI | `plan.md`: module, interface, dữ liệu, rủi ro | Owner duyệt nếu chạm kernel/contracts hoặc package dịch vụ mức 2 (`packages/services/*` trừ `views/` và `session-views/`, ADR-013, ADR-035) | Plan **không** chạm kernel/contracts hoặc package dịch vụ mức 2 |
 | 4. Tasks | AI | `tasks.md`: mỗi task ≤ ~400 dòng thay đổi, có AC liên quan | — | — |
-| 5. Implement | AI, mỗi task một PR | code + test | CI Windows xanh | — (cổng cứng) |
+| 5. Implement | AI, mỗi task một PR | code + test | CI xanh (§5.1) | — (cổng cứng) |
 | 6. Review + merge | Model khác + **người** nếu PR mức 2 | comment, sửa, merge | Không còn finding mức major | PR mức 0 và 1 |
 | 7. Nghiệm thu | Owner | AC đánh dấu `done`, demo E2E | Playwright E2E của feature xanh | Một phần: model kiểm bằng chứng, Owner xem demo theo lô |
 
@@ -112,7 +113,7 @@ Quy tắc ADR (bài học 188 quyết định cộng dồn của PoC):
 | Lint | ESLint | 0 lỗi; `max-lines` 400/file, 80/hàm |
 | Kiến trúc | dependency-cruiser | Quy tắc 01 §3.1 |
 | Unit + contract + kịch bản | Vitest | 100 % pass, coverage `kernel` ≥ 85 % dòng, `guard` và `event-log` ≥ 85 % dòng mỗi gói (ADR-038) và các package `packages/services/*` (tính gộp) ≥ 85 % dòng |
-| E2E | Playwright `_electron` trên bản đóng gói `--dir` (fuse inspect bật) + smoke test bản phát hành (ADR-008) | Pass trên Windows (runner `windows-latest`) |
+| E2E | Playwright `_electron` trên bản đóng gói `--dir` (fuse inspect bật) + smoke test bản phát hành (ADR-008) | Pass trên Windows (runner `windows-latest`), và trên Ubuntu từ khi xong T-16-86 |
 | Truy vết | `trace-check` | AC `approved` đều có test, hoặc biên bản thử tay (§2) |
 | Kích thước | script | LOC từng package ≤ ngân sách (01 §3.2, ADR-013); bundle renderer: code và chữ của từng ngôn ngữ ≤ trần ở 01 §3.2 (ADR-048), phần nạp lúc mở app ≤ 1,5 MiB (ADR-039) |
 | Bảo mật | `pnpm audit --prod` (mức high), quét secret | 0 |
@@ -140,13 +141,22 @@ Các cổng này không chạy lại trên Windows: chúng đọc file trong rep
 rồi mới xét ngưỡng 85 %, và kiểm mọi file test đã chạy (`scripts/merged-check.ts`). `gates` là check bắt buộc: `gates-light` hay một phần test đỏ, bị huỷ, hết
 giờ hay bị bỏ qua thì `gates` đỏ. Muốn chia nhiều hơn hai phần thì sửa cả `matrix` lẫn mẫu số trong `ci.yml`.
 
-Unit + coverage chỉ chạy trong `gates-test` Windows, vì app chỉ cho Windows và nhiều test gọi `git`, đường dẫn kiểu Windows
+Cho tới khi xong T-16-85, unit + coverage chỉ chạy trong `gates-test` Windows, vì nhiều test gọi `git`, đường dẫn kiểu Windows
 hay binary Windows (thử trên ubuntu ở PR #157: 20 test đỏ). Ngoại lệ từ khi có `apps/station` (F17): test của trạm
 (`apps/station`, `packages/station-board`) chạy thêm trong `gates-light` ubuntu, vì trạm chạy cả trên Linux. Job bỏ qua bằng điều kiện được GitHub tính là đạt cho
 required check, nên PR chỉ sửa tài liệu không bị kẹt. Lỗi E2E của PR vào nhánh sóng lộ ra ở PR gom (§11.7).
 
 Test nặng vẫn chạy trong `gates-test` ở mức nhỏ hơn (T-10-14: 3 vòng; T-13-04: 200 000 event). Mức đủ theo AC và ngưỡng đo thời gian
 chạy trong `nightly.yml`, vì thời gian đo trên runner chung không ổn định. Nightly đỏ là lỗi phải xử lý trước PR gom vào `main`.
+
+**Ubuntu** (ADR-049), bật theo hai bước:
+
+| Bước | Job | Chạy khi | Bắt buộc |
+|---|---|---|---|
+| T-16-85 | Cả bộ unit trên `ubuntu-24.04`, không đo coverage | Cùng lúc với `gates-test` Windows | Lúc đầu chỉ báo. Hai tuần liền không đỏ vì lỗi riêng của Ubuntu thì thành bắt buộc, bằng một PR cấu hình CI Owner duyệt |
+| T-16-86 | `e2e packaged` trên `ubuntu-24.04`: cài `.deb` rồi chạy | PR hoặc push vào `main`, và chạy tay | Có, từ khi task này xong |
+
+Coverage vẫn tính từ Windows. Test chỉ đúng với một hệ ghi rõ hệ đó bằng điều kiện chạy, kèm lý do; không tắt test để Ubuntu xanh.
 
 ## 6. Kiểm soát phạm vi
 
@@ -171,15 +181,15 @@ chạy trong `nightly.yml`, vì thời gian đo trên runner chung không ổn �
 2. Mọi AC của task có test; test kiểm tra hành vi, không kiểm tra chi tiết cài đặt.
 3. Không vi phạm dependency rule; không thêm logic nghiệp vụ vào `ui`.
 4. Thay đổi trạng thái đi qua kernel, trong transaction (INV-03).
-5. Mọi đường dẫn / process chạy đúng trên Windows (đường dẫn có khoảng trắng, `\`, 8.3).
+5. Mọi đường dẫn / process chạy đúng trên Windows (đường dẫn có khoảng trắng, `\`, 8.3) và trên Ubuntu (phân biệt hoa thường, liên kết); khác biệt theo hệ nằm sau giao diện chung (01 §3.1), không thêm điều kiện theo hệ rải rác.
 6. Không có chuỗi cứng trên UI (i18n); không có `any` không giải thích.
 7. Không có secret / dữ liệu thật trong fixture.
 
 ## 9. Definition of Ready / Done
 
 **Ready (để bắt đầu task):** feature `approved`; task có AC; phụ thuộc đã xong; câu hỏi mở liên quan đã đóng.
-**Done (task):** CI Windows xanh; review xong; AC liên quan có test; tài liệu (spec / ADR) khớp code.
-**Done (feature):** mọi task done; E2E của feature xanh; Owner nghiệm thu bằng demo trên Windows.
+**Done (task):** mọi check bắt buộc ở §5.1 xanh; review xong; AC liên quan có test; tài liệu (spec / ADR) khớp code.
+**Done (feature):** mọi task done; E2E của feature xanh; Owner nghiệm thu bằng demo trên Windows; phần riêng của Ubuntu thì demo trên Ubuntu.
 
 ## 10. Áp dụng AI trong quy trình
 

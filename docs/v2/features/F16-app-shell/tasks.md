@@ -91,3 +91,36 @@ Plan: [plan F16, phần Phase 3](../F16-app-shell/plan.md#phase-3--giao-diện-t
 | T-16-77 | Hai E2E sao chép đọc clipboard lại tới khi đúng chữ, thay cho đọc một lần (Duet giao 2027-01-01, #748). Trên Windows, `clipboard.readText()` của Electron có lúc chưa ra chữ Unicode rồi trả bản ANSI hỏng dấu. Chữ vẫn phải đúng từng ký tự | 01 §6.4, AC-01-13, AC-03-14 | T-16-43 | Cloud 3 | cloud | 1 | done (#1307) |
 | T-16-78 | Trần gói giao diện: một trần cho code, một trần cho chữ của từng ngôn ngữ, phần nạp lúc mở app giữ nguyên (Duet giao 2027-01-01, #748). Owner đồng ý 2027-01-02, gồm nới tổng 40 960 byte (1,6 %) | NFR-10, 01 §3.2, ADR-048 | T-16-75 | Cloud 2 | cloud | 2 | done (#1310) |
 | T-16-79 | Ghi Owner duyệt 2027-01-02 vào 11 ADR và 10 chỗ câu chữ đặc tả; 03 §11.2 nói rõ mã task có hai hoặc ba chữ số cuối (Duet giao 2027-01-02, #748). Không đổi luật nào | 03 §11.2 | — | Cloud 2 | cloud | 2 | done (#1315) |
+
+## Phase 5 (làm trước) — app trên Ubuntu (ADR-049)
+
+> Trạng thái: chờ Owner duyệt câu chữ khi merge PR đặc tả (T-16-80). Owner chốt hướng 2027-01-02.
+
+- **Bắt đầu khi** `int/p3-board` đã vào `main` và PR của T-16-80 đã merge. Trước đó không viết code.
+- Mỗi task một PR, tối đa khoảng 400 dòng; lớn hơn thì tách.
+- Luật chung cho mọi task (ADR-049 quyết định 2): khác biệt theo hệ nằm sau một giao diện chung, không rải điều kiện; đường Windows không đổi hành vi, test Windows cũ không sửa kỳ vọng.
+- Ca thử chi tiết của từng task do điều phối giao kèm lúc bắt đầu.
+
+Thứ tự:
+
+| Đợt | Task | Ghi chú |
+|---|---|---|
+| 1 | T-16-81, T-08-40, T-06-71, T-13-30, T-13-31 | Làm song song được |
+| 2 | T-08-41, T-08-42, T-06-72, T-16-82, T-16-83 | T-08-41, T-08-42 sau T-08-40; T-06-72 sau T-06-71; T-16-82 sau T-16-81 |
+| 3 | T-10-78, T-08-43, T-06-73, T-06-74, T-08-44 | Sau T-08-41 (T-08-43 sau T-08-42) |
+| 4 | T-16-84, T-16-85, T-08-45 | T-16-84 sau T-16-82; T-16-85 sau các task của đợt 1 tới 3; T-08-45 sau T-08-44 |
+| 5 | T-16-86, T-16-87, rồi T-16-88 | Kiểm trên app đóng gói, hướng dẫn, thử trên máy thật |
+
+| Task | Mô tả | AC / INV | Phụ thuộc | Luồng | Môi trường | Mức | Trạng thái |
+|---|---|---|---|---|---|---|---|
+| T-16-80 | Đặc tả: ADR-049, sửa README, 01, 02, 03, spec F06, F08, F12, F13, F16, và danh sách task. Không có code | ADR-049 | — | Duet | cloud | 2 | đang chờ Owner duyệt câu chữ |
+| T-16-81 | Một bảng nền tảng cho khâu đóng gói và nơi tìm Claude, Codex: tên file, thư mục gói, loại gói. Danh sách file của gói Windows không đổi; đóng được gói Linux dạng thư mục và gói qua bước kiểm có sẵn | R33 (một phần) | T-16-80 | — | cloud | 2 | — |
+| T-16-82 | File `.deb`: icon, người phát hành, gói phụ thuộc, hồ sơ AppArmor, cài đè, gỡ. Kiểm trên Ubuntu 24.04 và 26.04 mới cài | R33, AC-16-33 | T-16-81 | — | cloud | 2 | — |
+| T-16-83 | Câu có chữ "Windows" trên màn hình: chọn chữ theo hệ từ một chỗ, hai ngôn ngữ. Bảng câu cũ và câu mới kèm trong PR để Owner duyệt | NFR-10 | T-16-80 | — | cloud | 1 | — |
+| T-16-84 | Số trên icon ở Dock, khay, tắt máy, thông báo trên Ubuntu | R6, R17, R19, R21, AC-16-34 | T-16-82 | — | cloud | 1 | — |
+| T-16-85 | CI chạy cả bộ unit trên `ubuntu-24.04`, lúc đầu chỉ báo; sửa hoặc ghi rõ hệ cho các test chỉ đúng với Windows. Xanh ổn định thì mở PR cấu hình riêng để thành bắt buộc | 03 §5.1 | T-08-41, 42, 43; T-10-78; T-06-71 … 74; T-13-30, 31 | — | cloud | 2 | — |
+| T-16-86 | E2E đóng gói trên `ubuntu-24.04` cho PR vào `main`: cài `.deb`, chạy bộ E2E có sẵn với AI giả | 03 §5.1, AC-16-33, 34 | T-16-82, T-16-84 | — | cloud | 2 | — |
+| T-16-87 | Hướng dẫn cài cho Ubuntu trong `docs/huong-dan-cai-dat.md`: chuẩn bị máy, kiểm file, cài, kho khoá, gỡ, lỗi hay gặp | R33 | T-16-82 | — | cloud | 0 | — |
+| T-16-88 | Thử tay trên máy Ubuntu thật: đăng nhập Claude và Codex, một session thật tới PR, khay, thông báo, ngủ rồi mở lại máy, kho khoá khoá và mở lại. Ghi biên bản | AC-16-33, AC-16-34, AC-13-17, AC-06-62 | mọi task trên | Owner | máy Ubuntu | — | — |
+
+Mọi AC Phase 5 (AC-06-61, 62; AC-08-20 … 23; AC-13-17; AC-16-33, 34) có ít nhất một task ở bảng này hoặc ở phần Phase 5 của `tasks.md` F06, F08, F10, F13.

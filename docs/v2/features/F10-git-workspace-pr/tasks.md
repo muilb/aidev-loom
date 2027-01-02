@@ -119,3 +119,11 @@ A ─► 63 ─► 64 ─► 65 ─► 66 = B
 | T-10-72 | Mỗi loại bước tự khai có dùng được với PR hay không, thay danh sách cấm trong lõi; loại chưa khai thì không dùng được. Hộp chọn workflow ghi tên bước chưa dùng được | `contracts/src/{pr-source,workflow-steps}.ts` (PR vào `main`), `kernel/src/session/pr-start.ts`, `apps/ui/src/dialogs/new-session/**` | AC-10-52 | T-10-58, 59 | 150 | 2 | done (#1169, #1227) |
 
 Mọi AC mới (AC-10-45 … 63, AC-02-15, AC-17-62, 63) có ít nhất một task ở bảng trên. AC-10-53 ở T-10-62.
+
+## Phase 5 (làm trước) — app trên Ubuntu (ADR-049)
+
+> Trạng thái: chờ Owner duyệt câu chữ khi merge PR đặc tả. Thứ tự, điều kiện bắt đầu và luật chung ở [F16](../F16-app-shell/tasks.md#phase-5-làm-trước--app-trên-ubuntu-adr-049).
+
+| Task | Mô tả | AC / INV | Phụ thuộc | Luồng | Môi trường | Mức | Trạng thái |
+|---|---|---|---|---|---|---|---|
+| T-10-78 | Chạy phần git của app với bản git có sẵn của Ubuntu 24.04 và 26.04, sửa chỗ khác nhau; chốt bản git thấp nhất, kiểm lúc mở app và ghi vào NFR-07 | INV-07, NFR-07 | T-08-41 | — | cloud | 2 | — |

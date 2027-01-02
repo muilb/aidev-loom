@@ -1,6 +1,6 @@
 # aidev v2 — Kế hoạch làm lại từ đầu
 
-> Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09 (trong chat review); sửa §6.1 (đợt 1), §7 và bảng ghi chú PoC (đợt 2) theo spike Phase 0, Owner duyệt cùng ngày; §5 thêm cột trạng thái phase (Phase 0 đạt tiêu chí thoát) và ghi spec chuyển sang `aidev-loom`, Owner duyệt cùng ngày; mục F15 và Phase 2/3 theo F15 mới (ADR-011) Owner duyệt cùng ngày; §5 điều kiện ADR-013 trước Phase 2 (ADR-012) Owner duyệt 2026-12-10; F05 có phần màn Workflows chỉ đọc ở Phase 2 (bảng feature, §5) theo quyết định của Owner khi duyệt kế hoạch Phase 2, 2026-12-15; §3 (P6), §5, §6.2, §6.3, §7 theo ADR-013 (accepted 2026-12-15), hiệu lực khi Owner merge PR #146; bảng feature, §3 (P8, P9), §4, §5 (Phase 3) đổi phạm vi theo ADR-019 và F17 (bảng việc nhóm), Owner chọn hướng 2026-12-27, chờ Owner duyệt câu chữ khi merge PR. Đã chốt toàn bộ Q0–Q8 (2026-12-08, mục 8–10; Q8 = Jev, F14); duyệt từng spec feature đang tiếp tục song song với Phase 0. Mọi tài liệu trong `docs/v2/` là đầu vào cho SDD: chưa có spec được duyệt thì chưa viết code.
+> Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09 (trong chat review); sửa §6.1 (đợt 1), §7 và bảng ghi chú PoC (đợt 2) theo spike Phase 0, Owner duyệt cùng ngày; §5 thêm cột trạng thái phase (Phase 0 đạt tiêu chí thoát) và ghi spec chuyển sang `aidev-loom`, Owner duyệt cùng ngày; mục F15 và Phase 2/3 theo F15 mới (ADR-011) Owner duyệt cùng ngày; §5 điều kiện ADR-013 trước Phase 2 (ADR-012) Owner duyệt 2026-12-10; F05 có phần màn Workflows chỉ đọc ở Phase 2 (bảng feature, §5) theo quyết định của Owner khi duyệt kế hoạch Phase 2, 2026-12-15; §3 (P6), §5, §6.2, §6.3, §7 theo ADR-013 (accepted 2026-12-15), hiệu lực khi Owner merge PR #146; bảng feature, §3 (P8, P9), §4, §5 (Phase 3) đổi phạm vi theo ADR-019 và F17 (bảng việc nhóm), Owner chọn hướng 2026-12-27, chờ Owner duyệt câu chữ khi merge PR; §3 (P8), §4, §5, §6, §8 (Q0), §9 thêm app trên Ubuntu theo ADR-049, Owner chốt hướng 2027-01-02 (chat Claude Duet), chờ Owner duyệt câu chữ khi merge PR. Đã chốt toàn bộ Q0–Q8 (2026-12-08, mục 8–10; Q8 = Jev, F14); duyệt từng spec feature đang tiếp tục song song với Phase 0. Mọi tài liệu trong `docs/v2/` là đầu vào cho SDD: chưa có spec được duyệt thì chưa viết code.
 > Owner: **Lê Bá Mùi**.
 > Hệ thống hiện tại (`apps/`, `packages/`) được coi là **PoC kiểm chứng gọi SDK**. Không mang code kiến trúc sang; chỉ mang kiến thức (mục 2).
 
@@ -103,14 +103,14 @@ Thêm workflow mới = thêm một file YAML. Thêm loại bước mới = thêm
 | P5 | **Hậu kiểm thắng chặn trước** | Quyết định cuối dựa trên commit/diff thật, không dựa trên việc đoán lệnh shell |
 | P6 | **Một nguồn sự thật** | Schema, type, hàm resolve (agent, workflow) nằm ở `contracts`/`kernel` và package dịch vụ của engine (`service-agents`, `service-workflow-catalog`, ADR-013), UI chỉ gọi |
 | P7 | **Mọi thứ có ngân sách** | Token, lượt, thời gian, số event mỗi lần đọc, kích thước file code, số kết nối |
-| P8 | **Windows trước, không khoá cửa nền tảng khác** | v1 chỉ hỗ trợ Windows 10/11 x64 (riêng trạm tin của F17 chạy cả trên Linux x64). Mọi thứ đặc thù OS nằm trong `adapters/process`, `adapters/isolation`; `kernel`/`contracts` không gọi API riêng của Windows |
+| P8 | **Windows trước, không khoá cửa nền tảng khác** | v1 hỗ trợ Windows 10/11 x64, rồi thêm Ubuntu 24.04 và 26.04 x64 (ADR-049); trạm tin của F17 chạy trên Windows x64 và Linux x64. Mọi thứ đặc thù OS nằm sau một giao diện chung, mỗi hệ một bản cài (`adapters/process`, `adapters/isolation`, luật đường dẫn của `guard`, bảng nền tảng của `apps/desktop`); `kernel`/`contracts` không gọi API riêng của hệ nào |
 | P9 | **Đơn giản trước, mở rộng sau** | v1: 6 màn hình (Sessions, Workflows, Projects, Memory, Audit, Settings) + hàng Cần bạn (F16), Phase 3 thêm màn Bảng việc (F17), 9 step type, 2 agent provider + 1 decision provider. Thêm bất cứ gì cần spec + lý do |
 | P10 | **Chọn thì hỏi Jev, làm thì giao agent** | Câu hỏi rẽ nhánh (phân loại, so khớp, đã xử lý chưa) không nhờ agent trả lời bằng text rồi dò chuỗi; đi qua Jev với ngưỡng + dự phòng + audit (F14). Jev không bao giờ là quyền (INV-15) |
 
 ## 4. Phạm vi v1
 
 **Trong phạm vi**
-- Desktop app (Electron) chạy **Windows 10/11 x64** (macOS/Linux để sau, không làm hỏng khả năng thêm sau).
+- Desktop app (Electron) chạy **Windows 10/11 x64** và **Ubuntu 24.04, 26.04 x64** (ADR-049, làm sau khi `int/p3-board` vào `main`). macOS để sau Ubuntu, không làm hỏng khả năng thêm sau.
 - Project = thư mục repo git đã đăng ký. Chat không cần project.
 - Sidebar session dạng cây (F01), tạo session bằng cách nhập yêu cầu + chọn workflow có sẵn (F02), màn hình session (F03), chat tự do (F04).
 - Thư viện + editor workflow YAML (F05).
@@ -166,7 +166,7 @@ Mỗi phase kết thúc bằng: demo trên Windows, CI Windows xanh, review spec
 | **2. Vòng lõi** | **Trước khi code:** PR tách `kernel` theo ADR-013 (accepted 2026-12-15: lõi `@aidev/kernel` + 6 package `packages/services/*` — `settings`, `project`, `agents`, `workflow-catalog`, `diagnostics`, `views`; sau này `service-memory`) đã merge; PR này (luồng N-a) là task đầu tiên của Phase 2. Workflow engine, worktree, `agent`, `check`, `approval`, `input`, `git.commit`, `git.pr`, policy hậu kiểm, ngân sách; **provider Codex** (vai trò chỉ đọc); **Jev: decision provider + Decider + step `decide` + gợi ý "vượt phạm vi" trên thẻ duyệt**; **memory: lấy ra** (contract, tầng, index, chiến lược `active` + `shadow`, chèn theo tầng, đo sử dụng và chi phí, lint, eval) | F05 (màn Workflows chỉ đọc), F06, F08, F09, F10, F13, F12 (policy, budget, Jev), F14 (nền tảng), F15 (lấy ra); nhiều dev: base `origin/<base>`, namespace branch, danh tính + trailer, LFS/submodule, tin cậy lại, ràng buộc nhóm, phiên bản schema | **Workflow built-in `implement`** chạy tới PR; chat/agent chọn được Claude hoặc Codex; mọi INV có test; fake agent + fake decision chạy được mọi nhánh; một workflow có `decide` rẽ nhánh đúng với Jev thật, và đi đúng nhánh dự phòng khi tắt Jev / thiếu khoá | — |
 | **3. Review + tùy biến** | **Làm trước: bảng việc nhóm** (trạm tin, nhận việc mức 0 và 1, ADR-019); `review` (Codex + Claude) dùng Jev cho finding đã xử lý / trùng; thư viện + editor workflow; workflow theo project; gợi ý workflow bằng Jev; **memory: ghi nhớ tạm → chọn bài học khi đóng sprint → PR bài học**, nguồn wiki, 5 điểm Jev cho memory (một phần ở `shadow`) | F17; F05 (editor, nhân bản, dry-run), F07, F14 (điểm review, định tuyến, memory), F15 (ghi vào); `aidev-cli verify` cho CI của nhóm; sparse-checkout + cache dùng chung | Người dùng tạo workflow mới chỉ bằng YAML trong editor, không sửa code | — |
 | **4. Điều phối** | `fanout`, session con, tổng hợp | F11 | Workflow `implement-each` với 3 đối tượng A, B, C sinh 3 session con, giới hạn song song, cha tổng hợp kết quả | — |
-| **5. Cứng hóa** | Đánh giá mức cô lập B/C (mục 9), bản cài đặt Windows (NSIS), ký code, auto-update | — | Bản cài đặt ký số; checklist bảo mật (01 §6) đạt | — |
+| **5. Cứng hóa** | **Làm trước, ngay sau khi `int/p3-board` vào `main`: app trên Ubuntu** (ADR-049, bảng việc ở [F16](features/F16-app-shell/tasks.md#phase-5-làm-trước--app-trên-ubuntu-adr-049)); đánh giá mức cô lập B/C (mục 9), bản cài đặt Windows (NSIS), ký code, auto-update | F06, F08, F10, F12, F13, F16 (phần Ubuntu) | Bản cài đặt ký số; checklist bảo mật (01 §6) đạt; cài, chạy một session thật và gỡ được trên Ubuntu 24.04 và 26.04 | — |
 
 ## 6. Phương án làm việc
 
@@ -189,7 +189,7 @@ Chi tiết ở [03-sdd-process.md](03-sdd-process.md). Tóm tắt:
 2. **AI soạn** feature spec theo template → Owner duyệt → AI soạn plan + task list → Owner duyệt.
 3. **AI implement theo từng task**, mỗi task một PR nhỏ (≤ ~400 dòng thay đổi), test ghi ID `AC-xx-yy`.
 4. **Review chéo**: model khác review PR; **người** review bắt buộc với PR chạm `kernel`, package dịch vụ mức 2 (`packages/services/*` trừ `views`, ADR-013), `contracts`, `policy`, adapter agent.
-5. **CI là cổng cứng**: typecheck, lint (kích thước, dependency rule), unit, contract, E2E Electron trên Windows, kiểm tra truy vết AC.
+5. **CI là cổng cứng**: typecheck, lint (kích thước, dependency rule), unit, contract, E2E Electron trên Windows (thêm Ubuntu theo 03 §5.1), kiểm tra truy vết AC.
 6. **Đóng băng phạm vi mỗi phase**: ý tưởng mới vào `ideas.md`, chỉ được kéo vào phase sau ở buổi review phase. Mỗi phase có ngân sách thay đổi spec (ví dụ ≤ 3 change request).
 
 ### 6.3 Đề xuất thêm
@@ -215,7 +215,7 @@ Chi tiết ở [03-sdd-process.md](03-sdd-process.md). Tóm tắt:
 
 | # | Câu hỏi | Trạng thái | Quyết định |
 |---|---|---|---|
-| Q0 | Nền tảng | ✅ Chốt | **Chỉ Windows 10/11 x64** ở v1 |
+| Q0 | Nền tảng | ✅ Chốt; mở rộng 2027-01-02 | **Windows 10/11 x64**, thêm **Ubuntu 24.04 và 26.04 x64** (ADR-049). macOS làm sau |
 | Q1 | Desktop hay web localhost | ✅ Chốt | **Desktop (Electron)** (01 §8) |
 | Q2 | Repo mới hay repo này | ✅ Chốt | **Repo mới `aidev-loom`** (tên chốt 2026-12-09; sản phẩm và package `@aidev/*` vẫn tên aidev); repo này giữ làm PoC tham khảo, chuyển `docs/v2/` sang |
 | Q3 | Agent | ✅ Chốt | **Claude và Codex**, theo kiến trúc **provider** (registry): thêm provider mới = thêm một package adapter, không sửa kernel (01 §3.3) |
@@ -230,6 +230,8 @@ Chi tiết ở [03-sdd-process.md](03-sdd-process.md). Tóm tắt:
 **Vấn đề.** Agent (Claude Code, Codex CLI) là một chương trình chạy dưới **chính tài khoản Windows của bạn**: mặc định nó đọc/ghi được mọi file bạn đọc/ghi được và truy cập mạng được. Các lớp "chặn lệnh nguy hiểm" chỉ giảm sai sót vô ý. Nếu agent bị **lừa** (prompt injection — chỉ thị độc hại giấu trong tài liệu, issue, code, trang web mà agent đọc), nó có thể làm những việc bạn không yêu cầu. "Mức cô lập" là trả lời cho câu hỏi: *khi agent bị lừa, thiệt hại tối đa là gì?*
 
 **Thông tin từ SDK.** Agent SDK có tuỳ chọn `sandbox` (giới hạn file + mạng cho lệnh shell) dùng cơ chế của macOS/Linux. Type definitions của bản SDK đã cài ghi rằng sandbox không giữ được lệnh shell trong phạm vi thư mục trên Windows. ⇒ Trên Windows thuần, **không thể dựa vào sandbox của SDK** (spike S2 xác nhận lại).
+
+**Trên Ubuntu** (ADR-049): v1 cũng dùng Mức A, với các lớp kiểm soát như trên Windows. Dùng sandbox của SDK trên Linux là việc sau, cần ADR riêng.
 
 | Mức | Cách làm | Ngăn được | Không ngăn được | Chi phí |
 |---|---|---|---|---|

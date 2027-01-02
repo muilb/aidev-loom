@@ -88,3 +88,14 @@ Bốn task theo thứ tự. T-06-63 độc lập với T-06-61, T-06-62. Làm sa
 | T-06-68 | File phiên của lượt lỗi, bị dừng hay bị ngắt khi app tắt cũng được dọn: event `provider_session` (R17), `agent_turns` ghi mã phiên của mọi lượt đã mở phiên. Không migration | AC-06-27 | T-06-43, T-06-60 | 2 | done (#1221) |
 | T-06-69 | Nút thử model: thử xong thì xoá đúng file phiên của lượt thử, vì Codex luôn ghi file phiên (Duet giao 2026-12-31). Lượt thử bị lỗi giữa chừng cũng dọn, nhờ `provider_session` của T-06-68 | R17, AC-06-27 | T-06-43, T-06-68 | 2 | done (#1216, #1225) |
 | T-06-70 | **Thiếu agent chỉ chặn khi bước chắc chắn có thể phải chạy** (Duet giao 2027-01-01): `when` theo tham số đã tắt, hoặc `on_fail: ignore`, thì vẫn tạo được session; bước `ignore` bị bỏ qua với lý do `no_agent`, hiện ở Xem trước, Hội thoại, nhật ký và tóm tắt session. Thẻ ở Bảng việc xét agent với đúng tham số session của thẻ (cỡ M bật duyệt plan, F17 R7); thiếu thì máy không giữ thẻ và nói lý do. Luật chung cho mọi workflow, không thêm khoá yml | 02 §7.2 | T-15-31 | 2 | done (#1283) |
+
+## Phase 5 (làm trước) — app trên Ubuntu (ADR-049)
+
+> Trạng thái: chờ Owner duyệt câu chữ khi merge PR đặc tả. Thứ tự, điều kiện bắt đầu và luật chung ở [F16](../F16-app-shell/tasks.md#phase-5-làm-trước--app-trên-ubuntu-adr-049).
+
+| Task | Mô tả | AC / INV | Phụ thuộc | Luồng | Môi trường | Mức | Trạng thái |
+|---|---|---|---|---|---|---|---|
+| T-06-71 | `guard`: tách luật đường dẫn theo hệ sau một giao diện chung, thêm bản Linux. Trần gói 1 200 dòng (đang 955): vượt thì tách gói, không nâng trần trong task này | AC-06-61, INV-13 | T-16-80 | — | cloud | 2 | — |
+| T-06-72 | Danh sách nhạy cảm và luật lệnh của Linux, mỗi mục một test, kèm test các lệnh thường dùng vẫn chạy | 02 §7.3, INV-13 | T-06-71 | — | cloud | 2 | — |
+| T-06-73 | Biến môi trường của Linux cho agent, check, guard, git và `gh`, từ một bảng theo hệ | 02 §5, AC-06-62 | T-08-41 | — | cloud | 2 | — |
+| T-06-74 | `PATH` từ shell đăng nhập khi mở app bằng icon: đọc một lần, có hạn 5 giây, lỗi thì dùng `PATH` có sẵn | 02 §5, AC-06-62 | T-08-41 | — | cloud | 2 | — |

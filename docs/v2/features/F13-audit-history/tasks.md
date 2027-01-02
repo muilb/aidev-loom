@@ -65,3 +65,12 @@ Plan: [plan F16, phần Phase 3](../F16-app-shell/plan.md#phase-3--giao-diện-t
 | T-13-27 | Xác minh chuỗi: `ok` mà còn event chỉ kiểm được hash (`macUnverified` lớn hơn 0) → câu chính "Chuỗi khớp, chưa kiểm được hết chữ ký" với dấu ⚠ thay cho ✓. Chuỗi gãy hoặc bị cắt → "Số event khớp chuỗi tới chỗ đó". Dùng lại khung và kiểu cảnh báo đã có, không đổi contracts | F13 R4, AC-13-11 | — | Cloud | — | 1 | done (#1196, #1232) |
 | T-13-28 | **Tách gói `service-audit`**: đang 985 / 1 000 dòng. Chuyển phần giữ và dọn dữ liệu sang `service-data-cleanup`; chỉ chuyển file, không đổi hành vi | F13 R9; ADR-042 | — | Cloud | — | 2 | done (#1238) |
 | T-13-29 | **Ca đo bộ nhớ không tính rác chưa dọn** (Duet giao 2027-01-01): mẫu vượt trần thì gọi GC rồi đo lại, còn vượt mới đỏ. Không nâng trần, không đổi code của app | AC-13-03, AC-13-12 | — | Cloud 1 | cloud | 2 | done (#1300) |
+
+## Phase 5 (làm trước) — app trên Ubuntu (ADR-049)
+
+> Trạng thái: chờ Owner duyệt câu chữ khi merge PR đặc tả. Thứ tự, điều kiện bắt đầu và luật chung ở [F16](../F16-app-shell/tasks.md#phase-5-làm-trước--app-trên-ubuntu-adr-049).
+
+| Task | Mô tả | AC / INV | Phụ thuộc | Luồng | Môi trường | Mức | Trạng thái |
+|---|---|---|---|---|---|---|---|
+| T-13-30 | Kho khoá trên Ubuntu: chỉ cất khoá nhật ký và khoá trạm khi kho khoá của hệ điều hành giữ khoá; trường hợp khác báo `no_safe_storage` kèm cách cài; chuỗi VI / JA | R4b, AC-13-17, F12 R12b | T-16-80 | — | cloud | 2 | — |
+| T-13-31 | Thư mục dữ liệu trên Linux ở quyền `0700`, kiểm lúc mở app | 01 §5.1 | T-16-80 | — | cloud | 2 | — |
