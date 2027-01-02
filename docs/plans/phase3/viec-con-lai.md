@@ -2,7 +2,7 @@
 
 Rà ngày 2027-01-02, theo `int/p3-board` sau #1317. Nguồn là bảng việc của từng phần (`docs/v2/features/*/tasks.md`); việc nào xong thì sửa bảng đó trước, rồi bỏ dòng ở đây.
 
-**Phần code của Phase 3 đã vào `int`, trừ một bản sửa phải xong trước khi `int` vào `main`:** chép dữ liệu trước khi nâng quá 2 giây mà câu báo đang chép thường không hiện (F16 R32; đo trên Windows 2027-01-02, 270 MB có năm trên sáu lần không hiện). Sửa xong thì đo lại. Ngoài ra còn vài việc nhỏ (mục 1), các câu chờ Owner (mục 2) và các bài thử với máy, tài khoản hoặc repo thật (mục 3). Gợi ý workflow (T-02-17, T-02-18), ghi nhớ tạm và bài học (T-15-31 … T-15-44, T-17-99 … T-17-103), T-06-70, T-08-38, T-09-20, T-14-19 đều xong.
+**Phần code của Phase 3 đã vào `int`** (bản sửa cuối #1322 đo đạt trên Windows 2027-01-02). Còn lại là vài việc nhỏ (mục 1), các câu chờ Owner (mục 2) và các bài thử với máy, tài khoản hoặc repo thật (mục 3). Gợi ý workflow (T-02-17, T-02-18), ghi nhớ tạm và bài học (T-15-31 … T-15-44, T-17-99 … T-17-103), T-06-70, T-08-38, T-09-20, T-14-19 đều xong.
 
 **Owner đã chốt ngày 2027-01-01:**
 
@@ -25,6 +25,7 @@ Rà ngày 2027-01-02, theo `int/p3-board` sau #1317. Nguồn là bảng việc c
 | E2E cho ảnh JPEG đi qua engine thật (tiếp T-18-11) | Không đổi gì; chặn lỗi quay lại | 0 | nhỏ | Nhánh `p3/ui/T-18-11-e2e-jpeg` `b111abe4`, đã đạt ở nhánh thử, chưa có PR |
 | Góp ý sau review của T-05-68 (#1240): câu ở F05 R13, test danh sách file bị cắt bớt, gộp luật bỏ qua thư mục về `contracts` | Không đổi gì; đỡ lệch luật giữa hai chỗ | 2 | nhỏ | Chưa có nhánh |
 | Ba ảnh chuẩn còn giao diện cũ mà test không đỏ: `phase1-exit/vi-projects`, `team-board-shots/vi-board-1920`, `vi-board-card-1920`. Ngưỡng 0,1 % có thể bỏ lọt cả một nút mới ở khổ lớn, nên xem lại cách đặt ngưỡng | Không đổi gì; test bắt được thay đổi nhỏ ở màn rộng | 1 | nhỏ | Chưa có nhánh |
+| Khung chờ lúc mở app: chép dữ liệu lâu hơn khoảng 5 giây thì lúc chép xong loé câu "Engine chưa trả lời, aidev vẫn đang chờ." khoảng 0,1 giây. Đồng hồ 5 giây trong `Boot.tsx` vẫn chạy khi đang hiện câu báo đang chép; đếm lại từ lúc chép xong (tiếp T-16-89) | Lần mở đầu sau khi nâng bản không có câu làm người dùng lo | 1 | nhỏ | Chưa có nhánh |
 | Thứ tự ghi nhớ: màn Memory xếp mới trước, bước chọn bài học khi đóng sprint xếp cũ trước | Hai màn cùng một thứ tự, nếu khác nhau là không cố ý | 2 | nhỏ | Chưa có nhánh |
 
 **Gói sắp đầy:** `station-board` còn khoảng 10 dòng là tới trần 1 200; việc nào của trạm sau đó phải tách gói trước. `kernel` 7 546 trên 8 000 dòng (đo ở `65a9480c`).
