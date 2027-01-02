@@ -29,8 +29,8 @@ Biết ai (người / agent / hệ thống) đã làm gì, khi nào, trong sessi
 - R4. Xác minh: chạy nền, có tiến độ, huỷ được; kiểm tra toàn chuỗi theo lô (không tải hết vào bộ nhớ) qua mọi khoá trong keyring, kiểm tra neo; kết quả `ok` (kèm số event `macUnverified` khi khoá cũ không còn giải mã được) / `broken at <id>` kèm lý do (`hash_mismatch`, `mac_mismatch`, `key_mismatch`, `rotation_invalid`, `unknown_key`) / `truncated after <id>`. Khi `ok` mà `macUnverified` lớn hơn 0, màn Audit hiện câu chính "Chuỗi khớp, chưa kiểm được hết chữ ký" với dấu ⚠, không hiện "nguyên vẹn" hay ✓; kiểm được hết chữ ký thì mới hiện ✓. Khi chuỗi gãy hoặc bị cắt, màn Audit hiện "Số event khớp chuỗi tới chỗ đó", không nói các event đó còn nguyên vẹn.
 - R4b. Khoá audit (ADR-007):
   - `safeStorage` không khả dụng → không bao giờ lưu khoá rõ; engine không ghi event nên không chạy session; UI báo lỗi.
-    - Trên Linux (ADR-049), chỉ tính là khả dụng khi khoá do kho khoá của hệ điều hành giữ (ví dụ GNOME Keyring). Mọi trường hợp khác là `no_safe_storage`. Cùng luật cho khoá nối trạm tin (F17).
-    - Cài hoặc mở khoá kho xong thì mở lại app, không phải làm gì thêm.
+    - Trên Linux (ADR-049), chỉ tính là khả dụng khi khoá do kho khoá của hệ điều hành giữ (ví dụ GNOME Keyring). Không có kho, hoặc kho đang khoá, là `no_safe_storage`: giữ nguyên tệp khoá. Cùng luật cho khoá nối trạm tin (F17).
+    - Cài hoặc mở khoá kho xong thì mở lại app và chạy tiếp với khoá cũ, không phải làm gì thêm.
   - Trong trường hợp trên và trường hợp `active_key_lost` dưới đây, mọi command cần ghi event (tạo / tiếp tục session, quyết định duyệt…) trả lỗi API `audit_unavailable` với `reason: 'no_safe_storage'` hoặc `'active_key_lost'` (02 §13); UI dẫn tới Settings › Bảo mật (F12 R12b; với `active_key_lost`: nút "Tạo khoá mới"). Query (xem Audit, verify, xuất) vẫn chạy.
   - Khoá đang dùng không giải mã được (`active_key_lost`: blob hỏng, mất `Local State`, đổi user/máy) → không ghi đè tệp khoá; engine ngừng ghi event tới khi người dùng xác nhận "Tạo khoá mới"; sau đó ghi `key_reset` ký bằng khoá mới, đoạn cũ chỉ còn kiểm được hash.
   - Xoay khoá chỉ khi người dùng bấm "Xoay khoá audit…" (Settings › Bảo mật); không xoay định kỳ ở v1.
@@ -85,7 +85,7 @@ Sơ đồ là bố cục Phase 3 (bộ lọc ở sidebar, R5).
 - AC-13-14: Báo cáo usage có lượt Claude và Codex → cột chi phí của Codex hiện "—", tổng chi phí ghi "chưa gồm N lượt".
 - AC-13-15: Chưa có event nào, xoay khoá → không báo lỗi; `key_rotated` là event đầu tiên (`hash_prev = 0…0`); verify `ok`.
 - AC-13-16: Session chạy `check` trượt, sửa rồi chạy lại đạt, sau đó `policy` có vi phạm và được override → hai `check_result` (`failed`, `passed`) và một `policy_result` (`violations`) trước `policy_override`, `actor=check`; không event nào chứa output của lệnh hay chi tiết vi phạm.
-- AC-13-17: Trên Ubuntu: có kho khoá → tạo khoá, đóng mở lại app vẫn dùng khoá đó. Không có kho khoá → như AC-13-09, và không nối được trạm tin; màn hình chỉ cách cài kho; cài xong mở lại app → chạy được session. Đang có khoá mà kho khoá mất hoặc không mở được → `active_key_lost` như AC-13-11, không ghi đè tệp khoá.
+- AC-13-17: Trên Ubuntu: có kho khoá → tạo khoá, đóng mở lại app vẫn dùng khoá đó. Không có kho khoá → như AC-13-09, và không nối được trạm tin; màn hình chỉ cách cài kho; cài xong mở lại app → chạy được session. Đang có khoá mà máy không còn kho khoá, hoặc kho đang khoá → `no_safe_storage`, giữ nguyên tệp khoá, không có nút "Tạo khoá mới"; kho dùng lại được thì chạy tiếp với khoá cũ. Kho dùng được nhưng khoá cũ không giải mã được → `active_key_lost` như AC-13-11.
 
 ## 8. Câu hỏi mở
 - (Đã chốt khi duyệt) Ký số bản xuất: để Phase 5 nếu có nhu cầu.

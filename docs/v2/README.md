@@ -157,7 +157,7 @@ Thêm workflow mới = thêm một file YAML. Thêm loại bước mới = thêm
 
 ## 5. Lộ trình
 
-Mỗi phase kết thúc bằng: demo trên Windows, CI Windows xanh, review spec của phase sau. Từ 2026-12-09 spec nằm trong repo code `aidev-loom` (`docs/v2`, cùng `docs/adr`), để trace-check (03 §2) đọc được trong CI. Không bắt đầu phase sau khi phase trước chưa đạt tiêu chí thoát.
+Mỗi phase kết thúc bằng: demo trên Windows, CI Windows xanh, review spec của phase sau. Từ 2026-12-09 spec nằm trong repo code `aidev-loom` (`docs/v2`, cùng `docs/adr`), để trace-check (03 §2) đọc được trong CI. Không bắt đầu phase sau khi phase trước chưa đạt tiêu chí thoát. Ngoại lệ: phần app trên Ubuntu (ADR-049) không chờ Phase 3 và Phase 4 đạt tiêu chí thoát.
 
 | Phase | Nội dung | Feature | Tiêu chí thoát | Trạng thái |
 |---|---|---|---|---|

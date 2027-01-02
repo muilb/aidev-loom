@@ -155,7 +155,7 @@ contracts  ◀── guard, event-log ◀── kernel (lõi) ◀── services
 - `ui` **chỉ** import `contracts`. Cấm import `kernel`, `steps`, `adapters`, `providers` (chặn bệnh "web chép logic core" của PoC).
 - Chỉ `providers/provider-*` được import SDK vendor. Provider không import lẫn nhau.
 - Chỉ `engine-host` biết danh sách provider cụ thể (nơi đăng ký vào registry) và cài đặt cụ thể của package dịch vụ (registrar, factory).
-- **Khác biệt theo hệ điều hành** nằm sau một giao diện chung, mỗi hệ một file hoặc một bảng (ADR-049). `engine-host` và main hỏi hệ điều hành một lần lúc khởi động rồi truyền xuống; `kernel`, `services/*`, `steps`, `ui` không hỏi `process.platform`. Chỗ cũ còn hỏi thẳng thì chuyển khi có task chạm tới.
+- **Khác biệt theo hệ điều hành** nằm sau một giao diện chung, mỗi hệ một file hoặc một bảng (ADR-049). `engine-host` và main hỏi hệ điều hành một lần lúc khởi động rồi truyền xuống; `kernel`, `services/*`, `steps`, `ui` không hỏi `process.platform`. Một luật lint chặn việc hỏi ngoài các chỗ đã định, kèm danh sách chỗ cũ (T-08-40); chỗ cũ chuyển khi có task chạm tới, danh sách chỉ được ngắn đi.
 - Step type và kernel chỉ hỏi Jev qua `Decider` (`ctx.decide`); không ai ngoài `decision-jev` gọi HTTP tới Jev.
 
 ### 3.2 Ngân sách kích thước (lint, CI fail khi vượt)

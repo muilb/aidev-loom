@@ -156,7 +156,7 @@ chạy trong `nightly.yml`, vì thời gian đo trên runner chung không ổn �
 | T-16-85 | Cả bộ unit trên `ubuntu-24.04`, không đo coverage | Cùng lúc với `gates-test` Windows | Lúc đầu chỉ báo. Hai tuần liền không đỏ vì lỗi riêng của Ubuntu thì thành bắt buộc, bằng một PR cấu hình CI Owner duyệt |
 | T-16-86 | `e2e packaged` trên `ubuntu-24.04`: cài `.deb` rồi chạy | PR hoặc push vào `main`, và chạy tay | Có, từ khi task này xong |
 
-Coverage vẫn tính từ Windows. Test chỉ đúng với một hệ ghi rõ hệ đó bằng điều kiện chạy, kèm lý do; không tắt test để Ubuntu xanh.
+CI dùng Ubuntu 24.04. Ubuntu 26.04 kiểm ở T-16-82 (cài, mở, gỡ) và T-16-88 (thử tay); GitHub có runner 26.04 thì thêm vào hai job trên. Coverage vẫn tính từ Windows. Test chỉ đúng với một hệ ghi rõ hệ đó bằng điều kiện chạy, kèm lý do; không tắt test để Ubuntu xanh.
 
 ## 6. Kiểm soát phạm vi
 

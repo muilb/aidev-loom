@@ -119,8 +119,8 @@ Thứ tự:
 | T-16-83 | Câu có chữ "Windows" trên màn hình: chọn chữ theo hệ từ một chỗ, hai ngôn ngữ. Bảng câu cũ và câu mới kèm trong PR để Owner duyệt | NFR-10 | T-16-80 | — | cloud | 1 | — |
 | T-16-84 | Số trên icon ở Dock, khay, tắt máy, thông báo trên Ubuntu | R6, R17, R19, R21, AC-16-34 | T-16-82 | — | cloud | 1 | — |
 | T-16-85 | CI chạy cả bộ unit trên `ubuntu-24.04`, lúc đầu chỉ báo; sửa hoặc ghi rõ hệ cho các test chỉ đúng với Windows. Xanh ổn định thì mở PR cấu hình riêng để thành bắt buộc | 03 §5.1 | T-08-41, 42, 43; T-10-78; T-06-71 … 74; T-13-30, 31 | — | cloud | 2 | — |
-| T-16-86 | E2E đóng gói trên `ubuntu-24.04` cho PR vào `main`: cài `.deb`, chạy bộ E2E có sẵn với AI giả | 03 §5.1, AC-16-33, 34 | T-16-82, T-16-84 | — | cloud | 2 | — |
-| T-16-87 | Hướng dẫn cài cho Ubuntu trong `docs/huong-dan-cai-dat.md`: chuẩn bị máy, kiểm file, cài, kho khoá, gỡ, lỗi hay gặp | R33 | T-16-82 | — | cloud | 0 | — |
-| T-16-88 | Thử tay trên máy Ubuntu thật: đăng nhập Claude và Codex, một session thật tới PR, khay, thông báo, ngủ rồi mở lại máy, kho khoá khoá và mở lại. Ghi biên bản | AC-16-33, AC-16-34, AC-13-17, AC-06-62 | mọi task trên | Owner | máy Ubuntu | — | — |
+| T-16-86 | E2E đóng gói trên `ubuntu-24.04` cho PR vào `main`: cài `.deb`, chạy bộ E2E có sẵn với AI giả | 03 §5.1, AC-16-33, 34 | T-16-82, T-16-84, T-16-85 | — | cloud | 2 | — |
+| T-16-87 | Hướng dẫn cài cho Ubuntu trong `docs/huong-dan-cai-dat.md`: chuẩn bị máy, kiểm file, cài, kho khoá, gỡ, lỗi hay gặp; sửa dòng nền tảng ở `README.md` gốc repo | R33 | T-16-82 | — | cloud | 0 | — |
+| T-16-88 | Thử tay trên máy Ubuntu thật: đăng nhập Claude và Codex, một session thật tới PR, khay, thông báo, ngủ rồi mở lại máy, kho khoá khoá và mở lại. Bản Ubuntu còn lại (24.04 hoặc 26.04) thử trên máy ảo. Ghi biên bản | AC-16-33, AC-16-34, AC-13-17, AC-06-62 | mọi task trên | Owner | máy Ubuntu | — | — |
 
-Mọi AC Phase 5 (AC-06-61, 62; AC-08-20 … 23; AC-13-17; AC-16-33, 34) có ít nhất một task ở bảng này hoặc ở phần Phase 5 của `tasks.md` F06, F08, F10, F13.
+Mọi AC Phase 5 (AC-06-61, 62; AC-08-20 … 24; AC-10-74; AC-13-17; AC-16-33, 34, 35) có ít nhất một task ở bảng này hoặc ở phần Phase 5 của `tasks.md` F06, F08, F10, F13.
