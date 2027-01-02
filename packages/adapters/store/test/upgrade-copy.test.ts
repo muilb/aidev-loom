@@ -26,11 +26,19 @@ const atVersion = (n: number): void => openStore(t.file, MIGRATIONS.slice(0, n))
 const memory = (db: ReturnType<typeof openStore>) =>
   db.prepare("SELECT u.id FROM memory_fts f JOIN memory_units u ON u.rowid = f.rowid WHERE memory_fts MATCH 'token'").all();
 
-it('AC-16-30: chưa có dữ liệu, hoặc cấu trúc đã mới nhất → không chép', async () => {
-  expect(await copy()).toBe('none');
+it('AC-16-30: chưa có dữ liệu, hoặc cấu trúc đã mới nhất → không chép, không báo bắt đầu chép', async () => {
+  const onStart = vi.fn();
+  expect(await copy({ onStart })).toBe('none');
   expect(fs.existsSync(t.file)).toBe(false);
   openStore(t.file).close();
-  expect([await copy(), copies()]).toEqual(['none', []]);
+  expect([await copy({ onStart }), copies(), onStart.mock.calls.length]).toEqual(['none', [], 0]);
+});
+
+it('F16 R32: cần chép → báo bắt đầu chép đúng một lần, trước khi có file nào trong thư mục chép', async () => {
+  atVersion(16);
+  const seen: string[][] = [];
+  expect(await copy({ onStart: () => void seen.push(copies()) })).toBe('made');
+  expect([seen, copies()]).toEqual([[[]], [expect.stringMatching(/^aidev-v16-.*Z\.db$/)]]);
 });
 
 it('AC-16-30: cấu trúc 16 có dữ liệu chưa gộp vào file chính → bản chép đủ dữ liệu; nâng xong, thay bằng bản chép thì bản cũ mở được và bản mới nâng lại được', async () => {

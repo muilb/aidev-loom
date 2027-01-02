@@ -81,11 +81,13 @@ export interface UpgradeCopyOptions {
   /** Số cấu trúc mà bản app này nâng tới; mặc định bản mới nhất. */
   latest?: number;
   free?: (dir: string) => number;
+  /** Ngay trước khi chép (chỉ khi cần chép). Việc chép chặn cả tiến trình, nên hẹn giờ nào cũng phải nằm ở phía ngoài (F16 R32). */
+  onStart?: () => void | Promise<void>;
 }
 
 /** `failed` = cần nâng mà không giữ được bản cũ. DB không đọc được, hay mới hơn app → `none`: để lúc mở DB báo đúng lỗi. */
 export async function copyBeforeUpgrade(opts: UpgradeCopyOptions): Promise<'none' | 'made' | 'failed'> {
-  const { file, dir, now, onError, latest = MIGRATIONS.length, free = freeBytes } = opts;
+  const { file, dir, now, onError, latest = MIGRATIONS.length, free = freeBytes, onStart } = opts;
   const tidy = (work: () => void): void => {
     try {
       work();
@@ -106,6 +108,7 @@ export async function copyBeforeUpgrade(opts: UpgradeCopyOptions): Promise<'none
     }
     if (version === 0 || version >= latest) return 'none';
     const stamp = new Date(now).toISOString().slice(0, 19).replaceAll(':', '-');
+    await onStart?.();
     await writeCopy(raw, file, path.join(dir, `aidev-v${version}-${stamp}Z.db`), free);
     tidy(() => prune(dir));
     return 'made';
