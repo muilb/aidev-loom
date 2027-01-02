@@ -43,7 +43,7 @@ export type EngineEnd = 'exited' | 'fatal' | 'data_too_new' | 'stopped';
 export interface EngineLink extends EngineApi {
   /** Resolve khi engine báo `ready`; reject khi `fatal` hoặc engine thoát trước đó. */
   readonly ready: Promise<EngineReady>;
-  /** Resolve khi engine báo đang chép dữ liệu cũ và đã lâu (F16 R32); phần lớn các lần mở không bao giờ resolve. */
+  /** Resolve khi engine đã chép dữ liệu cũ (và nâng) lâu hơn `slowCopyMs` mà chưa `ready` (F16 R32); phần lớn các lần mở không bao giờ resolve. */
   readonly copying: Promise<void>;
   /** Resolve một lần khi kết nối đóng (`failed` / `stopped`), kèm lý do; không bao giờ reject. */
   readonly closed: Promise<EngineEnd>;
@@ -72,9 +72,12 @@ export interface LinkOptions {
   forceKill?: (pid: number) => void;
   /** Engine xin cất hoặc xoá (`null`) khoá trạm (F17 R31); vắng = luôn báo không cất được. */
   saveStationKey?: ((key: string | null) => Promise<StationKeyOutcome>) | undefined;
+  /** Engine báo bắt đầu chép dữ liệu cũ mà quá chừng này vẫn chưa `ready` thì `copying` resolve (F16 R32). */
+  slowCopyMs?: number;
 }
 
 const DEFAULT_GRACE_MS = 2000;
+const SLOW_COPY_MS = 2000;
 
 function sigkill(pid: number): void {
   process.kill(pid, 'SIGKILL');
@@ -121,6 +124,9 @@ class EngineLinkImpl implements EngineLink {
   private readonly graceMs: number;
   private readonly forceKill: (pid: number) => void;
   private readonly saveStationKey: LinkOptions['saveStationKey'];
+  private readonly slowCopyMs: number;
+  /** Đếm ở main vì lúc chép, engine bị chặn: hẹn giờ đặt bên engine không chạy được (F16 R32). */
+  private copyTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(child: EngineChildLike, port: MainPortLike, log: Log, opts: LinkOptions = {}) {
     this.child = child;
@@ -129,6 +135,7 @@ class EngineLinkImpl implements EngineLink {
     this.graceMs = opts.graceMs ?? DEFAULT_GRACE_MS;
     this.forceKill = opts.forceKill ?? sigkill;
     this.saveStationKey = opts.saveStationKey;
+    this.slowCopyMs = opts.slowCopyMs ?? SLOW_COPY_MS;
     this.ready = new Promise<EngineReady>((resolve, reject) => (this.settle = { resolve, reject }));
     // Tránh unhandled rejection khi không ai chờ `ready` (lỗi đã ghi log).
     this.ready.catch(() => undefined);
@@ -270,6 +277,7 @@ class EngineLinkImpl implements EngineLink {
   private finish(next: 'failed' | 'stopped', why: Error, end: EngineEnd): void {
     if (this.down()) return;
     this.current = next;
+    this.stopCopyTimer();
     this.markClosed(end);
     this.settle?.reject(why);
     this.client.dispose();
@@ -278,6 +286,21 @@ class EngineLinkImpl implements EngineLink {
     for (const w of this.auditWaiters.splice(0)) w.reject(why);
     // `fatal`: tiến trình còn sống nhưng không dùng được nữa → dừng hẳn ngay, không để nó chạy song song engine mới.
     if (end === 'fatal' || end === 'data_too_new') void this.terminate();
+  }
+
+  private onCopyStart(): void {
+    if (this.current !== 'starting' || this.copyTimer) return;
+    this.log('engine:copy-started', {});
+    this.copyTimer = setTimeout(() => {
+      this.copyTimer = null;
+      this.log('engine:copying-old-data', {});
+      this.markCopying();
+    }, this.slowCopyMs);
+  }
+
+  private stopCopyTimer(): void {
+    if (this.copyTimer) clearTimeout(this.copyTimer);
+    this.copyTimer = null;
   }
 
   /** Không log thông điệp này: có khoá. */
@@ -293,12 +316,12 @@ class EngineLinkImpl implements EngineLink {
         this.auditState = msg.audit;
         if (this.current !== 'starting') return;
         this.current = 'ready';
+        this.stopCopyTimer();
         this.log('engine:ready', { pid: msg.pid, startupMs: msg.startupMs, audit: msg.audit, apiVersion: msg.apiVersion, ...(msg.oldDataNotKept ? { oldDataNotKept: true } : {}) });
         this.settle?.resolve({ pid: msg.pid, startupMs: msg.startupMs, audit: msg.audit, oldDataNotKept: msg.oldDataNotKept });
         return;
       case 'copying_old_data':
-        this.log('engine:copying-old-data', {});
-        return this.markCopying();
+        return this.onCopyStart();
       case 'audit':
         this.auditState = msg.audit;
         this.log('engine:audit', { audit: msg.audit });
