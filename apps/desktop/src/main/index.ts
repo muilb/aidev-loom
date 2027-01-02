@@ -11,6 +11,7 @@ import { e2eCipher, e2eFirstKey, e2eIpcMain, e2eShellOpener, installE2eHooks } f
 import { type ShellControls, installShellControls } from './shell-controls.ts';
 import { startEngine } from './engine.ts';
 import { superviseEngine } from './engine-supervisor.ts';
+import { keepDataDirPrivate, reportDataDir } from './data-dir.ts';
 import { hardenSession, hardenWebContents } from './hardening.ts';
 import { mainLogFile, resolveHome } from './home.ts';
 import { pingEngine } from './engine-ping.ts';
@@ -28,7 +29,9 @@ const T0 = Date.now();
 const OUT_DIR = __dirname;
 
 // Trước `ready`: userData theo AIDEV_HOME (01 §5.1), scheme riêng của renderer, sandbox mọi renderer.
+const { platform } = process;
 const home = resolveHome(process.env, app.getPath('userData'));
+const dataDir = keepDataDirPrivate(home.aidevHome, platform);
 if (home.userDataOverride) app.setPath('userData', home.userDataOverride);
 protocol.registerSchemesAsPrivileged([
   { scheme: APP_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, codeCache: true } },
@@ -89,6 +92,7 @@ async function onReady(instance: SingleInstance): Promise<void> {
     log,
   });
   auditKeys.connect(engine);
+  reportDataDir(dataDir, ipcMain, log);
   const preload = path.join(OUT_DIR, 'preload.cjs');
   // Cửa sổ chính và cửa sổ theo project (F16 §4.9, T-16-40).
   const work = setupWorkWindows({ preload, isPackaged: app.isPackaged, engine, controls: (): ShellControls => controls, log });
@@ -139,7 +143,7 @@ function start(): void {
   // Đã có app trên thư mục dữ liệu này → lần mở này thoát, app đó hiện cửa sổ (F16 R22, T-16-38).
   const instance = claimSingleInstance(app, log);
   if (!instance.primary) return;
-  ensureOsKey({ sessionData: app.getPath('sessionData'), platform: process.platform, runHelper: runKeyHelper, log });
+  ensureOsKey({ sessionData: app.getPath('sessionData'), platform, runHelper: runKeyHelper, log });
   markGpu(app, log);
   void app.whenReady().then(() => onReady(instance));
 }

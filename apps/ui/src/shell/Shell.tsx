@@ -10,6 +10,7 @@ import { ScreenScope, ShellContext, type ShellApi } from './context.tsx';
 import { AuditKeyBanner } from './audit/AuditKeyBanner.tsx';
 import { AuditKeyProvider } from './audit/AuditKeyProvider.tsx';
 import { IconBar } from './IconBar.tsx';
+import { DataDirBanner } from './DataDirBanner.tsx';
 import { EngineDownBanner } from './EngineDownBanner.tsx';
 import { InterruptedBanner } from './InterruptedBanner.tsx';
 import { OldDataBanner } from './OldDataBanner.tsx';
@@ -94,6 +95,7 @@ export function Shell({ initialScreen, initialState, showIconLabels = false, onS
                   <EngineDownBanner />
                   <AuditKeyBanner />
                   {api.windowKind === 'main' ? <OldDataBanner /> : null}
+                  {api.windowKind === 'main' ? <DataDirBanner /> : null}
                   {api.windowKind === 'main' ? <InterruptedBanner /> : null}
                 </RenderGuard>
                 {state.visited.map((id) => (

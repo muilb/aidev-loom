@@ -22,6 +22,8 @@ export const IPC = {
   drafts: 'aidev:window.drafts',
   /** invoke(projectId) → BridgeResult<number>: số bản nháp của project ở các cửa sổ khác cửa sổ đang hỏi (F12 R25). */
   projectDrafts: 'aidev:window.projectDrafts',
+  /** invoke() → BridgeResult<string | null>: thư mục dữ liệu mà app không đặt được quyền riêng (F16 R33). */
+  dataDirNotPrivate: 'aidev:window.dataDirNotPrivate',
   /** send(report): một vùng giao diện ném lỗi lúc vẽ, main ghi log (T-12-72). */
   renderError: 'aidev:window.renderError',
   /** send(): cửa sổ này đã vẽ xong màn hình thật lần đầu, không tính khung chờ (T-16-71). */

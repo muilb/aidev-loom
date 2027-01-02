@@ -94,6 +94,11 @@
     "notKept": "Ổ đĩa không đủ chỗ hoặc không ghi được, nên lần cập nhật này aidev không giữ được bản sao dữ liệu cũ. App vẫn dùng bình thường, nhưng bạn không quay lại được bản aidev trước.",
     "dismiss": "Đóng thông báo"
   },
+  "dataDir": {
+    "label": "Quyền của thư mục dữ liệu",
+    "notPrivate": "aidev không đặt được quyền riêng cho thư mục dữ liệu {{dir}}, nên tài khoản khác trên máy này có thể đọc được. Hãy để tài khoản của bạn làm chủ thư mục và đặt nó trên ổ đĩa có phân quyền, rồi mở lại app.",
+    "dismiss": "Đóng thông báo"
+  },
   "auditKey": {
     "engineDown": "Engine đang không chạy, thử lại sau.",
     "lost": "Không đọc được khoá audit đang dùng — app tạm ngừng ghi lịch sử audit, không tạo hay tiếp tục session được.",
