@@ -60,7 +60,7 @@ function AuditKeyBody({ bridge }: { bridge: AuditBridge }) {
       <p className={s.status === 'ok' ? undefined : 'st-error'} role={s.status === 'ok' ? undefined : 'alert'}>
         <strong>{t(`security.auditKey.status.${s.status}`)}</strong>
       </p>
-      {s.status !== 'ok' && <p className="st-hint">{t(`security.auditKey.hint.${s.status}`)}</p>}
+      {s.status !== 'ok' && <p className="st-hint">{t(s.help === 'linux' ? 'security.auditKey.hint.noStoreLinux' : `security.auditKey.hint.${s.status}`)}</p>}
       {s.status === 'no_safe_storage' ? null : <KeyFacts state={s} />}
       <p className="st-hint">{t('security.auditKey.noMaterial')}</p>
       {s.status === 'ok' && <RotateAction disabled={op.isPending} onConfirm={() => op.mutate()} />}

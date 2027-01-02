@@ -15,6 +15,7 @@ import { hardenSession, hardenWebContents } from './hardening.ts';
 import { mainLogFile, resolveHome } from './home.ts';
 import { pingEngine } from './engine-ping.ts';
 import { createLog } from './log.ts';
+import { osCipher } from './os-cipher.ts';
 import { OS_KEY_ARG, OS_KEY_TIMEOUT_MS, ensureOsKey, isOsKeyHelper, runOsKeyHelper } from './os-key.ts';
 import { APP_SCHEME, serveRendererRequest } from './renderer-protocol.ts';
 import { createSessionWindows } from './session-window.ts';
@@ -28,6 +29,7 @@ const T0 = Date.now();
 const OUT_DIR = __dirname;
 
 // Trước `ready`: userData theo AIDEV_HOME (01 §5.1), scheme riêng của renderer, sandbox mọi renderer.
+const { platform } = process;
 const home = resolveHome(process.env, app.getPath('userData'));
 if (home.userDataOverride) app.setPath('userData', home.userDataOverride);
 protocol.registerSchemesAsPrivileged([
@@ -67,7 +69,7 @@ async function onReady(instance: SingleInstance): Promise<void> {
 
   // Keyring HMAC (ADR-007 Quyết định 2): mở / tạo bằng safeStorage TRƯỚC khi fork engine, gửi kèm init.
   const firstKey = __AIDEV_E2E__ ? e2eFirstKey(process.env) : undefined;
-  const cipher = __AIDEV_E2E__ ? e2eCipher(safeStorage, process.env) : safeStorage;
+  const cipher = osCipher(__AIDEV_E2E__ ? e2eCipher(safeStorage, process.env) : safeStorage, platform);
   const keyOpts = { home: home.aidevHome, cipher, log };
   const auditKeys = await openAuditKeys({ ...keyOpts, ...(firstKey ? { firstKey } : {}) });
   const stationKey = await openStationKey(keyOpts);
@@ -139,7 +141,7 @@ function start(): void {
   // Đã có app trên thư mục dữ liệu này → lần mở này thoát, app đó hiện cửa sổ (F16 R22, T-16-38).
   const instance = claimSingleInstance(app, log);
   if (!instance.primary) return;
-  ensureOsKey({ sessionData: app.getPath('sessionData'), platform: process.platform, runHelper: runKeyHelper, log });
+  ensureOsKey({ sessionData: app.getPath('sessionData'), platform, runHelper: runKeyHelper, log });
   markGpu(app, log);
   void app.whenReady().then(() => onReady(instance));
 }

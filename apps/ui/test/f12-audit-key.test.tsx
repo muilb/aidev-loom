@@ -107,6 +107,15 @@ describe('Settings › Bảo mật › Khoá audit (T-12-13)', () => {
     expect(screen.getByText('OS の安全なキー保管庫を使用できません')).toBeTruthy();
   });
 
+  it('AC-13-17: trên Ubuntu, no_safe_storage → chỉ cách cài và mở khoá kho, không có nút tạo / xoay khoá; có bản JA', async () => {
+    const env = await setup({ status: 'no_safe_storage', keyCount: 0, help: 'linux' });
+    const hint = (await env.section.findByText(/gnome-keyring/)).textContent ?? '';
+    for (const part of ['Kho đang khoá', 'mở lại app', 'chưa chạy được session và chưa nối được trạm']) expect(hint).toContain(part);
+    expect(env.section.queryAllByRole('button')).toHaveLength(0);
+    await act(() => env.i18n.changeLanguage('ja'));
+    expect(env.section.getByText(/sudo apt install gnome-keyring/).textContent).toContain('ロックされている場合');
+  });
+
   it('AC-12-36 (UI): màn chỉ hiện id khoá, ngày tạo, số khoá — không có trường vật liệu khoá', async () => {
     const env = await setup();
     await env.section.findByText('Đang hoạt động');

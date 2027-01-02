@@ -108,6 +108,8 @@ export interface AuditBridgeState {
   /** ISO-8601. */
   createdAt?: string;
   keyCount: number;
+  /** Chỉ khi `no_safe_storage`: dùng hướng dẫn riêng của hệ này. */
+  help?: 'linux';
 }
 
 /**

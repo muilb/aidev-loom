@@ -110,6 +110,15 @@ describe('AC-13-11 (UI): khoá audit active_key_lost → banner toàn app + "T�
     expect(activeScreen()).toBe('設定');
   });
 
+  it('AC-13-17: trên Ubuntu, no_safe_storage → nói về kho khoá của Ubuntu và trạm, không có nút tạo khoá', async () => {
+    stubAudit({ status: 'no_safe_storage', keyCount: 0, help: 'linux' });
+    await renderShellApp('vi');
+    const text = (await screen.findByText(/Kho khoá của Ubuntu/)).textContent ?? '';
+    expect(text).toContain('chưa nối được trạm');
+    expect(screen.queryByText(/Windows/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Tạo khoá mới' })).toBeNull();
+  });
+
   it('khoá ok hoặc không có bridge → không có banner', async () => {
     stubAudit(OK);
     await renderShellApp('vi');

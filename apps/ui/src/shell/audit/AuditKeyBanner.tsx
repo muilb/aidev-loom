@@ -30,7 +30,7 @@ export function AuditKeyBanner() {
         {'⛔'}
       </span>
       <p id="shell-banner-audit" className="shell-banner-text" role="alert">
-        {t(lost ? 'auditKey.lost' : 'auditKey.noSafeStorage')}
+        {t(lost ? 'auditKey.lost' : state?.help === 'linux' ? 'auditKey.noSafeStorageLinux' : 'auditKey.noSafeStorage')}
       </p>
       {lost ? (
         <button type="button" className="shell-banner-action" onClick={reset.open}>

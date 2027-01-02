@@ -358,7 +358,7 @@ Chi tiết ở F14 §4.4.
 - Mỗi message có `apiVersion`; engine từ chối version không khớp.
 - Renderer gọi `window.aidev.call(name, input)` / `window.aidev.subscribe(topic, cb)` (preload, `contextBridge`). Input/output đều validate bằng zod ở **cả hai đầu**.
 - **Bridge riêng của desktop** (không qua `EngineApi`, cho việc chỉ process main làm được): `window.aidev.dialog.pickFolder()`, và `window.aidev.audit` cho khoá audit (ADR-007, F12 R12b):
-  - `state()` → `{status: 'ok' | 'no_safe_storage' | 'active_key_lost', activeKeyId?, createdAt?, keyCount}`; **không bao giờ** trả vật liệu khoá;
+  - `state()` → `{status: 'ok' | 'no_safe_storage' | 'active_key_lost', activeKeyId?, createdAt?, keyCount, help?}` (`help: 'linux'` chỉ khi `no_safe_storage` trên Linux: màn hình chỉ cách cài hoặc mở khoá kho khoá); **không bao giờ** trả vật liệu khoá;
   - `rotateKey()`, `resetKey(reason)`: main làm việc với `safeStorage` rồi gửi keyring mới cho engine qua kênh điều khiển main ⇄ engine; engine ghi `key_rotated` / `key_reset`. Chỉ chạy khi engine sẵn sàng; engine không chạy (đang khởi động, đã dừng, đang chạy lại) → lỗi `conflict` + `reason: engine_unavailable`, tệp khoá giữ nguyên, UI báo "Engine đang không chạy, thử lại sau".
   - Trạng thái khoá chỉ đổi lúc khởi động hoặc khi người dùng thao tác, nên UI đọc `state()` khi mở app và sau mỗi thao tác; không có topic riêng.
   - **Một bộ tên duy nhất** `ok | no_safe_storage | active_key_lost` (kiểu `AuditKeyStatus` trong `contracts`) cho cả bridge lẫn kênh điều khiển main ⇄ engine; không có bộ tên nội bộ thứ hai cần ánh xạ. Trường hợp ADR-007 gọi là `unavailable` mang tên `no_safe_storage`.
