@@ -9,7 +9,7 @@ import {
 } from '@aidev/contracts';
 import { tailUtf8 } from './check-output.ts';
 import { getEnvCI } from './env.ts';
-import { canonicalPath } from './paths.ts';
+import { canonicalPath } from './platform.ts';
 import { SECRET_MIN, hideValues, linkHasValue } from './pr-env-mask.ts';
 
 /** Hạn của lệnh tạo PR (R6e). */

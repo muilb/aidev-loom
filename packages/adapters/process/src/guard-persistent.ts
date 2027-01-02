@@ -2,8 +2,7 @@
 // Engine gửi `{id, …input}`, guard trả `{id, decision, reason?}`. Timeout, process chết, dòng sai → deny mọi câu
 // đang chờ, kill cả cây; câu hỏi sau khởi động lại process (fail-closed, INV-14).
 import { spawn, type ChildProcess } from 'node:child_process';
-import type { SpawnSpec } from './cmd.ts';
-import type { ProcessTree, TreeKiller } from './job-object.ts';
+import type { ProcessTree, SpawnSpec, TreeKiller } from './platform-api.ts';
 
 export type GuardVerdict = { decision: 'allow' } | { decision: 'deny'; reason: string };
 

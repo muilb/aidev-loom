@@ -1,0 +1,102 @@
+{
+  "apps/desktop/src/main/shell-controls.ts": {
+    "no-restricted-properties": {
+      "count": 1
+    }
+  },
+  "packages/adapters/git/src/attributes-guard.ts": {
+    "no-restricted-properties": {
+      "count": 1
+    }
+  },
+  "packages/adapters/git/src/attributes.ts": {
+    "no-restricted-properties": {
+      "count": 1
+    }
+  },
+  "packages/adapters/git/src/gh-login.ts": {
+    "no-restricted-properties": {
+      "count": 1
+    }
+  },
+  "packages/adapters/git/src/inspect.ts": {
+    "no-restricted-properties": {
+      "count": 1
+    }
+  },
+  "packages/adapters/git/src/risky-keys.ts": {
+    "no-restricted-properties": {
+      "count": 1
+    }
+  },
+  "packages/engine-host/src/decision-store.ts": {
+    "no-restricted-properties": {
+      "count": 1
+    }
+  },
+  "packages/engine-host/src/fake-script.ts": {
+    "no-restricted-properties": {
+      "count": 1
+    }
+  },
+  "packages/engine-host/src/git-config-repo.ts": {
+    "no-restricted-properties": {
+      "count": 1
+    }
+  },
+  "packages/engine-host/src/providers.ts": {
+    "no-restricted-properties": {
+      "count": 1
+    }
+  },
+  "packages/engine-host/src/runtime.ts": {
+    "no-restricted-properties": {
+      "count": 1
+    }
+  },
+  "packages/engine-host/src/safe-files.ts": {
+    "no-restricted-properties": {
+      "count": 1
+    }
+  },
+  "packages/engine-host/src/user-workflows-watch.ts": {
+    "no-restricted-properties": {
+      "count": 1
+    }
+  },
+  "packages/providers/provider-claude/src/manifest.ts": {
+    "no-restricted-properties": {
+      "count": 1
+    }
+  },
+  "packages/providers/provider-claude/src/session-files.ts": {
+    "no-restricted-properties": {
+      "count": 1
+    }
+  },
+  "packages/providers/provider-codex/src/provider.ts": {
+    "no-restricted-properties": {
+      "count": 2
+    }
+  },
+  "packages/services/attachments/src/cleanup.ts": {
+    "no-restricted-properties": {
+      "count": 1
+    }
+  },
+  "packages/services/data-cleanup/src/cleanup-plan.ts": {
+    "no-restricted-properties": {
+      "count": 1
+    }
+  },
+  "packages/services/diagnostics/src/index.ts": {
+    "no-restricted-properties": {
+      "count": 1
+    }
+  },
+  "packages/services/project/src/store.ts": {
+    "no-restricted-properties": {
+      "count": 1
+    }
+  }
+}

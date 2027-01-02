@@ -1,16 +1,7 @@
 // Cách dự phòng khi không có Job Object (ADR-006): `taskkill /T /F`, và dọn nốt lúc engine tắt (T-08-19).
 import { type ChildProcess, spawn } from 'node:child_process';
 import path from 'node:path';
-import type { TreeKillMethod } from '@aidev/contracts';
-
-/** Một cây tiến trình đang theo dõi. */
-export interface ProcessTree {
-  readonly method: TreeKillMethod;
-  /** Kill mọi process trong cây (kể cả cháu đã mất cha, process `detached`). Gọi nhiều lần được. */
-  kill(): void;
-  /** Kill phần còn lại (nếu có) và giải phóng handle. */
-  dispose(): void;
-}
+import type { ProcessTree } from '../platform-api.ts';
 
 /**
  * Chờ `taskkill` lúc engine tắt tối đa chừng này (một lần gọi mất khoảng 0,1–0,3 s, ADR-006). Ngắn hơn 3 s mà app chờ engine
@@ -93,6 +84,6 @@ export function taskkillTree(pid: number): ProcessTree {
       if (!helper) live.delete(tree);
     },
   };
-  if (process.platform === 'win32') track(tree);
+  track(tree);
   return tree;
 }

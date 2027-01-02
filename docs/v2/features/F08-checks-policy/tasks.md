@@ -62,7 +62,7 @@ Mọi AC Phase 3 của F08 (AC-08-12 … AC-08-19) có ít nhất một task ở
 
 | Task | Mô tả | AC / INV | Phụ thuộc | Luồng | Môi trường | Mức | Trạng thái |
 |---|---|---|---|---|---|---|---|
-| T-08-40 | `adapters/process`: tách phần Windows ra sau một giao diện chung, chọn bản cài một lần lúc khởi động. Thêm luật lint chặn hỏi `process.platform` ngoài các chỗ đã định (01 §3.1), kèm danh sách chỗ cũ chỉ được ngắn đi; test, script và `apps/station` không tính. Không đổi hành vi, không sửa test cũ | 01 §3.1 | T-16-80 | — | cloud | 2 | — |
+| T-08-40 | `adapters/process`: tách phần Windows ra sau một giao diện chung, chọn bản cài một lần lúc khởi động. Thêm luật lint chặn hỏi `process.platform` ngoài các chỗ đã định (01 §3.1), kèm danh sách chỗ cũ chỉ được ngắn đi; test, script và `apps/station` không tính. Không đổi hành vi, không sửa test cũ | 01 §3.1 | T-16-80 | — | cloud | 2 | done (#1326) |
 | T-08-41 | Bản Linux của tìm lệnh, shell `/bin/sh` và so đường dẫn. Test của `adapters/git` và `engine-host` chạy được trên Ubuntu | 02 §6.3, AC-08-01 | T-08-40 | — | cloud | 2 | — |
 | T-08-42 | Bản Linux của dừng cả cây tiến trình; thêm một giá trị cách dừng vào `contracts`, hiện ở Settings › Bảo mật | AC-08-07, NFR-05, F12 R10 | T-08-40 | — | cloud | 2 | — |
 | T-08-43 | Linux: lúc mở app, dọn tiến trình còn lại của lần trước, trước khi chạy session nào; không đụng tiến trình của chương trình khác | 02 §6.3, AC-08-24, NFR-06 | T-08-42 | — | cloud | 2 | — |

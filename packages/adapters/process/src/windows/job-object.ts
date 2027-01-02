@@ -2,15 +2,8 @@
 import { createRequire } from 'node:module';
 import type { TreeKillMethod } from '@aidev/contracts';
 import type * as Koffi from 'koffi';
-import { pidAlive, type ProcessTree, taskkillTree } from './taskkill.ts';
-
-export type { ProcessTree } from './taskkill.ts';
-
-export interface TreeKiller {
-  readonly method: TreeKillMethod;
-  /** Gọi **ngay** sau `spawn` (cùng tick) để thu hẹp khoảng hở trước khi process gốc kịp sinh con. */
-  attach(pid: number): ProcessTree;
-}
+import type { ProcessTree, TreeKillFallback, TreeKiller } from '../platform-api.ts';
+import { pidAlive, taskkillTree } from './taskkill.ts';
 
 type Fn = (...args: unknown[]) => unknown;
 interface Kernel32 {
@@ -33,24 +26,17 @@ const JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION = 0x400;
 const PROCESS_TERMINATE = 0x0001;
 const PROCESS_SET_QUOTA = 0x0100;
 
-/** Vì sao engine không dùng được Job Object (T-08-19). */
-export interface TreeKillFallback {
-  /** `koffi_unavailable`: không nạp được koffi (thiếu file, bị phần mềm diệt virus chặn…); `job_rejected`: Windows từ chối gán process vào job. */
-  reason: 'koffi_unavailable' | 'job_rejected';
-  message: string;
-}
-
 let fallback: TreeKillFallback | null = null;
 const fallbackListeners = new Set<(f: TreeKillFallback) => void>();
 
 /** Ghi lần đầu engine phải dùng `taskkill`; lần sau bỏ qua (một cảnh báo cho cả lần chạy). */
 function setFallback(f: TreeKillFallback): void {
-  if (fallback || process.platform !== 'win32') return;
+  if (fallback) return;
   fallback = f;
   for (const cb of [...fallbackListeners]) cb(f);
 }
 
-/** Đang phải dùng cách dự phòng? `null` = Job Object chạy bình thường (hoặc không phải Windows). */
+/** Đang phải dùng cách dự phòng? `null` = Job Object chạy bình thường. */
 export function treeKillFallback(): TreeKillFallback | null {
   loadKernel32();
   return fallback;
@@ -72,7 +58,7 @@ let cached: Kernel32 | null | undefined;
 function loadKernel32(): Kernel32 | null {
   if (cached !== undefined) return cached;
   cached = null;
-  if (process.platform !== 'win32' || process.arch !== 'x64') {
+  if (process.arch !== 'x64') {
     setFallback({ reason: 'koffi_unavailable', message: `không hỗ trợ ${process.arch}` });
     return cached;
   }
