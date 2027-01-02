@@ -169,18 +169,20 @@ function prepareHome(home: string): void {
 }
 
 type HomeOptions = Pick<EngineOptions, 'aidevHome' | 'dbFile' | 'lockWaitMs' | 'now' | 'onError'>;
+/** `onCopyStart`: ngay trước khi chép dữ liệu cũ (F16 R32). */
+type KeepOptions = HomeOptions & { onCopyStart?: () => void | Promise<void> };
 function lockHome(opts: HomeOptions) {
   const file = opts.dbFile ?? path.join(opts.aidevHome, DB_FILE);
   return { file, lock: file === MEMORY_DB ? null : acquireEngineLock(path.join(path.dirname(file), LOCK_FILE), opts.lockWaitMs) };
 }
 
 /** Chép dữ liệu nếu `startEngine` sắp nâng cấu trúc của nó (F16 R32). App gọi trước `startEngine`; aidev-cli và test thì không. */
-export async function keepOldData(opts: HomeOptions): Promise<'none' | 'made' | 'failed'> {
+export async function keepOldData(opts: KeepOptions): Promise<'none' | 'made' | 'failed'> {
   const { file, lock } = lockHome(opts);
   if (!lock) return 'none';
   try {
     const dir = path.join(path.dirname(file), BACKUP_DIR);
-    return await copyBeforeUpgrade({ file, dir, now: (opts.now ?? Date.now)(), onError: opts.onError ?? (() => undefined) });
+    return await copyBeforeUpgrade({ file, dir, now: (opts.now ?? Date.now)(), onError: opts.onError ?? (() => undefined), ...(opts.onCopyStart ? { onStart: opts.onCopyStart } : {}) });
   } finally {
     lock.release();
   }
