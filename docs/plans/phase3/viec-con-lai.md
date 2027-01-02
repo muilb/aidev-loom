@@ -1,8 +1,8 @@
 # Việc còn lại của Phase 3
 
-Rà ngày 2027-01-02, theo `int/p3-board` sau #1317. Nguồn là bảng việc của từng phần (`docs/v2/features/*/tasks.md`); việc nào xong thì sửa bảng đó trước, rồi bỏ dòng ở đây.
+Rà ngày 2027-01-02, theo `int/p3-board` sau #1322. Nguồn là bảng việc của từng phần (`docs/v2/features/*/tasks.md`); việc nào xong thì sửa bảng đó trước, rồi bỏ dòng ở đây.
 
-**Phần code của Phase 3 đã vào `int`** (bản sửa cuối #1322 đo đạt trên Windows 2027-01-02). Còn lại là vài việc nhỏ (mục 1), các câu chờ Owner (mục 2) và các bài thử với máy, tài khoản hoặc repo thật (mục 3). Gợi ý workflow (T-02-17, T-02-18), ghi nhớ tạm và bài học (T-15-31 … T-15-44, T-17-99 … T-17-103), T-06-70, T-08-38, T-09-20, T-14-19 đều xong.
+**Phần code của Phase 3 đã vào `main`** (#1323, 2027-01-02). Còn lại là vài việc nhỏ (mục 1), các câu chờ Owner (mục 2) và các bài thử với máy, tài khoản hoặc repo thật (mục 3). Gợi ý workflow (T-02-17, T-02-18), ghi nhớ tạm và bài học (T-15-31 … T-15-44, T-17-99 … T-17-103), T-06-70, T-08-38, T-09-20, T-14-19 đều xong.
 
 **Owner đã chốt ngày 2027-01-01:**
 
@@ -15,9 +15,9 @@ Rà ngày 2027-01-02, theo `int/p3-board` sau #1317. Nguồn là bảng việc c
 
 Độ lớn ước lượng theo số dòng code, chưa kể test: **nhỏ** dưới 150, **vừa** tới 400, **lớn** là phải chia nhiều PR.
 
-## 1. Làm sau khi `int` vào `main`
+## 1. Việc nhỏ để lại
 
-Để lại ngày 2027-01-02, khi các phiên Cloud dừng. Không việc nào chặn `int` vào `main`.
+Để lại ngày 2027-01-02, khi các phiên Cloud dừng. Chưa giao ai.
 
 | Việc | Người dùng được gì | Mức | Độ lớn | Đang ở đâu |
 |---|---|---|---|---|
@@ -60,7 +60,7 @@ Code đã xong, còn phần chạy thử. Các bài thử có dùng AI sẽ tố
 |---|---|---|
 | T-10-42: thử `gh` thật, vòng sửa theo góp ý trên PR | Một repo thử trên GitHub | [thu-tay-gop-y-pr.md](thu-tay-gop-y-pr.md) |
 | T-10-66: review, đăng nhận xét, đọc lại rồi giao sửa | Một repo thử trên GitHub, tài khoản Claude, và lời Owner cho đăng lên PR thật | phần bắt đầu từ PR: [thu-tay-bat-dau-tu-pr.md](thu-tay-bat-dau-tu-pr.md); phần đăng: [thu-tay-dang-nhan-xet-pr.md](thu-tay-dang-nhan-xet-pr.md) |
-| T-16-73, phần C của bài quay lại bản trước: cài bản cũ đè lên bản mới bằng file cài thật, rồi chỉ đọc hướng dẫn mà làm. Phần A, B đạt 2027-01-02. **Xong trước khi đưa bộ cài cho người khác** | Một tài khoản Windows mới, hai file cài. Không tốn token | `thu-tay-quay-lai-ban-cu.md` ở nhánh `p3/ghep/int-vao-main` |
+| T-16-73, phần C của bài quay lại bản trước: cài bản cũ đè lên bản mới bằng file cài thật, rồi chỉ đọc hướng dẫn mà làm. Phần A, B đạt 2027-01-02. **Xong trước khi đưa bộ cài cho người khác** | Một tài khoản Windows mới, hai file cài. Không tốn token | [thu-tay-quay-lai-ban-cu.md](thu-tay-quay-lai-ban-cu.md) |
 | T-07-22: Claude sửa, Codex review trên Windows | Tài khoản Claude và Codex | thư mục này |
 | T-02-19: đo lại ngưỡng gợi ý workflow với danh sách workflow của app. Tính năng mặc định tắt, người dùng tự bật được (Owner chốt 2027-01-02) | Khoá Jev, 64 câu mẫu trở lên | ADR-010 |
 | T-05-58: soạn workflow từ quy trình và kit thật | Tài khoản Claude, một kit thật | thư mục này |

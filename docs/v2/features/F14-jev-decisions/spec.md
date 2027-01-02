@@ -110,7 +110,7 @@ Mọi chỗ workflow cần "rẽ nhánh theo phán đoán" (việc này thuộc 
   - Vẫn ghi một dòng `decisions` với `session_id`, `step_run_id` là null và một event (INV-16), trong một transaction riêng trước khi trả kết quả. Không ghi được → không hiện gợi ý. Đã gửi mà bị huỷ hoặc quá hạn vẫn ghi, với mã lỗi tương ứng. Dòng này không giữ nội dung yêu cầu: không có file state (`state_path` null), và hash của state trộn thêm một giá trị ngẫu nhiên mỗi lần để không dò ngược được. Câu hỏi được lưu chỉ có id, tên, mô tả workflow.
   - Lỗi của lần hỏi này chỉ lưu mã lỗi, HTTP status và `request-id`, **không lưu lời lỗi** (chặt hơn R8), vì lời lỗi của Jev có thể chép lại yêu cầu.
   - `decisions.get` trả lý do riêng `not_kept` cho dòng này, thẻ quyết định hiện "Đã gửi tới Jev, app không lưu nội dung." / 「Jev に送信しましたが、内容はアプリに保存していません。」, không dùng câu "không gửi state" của `not_sent`.
-  - Ngưỡng 0.8 của ADR-010 đo trên năm workflow mẫu, trong đó ba cái không có trong app. Phải đo lại bằng Jev thật với danh sách workflow của app trước khi đưa tính năng tới người dùng; Owner quyết lúc chạy. Cần xem riêng `implement` và `implement-review`: hai mô tả gần giống nhau nên Jev có thể chia điểm và không cái nào đạt 0.8.
+  - Ngưỡng 0.8 của ADR-010 đo trên năm workflow mẫu, trong đó ba cái không có trong app. Đo lại bằng Jev thật với danh sách workflow của app khi Owner chọn lúc chạy (T-02-19); trong lúc đó tính năng mặc định tắt, người dùng tự bật được (Owner chốt 2027-01-02). Cần xem riêng `implement` và `implement-review`: hai mô tả gần giống nhau nên Jev có thể chia điểm và không cái nào đạt 0.8.
 - R13. `approval.scope_drift`: badge trên thẻ duyệt.
   - `p ≥ 0.7` → "Có thể vượt phạm vi task" (màu cam).
   - `p ≤ 0.3` → "Đúng phạm vi".
