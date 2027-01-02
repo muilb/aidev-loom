@@ -24,7 +24,8 @@ Rà ngày 2027-01-02, theo `int/p3-board` sau #1317. Nguồn là bảng việc c
 | Phần sau của T-16-65 (#1046): năm màn dùng chung một component hiện giờ | Màn Jev không hiện lại kết quả kiểm khoá cũ sau khi đổi cài đặt và để lâu | 2 | nhỏ | Nhánh `p3/ui/T-16-65-gio-doc` `17ba68e3`, chưa có PR, đang xung đột với `int` |
 | E2E cho ảnh JPEG đi qua engine thật (tiếp T-18-11) | Không đổi gì; chặn lỗi quay lại | 1 | nhỏ | Nhánh `p3/ui/T-18-11-e2e-jpeg` `b111abe4`, đã đạt ở nhánh thử, chưa có PR |
 | Góp ý sau review của T-05-68 (#1240): câu ở F05 R13, test danh sách file bị cắt bớt, gộp luật bỏ qua thư mục về `contracts` | Không đổi gì; đỡ lệch luật giữa hai chỗ | 2 | nhỏ | Chưa có nhánh |
-| Ảnh chuẩn `phase1-exit/vi-projects` còn giao diện cũ; test không đỏ vì phần khác nhau dưới ngưỡng | Không đổi gì | 0 | nhỏ | Làm ở lần cập nhật ảnh chuẩn sau |
+| Ba ảnh chuẩn còn giao diện cũ mà test không đỏ: `phase1-exit/vi-projects`, `team-board-shots/vi-board-1920`, `vi-board-card-1920`. Ngưỡng 0,1 % có thể bỏ lọt cả một nút mới ở khổ lớn, nên xem lại cách đặt ngưỡng | Không đổi gì; test bắt được thay đổi nhỏ ở màn rộng | 1 | nhỏ | Chưa có nhánh |
+| Thứ tự ghi nhớ: màn Memory xếp mới trước, bước chọn bài học khi đóng sprint xếp cũ trước | Hai màn cùng một thứ tự, nếu khác nhau là không cố ý | 2 | nhỏ | Chưa có nhánh |
 
 **Gói sắp đầy:** `station-board` còn khoảng 10 dòng là tới trần 1 200; việc nào của trạm sau đó phải tách gói trước. `kernel` khoảng 7 460 trên 8 000 dòng.
 
