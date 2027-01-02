@@ -2,7 +2,7 @@
 
 Thử [hướng dẫn quay lại bản cũ](../../huong-dan-quay-lai-ban-cu.md) trên Windows, với đúng hai bản app sẽ phát. Phần tự động đã thử việc chép và nâng; bài này thử những gì người dùng phải làm bằng tay.
 
-> **Chưa chạy lần nào.** Không tốn token, không cần GitHub.
+> **Phần A và B đã chạy ngày 2027-01-02: đạt** (bảng ở cuối bài). Phần C chưa chạy. Không tốn token, không cần GitHub.
 
 | Phần | Thử gì | Cách làm |
 |---|---|---|
@@ -75,7 +75,7 @@ $env:AIDEV_HOME = "$t\home"
 
 → App mở như lần đầu cài, không có project nào. Thấy project của bạn thì **dừng ngay**: app đang mở dữ liệu thật.
 
-A5. Ở **Settings › Chung**, đổi giao diện sang **Tối**. Thêm project là thư mục `repo`, xem rồi tin cậy. Tạo một session bằng workflow **Only check**, yêu cầu ghi `Việc cũ`.
+A5. Ở **Settings › Chung**, đổi giao diện sang **Tối**. Thêm project là thư mục `repo`, xem rồi tin cậy. Mở hộp Session mới, chọn workflow **Only check**, bấm **Xem và tin cậy workflow** (chỉ lần đầu), rồi tạo session với yêu cầu `Việc cũ`.
 → Session xong, không gọi AI. Chờ ít nhất 15 giây rồi thoát hẳn app, kể cả biểu tượng ở khay.
 
 A6. Mở **bản mới**:
@@ -99,7 +99,7 @@ A10. Mở **bản cũ**.
 → Còn giao diện Tối, project và session `Việc cũ`, mở xem được. **Không có** session `Việc mới`. Tạo một session nữa bằng workflow đó, yêu cầu ghi `Việc sau khi quay lại`: chạy xong bình thường.
 
 A11. Mở màn **Audit**, bấm **Xác minh chuỗi**.
-→ Có thể báo **Chuỗi bị cắt sau…**. Đó là điều hướng dẫn đã nói trước. Ghi lại đúng câu đã hiện.
+→ Báo **Chuỗi bị gãy tại…**, vì A10 đã tạo session mới sau khi quay lại. Bấm xác minh trước A10 thì có thể là **Chuỗi bị cắt sau…** hoặc không báo gì. Đó là điều hướng dẫn đã nói trước. Ghi lại đúng câu đã hiện.
 
 A12. Thoát, mở lại **bản mới**.
 → App nâng dữ liệu lần nữa, có session `Việc cũ` và `Việc sau khi quay lại`. Thư mục `backup` có file `aidev-v12-…` với giờ mới.
@@ -155,18 +155,28 @@ Xoá tài khoản `thu-aidev` trong phần cài đặt của Windows.
 
 | | |
 |---|---|
-| Ngày | |
-| Commit bản cũ | |
-| Commit bản mới | |
-| Bản Windows | |
+| Ngày | 2027-01-02, phiên Chuẩn bị |
+| Commit bản cũ | `b3a9cedc` (cấu trúc 12) |
+| Commit bản mới | `65a9480c` (cấu trúc 21) |
+| Bản Windows | Windows 10 |
+| Cách làm | Bấm bằng script trên bản đóng gói E2E của hai commit; bản phát hành dùng ở phần đo bên dưới |
 
 | Bước | Kết quả | Ghi chú |
 |---|---|---|
-| A1 – A7 | | |
-| A8 | | |
-| A9, A10 | | |
-| A11 | | |
-| A12 | | |
-| B1 – B3 | | |
-| C1 – C3 | | |
-| C4 – C6 | | |
+| A1 – A7 | Đạt | Đúng một bản chép `aidev-v12-…` |
+| A8 | Đạt | Mở lại bản mới thì hai session còn nguyên |
+| A9, A10 | Đạt | Không có file `-wal`, `-shm` |
+| A11 | Đạt, khác câu dự kiến | "Chuỗi bị gãy tại #17"; đã sửa bài và hướng dẫn |
+| A12 | Đạt | Có bản chép với giờ mới |
+| B1 – B3 | Đạt | Dòng báo hiện một lần |
+| C1 – C3 | Chưa chạy | Cần tài khoản Windows mới, Owner quyết |
+| C4 – C6 | Chưa chạy | |
+
+**Đo thời gian chép trước khi nâng** (bản phát hành, ổ SSD SATA, Core i3, dữ liệu đệm thêm vào bản cấu trúc 12):
+
+| Dữ liệu | Chép | Mở app tới khi chạy được |
+|---|---|---|
+| 270 MB, sáu lần | 2,8 tới 11,4 giây | 5,8 tới 14,5 giây |
+| 1,4 GB, ba lần | 22,8 tới 43,1 giây | 24,4 tới 46,2 giây |
+
+Ở cỡ 270 MB, năm trên sáu lần không hiện câu báo đang chép dù chép quá 2 giây (F16 R32). Đang sửa.

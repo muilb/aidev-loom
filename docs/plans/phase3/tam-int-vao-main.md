@@ -186,12 +186,12 @@ Không thuộc lần đưa này:
 | Đăng nhận xét của AI lên PR thật (T-10-66) | [thu-tay-dang-nhan-xet-pr.md](thu-tay-dang-nhan-xet-pr.md) |
 | Đo đính kèm với Claude thật (T-18-13) | [t-18-01-do-anh.md](t-18-01-do-anh.md) |
 | Ghi nhớ và bài học | [thu-tay-ghi-nho.md](thu-tay-ghi-nho.md) |
-| Quay lại bản app trước trên Windows. Không tốn token, không cần GitHub | [thu-tay-quay-lai-ban-cu.md](thu-tay-quay-lai-ban-cu.md) |
+| Quay lại bản app trước trên Windows: phần A, B đạt 2027-01-02, còn phần C. Không tốn token, không cần GitHub | [thu-tay-quay-lai-ban-cu.md](thu-tay-quay-lai-ban-cu.md) |
 
 ## 7. Đề nghị thứ tự
 
 1. PR cập nhật 31 ảnh chuẩn vào `int`; xem từng ảnh mới bằng mắt.
-2. Chạy bài thử quay lại bản trước. Nên xong trước khi phát bản mới, vì lúc cần mà không quay lại được thì mất dữ liệu.
+2. Bài thử quay lại bản trước: phần A và B **đạt** ngày 2027-01-02; phần C (file cài thật, tài khoản Windows mới) chờ Owner quyết. Nên xong trước khi phát bản mới, vì lúc cần mà không quay lại được thì mất dữ liệu.
 3. Ghép `main` vào `int`, chạy đủ Windows và E2E ở đúng đầu đó.
 4. Tính lại bảng này, rồi mới mở PR `int` → `main`.
 
