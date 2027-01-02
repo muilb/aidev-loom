@@ -13,8 +13,8 @@ Thử [hướng dẫn quay lại bản cũ](../../huong-dan-quay-lai-ban-cu.md) 
 | Cần | |
 |---|---|
 | Máy | Một máy Windows 10 hoặc 11, có Git, Node và pnpm của repo này |
-| Bản cũ | `main` ở commit đang phát (cấu trúc dữ liệu số 12) |
-| Bản mới | Đầu `int` sắp đưa vào `main` |
+| Bản cũ | `b3a9cedc`: `main` ngay trước #1323 (cấu trúc dữ liệu số 12). Đừng lấy `main` hiện nay |
+| Bản mới | `main` từ `07491cff` (#1323) trở đi (cấu trúc số 21) |
 | Phần C | Hai file cài `.exe` của hai commit đó, và quyền tạo một tài khoản Windows |
 
 **Cách đọc:** mỗi bước ghi việc phải làm, sau dấu → là điều phải thấy. Chữ **đậm** là chữ trên màn hình, bản tiếng Việt. Bước không đúng thì dừng ở đó và ghi lại như mục "Khi một bước không đúng" của [bản thử F17](thu-tay-f17.md).
