@@ -1,5 +1,5 @@
 # ADR-035 — Tách phần đọc của màn session khỏi `service-views`
-Trạng thái: proposed (Owner duyệt khi gộp PR này)      Ngày: 2026-12-30
+Trạng thái: accepted (Owner duyệt 2027-01-02)      Ngày: 2026-12-30
 
 **Sửa ADR-013 §5:** ADR đó chỉ cho `service-views` ở mức rủi ro 1, mọi package dịch vụ khác ở mức 2. ADR này cho thêm `service-session-views` ở mức 1.
 

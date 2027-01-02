@@ -1,5 +1,5 @@
 # ADR-040 — Gói `service-repo-outline`: mục lục của repo cho "Soạn workflow"
-Trạng thái: proposed (Owner duyệt khi gộp PR này)      Ngày: 2026-12-31
+Trạng thái: accepted (Owner duyệt 2027-01-02)      Ngày: 2026-12-31
 
 Liên quan: ADR-037 (đã ghi phần này ở gói riêng), ADR-014 §4 (bảng trần: thêm một hàng).
 

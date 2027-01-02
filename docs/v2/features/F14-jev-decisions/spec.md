@@ -1,5 +1,5 @@
 # F14 — Quyết định có kiểm soát bằng Jev (decision provider + step `decide`)
-Trạng thái: approved (Owner duyệt 2026-12-09; gồm E1–E4, E6–E9 của spike S10; §6 thêm `decisions.get` và các trường của dòng `decisions.list` cho thẻ quyết định F03 R11, Owner chốt 2026-12-26 (T-03-17), duyệt khi merge PR; R9, R12, R19 thêm phần hỏi khi chưa có session (T-02-17), chờ Owner duyệt khi gộp PR)   Phase: 2 (nền tảng + `decide` + gợi ý phạm vi), 3 (review, định tuyến workflow, memory)   Liên quan: 01 §3.4, 02 §5b, INV-15..17, F02, F07, F09, F12, F13, F15, ADR-010, spike S10
+Trạng thái: approved (Owner duyệt 2026-12-09; gồm E1–E4, E6–E9 của spike S10; §6 thêm `decisions.get` và các trường của dòng `decisions.list` cho thẻ quyết định F03 R11, Owner chốt 2026-12-26 (T-03-17), duyệt khi merge PR; R9 thêm phần hỏi khi chưa có session (T-02-17), Owner duyệt câu chữ 2027-01-02; R12, R19 cũng thêm phần này, chờ Owner duyệt khi gộp PR)   Phase: 2 (nền tảng + `decide` + gợi ý phạm vi), 3 (review, định tuyến workflow, memory)   Liên quan: 01 §3.4, 02 §5b, INV-15..17, F02, F07, F09, F12, F13, F15, ADR-010, spike S10
 
 ## 1. Mục tiêu
 Tách hai loại việc của AI:

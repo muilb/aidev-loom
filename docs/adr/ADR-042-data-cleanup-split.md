@@ -1,5 +1,5 @@
 # ADR-042 — Tách phần giữ và dọn dữ liệu thành package `service-data-cleanup`
-Trạng thái: proposed (accepted khi Owner merge PR)      Ngày: 2027-01-01
+Trạng thái: accepted (Owner duyệt 2027-01-02)      Ngày: 2027-01-01
 
 Bổ sung: ADR-013 §2 và bảng trần ADR-014 §4, mỗi chỗ một hàng cho package mới. Trần `service-audit` 1 000 giữ nguyên.
 
