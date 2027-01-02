@@ -11,6 +11,7 @@ import { type Dialect, LITERAL_DOLLAR, lexShell, type Segment } from './lex.ts';
 import { GIT_CONFIG_ENV, GIT_HOME_ENV, gitRisk, gitSkip, psGitEnv } from './git.ts';
 import { calleeRisk, dotCallRisk, psAssign, splitsBeforeName } from './callee.ts';
 import { commandRisk, inlineOutbound, wrappedRisk } from './outbound.ts';
+import { dotsAfterGlob, linuxRisks, linuxSlashes } from './linux.ts';
 import { assignment, expandAll, expandArg, expandBraces, globTargets, hasGlob, hasVarRef, mentionsPsAuto, type LocalVars } from './words.ts';
 
 export interface ShellTarget {
@@ -88,6 +89,7 @@ interface Walk {
   /** Biến gán trong chính lệnh (dùng chung cho lệnh lồng: chặt hơn shell thật, không lỏng hơn). */
   local: LocalVars;
   dialect: Dialect;
+  linux: boolean;
   out: ShellTargets;
   depth: number;
 }
@@ -124,7 +126,7 @@ function addPath(raw: string, w: Walk, access: Access = 'read'): void {
   if ('error' in r) return opaque(w, `${r.error} trong ${shown(raw)}`);
   for (const v of r.values) {
     // `C://x` → `C:/x` (Git Bash đọc được dạng hai gạch).
-    const p = shown(v).replace(/^([a-z]:)[\\/]{2,}/i, '$1/');
+    const p = (w.linux ? linuxSlashes(shown(v), w.dialect) : shown(v)).replace(/^([a-z]:)[\\/]{2,}/i, '$1/');
     w.out.paths.push({ raw: p, cwd: w.cwd, write: access === 'write', ...(access === 'search' ? { search: true as const } : {}) });
   }
 }
@@ -155,7 +157,8 @@ function considerWord(a: string, w: Walk, o: { listOnly?: boolean; access?: Acce
         continue;
       }
       const g = globTargets(p, w.dialect);
-      if (g.sensitive && !o.listOnly) opaque(w, `glob có thể khớp mục nhạy cảm (${g.sensitive}): ${shown(p)}`);
+      if (w.linux && dotsAfterGlob(p, g.base)) opaque(w, `không xác định được đường dẫn: ${shown(p)}`);
+      else if (g.sensitive && !o.listOnly) opaque(w, `glob có thể khớp mục nhạy cảm (${g.sensitive}): ${shown(p)}`);
       else addPath(g.base, w, o.access);
     }
   }
@@ -390,8 +393,8 @@ function walk(src: string, w: Walk): void {
 }
 
 /** Dò mục tiêu của một lệnh shell. `vars`: biến môi trường biết trước (HOME, USERPROFILE, APPDATA…), khoá chữ hoa. */
-export function extractShellTargets(command: string, dialect: Dialect, vars: Readonly<Record<string, string>>): ShellTargets {
-  const out: ShellTargets = { paths: [], inline: [], opaque: [] };
-  walk(command, { cwd: '', vars, local: new Map(), dialect, out, depth: 0 });
+export function extractShellTargets(command: string, dialect: Dialect, vars: Readonly<Record<string, string>>, linux = false): ShellTargets {
+  const out: ShellTargets = { paths: [], inline: [], opaque: linux ? linuxRisks(command, vars) : [] };
+  walk(command, { cwd: '', vars, local: new Map(), dialect, linux, out, depth: 0 });
   return out;
 }

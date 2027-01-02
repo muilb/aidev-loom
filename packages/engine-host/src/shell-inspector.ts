@@ -26,6 +26,6 @@ export function shellVars(env: Readonly<Record<string, string | undefined>>, hom
   return vars;
 }
 
-export function engineShellInspector(): ShellInspector {
-  return createShellInspector({ vars: shellVars(process.env, os.homedir()) });
+export function engineShellInspector(platform: NodeJS.Platform): ShellInspector {
+  return createShellInspector({ vars: shellVars(process.env, os.homedir()), platform });
 }

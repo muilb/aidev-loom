@@ -3,10 +3,8 @@
  * Gốc của danh sách (home, %APPDATA%, AIDEV_HOME) cũng phải qua `canonicalize` — home có thể là tên 8.3
  * (`C:\Users\ABCDEF~1.XYZ`) ở một số biến môi trường và tên dài sau realpath.
  */
-import nodePath from 'node:path';
-import { canonicalize, isWithin, pathKey, type PathEnv } from './paths.ts';
-
-const win = nodePath.win32;
+import type { PathEnv, PathRules } from './path-rules.ts';
+import { windowsPaths } from './paths.ts';
 
 export interface SensitiveRoots {
   home: string;
@@ -20,6 +18,8 @@ export interface SensitiveSet {
   trees: { key: string; label: string }[];
   files: { key: string; label: string }[];
   exceptTrees: string[];
+  /** Luật đã dùng để dựng các khoá trên; vắng = luật Windows. */
+  rules?: PathRules;
 }
 
 export type SensitiveHit = { label: string } | null;
@@ -86,31 +86,33 @@ export function sensitiveRepoPath(path: string): string | null {
 }
 
 /** Đường dẫn tuyệt đối của một mục trên máy hiện tại (chưa canonicalize). */
-export function entryPath(e: SensitiveEntry, roots: SensitiveRoots): string {
-  return e.rel ? win.join(roots[e.root], e.rel) : roots[e.root];
+export function entryPath(e: SensitiveEntry, roots: SensitiveRoots, rules: PathRules = windowsPaths): string {
+  return e.rel ? rules.join(roots[e.root], e.rel) : roots[e.root];
 }
 
 function canon(p: string, env: PathEnv): string {
-  const r = canonicalize(p, env);
-  return r.ok ? r.key : pathKey(p);
+  const rules = env.rules ?? windowsPaths;
+  const r = rules.canonicalize(p, env);
+  return r.ok ? r.key : rules.key(p);
 }
 
 /** Dựng danh sách 02 §7.3 bước 2 cho máy hiện tại. */
 export function buildSensitiveSet(roots: SensitiveRoots, env: PathEnv): SensitiveSet {
   const of = (kind: SensitiveEntry['kind']) =>
-    SENSITIVE_ENTRIES.filter((e) => e.kind === kind).map((e) => ({ key: canon(entryPath(e, roots), env), label: e.label }));
-  return { trees: of('tree'), files: of('file'), exceptTrees: [canon(roots.worktree, env)] };
+    SENSITIVE_ENTRIES.filter((e) => e.kind === kind).map((e) => ({ key: canon(entryPath(e, roots, env.rules), env), label: e.label }));
+  return { trees: of('tree'), files: of('file'), exceptTrees: [canon(roots.worktree, env)], ...(env.rules ? { rules: env.rules } : {}) };
 }
 
 /** Đường dẫn (đã canonicalize) có thuộc danh sách nhạy cảm không. */
 export function matchSensitive(key: string, set: SensitiveSet): SensitiveHit {
+  const { isWithin, basename } = set.rules ?? windowsPaths;
   for (const f of set.files) if (key === f.key) return { label: f.label };
   for (const t of set.trees) {
     if (!isWithin(key, t.key)) continue;
     if (set.exceptTrees.some((e) => isWithin(key, e))) continue;
     return { label: t.label };
   }
-  const name = sensitiveName(win.basename(key));
+  const name = sensitiveName(basename(key));
   return name ? { label: name } : null;
 }
 
@@ -119,6 +121,7 @@ export function matchSensitive(key: string, set: SensitiveSet): SensitiveHit {
  * và Glob khi `readScope: unrestricted`. Tên nhạy cảm theo pattern (`.env*`, `*.pem`) không xét được ở đây.
  */
 export function containsSensitive(dirKey: string, set: SensitiveSet): SensitiveHit {
+  const { isWithin } = set.rules ?? windowsPaths;
   for (const f of [...set.files, ...set.trees]) {
     if (isWithin(f.key, dirKey) && !set.exceptTrees.some((e) => isWithin(dirKey, e))) return { label: f.label };
   }

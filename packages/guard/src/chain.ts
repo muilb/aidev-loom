@@ -8,9 +8,9 @@
  * qua bước 2–3; chưa nối port → luôn chặn (fail-closed). Guard script của người dùng (bước 4): `scripts.ts`.
  * Hàm thuần + `realpath` tiêm vào.
  */
-import { win32 } from 'node:path';
 import type { ProviderToolProfile } from '@aidev/contracts';
-import { canonicalize, globBase, isWithin, pathKey, type PathEnv } from './paths.ts';
+import type { PathEnv, PathRules } from './path-rules.ts';
+import { windowsPaths } from './paths.ts';
 import { containsSensitive, matchSensitive, sensitiveName, type SensitiveSet } from './sensitive.ts';
 import type { ShellInspector } from './shell-port.ts';
 
@@ -44,6 +44,8 @@ export const STRUCTURED_OUTPUT_TOOL = 'StructuredOutput';
 export type Layer = 'parse' | 'profile' | 'sensitive' | 'readScope' | 'shell';
 export type Verdict = { decision: 'allow'; paths: string[] } | { decision: 'deny'; layer: Layer; reason: string; path?: string };
 
+const rulesOf = (env: PathEnv): PathRules => env.rules ?? windowsPaths;
+
 type Access = 'read' | 'write' | 'list' | 'search';
 interface Target {
   raw: string;
@@ -57,7 +59,7 @@ function str(input: unknown, key: string): string | undefined {
 }
 
 /** Mục tiêu đường dẫn của tool file. `null` = input sai. */
-export function fileTargets(tool: string, input: unknown, cwd: string): Target[] | null {
+export function fileTargets(tool: string, input: unknown, cwd: string, rules: PathRules = windowsPaths): Target[] | null {
   switch (tool) {
     case 'Read': {
       const p = str(input, 'file_path');
@@ -72,7 +74,7 @@ export function fileTargets(tool: string, input: unknown, cwd: string): Target[]
       const pat = str(input, 'pattern');
       if (pat === undefined) return null;
       const dir = str(input, 'path') ?? cwd;
-      const gb = globBase(pat);
+      const gb = rules.globBase(pat);
       if (gb.unsafe) return [{ raw: '\u0000' + gb.unsafe, access: 'list' }];
       return [{ raw: dir, access: 'list' }, { raw: gb.base, access: 'list', cwd: dir }];
     }
@@ -92,36 +94,37 @@ function scopeRoots(cfg: ChainConfig, access: Access): readonly string[] {
 }
 
 function canonOrRaw(p: string, env: PathEnv): string {
-  const c = canonicalize(p, env);
+  const c = rulesOf(env).canonicalize(p, env);
   return c.ok ? c.path : p;
 }
 
 function canonKey(p: string, env: PathEnv): string {
-  const c = canonicalize(p, env);
-  return c.ok ? c.key : pathKey(p);
+  const c = rulesOf(env).canonicalize(p, env);
+  return c.ok ? c.key : rulesOf(env).key(p);
 }
 
 /** Đọc trong thư mục plugin của lượt: được dù nằm trong `<AIDEV_HOME>`; tên nhạy cảm và mọi lần ghi vẫn qua bước 2, 3. */
-function readsPlugin(key: string, access: Access, cfg: ChainConfig): boolean {
-  return access !== 'write' && cfg.pluginKey !== undefined && isWithin(key, cfg.pluginKey) && sensitiveName(win32.basename(key)) === null;
+function readsPlugin(key: string, access: Access, cfg: ChainConfig, rules: PathRules): boolean {
+  return access !== 'write' && cfg.pluginKey !== undefined && rules.isWithin(key, cfg.pluginKey) && sensitiveName(rules.basename(key)) === null;
 }
 
 /** Bước 3: ghi chỉ trong worktree; đọc theo `readScope` (`worktree` = worktree + `readAllow`). */
 function inScope(key: string, access: Access, cfg: ChainConfig, env: PathEnv): boolean {
   if (access !== 'write' && cfg.readScope === 'unrestricted') return true;
-  return scopeRoots(cfg, access).some((r) => isWithin(key, canonOrRaw(r, env)));
+  return scopeRoots(cfg, access).some((r) => rulesOf(env).isWithin(key, canonOrRaw(r, env)));
 }
 
 /** Kiểm một đường dẫn qua bước 2 và 3. */
 function checkTarget(t: Target, cfg: ChainConfig, env: PathEnv): Verdict {
   if (t.raw.startsWith('\u0000')) return { decision: 'deny', layer: 'parse', reason: t.raw.slice(1) };
-  const c = canonicalize(t.raw, t.cwd ? { ...env, cwd: canonOrRaw(t.cwd, env) } : env);
+  const rules = rulesOf(env);
+  const c = rules.canonicalize(t.raw, t.cwd ? { ...env, cwd: canonOrRaw(t.cwd, env) } : env);
   if (!c.ok) return { decision: 'deny', layer: 'parse', reason: `đường dẫn không chuẩn hoá được (${c.reason}): ${t.raw}`, path: t.raw };
-  if (readsPlugin(c.key, t.access, cfg)) return { decision: 'allow', paths: [c.path] };
+  if (readsPlugin(c.key, t.access, cfg, rules)) return { decision: 'allow', paths: [c.path] };
   const hit = matchSensitive(c.key, cfg.sensitive);
   if (hit) return { decision: 'deny', layer: 'sensitive', reason: `${c.path} thuộc danh sách nhạy cảm (${hit.label})`, path: c.path };
   // Liệt kê: ngoài worktree (`readAllow`, `unrestricted`) cũng không được trỏ vào thư mục chứa mục nhạy cảm.
-  const listed = t.access === 'list' && inScope(c.key, t.access, cfg, env) && (cfg.readScope === 'unrestricted' || !isWithin(c.key, canonOrRaw(cfg.worktree, env)));
+  const listed = t.access === 'list' && inScope(c.key, t.access, cfg, env) && (cfg.readScope === 'unrestricted' || !rules.isWithin(c.key, canonOrRaw(cfg.worktree, env)));
   if (t.access === 'search' || listed) {
     const inner = containsSensitive(c.key, cfg.sensitive);
     if (inner) return { decision: 'deny', layer: 'sensitive', reason: `${c.path} chứa mục nhạy cảm (${inner.label}) — thu hẹp path`, path: c.path };
@@ -131,7 +134,7 @@ function checkTarget(t: Target, cfg: ChainConfig, env: PathEnv): Verdict {
     return { decision: 'deny', layer: 'readScope', reason: `${what} ngoài phạm vi (${c.path}); chỉ được trong ${cfg.worktree}`, path: c.path };
   }
   // `.git` của worktree chỉ sang thư mục git của session: đổi nó là lệnh git chạy vào repo khác.
-  if (t.access === 'write' && isWithin(c.key, win32.join(canonKey(cfg.worktree, env), '.git'))) {
+  if (t.access === 'write' && rules.isWithin(c.key, rules.join(canonKey(cfg.worktree, env), '.git'))) {
     return { decision: 'deny', layer: 'readScope', reason: `Không được sửa ${c.path}: file này chỉ worktree sang thư mục git của session`, path: c.path };
   }
   return { decision: 'allow', paths: [c.path] };
@@ -164,7 +167,7 @@ export function evaluateStatic(cfg: ChainConfig, tool: string, input: unknown, e
     return { decision: 'deny', layer: 'profile', reason: `tool ${tool} không thuộc profile ${cfg.profile}` };
   }
   const shell = tool === 'Bash' || tool === 'PowerShell';
-  const targets = shell ? shellTargets(tool, input, cfg) : fileTargets(tool, input, env.cwd);
+  const targets = shell ? shellTargets(tool, input, cfg) : fileTargets(tool, input, env.cwd, rulesOf(env));
   if (targets === null) return { decision: 'deny', layer: 'parse', reason: `${tool}: input sai định dạng` };
   if (!Array.isArray(targets)) return targets;
   const paths: string[] = [];

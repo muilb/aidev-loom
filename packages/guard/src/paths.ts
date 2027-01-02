@@ -1,5 +1,5 @@
 /**
- * kernel/guard (mang từ spike S2): chuẩn hoá đường dẫn Windows trước khi so với worktree / danh sách nhạy cảm (02 §7.3).
+ * Luật đường dẫn của Windows (`PathRules`; mang từ spike S2): chuẩn hoá đường dẫn trước khi so với worktree / danh sách nhạy cảm (02 §7.3).
  *
  * Hai tầng:
  *  - `lexicalWin`: thuần, không chạm đĩa. Bỏ tiền tố `\\?\` `\\.\`, đổi `/c/...` (Git Bash), `~`, `/` → `\`,
@@ -11,25 +11,13 @@
  * So sánh luôn qua `pathKey` (chữ thường, `\`). `realpath` được tiêm vào để test thuần được.
  */
 import nodePath from 'node:path';
+import type { CanonResult, GlobBase, PathEnv, PathRules } from './path-rules.ts';
+
+export type { CanonResult, PathEnv } from './path-rules.ts';
 
 const win = nodePath.win32;
 
-export interface PathEnv {
-  /** Thư mục làm việc tuyệt đối (Windows). */
-  cwd: string;
-  /** Thư mục home tuyệt đối. */
-  home: string;
-  /** Tên máy (COMPUTERNAME) — để nhận UNC loopback. */
-  computerName?: string;
-  /** `fs.realpathSync.native` hoặc giả lập; ném lỗi khi không tồn tại. */
-  realpath: (p: string) => string;
-}
-
 export type LexResult = { ok: true; path: string; stream?: string; notes: string[] } | { ok: false; reason: string };
-
-export type CanonResult =
-  | { ok: true; path: string; key: string; exists: boolean; stream?: string; notes: string[] }
-  | { ok: false; reason: string };
 
 const RESERVED = /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³]|conin\$|conout\$)(\..*)?$/i;
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]', '0--1.ipv6-literal.net', '.', '?']);
@@ -210,7 +198,7 @@ const GLOB_CHARS = /[*?[\]{}]/;
  * Phần tĩnh (trước ký tự glob đầu tiên) của pattern Glob/Grep. `**` hay `..` sau ký tự glob → `unsafe`
  * (không xác định được gốc duyệt).
  */
-export function globBase(pattern: string): { base: string; hasGlob: boolean; unsafe?: string } {
+export function globBase(pattern: string): GlobBase {
   const segs = pattern.replace(/\\/g, '/').split('/');
   const i = segs.findIndex((s) => GLOB_CHARS.test(s));
   if (i < 0) return { base: pattern, hasGlob: false };
@@ -226,3 +214,17 @@ export function globBase(pattern: string): { base: string; hasGlob: boolean; uns
   if (segs.slice(i).some((s) => s === '..')) return { base, hasGlob: true, unsafe: '`..` sau ký tự glob' };
   return { base, hasGlob: true };
 }
+
+/** `C:\a\b` → `c`, `a`, `b`; UNC / tương đối → null. `/a/b` là gốc ổ hiện tại, viết thẳng. */
+function ruleSegments(p: string): string[] | null {
+  const segs = (s: string): string[] => s.split(/[\\/]+/).filter(Boolean);
+  const drive = /^([A-Za-z]):[\\/]/.exec(p);
+  if (drive) return [(drive[1] ?? '').toLowerCase(), ...segs(p.slice(3))];
+  return /^[\\/]{2}/.test(p) || !/^[\\/]/.test(p) ? null : segs(p);
+}
+
+export const windowsPaths: PathRules = {
+  key: pathKey, isWithin, canonicalize, globBase, ruleSegments,
+  basename: (p) => win.basename(p), join: (...p) => win.join(...p),
+  steps: (a, b) => win.relative(a, b).split(/[\\/]+/).filter(Boolean),
+};
