@@ -1,5 +1,5 @@
 # ADR-045 — Package `service-workflow-suggest` cho gợi ý workflow bằng Jev
-Trạng thái: proposed (theo luật "chạm trần thì tách package, không nâng trần"; accepted khi Owner merge PR)      Ngày: 2027-01-01
+Trạng thái: accepted (Owner duyệt 2027-01-02; theo luật "chạm trần thì tách package, không nâng trần")      Ngày: 2027-01-01
 
 Bổ sung: bảng trần ADR-014 §4, một hàng cho package mới. Các trần đã có giữ nguyên.
 

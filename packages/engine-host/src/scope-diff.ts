@@ -8,7 +8,7 @@ import { hideLfsPointers, type ScopeDiffPort } from '@aidev/steps';
 import { unseenFiles } from './diff-unseen.ts';
 import { pinnedSession } from './policy.ts';
 
-/** Đọc diff quá lâu → bỏ gợi ý, thẻ duyệt không chờ thêm; ghi một dòng nhật ký. */
+/** Đọc diff quá lâu → bỏ gợi ý, thẻ duyệt không chờ thêm và nói rõ lý do; ghi một dòng nhật ký. */
 export const SCOPE_DIFF_TIMEOUT_MS = 5000;
 const MAX_LISTED = 200;
 /** File đổi nhiều dòng hơn (lockfile, file sinh) chỉ có tên và số dòng. */
@@ -82,9 +82,11 @@ export interface ScopeDiffDeps {
   onError?: ((err: unknown) => void) | undefined;
   /** Câu trả lời của Jev có dùng được không; hỏi trước khi chạy git. */
   willAnswer(): boolean | Promise<boolean>;
+  /** Gợi ý của Jev có lên thẻ không; không thì đọc quá hạn cũng không nói gì trên thẻ (T-09-20). */
+  showsHint(): boolean | Promise<boolean>;
 }
 
-export function scopeDiffPort(db: Db, git: GitClient, sessionId: string, { onError, willAnswer }: ScopeDiffDeps): ScopeDiffPort {
+export function scopeDiffPort(db: Db, git: GitClient, sessionId: string, { onError, willAnswer, showsHint }: ScopeDiffDeps): ScopeDiffPort {
   const pinned = pinnedSession(db, git, sessionId);
   return async (from, to, signal) => {
     // Lỗi khi đọc cài đặt: không đọc diff, lần `ctx.decide.ask` kế tiếp cũng dừng và ghi là lỗi, không ghi là tắt (T-08-39).
@@ -100,8 +102,10 @@ export function scopeDiffPort(db: Db, git: GitClient, sessionId: string, { onErr
     try {
       return await scopeDiffText(p.git, p.dir, from, to, AbortSignal.any([signal, late]));
     } catch (err) {
+      if (!late.aborted || signal.aborted) throw err;
       // Không kèm lỗi gốc: câu của git có thể có tên file.
-      if (late.aborted && !signal.aborted) onError?.(new Error(`scope-diff: session ${sessionId} đọc diff quá hạn, đã chờ ${Math.round(performance.now() - since)} ms, bỏ gợi ý phạm vi`));
+      onError?.(new Error(`scope-diff: session ${sessionId} đọc diff quá hạn, đã chờ ${Math.round(performance.now() - since)} ms, bỏ gợi ý phạm vi`));
+      if (await Promise.resolve().then(showsHint).catch(() => false)) return { lateMs: SCOPE_DIFF_TIMEOUT_MS };
       throw err;
     }
   };

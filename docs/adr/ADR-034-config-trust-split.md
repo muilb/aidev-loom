@@ -1,5 +1,5 @@
 # ADR-034 — Tách `service-config-trust` khỏi `service-config`
-Trạng thái: proposed (Owner duyệt khi gộp PR này)      Ngày: 2026-12-30
+Trạng thái: accepted (Owner duyệt 2027-01-02)      Ngày: 2026-12-30
 
 Liên quan: ADR-014 (các gói dịch vụ, trần), ADR-029 (lần tách trước), INV-21, F12 R2 và R2b, F08 R1c. Bổ sung một hàng cho bảng trần ADR-014 §4.
 

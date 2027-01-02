@@ -488,6 +488,7 @@
       "station_not_found": "Ghi nhớ hoặc sprint này không còn trên trạm.",
       "station_reply": "App và trạm có thể khác bản. Cập nhật cả hai rồi thử lại.",
       "pr_taken": "{{who}} đang tạo PR từ bài học này. Chờ xong rồi sửa; nếu đã có PR thì sửa trong PR đó.",
+      "making": "{{who}} đang tạo PR từ bài học này. Chờ máy đó xong; nếu vẫn chưa có PR thì bấm tạo lại.",
       "pr_exists": "Bài học này đã có PR. Muốn sửa thì sửa trong PR đó.",
       "device": "Máy {{device}} của {{member}}",
       "someDevice": "Một máy trong nhóm"

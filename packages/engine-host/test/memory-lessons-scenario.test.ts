@@ -218,8 +218,10 @@ describe('những gì chặn hoặc làm dở', () => {
     const p = await s.see({ noteId });
     expect(await s.unfinished()).toEqual([]);
     const hook = path.join(s.root, 'remote.git', 'hooks', 'pre-receive');
-    fs.writeFileSync(hook, '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+    fs.writeFileSync(hook, '#!/bin/sh\necho x >> da-day\nexit 1\n', { mode: 0o755 });
     const refused = await s.sendPr(p);
+    // Lỗi đến từ lệnh đẩy: remote đã nhận đúng một lần đẩy rồi từ chối.
+    expect(fs.readFileSync(path.join(s.root, 'remote.git', 'da-day'), 'utf8')).toBe('x\n');
     expect(refused).toMatchObject({ ok: false, error: { code: 'conflict', reason: 'push_failed', details: { branch: 'aidev/dev-a/memory-1' } } });
     expect(refused.error?.details).not.toHaveProperty('cause');
     const sha = git(s.repo, 'rev-parse', 'aidev/dev-a/memory-1');

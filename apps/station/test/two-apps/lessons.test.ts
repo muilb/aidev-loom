@@ -1,4 +1,6 @@
 // T-17-103: bài học từ ghi nhớ của sprint, giữa hai máy và trạm thật (F17 R52, F15 R38, R39; AC-17-66 phần engine).
+import fs from 'node:fs';
+import path from 'node:path';
 import type { ApiError, ApiOutput, MemoryLesson, MemoryNoteContent, StationNote } from '@aidev/contracts';
 import { expect, it } from 'vitest';
 import { type Answer, git, NO_AGENT, PR_URL, type Seat, team } from './agents.ts';
@@ -45,13 +47,25 @@ async function setup(agent?: () => Answer, lessonPr: () => string | null = () =>
 /** Cùng nội dung, cùng một giây thì git ra đúng một commit: người bấm tay không nhanh tới vậy. */
 const nextSecond = () => new Promise((done) => setTimeout(done, 1100));
 const links = (station: Station) => station.db().prepare('SELECT lesson_pr_url AS url, making_json IS NOT NULL AS making FROM notes ORDER BY rowid').all<{ url: string | null; making: number }>().map((r) => [r.url, r.making]);
-/** Máy này không đẩy được lên remote, tới khi gọi hàm trả về. */
-function blockPush(s: Seat): () => void {
+/**
+ * Remote của máy này từ chối mọi lần đẩy, tới khi gọi `unblock`. Không đổi địa chỉ của origin: app sẽ dừng ở bước kiểm địa chỉ, `git push` không
+ * chạy. Hook đếm số lần nó được gọi, để `fails` chắc rằng lỗi đến từ lệnh đẩy.
+ */
+function blockPush(s: Seat): { fails: (why: Promise<ApiError | undefined>) => Promise<void>; unblock: () => void } {
   const repo = s.app.engine().services.db.prepare('SELECT path FROM projects WHERE id = ?').get<{ path: string }>(s.projectId)?.path ?? '';
-  const url = git(repo, 'remote', 'get-url', 'origin').trim();
-  const to = (u: string) => void git(repo, 'remote', 'set-url', '--push', 'origin', u);
-  to(`${url}-khong-co`);
-  return () => to(url);
+  const remote = git(repo, 'remote', 'get-url', 'origin').trim();
+  const [hook, tried] = [path.join(remote, 'hooks', 'pre-receive'), path.join(remote, 'da-day')];
+  fs.writeFileSync(hook, '#!/bin/sh\necho x >> da-day\nexit 1\n', { mode: 0o755 });
+  let seen = 0;
+  return {
+    async fails(why) {
+      const error = await why;
+      expect(error).toMatchObject({ code: 'conflict', reason: 'push_failed' });
+      expect(error?.details).not.toHaveProperty('cause');
+      expect(fs.readFileSync(tried, 'utf8').trim().split('\n')).toHaveLength(++seen);
+    },
+    unblock: () => fs.rmSync(hook),
+  };
 }
 /** Trạm đã làm nhưng máy không nhận được câu trả lời, hoặc không tới được trạm: bỏ mọi lệnh ghi nhớ sau `skip` lệnh đầu. */
 const cut = (station: Station, skip: number) => {
@@ -115,8 +129,7 @@ it.skipIf(NO_AGENT)('R52: máy khác đang tạo PR → chờ; quá 15 phút th�
   expect(c.app.engine().services.db.prepare('SELECT state FROM memory_batches').all()).toEqual([{ state: 'draft' }]);
 
   // Máy đang giữ không đẩy được: có mã lỗi riêng, và máy kia làm được ngay.
-  blockPush(b);
-  expect((await B.why(p))?.reason).toBe('push_failed');
+  await blockPush(b).fails(B.why(p));
   expect([links(station)[0], await B.unfinished()]).toEqual([[null, 0], 1]);
   // Không nêu sprint thì chỉ trả các lần chọn từ ghi nhớ của máy này.
   expect((await b.app.query<ApiOutput<'memory.lessons.unfinished'>>('memory.lessons.unfinished', { projectId: b.projectId })).items).toEqual([]);
@@ -157,11 +170,11 @@ it.skipIf(NO_AGENT)('F15 R39: đẩy hỏng rồi người khác sửa chữ tr�
   const { station, b, choice, lesson, B, C } = await setup();
   await B.decide(choice);
   const old = await B.see(lesson);
-  const unblock = blockPush(b);
-  expect((await B.why(old))?.reason).toBe('push_failed');
+  const push = blockPush(b);
+  await push.fails(B.why(old));
   expect(await B.unfinished()).toBe(1);
   await C.edit(lesson.noteId, 1, 'chữ mới');
-  unblock();
+  push.unblock();
   expect((await B.why(old))?.reason).toBe('lessons_changed');
   expect([links(station)[0], await B.unfinished()]).toEqual([[null, 0], 0]);
   const now = await B.see(lesson);
@@ -175,15 +188,16 @@ it.skipIf(NO_AGENT).each(['không ai', 'branch khác', 'base của project'])('F
   const repo = b.app.engine().services.db.prepare('SELECT path FROM projects WHERE id = ?').get<{ path: string }>(b.projectId)?.path ?? '';
   const branches = () => git(repo, 'for-each-ref', '--format=%(refname:lstrip=-1)', 'refs/heads/aidev').split('\n').filter(Boolean);
   const old = await B.see(lesson);
-  const unblock = blockPush(b);
-  expect((await B.why(old))?.reason).toBe('push_failed');
+  const push = blockPush(b);
+  await push.fails(B.why(old));
   // Lần thứ hai cũng hỏng: chưa có gì thay được nên chưa dọn cái nào.
   await nextSecond();
   const second = await B.see(lesson);
-  expect([(await B.why(second))?.reason, branches(), await B.unfinished()]).toEqual(['push_failed', ['memory-1', 'memory-2'], 2]);
+  await push.fails(B.why(second));
+  expect([branches(), await B.unfinished()]).toEqual([['memory-1', 'memory-2'], 2]);
   const first = git(repo, 'for-each-ref', '--format=%(refname:short)', 'refs/heads/aidev/*/memory-1').trim();
   if (used === 'branch khác') git(repo, 'branch', 'cua-toi', first);
-  unblock();
+  push.unblock();
   await nextSecond();
   // Lấy branch đó làm base đúng lúc đang tạo PR: sớm hơn thì lần tạo này đã bị từ chối, vì branch chưa có trên remote.
   let rebased = used !== 'base của project';
@@ -206,9 +220,9 @@ it.skipIf(NO_AGENT)('F15 R39: lần sau đẩy được nhưng chưa có link PR
   let url: string | null = null;
   const { b, sprintId, choice, lesson, B } = await setup(undefined, () => url);
   await B.decide(choice);
-  const unblock = blockPush(b);
-  expect((await B.why(await B.see(lesson)))?.reason).toBe('push_failed');
-  unblock();
+  const push = blockPush(b);
+  await push.fails(B.why(await B.see(lesson)));
+  push.unblock();
   await nextSecond();
   const next = await B.see(lesson);
   expect(await B.make(next)).toMatchObject({ prUrl: null, branch: expect.stringMatching(/memory-2$/) as string });
@@ -224,11 +238,11 @@ it.skipIf(NO_AGENT)('F15 R39: lần sau chỉ có một phần bài học của 
   const { b, notes, B } = await setup();
   await B.decide({ chosen: [{ ...pick(notes[0]), merged: [] }, { ...pick(notes[2]), merged: [] }], dropped: [] });
   const [one, three] = [{ noteId: notes[0]?.id ?? '' }, { noteId: notes[2]?.id ?? '' }];
-  const unblock = blockPush(b);
-  expect((await B.why(await B.see(one, three)))?.reason).toBe('push_failed');
+  const push = blockPush(b);
+  await push.fails(B.why(await B.see(one, three)));
   const alone = await B.see(three);
-  expect((await B.why(alone))?.reason).toBe('push_failed');
-  unblock();
+  await push.fails(B.why(alone));
+  push.unblock();
   await B.make(await B.see(one));
   // Việc dọn chạy trước lần tạo kế tiếp của cùng project, nên tới đây là đã xong.
   expect((await B.make(alone)).branch).toMatch(/memory-2$/);

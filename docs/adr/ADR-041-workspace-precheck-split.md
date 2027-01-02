@@ -1,5 +1,5 @@
 # ADR-041 — Tách phần chốt base và namespace thành package `service-workspace-precheck`
-Trạng thái: proposed (Owner chốt hướng "chạm trần thì tách package, không nâng trần"; accepted khi Owner merge PR)      Ngày: 2026-12-31
+Trạng thái: accepted (Owner duyệt 2027-01-02; Owner chốt hướng "chạm trần thì tách package, không nâng trần")      Ngày: 2026-12-31
 
 Bổ sung: ADR-013 §2 và bảng trần ADR-014 §4, mỗi chỗ một hàng cho package mới. Trần `service-project` 1 600 giữ nguyên.
 

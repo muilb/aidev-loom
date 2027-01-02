@@ -55,6 +55,8 @@ interface Opts {
   mode?: 'on' | 'off';
   shadow?: boolean;
   deny?: boolean;
+  /** Lệnh git đọc diff báo lỗi ngay. */
+  badDiff?: boolean;
   /** Ngân sách `decisions.calls` = 0. */
   noCalls?: boolean;
   /** Dùng Jev thật, chưa đặt khoá; mọi lần gọi mạng bị đếm. */
@@ -88,7 +90,10 @@ async function run(o: Opts = {}) {
   const ran: (string | undefined)[] = [];
   const net = { calls: 0 };
   if (o.noKey) vi.stubEnv('TYPESAFE_API_KEY', '');
-  const note = (args: readonly string[]) => void ran.push(gitSubcommand(args));
+  const note = (args: readonly string[]) => {
+    ran.push(gitSubcommand(args));
+    if (o.badDiff && gitSubcommand(args) === 'pack-objects') throw new Error('git hỏng');
+  };
   const spied: GitClient = { run: (dir, args, x) => (note(args), real.git.run(dir, args, x)), out: (dir, args, x) => (note(args), real.git.out(dir, args, x)) };
   const engine = startEngine({
     aidevHome: home, keyring: { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: randomBytes(32).toString('hex') }] }, providers: createProviderRegistry(), git: { ...real, git: spied, gh: null },
@@ -156,7 +161,7 @@ async function run(o: Opts = {}) {
   const waited = Date.now() - committedAt;
   const card = db.prepare('SELECT id, state, decision, payload_json AS p FROM approvals').all<{ id: string; state: string; decision: string | null; p: string }>();
   return {
-    engine, errors, fake, net, ok, ran, state, waited, card: card[0], cards: card.length, payload: JSON.parse(card[0]?.p ?? '{}') as { scopeDrift: unknown; headSha: string },
+    engine, errors, fake, net, ok, ran, state, waited, card: card[0], cards: card.length, payload: JSON.parse(card[0]?.p ?? '{}') as { scopeDrift: unknown; scopeDiffLateMs?: number; headSha: string },
     sent: fake.requests.map((r) => String(r.state)), rows: () => db.prepare(`SELECT id, point, cause, source, label, error_code AS code, state_path AS file FROM decisions`).all<Record<string, string | null>>(),
     steps: () => db.prepare('SELECT step_id AS id, state, output_json AS o FROM step_runs ORDER BY rowid').all<{ id: string; state: string; o: string | null }>(),
   };
@@ -281,6 +286,28 @@ describe('approval.scope_drift trong engine (T-14-10)', () => {
     const id = e.engine.services.db.prepare('SELECT id FROM sessions').get<{ id: string }>()?.id ?? '';
     expect(e.errors.map(String)).toEqual([expect.stringMatching(new RegExp(`^Error: scope-diff: session ${id} đọc diff quá hạn, đã chờ \\d+ ms, bỏ gợi ý phạm vi$`))]);
     expect(e.errors[0]).not.toHaveProperty('cause');
+    // T-09-20: thẻ nói vì sao không có gợi ý; duyệt vẫn như mọi thẻ.
+    expect(e.payload.scopeDiffLateMs).toBe(SCOPE_DIFF_TIMEOUT_MS);
+    await e.ok('approval.decide', { approvalId: e.card?.id, decision: 'approve' });
+    await e.state('succeeded');
+  }, 60_000);
+
+  it.each<[string, Opts]>([
+    ['Jev tắt', { mode: 'off' }], ['nhóm cấm', { deny: true }], ['hết lượt', { noCalls: true }], ['chưa có khoá', { noKey: true }],
+    ['đọc ràng buộc nhóm lỗi', { broken: { mended: false } }], ['Jev chỉ ghi lại', { shadow: true }],
+  ])('T-09-20: hạn đọc diff đã hết nhưng %s → thẻ không nói gì về gợi ý phạm vi', async (_n, o) => {
+    vi.restoreAllMocks();
+    diffDeadline(0);
+    const e = await run(o);
+    expect(e.card).toMatchObject({ state: 'pending' });
+    expect(e.payload.scopeDrift).toBeNull();
+    expect(e.payload).not.toHaveProperty('scopeDiffLateMs');
+  }, 60_000);
+
+  it('T-09-20: đọc diff lỗi trong hạn → thẻ không nói là quá hạn', async () => {
+    const e = await run({ badDiff: true });
+    expect([e.fake.asks, e.payload.scopeDrift, e.errors]).toEqual([0, null, []]);
+    expect(e.payload).not.toHaveProperty('scopeDiffLateMs');
   }, 60_000);
 
   it('INV-12: file nhạy cảm chỉ gửi tên (cả khi đổi tên từ file nhạy cảm), khoá trong file thường bị che; dữ liệu không tự đóng khung', async () => {
@@ -330,7 +357,7 @@ describe('scopeDiffPort khi Jev không trả lời được (T-14-19)', () => {
     let calls = 0;
     const count = () => (calls++, Promise.reject(new Error('không được chạy git')));
     const db = { prepare: () => ({ get: () => undefined }) } as never;
-    const port = (willAnswer: () => boolean | Promise<boolean>) => scopeDiffPort(db, { run: count, out: count }, 'S', { willAnswer })('a', 'b', new AbortController().signal);
+    const port = (willAnswer: () => boolean | Promise<boolean>) => scopeDiffPort(db, { run: count, out: count }, 'S', { willAnswer, showsHint: () => true })('a', 'b', new AbortController().signal);
     expect(await port(() => false)).toBeNull();
     expect(await port(() => Promise.reject(new Error('cài đặt hỏng')))).toBeNull();
     expect(calls).toBe(0);
