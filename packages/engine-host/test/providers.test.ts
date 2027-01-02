@@ -17,6 +17,7 @@ import {
   codexExecutable,
   createProviders,
 } from '../src/providers.ts';
+import { HOST, LINUX, platformById, PLATFORMS, WINDOWS } from '../src/platform.ts';
 import { tempHome } from './helpers.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -84,7 +85,7 @@ describe('engine-host — createProviders (T-04-16)', () => {
   });
 
   it('ADR-001: claude.exe — đóng gói ở <resources>/app.asar.unpacked/out/vendor/claude; dev resolve qua provider-claude', () => {
-    expect(claudeExecutable({ isPackaged: true, resourcesPath: RES })).toBe(path.join(RES, ...CLAUDE_EXE_PACKAGED));
+    expect(claudeExecutable({ isPackaged: true, resourcesPath: RES, platform: WINDOWS })).toBe(path.join(RES, ...CLAUDE_EXE_PACKAGED));
     const dev = claudeExecutable({ isPackaged: false, resourcesPath: RES });
     if (process.platform === 'win32' && process.arch === 'x64') {
       expect(dev).toMatch(/claude-agent-sdk-win32-x64[\\/]claude\.exe$/);
@@ -107,8 +108,9 @@ describe('engine-host — createProviders (T-04-16)', () => {
     // Bundle tự in kết quả; chạy bằng Node thật (vitest nạp file qua bộ chuyển mã của nó, không giống utilityProcess).
     const probe = [
       `import { claudeExecutable, codexExecutable, devAnchors } from ${JSON.stringify(SRC)};`,
+      `import { WINDOWS } from ${JSON.stringify(path.join(HERE, '..', 'src', 'platform.ts'))};`,
       `const dev = { isPackaged: false, resourcesPath: ${JSON.stringify(RES)} };`,
-      `const packaged = claudeExecutable({ isPackaged: true, resourcesPath: ${JSON.stringify(RES)} });`,
+      `const packaged = claudeExecutable({ isPackaged: true, resourcesPath: ${JSON.stringify(RES)}, platform: WINDOWS });`,
       'console.log(JSON.stringify({ anchors: devAnchors(), claude: claudeExecutable(dev) ?? null, codex: codexExecutable(dev) ?? null, packaged }));',
     ].join('\n');
     await build({
@@ -141,13 +143,32 @@ describe('engine-host — createProviders (T-04-16)', () => {
   }, 120_000);
 
   it('ADR-001 (T-06-30): codex.exe — đóng gói ở <resources>/app.asar.unpacked/out/vendor/codex/<triple>/bin; dev resolve qua @openai/codex-sdk', () => {
-    expect(codexExecutable({ isPackaged: true, resourcesPath: RES })).toBe(path.join(RES, ...CODEX_EXE_PACKAGED));
+    expect(codexExecutable({ isPackaged: true, resourcesPath: RES, platform: WINDOWS })).toBe(path.join(RES, ...CODEX_EXE_PACKAGED));
     expect(CODEX_EXE_PACKAGED.join('/')).toBe('app.asar.unpacked/out/vendor/codex/x86_64-pc-windows-msvc/bin/codex.exe');
     const dev = codexExecutable({ isPackaged: false, resourcesPath: RES });
     if (process.platform === 'win32' && process.arch === 'x64') {
       expect(dev).toMatch(/[\\/]vendor[\\/]x86_64-pc-windows-msvc[\\/]bin[\\/]codex\.exe$/);
       expect(fs.existsSync(dev ?? '')).toBe(true);
     }
+  });
+
+  it('T-16-81: gói Linux tìm claude và codex ở cùng bố cục với gói Windows, tên file không có .exe', () => {
+    const o = { isPackaged: true, resourcesPath: RES, platform: LINUX };
+    expect(claudeExecutable(o)).toBe(path.join(RES, 'app.asar.unpacked', 'out', 'vendor', 'claude', 'claude'));
+    expect(codexExecutable(o)).toBe(path.join(RES, 'app.asar.unpacked', 'out', 'vendor', 'codex', 'x86_64-unknown-linux-musl', 'bin', 'codex'));
+  });
+
+  it('T-16-81: không truyền hệ thì gói tìm file theo máy đang chạy', () => {
+    const host = PLATFORMS.find((p) => p.id === `${HOST.platform}-${HOST.arch}`);
+    const o = { isPackaged: true, resourcesPath: RES };
+    if (!host) return expect(() => claudeExecutable(o)).toThrow('không hỗ trợ');
+    expect(claudeExecutable(o)).toBe(claudeExecutable({ ...o, platform: host }));
+    expect(codexExecutable(o)).toBe(codexExecutable({ ...o, platform: host }));
+  });
+
+  it('T-16-81: bảng nền tảng chỉ nhận hệ có trong bảng, tên lạ thì báo lỗi kèm danh sách', () => {
+    expect(platformById('linux-x64')).toBe(LINUX);
+    expect(() => platformById('linux-arm64')).toThrow('win32-x64, linux-x64');
   });
 
   it('Q6: bundle phát hành (__AIDEV_E2E__ = false) không chứa provider-fake; bundle E2E có', async () => {

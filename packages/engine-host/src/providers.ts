@@ -1,12 +1,12 @@
 // Registry provider của engine (T-04-16, 01 §3.3). Engine-host gọi `createProviders` một lần lúc nối runtime.
-// - `provider-claude` luôn có; đường dẫn `claude.exe` theo ADR-001:
-//   đóng gói → `<resourcesPath>/app.asar.unpacked/out/vendor/claude/claude.exe`;
+// - `provider-claude` luôn có; đường dẫn file chạy theo ADR-001, tên file theo hệ lấy ở `platform.ts`:
+//   đóng gói → `<resourcesPath>/app.asar.unpacked/out/vendor/claude/claude[.exe]`;
 //   dev → gói nền tảng `@anthropic-ai/claude-agent-sdk-<platform>-<arch>` resolve đi từ `@aidev/provider-claude`.
 //   Bản dev chạy bằng `pnpm start` (engine là bundle `apps/desktop/out/engine.mjs`) tìm qua `devAnchors` (T-04-31).
 //   Có `aidevHome` → CLI chạy với thư mục cấu hình riêng `<AIDEV_HOME>/claude` (F06 R17, T-06-47): file phiên của aidev
 //   không lẫn với `~/.claude` của dev; đăng nhập vẫn dùng chung với Claude Code của dev.
 // - `provider-codex` (T-06-30) luôn có, chỉ đọc; luôn truyền `codexPathOverride` (ADR-001):
-//   đóng gói → `<resourcesPath>/app.asar.unpacked/out/vendor/codex/x86_64-pc-windows-msvc/bin/codex.exe` (T-06-31 chép vendor);
+//   đóng gói → `<resourcesPath>/app.asar.unpacked/out/vendor/codex/<triple>/bin/codex[.exe]` (T-06-31 chép vendor);
 //   dev → file chạy native resolve qua `@openai/codex-sdk` (`codexBinary`). Provider tự thêm `codex-path/` vào PATH.
 // - `provider-fake` CHỈ ở bản đóng gói E2E (`__AIDEV_E2E__` define lúc build, README Phase 1 §8 Q6) hoặc khi chạy
 //   từ mã nguồn (headless / test, không qua esbuild), và chỉ khi người gọi bật `e2e`. Bản phát hành define
@@ -21,15 +21,19 @@ import { type CodexProviderOptions, codexBinary, createCodexProvider } from '@ai
 import type { FakeStep } from '@aidev/provider-fake';
 import { createModelLists } from '@aidev/service-agents';
 import { createModelStore } from './model-store.ts';
+import { claudeExePath, codexExePath, type DesktopPlatform, HOST, platformById, WINDOWS } from './platform.ts';
 
 /** Hằng số build (desktop `build/bundle.ts`); không bundle thì không tồn tại. */
 declare const __AIDEV_E2E__: boolean;
 
-/** Đường dẫn tương đối của `claude.exe` trong app (khớp `apps/desktop/build/vendor.ts`). */
-export const CLAUDE_EXE_PACKAGED = ['app.asar.unpacked', 'out', 'vendor', 'claude', 'claude.exe'] as const;
+/** Đường dẫn của file `rel` (tương đối gốc app) trong gói: binary nằm ngoài asar để chạy được (ADR-001). */
+const packagedPath = (rel: readonly string[]): string[] => ['app.asar.unpacked', ...rel];
 
-/** Đường dẫn tương đối của `codex.exe` trong app (ADR-001, khớp vendor của T-06-31). */
-export const CODEX_EXE_PACKAGED = ['app.asar.unpacked', 'out', 'vendor', 'codex', 'x86_64-pc-windows-msvc', 'bin', 'codex.exe'] as const;
+/** Đường dẫn tương đối của `claude.exe` trong gói Windows. */
+export const CLAUDE_EXE_PACKAGED: readonly string[] = packagedPath(claudeExePath(WINDOWS));
+
+/** Đường dẫn tương đối của `codex.exe` trong gói Windows. */
+export const CODEX_EXE_PACKAGED: readonly string[] = packagedPath(codexExePath(WINDOWS));
 
 export interface CreateProvidersOptions {
   /** Bật provider giả. Chỉ có tác dụng ở bản đóng gói E2E hoặc khi chạy từ mã nguồn (headless test). */
@@ -60,9 +64,9 @@ export const CLAUDE_CONFIG_SUBDIR = 'claude';
 
 /**
  * Binary CLI của SDK Claude cho bản chạy từ mã nguồn: gói tuỳ chọn `@anthropic-ai/claude-agent-sdk-<platform>-<arch>`
- * (pnpm chỉ cài gói khớp máy). Bản phát hành chỉ có win32-x64 (01 §8); nền tảng khác dùng khi chạy test / aidev-cli.
+ * (pnpm chỉ cài gói khớp máy). Bản phát hành chỉ có các hệ ở `PLATFORMS`; nền tảng khác dùng khi chạy test / aidev-cli.
  */
-export function claudeNativeBinary(platform: string = process.platform, arch: string = process.arch): string {
+export function claudeNativeBinary(platform: string = HOST.platform, arch: string = HOST.arch): string {
   return `@anthropic-ai/claude-agent-sdk-${platform}-${arch}/${platform === 'win32' ? 'claude.exe' : 'claude'}`;
 }
 
@@ -85,9 +89,15 @@ export function devAnchors(from: string = import.meta.url): string[] {
   return anchors;
 }
 
-/** `claude.exe` theo ADR-001; dev không tìm thấy gói nền tảng (máy không có binary) → `undefined`, SDK tự tìm. */
-export function claudeExecutable(o: Pick<CreateProvidersOptions, 'resourcesPath' | 'isPackaged'>, from: string = import.meta.url): string | undefined {
-  if (o.isPackaged) return path.join(o.resourcesPath, ...CLAUDE_EXE_PACKAGED);
+/** Chỗ tìm file chạy của CLI. `platform`: hệ của gói đang chạy, vắng thì là máy này. */
+export type ExecutableOptions = Pick<CreateProvidersOptions, 'resourcesPath' | 'isPackaged'> & { platform?: DesktopPlatform };
+
+const packagedExe = (o: ExecutableOptions, rel: (p: DesktopPlatform) => string[]): string =>
+  path.join(o.resourcesPath, ...packagedPath(rel(o.platform ?? platformById(`${HOST.platform}-${HOST.arch}`))));
+
+/** File chạy của Claude theo ADR-001; dev không tìm thấy gói nền tảng (máy không có binary) → `undefined`, SDK tự tìm. */
+export function claudeExecutable(o: ExecutableOptions, from: string = import.meta.url): string | undefined {
+  if (o.isPackaged) return packagedExe(o, claudeExePath);
   for (const anchor of devAnchors(from)) {
     try {
       const providerEntry = createRequire(anchor).resolve('@aidev/provider-claude');
@@ -111,9 +121,9 @@ function codexSdkPackageJson(entry: string): string {
   return fs.realpathSync(path.join(dir, 'node_modules', '@openai', 'codex-sdk', 'package.json'));
 }
 
-/** `codex.exe` theo ADR-001; dev không tìm thấy (nền tảng không có gói native) → `undefined`, SDK tự tìm. */
-export function codexExecutable(o: Pick<CreateProvidersOptions, 'resourcesPath' | 'isPackaged'>, from: string = import.meta.url): string | undefined {
-  if (o.isPackaged) return path.join(o.resourcesPath, ...CODEX_EXE_PACKAGED);
+/** File chạy của Codex theo ADR-001; dev không tìm thấy (nền tảng không có gói native) → `undefined`, SDK tự tìm. */
+export function codexExecutable(o: ExecutableOptions, from: string = import.meta.url): string | undefined {
+  if (o.isPackaged) return packagedExe(o, codexExePath);
   const direct = codexBinary();
   if (direct) return direct;
   // Từ bundle (T-04-31): `codexBinary()` tìm từ file bundle nên hỏng; chỉ cho nó gói SDK đi từ `@aidev/provider-codex`.

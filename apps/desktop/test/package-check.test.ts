@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { LINUX } from '@aidev/engine-host/platform';
 import { afterEach, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { moveRuntimeLicenses, RIPGREP_EXE_REL, RIPGREP_LICENSE, RUNTIME_LICENSES } from '../build/licenses.ts';
@@ -169,5 +170,38 @@ describe('T-16-59 — giấy phép thư viện trong gói', () => {
 
   it('T-16-59: Electron đổi tên file giấy phép → đóng gói dừng', () => {
     expect(() => moveRuntimeLicenses(tmp())).toThrow('ENOENT');
+  });
+});
+
+describe('T-16-81 — bước kiểm có sẵn dùng được cho gói Linux', () => {
+  const unpacked = (res: string, ...rel: string[]): string => path.join(res, 'app.asar.unpacked', 'out', ...rel);
+  const codexDir = (res: string): string => unpacked(res, 'vendor', 'codex', 'x86_64-unknown-linux-musl');
+
+  it('T-16-81: đủ file Codex và koffi của Linux → ok; gói Windows không qua được phép kiểm Linux', () => {
+    const [src, res] = [tmp(), tmp()];
+    const files = ['bin/codex', 'codex-path/rg', 'codex-resources/bwrap'];
+    for (const dir of [src, codexDir(res)]) for (const f of files) write(path.join(dir, f), f);
+    write(unpacked(res, 'node_modules', '@koromix', 'koffi-linux-x64', 'linux_x64', 'koffi.node'), 'x');
+    expect(checkPackagedCodex(src, res, LINUX)).toEqual({ ok: true, packaged: files, problems: [] });
+    expect(checkPackagedKoffi(res, LINUX)).toEqual([]);
+
+    const windows = tmp();
+    write(path.join(windows, 'app.asar.unpacked', CODEX_VENDOR_REL, 'bin', 'codex.exe'), 'x');
+    write(unpacked(windows, 'node_modules', '@koromix', 'koffi-win32-x64', 'win32_x64', 'koffi.node'), 'x');
+    expect(checkPackagedCodex(src, windows, LINUX).ok).toBe(false);
+    expect(checkPackagedKoffi(windows, LINUX)).toHaveLength(1);
+  });
+
+  it('T-16-81, T-16-59: gói Linux có rg và bwrap của Codex thì phải kèm giấy phép của cả hai', () => {
+    const [staged, res] = [tmp(), tmp()];
+    write(path.join(staged, 'zod.txt'), 'MIT');
+    for (const f of ['zod.txt', ...Object.values(RUNTIME_LICENSES)]) write(path.join(res, 'licenses', f), 'MIT');
+    for (const f of ['codex-path/rg', 'codex-resources/bwrap']) write(path.join(codexDir(res), f), f);
+    expect(checkPackagedLicenses(staged, res, LINUX)).toEqual(['thiếu ripgrep.txt', 'thiếu bubblewrap.txt']);
+    for (const f of Object.values(LINUX.codexToolLicenses)) {
+      write(path.join(res, 'licenses', f), 'x');
+      expect(fs.existsSync(path.resolve(import.meta.dirname, '..', 'build', 'licenses', f)), f).toBe(true);
+    }
+    expect(checkPackagedLicenses(staged, res, LINUX)).toEqual([]);
   });
 });

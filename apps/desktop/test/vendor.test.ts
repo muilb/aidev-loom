@@ -4,12 +4,14 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { CODEX_EXE_PACKAGED } from '@aidev/engine-host';
+import { LINUX, PLATFORMS, WINDOWS } from '@aidev/engine-host/platform';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { DESKTOP_ROOT } from '../build/bundle.ts';
 import {
   BETTER_SQLITE_REL, KOFFI_REL, PACKAGE_PLATFORM, prebuildTargets, processAdapterPackageJson, stageBetterSqlite, stageKoffi, storePackageJson,
 } from '../build/native.ts';
+import { targetFromArgs } from '../build/target.ts';
 import {
   CLAUDE_EXE_REL, CODEX_EXCLUDE, CODEX_EXE_REL, CODEX_VENDOR_REL, devClaudeExe, devCodexVendorDir, listVendorFiles, place, providerClaudePackageJson,
   providerCodexPackageJson, vendorCodex,
@@ -164,5 +166,42 @@ describe('T-16-37 — koffi trong gói (Job Object kill cây tiến trình, ADR-
     if (hasWin) expect(stageKoffi(REPO_ROOT, app, true).files.some((f) => f.endsWith('/koffi.node'))).toBe(true);
     else expect(() => stageKoffi(REPO_ROOT, app, true)).toThrow(`koffi thiếu prebuild @koromix/koffi-${PACKAGE_PLATFORM}`);
     fs.rmSync(app, { recursive: true, force: true });
+  });
+});
+
+describe('T-16-81 — một bảng nền tảng cho khâu đóng gói', () => {
+  it('T-16-81: loại gói của mỗi hệ ở electron-builder.yml khớp bảng', () => {
+    const cfg = parse(fs.readFileSync(path.resolve(import.meta.dirname, '..', 'build', 'electron-builder.yml'), 'utf8')) as Record<'win' | 'linux', { target: unknown }> & { executableName: string };
+    const keys = { 'win32-x64': 'win', 'linux-x64': 'linux' } as const;
+    for (const p of PLATFORMS) {
+      expect(cfg[keys[p.id]].target).toEqual([{ target: p.packageType, arch: ['x64'] }]);
+      expect(path.parse(p.appExe).name).toBe(cfg.executableName);
+    }
+  });
+
+  it('T-16-81: --target chọn hệ; không ghi thì vẫn đóng gói Windows; ghi sai thì dừng', () => {
+    expect(targetFromArgs(['--vendor'])).toBe(WINDOWS);
+    expect(targetFromArgs(['--vendor', '--target', 'linux-x64'])).toBe(LINUX);
+    for (const argv of [['--target'], ['--target', 'linux']]) expect(() => targetFromArgs(argv)).toThrow('không hỗ trợ');
+  });
+
+  it('T-16-81: gói Linux chỉ mang prebuild của Linux khi dựng trên Linux, gói Windows vẫn như cũ', () => {
+    expect(prebuildTargets('linux', 'x64', LINUX)).toEqual(['linux-x64']);
+    expect(prebuildTargets('win32', 'x64', WINDOWS)).toEqual(['win32-x64']);
+  });
+
+  it('T-16-81: Codex của gói Linux vào out/vendor/codex/<triple Linux>, bỏ voice, giữ quyền chạy', () => {
+    const src = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev codex src '));
+    const app = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev codex app '));
+    for (const f of ['bin/codex', 'codex-path/rg', 'codex-resources/bwrap', 'codex-resources/voice/lib/gst.so']) {
+      fs.mkdirSync(path.dirname(path.join(src, f)), { recursive: true });
+      fs.writeFileSync(path.join(src, f), f, { mode: 0o755 });
+    }
+    const r = vendorCodex(REPO_ROOT, app, src, LINUX);
+    expect(r.dir).toBe(path.join(app, 'out', 'vendor', 'codex', 'x86_64-unknown-linux-musl'));
+    expect(r.files).toEqual(['bin/codex', 'codex-path/rg', 'codex-resources/bwrap']);
+    const mode = (f: string): number => fs.statSync(f).mode;
+    expect(mode(path.join(r.dir, 'bin', 'codex'))).toBe(mode(path.join(src, 'bin', 'codex')));
+    for (const d of [src, app]) fs.rmSync(d, { recursive: true, force: true });
   });
 });
