@@ -1,15 +1,15 @@
 # Tạm: đưa `int/p3-board` vào `main`
 
-> File tạm để chuẩn bị, xoá khi PR `int` → `main` đã gộp. Chưa mở PR nào.
-> Tính theo `main` `b3a9cedcb`, `int` `15976f0ea` (2027-01-02, đã có #1312 đến #1316). Không còn PR nào ghi trong bảng mà chưa vào `int`.
+> File tạm để chuẩn bị, xoá khi PR `int` → `main` đã gộp. Nhánh để gộp: `p3/ghep/int-len-main` `d55cf787`.
+> Tính theo `main` `b3a9cedcb`, `int` `ccec17d49` (2027-01-02, đã có tới #1322). Không còn PR nào ghi trong bảng mà chưa vào `int`.
 
 ## 1. Tóm tắt
 
 - Ghép thử `int` vào `main`: **không xung đột chỗ nào**. Cây sau khi ghép trùng đúng cây của `int`, tức là `main` không có nội dung nào mà `int` thiếu.
-- Khác `main`: 1 927 file, +88 588 / −5 856.
+- Khác `main`: 1 937 file, +88 721 / −5 863.
 - **Chín migration** của app: 013 đến 021.
 - **Trạm có migration số 2** (#1261), lần đầu trạm đổi cấu trúc dữ liệu.
-- Việc phải xong trước: 31 ảnh chuẩn (27 ảnh khác, 4 ảnh mới), và lời đồng ý của Owner cho chính lần đưa này (mục 6).
+- 31 ảnh chuẩn đã cập nhật (#1319). Còn phải có: kiểm Windows và E2E ở đúng bản ghép, và lời đồng ý của Owner cho chính lần đưa này (mục 6).
 
 ## 2. `int` có gì mà `main` chưa có
 
@@ -56,7 +56,7 @@ Cột PR chỉ ghi PR có nội dung riêng. PR gom ghi ở cuối mục. "D" l�
 | F18 Đính kèm | Ảnh và file chữ ở Session mới và chat; xem, gửi, dọn theo số ngày | #1025 #1029 #1030 #1033 #1048 #1049 #1052 #1053 #1055 #1057 #1058 |
 | F03, F04 Màn session và chat | Nút "+" mở đúng project; tóm tắt chat; cuộn theo; đọc lại khi quay về; bỏ qua loại mục chưa biết | #1021 #1031 #1070 #1074 #1075 #1105 #1135 #1145 #1215 |
 | F13 Xác minh nhật ký | Câu rõ hơn khi chuỗi gãy, bị cắt, hay còn chữ ký chưa kiểm được | D (T-13-27) |
-| F16 Dữ liệu khi đổi bản app | Tự chép dữ liệu cũ trước khi nâng, kèm trang hướng dẫn quay lại; dữ liệu của bản mới hơn thì nói rõ cần cập nhật app | #1243 #1247 |
+| F16 Dữ liệu khi đổi bản app | Tự chép dữ liệu cũ trước khi nâng, kèm trang hướng dẫn quay lại; dữ liệu của bản mới hơn thì nói rõ cần cập nhật app; chép lâu hơn 2 giây thì báo đang chép | #1243 #1247 #1322 |
 | F16 Mất mạng | Máy mất mạng thì app vẫn đọc và ghi được ở máy | #1285 |
 | F16 Mở app nhanh hơn, khó trắng cửa sổ hơn | Hiện kết quả lần trước ngay, hỏi git ít hơn, nạp chữ một ngôn ngữ; lỗi vẽ một chỗ không mất cả app | #1027 #1034 #1036 #1037 #1045 #1046 #1047 #1122 #1123 #1144 #1146 |
 
@@ -70,8 +70,8 @@ Cột PR chỉ ghi PR có nội dung riêng. PR gom ghi ở cuối mục. "D" l�
 | Quy trình | Công cụ chấm mức và Approver nhận mã task ba chữ số | #1306 |
 | Chỉnh giới hạn và bộ lọc chữ | | #1035 #1134 #1140 #1192 #1198 #1199 #1223 #1228 #1242 #1264 #1275 #1282 |
 | CI và gói trạm | Chia bộ Windows làm hai job, giới hạn giờ, lưu gói trạm ở `int`, ghim bản Node của trạm | #1038 #1041 #1054 #1132 |
-| Test | | #949 #978 #998 #1012 #1022 #1024 #1042 #1069 #1072 #1073 #1086 #1087 #1121 #1133 #1141 #1150 #1151 #1157 #1158 #1160 #1164 #1165 #1168 #1170 #1172 #1173 #1174 #1176 #1178 #1181 #1182 #1184 #1185 #1186 #1188 #1190 #1191 #1193 #1194 #1195 #1197 #1200 #1201 #1202 #1211 #1231 #1300 #1301 #1307 #1309 #1314 |
-| Tài liệu | Hướng dẫn, bảng việc, đặc tả | #1153 #1156 #1171 #1175 #1187 #1214 #1224 #1229 #1237 #1250 #1252 #1254 #1255 #1281 #1291 #1315, #1316 |
+| Test | | #949 #978 #998 #1012 #1022 #1024 #1042 #1069 #1072 #1073 #1086 #1087 #1121 #1133 #1141 #1150 #1151 #1157 #1158 #1160 #1164 #1165 #1168 #1170 #1172 #1173 #1174 #1176 #1178 #1181 #1182 #1184 #1185 #1186 #1188 #1190 #1191 #1193 #1194 #1195 #1197 #1200 #1201 #1202 #1211 #1231 #1300 #1301 #1307 #1309 #1314 #1317 #1319 |
+| Tài liệu | Hướng dẫn, bảng việc, đặc tả | #1153 #1156 #1171 #1175 #1187 #1214 #1224 #1229 #1237 #1250 #1252 #1254 #1255 #1281 #1291 #1315 #1316 #1320 #1321 |
 
 Migration 019 cho ghi nhớ nằm ở #1258.
 
@@ -142,20 +142,10 @@ Trạm đã nâng thì bản trạm cũ không mở được dữ liệu đó. Q
 
 | Chỗ vướng | Cần làm |
 |---|---|
-| **27 ảnh chuẩn khác và 4 ảnh chưa có bản chuẩn**, danh sách ở dưới. Không ca chức năng nào đỏ ở lượt E2E 53171330436 (#1309, có đủ đợt bảy): 94 đạt, 6 đỏ đều do ảnh | `main` bắt buộc "e2e packaged" xanh, nên PR cập nhật ảnh phải vào `int` trước. Chỉ làm một lần, #1312 và #1313 đã vào nên làm được từ bây giờ |
-| `main` bắt buộc nhánh PR có `main` mới nhất; `main` đang hơn `int` ba commit ghép (#1210, #1219), nội dung đã có đủ ở `int` | Ghép `main` vào `int` một lần ngay trước khi mở PR. Ghép sạch |
 | `risk-level` báo **mức 2** | PR có migration của app và của trạm, tách `guard` khỏi `kernel` và các phần đã xét mức 3, nên đề nghị ghi tay mức 3 để Owner duyệt |
-| 1 927 file trong một PR | GitHub không hiện hết diff. Review theo bảng ở mục 2; từng phần đã được review ở PR của nó |
+| 1 937 file trong một PR | GitHub không hiện hết diff. Review theo bảng ở mục 2; từng phần đã được review ở PR của nó |
 
-**Ảnh chuẩn phải cập nhật**, lấy từ kết quả của lượt E2E trên
-
-| Nhóm | Ảnh | Số |
-|---|---|---|
-| Session mới, Sessions | `new-session`, `new-session-preview`, `sessions`, `session-pr`, mỗi ảnh VI và JA | 8 |
-| Workflows | `workflows`, `workflow-disk-change`, `workflow-dry-run`, `workflow-edit-issue`, mỗi ảnh VI và JA | 8 |
-| Bảng việc | `board-1280`, `board-banner-1280`, `board-card-1280`, mỗi ảnh VI và JA; `ja-board-1920`, `ja-board-card-1920` | 8 |
-| Memory, Projects | `memory` VI và JA; `ja-projects` | 3 |
-| **Mới, chưa có bản chuẩn** (#1301) | `close-lessons-1280`, `memory-notes-1280`, mỗi ảnh VI và JA | 4 |
+**Ảnh chuẩn:** 31 ảnh đã cập nhật ở #1319, E2E ở nhánh đó 100/100 (lượt 53232886938).
 
 ## 6. Chờ Owner
 
@@ -163,7 +153,7 @@ Trạm đã nâng thì bản trạm cũ không mở được dữ liệu đó. Q
 
 | Chỗ | Quyết điều gì |
 |---|---|
-| **Đưa `int` vào `main`** | Hỏi khi mục 7 đã xong tới bước mở PR. Các lần duyệt ở dưới **không** tính là đã đồng ý việc này. |
+| **Đưa `int` vào `main`** | PR mở ở dạng nháp để chạy đủ test. Bỏ nháp và gộp chỉ khi Owner đồng ý đích danh số PR. Các lần duyệt ở dưới **không** tính là đã đồng ý việc này. |
 
 Đã duyệt, không còn chờ:
 
@@ -190,14 +180,15 @@ Không thuộc lần đưa này:
 
 ## 7. Đề nghị thứ tự
 
-1. PR cập nhật 31 ảnh chuẩn vào `int`; xem từng ảnh mới bằng mắt.
+1. ~~PR cập nhật 31 ảnh chuẩn vào `int`~~: xong, #1319.
 2. Bài thử quay lại bản trước: phần A và B **đạt** ngày 2027-01-02; phần C (file cài thật, tài khoản Windows mới) chờ Owner quyết. Nên xong trước khi phát bản mới, vì lúc cần mà không quay lại được thì mất dữ liệu.
-3. Ghép `main` vào `int`, chạy đủ Windows và E2E ở đúng đầu đó.
-4. Tính lại bảng này, rồi mới mở PR `int` → `main`.
+3. ~~Ghép `main` vào một nhánh từ `int`~~: xong, `p3/ghep/int-len-main` `d55cf787`. Chạy đủ Windows và E2E ở đúng đầu đó bằng một PR nháp vào `main`.
+4. Owner đồng ý theo số PR thì gộp, rồi đưa `int` lên bằng `main`.
 
 ## 8. Đã kiểm
 
-- **Ghép thử** `int` `15976f0ea` vào `main` `b3a9cedcb`: sạch, cây trùng cây của `int`.
-- **Linux:** trọn bộ test ở `404755f88`: 13 185 đạt, 47 đỏ, đúng 47 ca đã biết là chỉ chạy đúng trên Windows. Sau đó `int` chỉ thêm #1316, toàn tài liệu.
-- **E2E Windows:** lượt 53171330436 ở #1309 (`757a00c8`, có đủ đợt bảy), xem mục 5.
-- **Chưa kiểm:** Windows và E2E ở chính bản ghép với `main`.
+- **Ghép** `int` `ccec17d49` với `main` `b3a9cedcb`: sạch, cây `3347cfcc` trùng đúng cây của `int`.
+- **Linux:** trọn bộ test ở `404755f88`: 13 185 đạt, 47 đỏ, đúng 47 ca đã biết là chỉ chạy đúng trên Windows. Sau đó `int` thêm #1316 tới #1322; từng PR có CI riêng.
+- **E2E bản đóng gói:** xanh hoàn toàn ở #1322 (`87b633e6`, đã có #1319).
+- **Thử tay trên Windows 2027-01-02:** quay lại bản trước (phần A, B) đạt; câu báo đang chép hiện đúng giờ ở cả tám lần chép quá 2 giây; dựng trạm theo hướng dẫn, phần không cần quyền quản trị, đạt.
+- **Đang chạy:** Windows và E2E ở đúng bản ghép `d55cf787`.

@@ -179,4 +179,4 @@ Xoá tài khoản `thu-aidev` trong phần cài đặt của Windows.
 | 270 MB, sáu lần | 2,8 tới 11,4 giây | 5,8 tới 14,5 giây |
 | 1,4 GB, ba lần | 22,8 tới 43,1 giây | 24,4 tới 46,2 giây |
 
-Ở cỡ 270 MB, năm trên sáu lần không hiện câu báo đang chép dù chép quá 2 giây (F16 R32). Đang sửa.
+Ở bản này, cỡ 270 MB có năm trên sáu lần không hiện câu báo đang chép dù chép quá 2 giây (F16 R32). #1322 đã sửa; đo lại 2027-01-02: cả tám lần chép quá 2 giây đều hiện sau 2,00 tới 2,03 giây.
