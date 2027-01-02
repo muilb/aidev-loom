@@ -1,8 +1,8 @@
-// Preload duy nhất (01 §6.4): `window.aidev = {system, call, subscribe, dialog.pickFolder, audit, window, shell, engine}` qua contextBridge (F16 plan §2,
+// Preload duy nhất (01 §6.4): `window.aidev = {call, subscribe, dialog.pickFolder, audit, window, shell, engine}` qua contextBridge (F16 plan §2,
 // README Phase 1 §8 Q7). Không lộ ipcRenderer, không import contracts: validate ở main (client của contracts) và engine.
 // Push của mọi cửa sổ đi chung MỘT kết nối main ⇄ engine (NFR-03); preload chỉ gộp lượt nghe trong cửa sổ này.
 import { contextBridge, ipcRenderer } from 'electron';
-import { type CallResult, IPC, systemFromArgs } from '../shared/ipc.ts';
+import { type CallResult, IPC } from '../shared/ipc.ts';
 
 type Listener = (events: unknown[]) => void;
 
@@ -139,8 +139,6 @@ const shell = Object.freeze({
 contextBridge.exposeInMainWorld(
   'aidev',
   Object.freeze({
-    // Có ngay khi trang nạp, để khung chờ đã đúng chữ của hệ (T-16-83).
-    system: systemFromArgs(process.argv),
     call,
     subscribe,
     dialog: Object.freeze({ pickFolder }),

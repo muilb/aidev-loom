@@ -58,12 +58,3 @@ export type CallResult = BridgeResult<unknown>;
 export type BridgeResult<T> =
   | { ok: true; output: T }
   | { ok: false; error: { code: string; message: string; [k: string]: unknown } };
-
-/** Hệ điều hành mà giao diện biết, chỉ để chọn chữ (T-16-83). */
-export type SystemName = 'windows' | 'linux';
-
-const SYSTEM_ARG = '--aidev-system=';
-
-/** Tham số main gắn vào trang của mỗi cửa sổ; preload đọc lại bằng `systemFromArgs`. */
-export const systemArg = (system: SystemName): string => `${SYSTEM_ARG}${system}`;
-export const systemFromArgs = (argv: readonly string[]): SystemName => (argv.includes(systemArg('linux')) ? 'linux' : 'windows');

@@ -6,9 +6,9 @@ export type SystemName = 'windows' | 'linux';
 
 const LINUX_SUFFIX = '_linux';
 
-/** Hệ điều hành do main gửi qua preload. Không có bridge (dev trong trình duyệt, test) hoặc giá trị lạ → câu gốc. */
-export function bridgeSystem(): SystemName {
-  return (globalThis as { aidev?: { system?: unknown } }).aidev?.system === 'linux' ? 'linux' : 'windows';
+/** Hệ điều hành do main ghi ở địa chỉ trang (`?system=linux`). Không có (Windows, dev trong trình duyệt, test) hoặc giá trị lạ → câu gốc. */
+export function pageSystem(): SystemName {
+  return new URLSearchParams(globalThis.location?.search).get('system') === 'linux' ? 'linux' : 'windows';
 }
 
 /** Chữ của một ngôn ngữ cho `system`; khoá `_linux` không còn trong kết quả. Không sửa `strings`. */

@@ -13,8 +13,6 @@ export type EngineTransport = EngineApi;
  * trong contracts. Lỗi của `call` tới dạng `{ error: ApiError }` (xem `toApiError`).
  */
 export interface AidevBridge extends EngineApi {
-  /** Hệ điều hành do main cho biết, để chọn chữ (T-16-83, i18n/system-strings.ts). */
-  system?: 'windows' | 'linux';
   /** Hộp thoại chọn thư mục của hệ điều hành; `null` khi người dùng huỷ. */
   dialog: { pickFolder(): Promise<string | null> };
   /**

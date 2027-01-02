@@ -12,7 +12,7 @@ function flat(node: unknown, at = '', out: Record<string, string> = {}): Record<
   return out;
 }
 const shown = (lng: Language, system?: string): Record<string, string> => {
-  vi.stubGlobal('aidev', { system });
+  vi.stubGlobal('location', { search: system ? `?window=project&system=${system}` : '' });
   return flat(createI18n(lng).getDataByLanguage(lng));
 };
 
@@ -37,7 +37,7 @@ describe('T-16-83 — chữ theo hệ điều hành', () => {
   });
 
   it('T-16-83: đổi ngôn ngữ lúc đang chạy vẫn giữ câu của Ubuntu', async () => {
-    vi.stubGlobal('aidev', { system: 'linux' });
+    vi.stubGlobal('location', { search: '?system=linux' });
     const i18n = createI18n('vi', { vi: bundledResources['vi'] ?? {} });
     expect(i18n.t('f12:settings.general.notifications')).toBe('Hiện thông báo của Ubuntu');
     await setLanguage(i18n, 'ja');

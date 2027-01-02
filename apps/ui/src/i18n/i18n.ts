@@ -4,7 +4,7 @@
 import i18next, { type i18n as I18n, type Resource } from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import { bundledResources, loadStrings } from './bundled.ts';
-import { bridgeSystem, stringsFor } from './system-strings.ts';
+import { pageSystem, stringsFor } from './system-strings.ts';
 
 export { buildResources } from './resources.ts';
 
@@ -32,7 +32,7 @@ export function pickLanguage(systemLanguage: string | undefined): Language {
  */
 export function createI18n(lng: Language, all: Resource = bundledResources): I18n {
   const inst = i18next.createInstance();
-  const resources = Object.fromEntries(Object.entries(all).map(([l, strings]) => [l, stringsFor(strings, bridgeSystem())]));
+  const resources = Object.fromEntries(Object.entries(all).map(([l, strings]) => [l, stringsFor(strings, pageSystem())]));
   void inst.use(initReactI18next).init({
     lng,
     resources,
@@ -70,7 +70,7 @@ const chosen = new WeakMap<I18n, Language>();
 export async function setLanguage(inst: I18n, lng: Language): Promise<void> {
   chosen.set(inst, lng);
   if (!inst.hasResourceBundle(lng, DEFAULT_NS)) {
-    const strings = stringsFor(await loadStrings(lng), bridgeSystem());
+    const strings = stringsFor(await loadStrings(lng), pageSystem());
     for (const [ns, texts] of Object.entries(strings)) inst.addResourceBundle(lng, ns, texts);
   }
   if (chosen.get(inst) === lng && inst.language !== lng) await inst.changeLanguage(lng);
