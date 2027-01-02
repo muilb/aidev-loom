@@ -7,7 +7,9 @@ import path from 'node:path';
 import type { ProviderToolProfile, ToolGuard, ToolGuardDecision } from '@aidev/contracts';
 import { evaluateStatic, type ReadScope } from './chain.ts';
 import { buildDenyRules } from './deny-rules.ts';
-import { canonicalize, type PathEnv } from './paths.ts';
+import type { PathEnv, PathRules } from './path-rules.ts';
+import { windowsPaths } from './paths.ts';
+import { linuxPaths } from './paths-linux.ts';
 import { buildSensitiveSet } from './sensitive.ts';
 import type { ShellInspector } from './shell-port.ts';
 
@@ -25,11 +27,21 @@ export interface GuardHost {
   appData: string;
   computerName?: string;
   realpath(p: string): string;
+  /** Đích của liên kết (xem `PathEnv`); luật Linux cần, luật Windows không dùng. */
+  readLink?(p: string): string | null;
+  /** Luật đường dẫn của hệ điều hành; vắng = luật Windows. */
+  rules?: PathRules;
   /** Tên các mục trong thư mục (rule deny `<AIDEV_HOME>` khi worktree nằm trong, T-06-28); vắng = không liệt kê. */
   listDir?(p: string): string[];
 }
 
-export function hostGuardEnv(): GuardHost {
+/** Liên kết → đích; có mà không phải liên kết → `null`; không đọc được (không tồn tại, thiếu quyền) → ném lỗi. */
+function readLink(p: string): string | null {
+  return fs.lstatSync(p).isSymbolicLink() ? fs.readlinkSync(p) : null;
+}
+
+/** `platform` do `engine-host` truyền (ADR-049). Vắng = luật Windows. */
+export function hostGuardEnv(platform: NodeJS.Platform = 'win32'): GuardHost {
   const home = os.homedir();
   const computerName = process.env['COMPUTERNAME'];
   return {
@@ -38,6 +50,7 @@ export function hostGuardEnv(): GuardHost {
     ...(computerName ? { computerName } : {}),
     realpath: (p) => fs.realpathSync.native(p),
     listDir: (p) => fs.readdirSync(p),
+    ...(platform === 'linux' ? { readLink, rules: linuxPaths } : {}),
   };
 }
 
@@ -67,10 +80,11 @@ export function createToolGuard(o: ToolGuardOptions): ToolGuard {
   const host = o.host ?? hostGuardEnv();
   const env: PathEnv = {
     cwd: o.worktree, home: host.home, realpath: (p) => host.realpath(p), ...(host.computerName ? { computerName: host.computerName } : {}),
+    ...(host.readLink ? { readLink: (p: string) => host.readLink?.(p) ?? null } : {}), ...(host.rules ? { rules: host.rules } : {}),
   };
   const sensitive = buildSensitiveSet({ home: host.home, appData: host.appData, aidevHome: o.aidevHome, worktree: o.worktree }, env);
   // Chốt đường dẫn thật ngay lúc mở lượt: thư mục bị thay bằng link giữa lượt thì đích mới không được mở theo.
-  const plugin = o.pluginDir === undefined ? null : canonicalize(o.pluginDir, env);
+  const plugin = o.pluginDir === undefined ? null : (host.rules ?? windowsPaths).canonicalize(o.pluginDir, env);
   const cfg = {
     profile: o.profile, worktree: o.worktree, readScope: o.readScope ?? 'worktree', readAllow: o.readAllow ?? [], sensitive,
     ...(o.shell ? { shell: o.shell } : {}), ...(plugin?.ok ? { pluginKey: plugin.key } : {}), ...(o.skills ? { skills: true } : {}),

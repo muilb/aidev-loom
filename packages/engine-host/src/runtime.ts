@@ -10,7 +10,7 @@ import { checkIgnored, createDefaultGit, createGhClient, type GhClient, type Git
 import { buildChildEnv, createProcessRunner, finishTreeKills, onTreeKillFallback, resolveExecutable, treeKillFallback } from '@aidev/adapter-process';
 import { createGuardScriptHost, type GuardScriptHost } from '@aidev/adapter-process';
 import {
-  type AgentResolution, type AgentResolver, type KernelRuntime, type KernelServices, type ProjectGate, type ProviderRegistry, type SessionWorktreePort, type SnapshotSources, stepRegistry,
+  type AgentResolution, type AgentResolver, type KernelRuntime, type KernelServices, type ProjectGate, type ProviderRegistry, type SessionWorktreePort, type SnapshotSources, hostGuardEnv, stepRegistry,
 } from '@aidev/kernel';
 import type { SessionGitPort } from '@aidev/kernel';
 import { enabledAppGuards } from './guards.ts';
@@ -176,9 +176,12 @@ function treeKillClosers(onError: (err: unknown) => void): (() => void)[] {
   ];
 }
 
+/** Hệ điều hành của máy, hỏi một lần rồi truyền xuống (ADR-049). */
+const HOST_PLATFORM = process.platform;
+
 /** Cách engine đang dừng cây tiến trình, cho `isolation.status` (T-08-21); ngoài Windows không có Job Object nên không báo. */
 export function treeKillState(): TreeKillMethod | undefined {
-  if (process.platform !== 'win32') return undefined;
+  if (HOST_PLATFORM !== 'win32') return undefined;
   return treeKillFallback() ? 'taskkill' : 'job-object';
 }
 
@@ -233,8 +236,9 @@ export function createEngineRuntime(o: EngineRuntimeOptions): EngineRuntime {
     },
     onClose: (fn) => void closers.push(fn),
     guardScripts,
+    guardHost: hostGuardEnv(HOST_PLATFORM),
     // Bước shell của chuỗi guard (T-06-52): Bash / PowerShell qua được khi mọi đường dẫn của lệnh nằm trong phạm vi.
-    shellInspector: engineShellInspector(),
+    shellInspector: engineShellInspector(HOST_PLATFORM),
     ...(o.sessionConfig?.stepWaits ? { stepWaits: o.sessionConfig.stepWaits } : {}),
     ...(o.sessionConfig?.guardTrust ? { guardTrust: o.sessionConfig.guardTrust } : {}),
     onError: o.onError,

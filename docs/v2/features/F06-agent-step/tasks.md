@@ -95,7 +95,7 @@ Bốn task theo thứ tự. T-06-63 độc lập với T-06-61, T-06-62. Làm sa
 
 | Task | Mô tả | AC / INV | Phụ thuộc | Luồng | Môi trường | Mức | Trạng thái |
 |---|---|---|---|---|---|---|---|
-| T-06-71 | `guard`: tách luật đường dẫn theo hệ sau một giao diện chung, thêm bản Linux. Trần gói 1 200 dòng (đang 955): vượt thì tách gói, không nâng trần trong task này | AC-06-61, INV-13 | T-16-80 | — | cloud | 2 | — |
+| T-06-71 | `guard`: tách luật đường dẫn theo hệ sau một giao diện chung, thêm bản Linux. Trần gói 1 200 dòng (đang 955): vượt thì tách gói, không nâng trần trong task này | AC-06-61, INV-13 | T-16-80 | — | cloud | 2 | done |
 | T-06-72 | Danh sách nhạy cảm và luật lệnh của Linux, mỗi mục một test, kèm test các lệnh thường dùng vẫn chạy | 02 §7.3, INV-13 | T-06-71 | — | cloud | 2 | — |
 | T-06-73 | Biến môi trường của Linux cho agent, check, guard, git và `gh`, từ một bảng theo hệ | 02 §5, AC-06-62 | T-08-41 | — | cloud | 2 | — |
 | T-06-74 | `PATH` từ shell đăng nhập, mở ở chế độ tương tác, khi mở app bằng icon: đọc một lần, có hạn 5 giây, lỗi thì dùng `PATH` có sẵn | 02 §5, AC-06-62 | T-08-41 | — | cloud | 2 | — |

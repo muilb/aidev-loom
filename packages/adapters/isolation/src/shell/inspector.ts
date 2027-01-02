@@ -53,6 +53,8 @@ export interface ShellInspector {
 export interface ShellInspectorOptions {
   /** Biến môi trường được mở trong đường dẫn (`$HOME`, `$env:USERPROFILE`, `%APPDATA%`); khoá chữ hoa. */
   vars?: Readonly<Record<string, string>>;
+  /** Hệ điều hành chạy lệnh; vắng = Windows. */
+  platform?: NodeJS.Platform;
 }
 
 /** Đường dẫn của mục tiêu ghép với cwd sau `cd` (dấu `/`, lõi chuẩn hoá). */
@@ -64,7 +66,7 @@ export function createShellInspector(o: ShellInspectorOptions = {}): ShellInspec
   const vars = Object.fromEntries(Object.entries(o.vars ?? {}).map(([k, v]) => [k.toUpperCase(), v]));
   return {
     paths(cmd, shell) {
-      const st = extractShellTargets(cmd, shell, vars);
+      const st = extractShellTargets(cmd, shell, vars, o.platform === 'linux');
       const first = st.opaque[0];
       if (first !== undefined) return { unparsable: true, reason: first };
       return {
