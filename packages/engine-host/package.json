@@ -6,6 +6,7 @@
   "description": "Khởi động engine (utilityProcess / headless); RPC server; registry provider.",
   "exports": {
     ".": "./src/index.ts",
+    "./platform": "./src/platform.ts",
     "./utility-entry": "./src/entry/utility.ts",
     "./stdio-entry": "./src/entry/stdio.ts"
   },

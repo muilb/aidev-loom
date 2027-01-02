@@ -115,7 +115,7 @@ Thứ tự:
 | Task | Mô tả | AC / INV | Phụ thuộc | Luồng | Môi trường | Mức | Trạng thái |
 |---|---|---|---|---|---|---|---|
 | T-16-80 | Đặc tả: ADR-049, sửa README, 01, 02, 03, spec F06, F08, F12, F13, F16, và danh sách task. Không có code | ADR-049 | — | Duet | cloud | 2 | đã duyệt câu chữ, chờ gộp sau khi `int/p3-board` vào `main` (#1318) |
-| T-16-81 | Một bảng nền tảng cho khâu đóng gói và nơi tìm Claude, Codex: tên file, thư mục gói, loại gói. Danh sách file của gói Windows không đổi; đóng được gói Linux dạng thư mục và gói qua bước kiểm có sẵn | R33 (một phần) | T-16-80 | — | cloud | 2 | — |
+| T-16-81 | Một bảng nền tảng cho khâu đóng gói và nơi tìm Claude, Codex: tên file, thư mục gói, loại gói. Danh sách file của gói Windows không đổi; đóng được gói Linux dạng thư mục và gói qua bước kiểm có sẵn | R33 (một phần) | T-16-80 | Cloud 3 | cloud | 2 | doing |
 | T-16-82 | File `.deb`: icon, người phát hành, gói phụ thuộc, hồ sơ AppArmor, cài đè, gỡ. Kiểm trên Ubuntu 24.04 và 26.04 mới cài | R33, AC-16-33 | T-16-81 | — | cloud | 2 | — |
 | T-16-83 | Câu có chữ "Windows" trên màn hình: chọn chữ theo hệ từ một chỗ, hai ngôn ngữ. Bảng câu cũ và câu mới kèm trong PR để Owner duyệt | NFR-10 | T-16-80 | — | cloud | 1 | — |
 | T-16-84 | Số trên icon ở Dock, khay, tắt máy, thông báo trên Ubuntu | R6, R17, R19, R21, AC-16-34 | T-16-82 | — | cloud | 1 | — |

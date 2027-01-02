@@ -1,5 +1,6 @@
 # apps/desktop — electron-builder (01 §8: NSIS x64; ADR-001). Đường dẫn tương đối gốc apps/desktop.
 # Bản phát hành:  pnpm --filter @aidev/desktop run pack:dir   → release/prod/win-unpacked
+# Bản Linux:      pnpm --filter @aidev/desktop run pack:linux:dir → release/prod/linux-unpacked (T-16-81; file .deb: T-16-82)
 # Bản E2E:        pnpm --filter @aidev/desktop run pack:dir:e2e → release/e2e/win-unpacked
 #   (bundle với __AIDEV_E2E__ = true + fuse inspect bật cho Playwright — ADR-008, README Phase 1 §8 Q6)
 appId: ai.aidev.desktop
@@ -53,6 +54,11 @@ electronFuses:
 win:
   target:
     - target: nsis
+      arch: [x64]
+# Loại gói của mỗi hệ khớp `packageType` ở packages/engine-host/src/platform.ts (có test giữ).
+linux:
+  target:
+    - target: deb
       arch: [x64]
 nsis:
   oneClick: true
