@@ -7,6 +7,7 @@
 //     Khoá không ghi namespace → namespace của `useTranslation('<ns>')` trong file, mặc định `common`.
 //  3. Không chuỗi cứng trong JSX của `.tsx` (chữ trong thẻ, thuộc tính hiển thị như `aria-label`, `title`).
 //     Dòng có chú thích `i18n-ignore` được bỏ qua.
+//  4. Khoá `x_linux` (câu riêng cho Linux) phải có khoá gốc `x`.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -100,6 +101,8 @@ export function interpolationVars(s: string): string[] {
   return [...new Set([...s.matchAll(/\{\{\s*([\w.]+)\s*(?:,[^}]*)?\}\}/g)].map((m) => m[1] as string))].sort();
 }
 
+/** Câu riêng cho Linux đặt cạnh câu gốc cùng tên (T-16-83, apps/ui/src/i18n/system-strings.ts). */
+const LINUX = /_linux$/;
 const PLURAL = /_(zero|one|two|few|many|other)$/;
 
 function checkCatalogs(catalogs: Record<string, Catalog>, errors: string[]): Set<string> {
@@ -120,6 +123,7 @@ function checkCatalogs(catalogs: Record<string, Catalog>, errors: string[]): Set
     const vars = new Set(values.map((v) => interpolationVars(v).join(',')));
     if (vars.size > 1) errors.push(`Khoá "${key}" có biến nội suy khác nhau giữa các ngôn ngữ`);
   }
+  for (const key of all) if (LINUX.test(key) && !all.has(key.replace(LINUX, ''))) errors.push(`Khoá "${key}" không có câu gốc đi cùng`);
   return all;
 }
 

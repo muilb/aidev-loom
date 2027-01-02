@@ -202,6 +202,7 @@
       "use": "Dùng {{slug}}",
       "invalid": "Chỉ dùng chữ thường không dấu, số và dấu gạch ngang ở giữa, tối đa {{max}} ký tự.",
       "reserved": "Tên này là tên thiết bị của Windows, không dùng được.",
+      "reserved_linux": "Máy Windows trong nhóm không dùng được tên này. Hãy chọn tên khác.",
       "preview": "Branch của session mới bắt đầu bằng {{prefix}}",
       "auto": "Để trống = tự xác định khi tạo session: login GitHub (gh), không có thì phần trước @ của user.email. App chưa hiện được tên tự xác định."
     },
@@ -323,6 +324,7 @@
           "body": "Áp dụng cho project {{name}}. Hậu quả:",
           "risk": {
             "1": "App không chặn được từng lần đọc của provider này (Codex): agent đọc được mọi file mà tài khoản Windows của bạn đọc được, kể cả file trong danh sách nhạy cảm.",
+            "1_linux": "App không chặn được từng lần đọc của provider này (Codex): agent đọc được mọi file mà tài khoản Ubuntu của bạn đọc được, kể cả file trong danh sách nhạy cảm.",
             "2": "Guard của app và của project không có tác dụng với provider này.",
             "3": "Nội dung agent đọc được gửi tới provider AI và có thể lọt vào code, commit hoặc PR."
           },
@@ -882,7 +884,9 @@
       "title": "Mức cô lập agent",
       "level": {
         "A": "Mức A — Hậu kiểm: agent có quyền như tài khoản Windows của bạn",
+        "A_linux": "Mức A — Hậu kiểm: agent có quyền như tài khoản Ubuntu của bạn",
         "B": "Mức B — Tài khoản Windows riêng",
+        "B_linux": "Mức B — Tài khoản Ubuntu riêng",
         "C": "Mức C — WSL2 / container"
       },
       "onlyA": "Phiên bản này chỉ có Mức A; chưa chọn được mức khác.",
@@ -913,7 +917,8 @@
       },
       "explain": {
         "worktree": "Agent chỉ đọc file trong worktree của session (chat: thư mục project).",
-        "unrestricted": "Agent đọc được mọi file mà tài khoản Windows của bạn đọc được, trừ danh sách nhạy cảm ở cùng trang."
+        "unrestricted": "Agent đọc được mọi file mà tài khoản Windows của bạn đọc được, trừ danh sách nhạy cảm ở cùng trang.",
+        "unrestricted_linux": "Agent đọc được mọi file mà tài khoản Ubuntu của bạn đọc được, trừ danh sách nhạy cảm ở cùng trang."
       },
       "active": "Phạm vi đọc đang không giới hạn: agent đọc được file ngoài project, kể cả repo khác và tài liệu cá nhân.",
       "applies": "Áp dụng cho project không đặt phạm vi riêng và không bị ràng buộc nhóm siết. Nới ra chỉ áp cho session tạo sau; siết lại áp cho mọi session từ lượt agent kế tiếp. Lệnh Bash / PowerShell chỉ chặn được các dạng rõ ràng (best-effort).",
@@ -1067,6 +1072,7 @@
       },
       "hint": {
         "no_safe_storage": "App không lưu khoá dạng rõ nên chưa ghi được nhật ký audit. Đăng nhập lại tài khoản Windows rồi mở lại app.",
+        "no_safe_storage_linux": "App không lưu khoá dạng rõ nên chưa ghi được nhật ký audit. Cài hoặc mở khoá kho khoá của Ubuntu (GNOME Keyring) rồi mở lại app. Trước khi làm xong, máy này chưa chạy được session và chưa nối được trạm.",
         "active_key_lost": "Chưa ghi được nhật ký audit cho tới khi tạo khoá mới."
       },
       "keyId": "Mã khoá đang dùng",
@@ -1138,6 +1144,7 @@
       },
       "window": "Cửa sổ và thông báo",
       "notifications": "Hiện thông báo của Windows",
+      "notifications_linux": "Hiện thông báo của Ubuntu",
       "iconLabels": "Hiện nhãn dưới icon",
       "closeAction": "Khi đóng cửa sổ",
       "closeActionValue": {
@@ -1212,7 +1219,8 @@
       },
       "missing": {
         "title": "Chưa có khoá",
-        "help": "Trong Windows, mở phần sửa biến môi trường, tạo biến {{name}} với giá trị là khoá Jev, rồi thoát hẳn aidev (kể cả ở khay hệ thống) và mở lại. App không lưu và không hiện khoá."
+        "help": "Trong Windows, mở phần sửa biến môi trường, tạo biến {{name}} với giá trị là khoá Jev, rồi thoát hẳn aidev (kể cả ở khay hệ thống) và mở lại. App không lưu và không hiện khoá.",
+        "help_linux": "Mở file ~/.profile, thêm dòng export {{name}}=\"khoá Jev của bạn\", rồi đăng xuất khỏi Ubuntu, đăng nhập lại và mở aidev. App không lưu và không hiện khoá."
       },
       "invalid": {
         "title": "Khoá sai",

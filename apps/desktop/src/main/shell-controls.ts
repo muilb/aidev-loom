@@ -17,6 +17,7 @@ import { OVERLAY_SIZE, type Overlay, type OverlayState, createOverlay, overlayBi
 import { type OsNotice, createNotifier } from './os-notify.ts';
 import { askDiscard, askQuit, askReload, showWaiting } from './quit-dialog.ts';
 import { type MainStrings, TRAY_ICON_PNG_BASE64, mainStrings } from './strings.ts';
+import { PLATFORM } from './system.ts';
 import { TRAY_REFRESH_MS, createCoalescer } from './tray-status.ts';
 import type { WorkWindows } from './work-windows.ts';
 
@@ -199,7 +200,7 @@ function taskbarOverlay(windows: ShellControlsOptions['windows'], strings: () =>
     refreshStrings,
     set(state) {
       // `setOverlayIcon` chỉ có trên Windows.
-      const all = process.platform === 'win32' ? windows.all() : [];
+      const all = PLATFORM === 'win32' ? windows.all() : [];
       for (const win of all) win.setOverlayIcon(state && image(state.text), state?.description ?? '');
       return all.length > 0;
     },

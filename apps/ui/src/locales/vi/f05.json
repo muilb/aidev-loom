@@ -84,6 +84,7 @@
     "saved": "Đã lưu.",
     "invalid": "Chưa lưu được: workflow còn lỗi.",
     "reservedId": "Chưa lưu được: Windows không cho đặt tên file theo id này. Hãy đổi dòng id.",
+    "reservedId_linux": "Chưa lưu được: máy Windows không mở được file có tên theo id này. Hãy đổi dòng id.",
     "missing": "Chưa lưu được: chưa có nội dung cho file prompt mà workflow trỏ tới. Kiểm tra lại dòng prompt_file.",
     "extra": "File prompt không còn dùng trong workflow:",
     "existsWorkflow": "Chưa lưu được: đã có file này trong thư mục workflows của bạn. Hãy đổi dòng id rồi lưu lại.",
@@ -288,7 +289,8 @@
       "plugin_needs_project": "Chọn project để kiểm /lệnh và skill mà workflow dùng.",
       "plugin_too_large": "Phần lệnh và skill của project quá lớn nên chưa kiểm được.",
       "plugin_failed": "Không đọc được lệnh và skill của project nên chưa kiểm được.",
-      "reserved_file": "Windows không cho đặt tên file theo id này, hãy đặt id khác."
+      "reserved_file": "Windows không cho đặt tên file theo id này, hãy đặt id khác.",
+      "reserved_file_linux": "Máy Windows không mở được file có tên theo id này, hãy đặt id khác."
     },
     "kept": {
       "ai_model": "Bước này chọn model cụ thể. Bản đang lưu cũng vậy.",

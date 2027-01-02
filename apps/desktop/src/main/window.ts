@@ -6,6 +6,7 @@ import type { Log } from './log.ts';
 import { APP_ENTRY_URL } from './renderer-protocol.ts';
 import { showWhenReady } from './show-when-ready.ts';
 import { markWindow } from './startup-marks.ts';
+import { PLATFORM, withSystem } from './system.ts';
 import { MAIN_WINDOW_TITLE } from './work-windows.ts';
 
 /** Cửa sổ làm việc (chính, project; R27): mở phóng to (R30), `width` × `height` là cỡ khi người dùng bỏ phóng to. */
@@ -34,7 +35,7 @@ function createWindow(preload: string, isPackaged: boolean, w: AppWindow): Brows
   // Tiêu đề do main quyết, không để <title> của trang đổi.
   win.on('page-title-updated', (ev) => ev.preventDefault());
   showWhenReady(win, w.maximized);
-  void win.loadURL(w.url);
+  void win.loadURL(withSystem(w.url, PLATFORM));
   return win;
 }
 

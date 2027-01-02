@@ -47,6 +47,12 @@ describe('i18n-check theo namespace (T-12-11)', () => {
     ]);
   });
 
+  it('T-16-83: câu riêng cho Linux phải đi cùng câu gốc, và dùng cùng biến ở hai ngôn ngữ', () => {
+    const vi = catalog({ common: { a: 'A', a_linux: 'A {{x}}', b_linux: 'B' } });
+    const ja = catalog({ common: { a: 'A', a_linux: 'A', b_linux: 'B' } });
+    expect(check({ vi, ja }, new Map())).toEqual(['Khoá "common:a_linux" có biến nội suy khác nhau giữa các ngôn ngữ', 'Khoá "common:b_linux" không có câu gốc đi cùng']);
+  });
+
   it('AC-12-09: namespace có ở một ngôn ngữ mà thiếu ở ngôn ngữ kia là lỗi', () => {
     const vi = catalog({ common: { a: 'A' }, f16: {} });
     const ja = catalog({ common: { a: 'A' } });
