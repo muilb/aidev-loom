@@ -1,22 +1,22 @@
 /** @aidev/adapter-process — Spawn có timeout, kill cây tiến trình (Job Object), env sạch. Spike S6 — ADR-006. */
 import type { ProcessResult, ProcessRunner, ProcessRunRequest, ShellRunRequest, TreeKillMethod } from '@aidev/contracts';
-import { batchSpec, shellSpec, type SpawnSpec } from './cmd.ts';
 import { buildChildEnv } from './env.ts';
-import { createTreeKiller } from './job-object.ts';
-import { isBatchFile, resolveExecutable } from './resolve.ts';
+import type { ProcessPlatform, SpawnSpec } from './platform-api.ts';
+import { currentPlatform } from './platform.ts';
 import { runSpawn } from './run.ts';
 
 export const PACKAGE_NAME = '@aidev/adapter-process';
 
 export { BASE_ENV_ALLOWLIST, FORCED_ENV, buildChildEnv, getEnvCI } from './env.ts';
-export { ExecutableNotFoundError, isBatchFile, resolveExecutable, searchDirs } from './resolve.ts';
-export { UnsafeArgumentError, cmdExePath, quoteCmdArg } from './cmd.ts';
+export { ExecutableNotFoundError, type ProcessPlatform, type ProcessTree, type TreeKiller, type TreeKillFallback } from './platform-api.ts';
 export {
-  type ProcessTree, type TreeKiller, type TreeKillFallback, createTreeKiller, onTreeKillFallback, treeKillFallback,
-} from './job-object.ts';
-export { FINISH_KILLS_MAX_MS, finishTreeKills } from './taskkill.ts';
+  canonicalPath, createTreeKiller, currentPlatform, finishTreeKills, isInside, onTreeKillFallback, pathKey, resolveExecutable, searchDirs, treeKillFallback,
+} from './platform.ts';
+export { UnsafeArgumentError, cmdExePath, quoteCmdArg } from './windows/cmd.ts';
+export { isBatchFile } from './windows/resolve.ts';
+export { stripLongPrefix } from './windows/paths.ts';
+export { FINISH_KILLS_MAX_MS } from './windows/taskkill.ts';
 export { DEFAULT_MAX_OUTPUT_BYTES, KILL_GRACE_MS } from './run.ts';
-export { canonicalPath, isInside, pathKey, stripLongPrefix } from './paths.ts';
 export {
   ENV_ERROR_EXIT, ENV_ERROR_RETRIES, SETUP_NO_CACHE_DIRS_WARNING, type CheckRunners, type CheckRunnersOptions, createCheckRunners, lockfileHash, sharedCacheDir, writeCheckOutput,
 } from './check-runner.ts';
@@ -40,6 +40,8 @@ export interface ProcessRunnerOptions {
   treeKill?: TreeKillMethod;
   /** Thư mục file output tạm. Mặc định `os.tmpdir()`. */
   tempDir?: string;
+  /** Mặc định bản của hệ đang chạy. */
+  platform?: ProcessPlatform;
 }
 
 function spawnErr(e: unknown, method: TreeKillMethod): ProcessResult {
@@ -56,7 +58,7 @@ function spawnErr(e: unknown, method: TreeKillMethod): ProcessResult {
 }
 
 /**
- * ProcessRunner cho Windows:
+ * ProcessRunner của app. Cách tìm lệnh, shell và dừng cây lấy từ bản của hệ điều hành (`platform.ts`); trên Windows:
  * - executable resolve tuyệt đối qua PATH (không cwd); `.cmd/.bat` qua cmd.exe với đối số đã quote an toàn;
  * - env allowlist + `NoDefaultCurrentDirectoryInExePath=1`;
  * - Job Object (kill cả cây khi xong / timeout / abort / vượt output; engine crash cũng kill);
@@ -64,7 +66,8 @@ function spawnErr(e: unknown, method: TreeKillMethod): ProcessResult {
  */
 export function createProcessRunner(opts: ProcessRunnerOptions = {}): ProcessRunner {
   const parentEnv = opts.parentEnv ?? process.env;
-  const killer = createTreeKiller(opts.treeKill);
+  const platform = opts.platform ?? currentPlatform;
+  const killer = platform.createTreeKiller(opts.treeKill);
   const exec = (spec: SpawnSpec, req: ProcessRunRequest | ShellRunRequest, env: Record<string, string>): Promise<ProcessResult> =>
     runSpawn(
       spec,
@@ -89,15 +92,14 @@ export function createProcessRunner(opts: ProcessRunnerOptions = {}): ProcessRun
       let spec: SpawnSpec;
       try {
         // Tìm theo PATH của chính process con (đã lọc), không theo cwd.
-        const file = resolveExecutable(req.command, env);
-        spec = isBatchFile(file) ? batchSpec(file, req.args, parentEnv) : { file, args: [...req.args], verbatim: false };
+        spec = platform.commandSpec(req.command, req.args, env, parentEnv);
       } catch (e) {
         return Promise.resolve(spawnErr(e, killer.method));
       }
       return exec(spec, req, env);
     },
     runShell(req) {
-      return exec(shellSpec(req.commandLine, parentEnv), req, childEnv(req));
+      return exec(platform.shellSpec(req.commandLine, parentEnv), req, childEnv(req));
     },
   };
 }

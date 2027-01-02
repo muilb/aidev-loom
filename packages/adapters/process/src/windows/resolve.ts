@@ -1,19 +1,11 @@
 // Resolve executable thành đường dẫn tuyệt đối — không bao giờ lấy từ cwd (01 §6.3, F10 R3). Spike S6.
 import fs from 'node:fs';
 import path from 'node:path';
-import { getEnvCI } from './env.ts';
+import { getEnvCI } from '../env.ts';
+import { ExecutableNotFoundError } from '../platform-api.ts';
 
 /** Chỉ các đuôi chạy trực tiếp được (spawn / cmd.exe). `.js`, `.vbs`… trong PATHEXT bị bỏ qua. */
 const RUNNABLE_EXT = ['.COM', '.EXE', '.BAT', '.CMD'];
-
-export class ExecutableNotFoundError extends Error {
-  readonly command: string;
-  constructor(command: string, reason: string) {
-    super(`Không tìm thấy lệnh '${command}': ${reason}`);
-    this.name = 'ExecutableNotFoundError';
-    this.command = command;
-  }
-}
 
 function isFile(p: string): boolean {
   try {

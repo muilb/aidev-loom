@@ -4,8 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { AbortSignalLike, ProcessOutcome, ProcessResult } from '@aidev/contracts';
-import type { SpawnSpec } from './cmd.ts';
-import type { ProcessTree, TreeKiller } from './job-object.ts';
+import type { ProcessTree, SpawnSpec, TreeKiller } from './platform-api.ts';
 
 export const DEFAULT_MAX_OUTPUT_BYTES = 10 * 1024 * 1024;
 /** Sau khi kill, chờ `exit` tối đa chừng này rồi trả kết quả (NFR-05: dừng hẳn ≤ 10 s). */

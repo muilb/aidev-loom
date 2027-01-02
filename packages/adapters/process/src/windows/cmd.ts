@@ -1,13 +1,7 @@
 // Dựng lệnh cmd.exe an toàn (BatBadBut — CVE-2024-24576 / CVE-2024-27980). Spike S6 — ADR-006.
 import path from 'node:path';
-import { getEnvCI } from './env.ts';
-
-/** Đối số chuẩn bị cho spawn với `windowsVerbatimArguments: true` (Node không tự quote lại). */
-export interface SpawnSpec {
-  file: string;
-  args: string[];
-  verbatim: boolean;
-}
+import { getEnvCI } from '../env.ts';
+import type { SpawnSpec } from '../platform-api.ts';
 
 export class UnsafeArgumentError extends Error {
   constructor(arg: string) {
