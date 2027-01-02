@@ -112,6 +112,22 @@ function dice(seed: number) {
   return { roll, pick: <T>(all: readonly T[]): T => all[roll(all.length)] as T };
 }
 
+/** Tạo mọi commit của `script` bằng một lệnh git, không ghi ra thư mục làm việc; trả sha theo thứ tự `mark`. */
+function fastImport(root: string, script: string): string[] {
+  const marks = path.join(root, '.git', 'marks');
+  execFileSync('git', ['fast-import', '--quiet', `--export-marks=${marks}`], { cwd: root, input: script, stdio: ['pipe', 'ignore', 'pipe'] });
+  const at = fs.readFileSync(marks, 'utf8').trim().split('\n').map((l) => l.split(' ') as [string, string]);
+  return at.sort(([a], [b]) => Number(a.slice(1)) - Number(b.slice(1))).map(([, sha]) => sha);
+}
+
+/** Như gọi `commit` lần lượt cho từng phần tử (mỗi commit muộn hơn một giờ), nhưng chỉ một lệnh git, vì trên Windows lúc máy bận mỗi lệnh có thể mất nửa giây. */
+function commits(root: string, all: readonly Record<string, string>[]): string[] {
+  return fastImport(root, all.map((files, i) => {
+    const ops = Object.entries(files).map(([f, body]) => `M 100644 inline "${f}"\ndata ${Buffer.byteLength(body)}\n${body}\n`).join('');
+    return `commit refs/heads/main\nmark :${i + 1}\ncommitter t <t@example.invalid> ${(clock += 3600)} +0000\ndata 1\nc\n${ops}\n`;
+  }).join(''));
+}
+
 /** Lịch sử 14 commit bằng `fast-import`: file, thư mục đổi thành file và ngược lại, symlink, submodule, file nhị phân, rỗng, CRLF. */
 function history(root: string, { roll, pick }: ReturnType<typeof dice>): { shas: string[]; paths: string[] } {
   const names = ['a', 'b', 'ab', '[id]', 'x y', 'é', 'e\u0301', '日本', '🙂', 'a.ts', 'b.ts', 'c.bin', 'k-', 'a]', '(x)'];
@@ -143,10 +159,7 @@ function history(root: string, { roll, pick }: ReturnType<typeof dice>): { shas:
     time += pick([0, 0, -50, 100]);
     script += `commit refs/heads/main\nmark :${c}\ncommitter t <t@example.invalid> ${time} +0000\ndata 1\nc\n${ops}\n`;
   }
-  const marks = path.join(root, '.git', 'marks');
-  execFileSync('git', ['fast-import', '--quiet', `--export-marks=${marks}`], { cwd: root, input: script, stdio: ['pipe', 'ignore', 'pipe'] });
-  const at = fs.readFileSync(marks, 'utf8').trim().split('\n').map((l) => l.split(' ') as [string, string]);
-  return { shas: at.sort(([a], [b]) => Number(a.slice(1)) - Number(b.slice(1))).map(([, sha]) => sha), paths: [...paths] };
+  return { shas: fastImport(root, script), paths: [...paths] };
 }
 
 const GLOBS = ['**', '**/*.ts', '*', '**/a/**', 'a/**/b.ts', '?', '**/?', '*/*', 'a*', '**/**/b*', '**/[id]/**', './a/**', 'x]',
@@ -187,8 +200,11 @@ describe('engine-host: hỏi git chung cho nhiều mục (F15 R42, T-15-24)', ()
 
   it('số lệnh git không tăng theo số mục: 60 mục, 12 commit nguồn khác nhau dưới 20 lệnh; ít mục thì hỏi riêng', async () => {
     const { root, client } = setup();
-    const shas = Array.from({ length: 12 }, (_, i) => commit(root, { [`src/m${i}/a.ts`]: lines(10), 'src/chung.ts': lines(5, `v${i}-`) }));
-    const to = commit(root, { 'src/m0/a.ts': lines(10, 'x'), 'src/chung.ts': lines(5, 'cuoi-') });
+    const shas = commits(root, [
+      ...Array.from({ length: 12 }, (_, i) => ({ [`src/m${i}/a.ts`]: lines(10), 'src/chung.ts': lines(5, `v${i}-`) })),
+      { 'src/m0/a.ts': lines(10, 'x'), 'src/chung.ts': lines(5, 'cuoi-') },
+    ]);
+    const to = shas.at(-1) ?? '';
     const items = Array.from({ length: 60 }, (_, i) => ({ shas: [shas[i % 12] as string], globs: [`src/m${i % 12}/**`, ...(i % 2 ? ['src/chung.ts'] : [])] }));
     const c = counted(client);
     const got = await gitVerify(c.git).changedSince(root, to, items);
