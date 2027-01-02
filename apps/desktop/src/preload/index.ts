@@ -115,6 +115,9 @@ async function bridgeInvoke(channel: string, ...args: unknown[]): Promise<unknow
 /** Số bản nháp của project ở các cửa sổ khác (F12 R25): hộp gỡ project báo trước khi chúng mất. */
 const projectDrafts = (projectId: string): Promise<unknown> => bridgeInvoke(IPC.projectDrafts, projectId);
 
+/** Thư mục dữ liệu mà app không đặt được quyền riêng, `null` = không có gì phải báo (F16 R33). */
+const dataDirNotPrivate = (): Promise<unknown> => bridgeInvoke(IPC.dataDirNotPrivate);
+
 /** Bridge khoá audit (01 §4, F12 R12b): main xử lý safeStorage; kết quả không chứa vật liệu khoá. */
 const audit = Object.freeze({
   state: () => bridgeInvoke(IPC.auditState),
@@ -143,7 +146,7 @@ contextBridge.exposeInMainWorld(
     subscribe,
     dialog: Object.freeze({ pickFolder }),
     audit,
-    window: Object.freeze({ openSession, openProject, focusMain, onNavigate, onChanged, reportDrafts, projectDrafts, reportRenderError, reportRendered, reload }),
+    window: Object.freeze({ openSession, openProject, focusMain, onNavigate, onChanged, reportDrafts, projectDrafts, dataDirNotPrivate, reportRenderError, reportRendered, reload }),
     shell,
     engine,
   }),

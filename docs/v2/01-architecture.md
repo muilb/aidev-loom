@@ -366,6 +366,7 @@ Chi tiết ở F14 §4.4.
   - `state()` → `EngineConnection` (kiểu trong `contracts`, một bộ tên cho main, preload và UI): `{state: 'starting' | 'ready' | 'down' | 'stopped', generation, cause?, restarting?, problem?}`. `generation` tăng mỗi lần main mở engine mới; `cause` (`exited` | `fatal`) và `restarting` chỉ có khi `down`; `problem: 'data_too_new'` khi dữ liệu do bản app mới hơn ghi (F16 R29), main không tự mở lại;
   - `onState(cb)`: main đẩy cho **mọi** cửa sổ mỗi lần trạng thái đổi; trả hàm huỷ;
   - `restart()`: nút "Thử lại", chỉ có tác dụng khi `down` và `restarting: false`.
+- `window.aidev.window.dataDirNotPrivate()` → đường dẫn thư mục dữ liệu mà app không đặt được quyền riêng (§5.1, F16 R33), hoặc `null`. Chỉ cửa sổ chính hỏi, một lần lúc mở.
 - Một kết nối subscribe cho cả app; UI lọc theo topic (bài học PoC: mỗi panel tự mở SSE).
 - Event tới UI được gộp (batch) tối đa 10 lần/giây; transcript dài được đọc theo trang.
 
