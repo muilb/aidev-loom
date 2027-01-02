@@ -126,4 +126,4 @@ Mọi AC mới (AC-10-45 … 63, AC-02-15, AC-17-62, 63) có ít nhất một ta
 
 | Task | Mô tả | AC / INV | Phụ thuộc | Luồng | Môi trường | Mức | Trạng thái |
 |---|---|---|---|---|---|---|---|
-| T-10-78 | Chạy phần git của app với bản git có sẵn của Ubuntu 24.04 và 26.04, sửa chỗ khác nhau; chốt bản git thấp nhất (2.38 tới 2.43), ghi vào NFR-07; kiểm lúc khởi động và `git_too_old` trên cả Windows lẫn Ubuntu; chuỗi VI / JA | R25, AC-10-74, INV-07, NFR-07 | T-08-41 | — | cloud | 2 | — |
+| T-10-78 | Chạy phần git của app với bản git có sẵn của Ubuntu 24.04 và 26.04, sửa chỗ khác nhau; đo trên cả hai hệ bản thấp nhất mà các việc git bắt buộc chạy đúng và phần phụ nào cần bản mới hơn, ghi vào NFR-07; kiểm lúc khởi động, `git_too_old` và cảnh báo phần phụ trên cả Windows lẫn Ubuntu; chuỗi VI / JA | R25, AC-10-74, INV-07, NFR-07 | T-08-41 | — | cloud | 2 | — |

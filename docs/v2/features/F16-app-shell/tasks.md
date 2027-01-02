@@ -98,7 +98,7 @@ Plan: [plan F16, phần Phase 3](../F16-app-shell/plan.md#phase-3--giao-diện-t
 
 - **Bắt đầu khi** `int/p3-board` đã vào `main` và PR của T-16-80 đã merge. Trước đó không viết code.
 - Mỗi task một PR, tối đa khoảng 400 dòng; lớn hơn thì tách.
-- Luật chung cho mọi task (ADR-049 quyết định 2): khác biệt theo hệ nằm sau một giao diện chung, không rải điều kiện; đường Windows không đổi hành vi, test Windows cũ không sửa kỳ vọng.
+- Luật chung cho mọi task (ADR-049 quyết định 2): khác biệt theo hệ nằm sau một giao diện chung, không rải điều kiện; đường Windows không đổi hành vi, trừ bản git thấp nhất (F10 R25); test Windows cũ không sửa kỳ vọng.
 - Ca thử chi tiết của từng task do điều phối giao kèm lúc bắt đầu.
 
 Thứ tự:

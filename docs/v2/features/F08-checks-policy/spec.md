@@ -90,7 +90,7 @@ Repo chưa có `.aidev/checks.yaml` thì workflow có bước `check` không t�
   - Lệnh được chọn lúc đọc file, nên mọi quy tắc khác của tài liệu này (R1c, R5, R7, R14, R15) áp cho lệnh đã chọn, không có nhánh riêng theo hệ.
   - Màn tin cậy (F12 R2) và tab Checks chỉ hiện lệnh của máy này, vì chỉ các lệnh đó chạy ở đây. Đồng đội đổi lệnh của hệ khác thì máy này không phải tin cậy lại.
   - Check không có lệnh cho hệ này: tab Checks hiện "Không có lệnh cho `<hệ>`", không có kết quả ✓. Session cần check đó không tạo được, lỗi nêu tên check và hệ (R6).
-  - **Đề xuất (R13) mặc định vẫn là dạng một chuỗi**, với lệnh của máy đang mở, nên bản app cũ đọc được. Lệnh của hai hệ khác nhau thì màn đề xuất có ô "Project dùng cả Windows và Ubuntu", mặc định tắt. Bật → đề xuất ghi dạng theo hệ (`windows` và `default`), kèm nhắc đặt `requires` ở `project.yaml` để cả nhóm dùng bản app đọc được dạng này.
+  - **Đề xuất (R13) mặc định vẫn là dạng một chuỗi**, với lệnh của máy đang mở, nên bản app cũ đọc được. Màn đề xuất có ô "Project dùng cả Windows và Ubuntu", mặc định tắt, và **chỉ hiện khi cả hai hệ đều dò ra lệnh** mà lệnh khác nhau. Bật → đề xuất ghi dạng theo hệ (`windows` và `default`), kèm nhắc đặt `requires` ở `project.yaml` để cả nhóm dùng bản app đọc được dạng này.
   - Lệnh của Linux gọi script qua `sh`, vì script commit từ Windows thường chưa có quyền chạy. Nhãn "chạy file của repo" (R15) vẫn nhận ra script đó.
 
 ## 5. Giao diện
@@ -121,7 +121,7 @@ Repo chưa có `.aidev/checks.yaml` thì workflow có bước `check` không t�
 - Phần đề xuất (§4.3, Phase 3):
   - `project.checks` trả thêm `inWorkdir: boolean`: thư mục repo đã có `.aidev/checks.yaml` (R12).
   - Query `project.proposeChecks({projectId})` → `{configSha, yaml, sources: [{check, field: setup | run, file, key?}], notes: [mã], recognized: [hệ]}` (R13). Đã có `checks.yaml` ở commit cấu hình → `conflict`.
-  - `project.proposeChecks` thêm `bothOs?: boolean` (R17, Phase 5; vắng = tắt) và trả thêm `osDiffers: boolean`: lệnh đề xuất của hai hệ khác nhau.
+  - `project.proposeChecks` thêm `bothOs?: boolean` (R17, Phase 5; vắng = tắt) và trả thêm `osDiffers: boolean`: cả hai hệ đều dò ra lệnh và lệnh khác nhau.
   - Query `project.checkDraft({projectId, yaml})` → `{commands: [{check, field, command, repoFile?, repoScript?: {file, name, text}}], draftHash, errors: [{line, message}], file?: {checks, sharedCache, cacheDirs}}` (R14; `file` cùng dạng với `project.checks`, chỉ có khi có lệnh, để hộp xác nhận hiện đủ thiết lập của từng lệnh và biến môi trường của cache; `repoFile`, `repoScript` cho nhãn ở R15, đọc ở commit cấu hình). `draftHash` = SHA-256 của `yaml`; có `errors` thì `commands` rỗng. Không chạy gì.
   - Command `project.selfTestChecks` thêm `draft?: {yaml, confirmedHash, configSha}` (R15); gửi cùng `checks` → `invalid_input`. `confirmedHash` là `draftHash` của bản mà hộp xác nhận đã hiện; engine tính lại từ `yaml`; `configSha` là commit mà hộp đó đã hiện. Một trong hai khác → `conflict`, không chạy gì. Không có `draft` → như hiện nay.
   - Command `project.cancelSelfTest({projectId})` → `{cancelled}` (nút Dừng của R7, R15; `false` = không có gì đang chạy).
@@ -151,7 +151,7 @@ Repo chưa có `.aidev/checks.yaml` thì workflow có bước `check` không t�
 - AC-08-19: Bản nháp sai cú pháp YAML ở dòng 3, `timeout: "abc"` ở dòng 5, hoặc có khoá lạ ở dòng 7 → lỗi ghi đúng số dòng đó, nút Chạy thử và Lưu tắt, "Sao chép" vẫn bấm được; sửa xong → hết lỗi, hai nút bật lại.
 - AC-08-20: `unit` khai `run: {windows: A, default: B}` → máy Windows chạy A, máy Ubuntu chạy B; màn tin cậy của mỗi máy chỉ có lệnh của máy đó. File chỉ dùng chuỗi → `commandsHash` giống hệt bản app trước khi có R17, project đã tin cậy không bị hỏi lại.
 - AC-08-21: Check chỉ khai `run: {windows: A}`, mở trên Ubuntu → session có workflow cần check đó không tạo được, lỗi nêu tên check và "linux"; Self-test không tính check đó là đạt. Bảng theo hệ rỗng hoặc có khoá lạ → lỗi schema đúng dòng.
-- AC-08-22: Repo có cả `gradlew` và `gradlew.bat` → đề xuất một chuỗi: `.\gradlew.bat test` trên Windows, `sh ./gradlew test` trên Ubuntu, chạy được cả khi `gradlew` chưa có quyền chạy. Bật "Project dùng cả Windows và Ubuntu" → dạng theo hệ với cả hai lệnh, giống nhau trên hai máy, có lời nhắc `requires`; Chạy thử trên mỗi hệ chạy đúng lệnh của hệ đó. Repo Node → không có ô này.
+- AC-08-22: Repo có cả `gradlew` và `gradlew.bat` → đề xuất một chuỗi: `.\gradlew.bat test` trên Windows, `sh ./gradlew test` trên Ubuntu, chạy được cả khi `gradlew` chưa có quyền chạy. Bật "Project dùng cả Windows và Ubuntu" → dạng theo hệ với cả hai lệnh, giống nhau trên hai máy, có lời nhắc `requires`; Chạy thử trên mỗi hệ chạy đúng lệnh của hệ đó. Repo Node, hoặc repo chỉ có `gradlew.bat` hay chỉ có `gradlew` → không có ô này.
 - AC-08-23 (INV-21): Commit cấu hình mới chỉ đổi lệnh của Linux → máy Ubuntu chuyển "cần tin cậy lại" với đúng lệnh đó, chưa tin cậy thì không chạy; máy Windows giữ "đã tin cậy".
 - AC-08-24: Trên Ubuntu, engine tắt đột ngột khi check đang chạy có tiến trình con đã tách ra → mở lại app: các tiến trình đó đã dừng trước khi session nào chạy; tiến trình cùng tên do chương trình khác chạy vẫn còn.
 

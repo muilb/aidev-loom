@@ -57,7 +57,7 @@ Cùng lần đó: macOS làm sau Ubuntu; chưa đăng ký tài khoản Apple.
    - Mỗi phần có khác biệt theo hệ có **một giao diện**, và mỗi hệ một file hoặc một bảng cài giao diện đó: `adapters/process`, luật đường dẫn của `guard`, bảng nền tảng của `apps/desktop` (tên file, nơi tìm Claude và Codex, loại gói), cách cất khoá ở main.
    - Hệ điều hành được hỏi **một lần** ở chỗ nối (`engine-host`, main); hàm bên trong nhận nó làm tham số, nên test của hai hệ chạy được trên cùng một máy khi không cần gọi hệ thống thật.
    - Task nào chạm một chỗ còn hỏi thẳng `process.platform` thì chuyển chỗ đó vào bảng. Không thêm chỗ mới; một luật lint giữ việc này (T-08-40).
-   - Đường Windows không đổi hành vi; test Windows cũ không sửa kỳ vọng.
+   - Đường Windows không đổi hành vi, trừ bản git thấp nhất (F10 R25); test Windows cũ không sửa kỳ vọng.
 3. **Chạy lệnh trên Linux** (02 §6.3): tìm đường dẫn tuyệt đối theo `PATH` đã lọc; shell cố định là `/bin/sh -c`, không lấy theo `SHELL`.
 4. **Dừng cây tiến trình** đạt cùng yêu cầu với Windows (NFR-05, AC-08-07), kể cả tiến trình con đã tách ra hoặc mất cha. Linux không có Job Object: engine tắt đột ngột thì tiến trình còn lại được dọn ở lần mở app sau, trước khi chạy session nào.
 5. **Khoá** (F13 R4b): chỉ cất khi kho khoá của hệ điều hành giữ khoá. Không có kho, hoặc kho đang khoá, là `no_safe_storage`: tệp khoá giữ nguyên, dùng lại được kho thì chạy tiếp với khoá cũ. `active_key_lost` chỉ dùng khi kho dùng được mà khoá cũ không giải mã được.
@@ -73,5 +73,5 @@ Cùng lần đó: macOS làm sau Ubuntu; chưa đăng ký tài khoản Apple.
   - Nhóm dùng dạng lệnh theo hệ thì mọi người phải cập nhật app; đặt `requires` ở `project.yaml` (02 §3.9b).
   - Người dùng Ubuntu không có kho khoá phải cài kho trước khi chạy session.
   - Ubuntu 22.04 không được hỗ trợ.
-  - Có bản git thấp nhất, một con số chung cho hai hệ: không dưới 2.38 (app dùng `git merge-tree --write-tree`), không quá 2.43 (bản có sẵn của Ubuntu 24.04). Chốt ở T-10-78. Máy Windows có git cũ hơn số đó phải nâng git mới tạo được session (F10 R25).
+  - Có bản git thấp nhất, một con số chung cho hai hệ, đo ở T-10-78 (F10 R25). Nó chỉ chặn bản git mà các việc git bắt buộc của app chạy sai; git chỉ làm thiếu một phần phụ thì app cảnh báo và vẫn chạy.
 - Chưa chốt: macOS (làm sau Ubuntu, ADR riêng); hộp cát cho lệnh của agent trên Linux (ADR riêng); dạng lệnh theo hệ cho guard `run` và `pr.create`.

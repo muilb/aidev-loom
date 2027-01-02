@@ -217,7 +217,9 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
 
 ### 4.4 Bản git thấp nhất (Phase 5, ADR-049)
 - R25. App có một bản git thấp nhất, **chung cho Windows và Ubuntu**, khai ở một chỗ (02 NFR-07). Engine đọc bản git một lần lúc khởi động.
-  - Git cũ hơn → app vẫn mở và xem được mọi thứ; không tạo và không chạy tiếp session có project (`git_too_old`). Câu báo nêu bản đang có, bản cần và cách nâng. Chat không có project vẫn chạy.
+  - Số chặn là bản thấp nhất mà các việc git bắt buộc của app (tạo worktree, commit, đẩy, dọn) chạy đúng, đo ở T-10-78 trên cả hai hệ. Không nâng số này chỉ vì Ubuntu có sẵn bản mới hơn.
+  - Bản git chỉ làm thiếu một phần phụ, như báo xung đột với base, thì app cảnh báo và vẫn chạy.
+  - Git cũ hơn số chặn → app vẫn mở và xem được mọi thứ; không tạo và không chạy tiếp session có project (`git_too_old`). Câu báo nêu bản đang có, bản cần và cách nâng. Chat không có project vẫn chạy.
   - Nâng git xong thì mở lại app.
   - Không đọc được số phiên bản → không chặn, ghi log.
 
@@ -333,7 +335,7 @@ Mỗi session làm việc trong worktree riêng; commit có kiểm soát; push �
 - AC-10-71: trong session địa chỉ `origin` bị đổi sang repo khác (`url`, thêm `url`, `pushurl`, `insteadOf` hay `pushInsteadOf`), kể cả đúng lúc đang đẩy phần LFS → `git.pr` không đẩy gì lên repo nào, bước `failed: workspace_error` mã `remote_changed`, màn hình nói cách đi tiếp (VI, JA); session tách ra từ session đó cũng vậy, dù project có khai `pr.env` hay không. Đổi cách viết của cùng repo (https hay ssh, có hay không `.git`) → đẩy như thường. Base là branch `aidev/…` máy này không biết → so với bản băm của chính session. Project thêm lúc đã đặt sẵn bí danh `gh:`, máy chủ bản sao qua `insteadOf`, hay lấy từ repo gốc và đẩy lên fork → đẩy được; địa chỉ CodeCommit có tên profile khớp với chính nó. Nơi đẩy lên đổi sang repo khác → PR bài học không đẩy, xoá branch trên remote (R9) không xoá gì, màn hình nói lý do; tab Tổng quan hiện hai địa chỉ và hỏi, xác nhận thì hai việc đó chạy được. Project thêm trước khi app ghi nhận, nơi đẩy lên là repo khác → không tự ghi, hỏi như trên. Project khai `pr.env`, địa chỉ khác địa chỉ lúc tạo session → lệnh không chạy, kết quả `compare` với `fallbackReason: remote_changed`. Session tạo trước khi app giữ bản băm → đẩy như trước, lệnh có `pr.env` không chạy.
 - AC-10-72: lệnh check đổi địa chỉ `origin` (`url`, `pushurl`, `insteadOf`, `pushInsteadOf`, hay qua file `include`) → địa chỉ cũ được trả lại, bước `failed: workspace_error` (lý do `git_config_changed`), màn hình nêu địa chỉ vừa bị bỏ (không có thông tin đăng nhập), session chạy tiếp được; session tạo sau đó dùng đúng địa chỉ cũ. Hai session cùng repo chạy chồng nhau, bên sau bắt đầu khi địa chỉ đã bị đổi → vẫn trả lại đúng, bên sau không dừng. Thêm `includeIf` → dừng, dù địa chỉ ở session đang chạy chưa đổi. Check chỉ ghi khoá khác, như `core.hooksPath` hay thêm remote khác → bước giữ kết quả của nó.
 - AC-10-73: cấu hình git chung của máy có một remote khác kèm địa chỉ → lệnh có `pr.env` không chạy, `machine_remote`. Chỉ có khoá khác của remote (`fetch`, `prune`) → chạy như thường.
-- AC-10-74: Git giả báo bản cũ hơn bản thấp nhất → app mở được, tạo session và chạy tiếp session đều bị từ chối với `git_too_old`, câu báo có hai số phiên bản; kết quả giống nhau trên Windows và Ubuntu. Đúng bản thấp nhất → tạo được. Chuỗi phiên bản không đọc được → không chặn, log có ghi.
+- AC-10-74: Git giả báo bản cũ hơn số chặn của R25 → app mở được, tạo session và chạy tiếp session đều bị từ chối với `git_too_old`, câu báo có hai số phiên bản; kết quả giống nhau trên Windows và Ubuntu. Đúng số chặn → tạo được. Bản từ số chặn trở lên nhưng thiếu một phần phụ → tạo và chạy được, có cảnh báo nêu phần bị thiếu. Chuỗi phiên bản không đọc được → không chặn, log có ghi.
 
 **Theo phase** (trace-check strict theo phase, 03 §2): Phase 2: AC 01–19. Phase 3: AC 20–73. Phase 5: AC 74.
 
