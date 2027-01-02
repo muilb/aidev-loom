@@ -50,4 +50,9 @@ describe.skipIf(process.platform !== 'linux')('AC-06-61, INV-13: guard trên Lin
     expect(await read(`/proc/${process.pid}/cwd/package.json`, 'unrestricted')).toBe('parse');
     expect(await read('~/.ssh/id_rsa', 'unrestricted')).toBe('sensitive');
   });
+
+  it('không khai hệ nào → chặn', async () => {
+    const guard = createToolGuard({ profile: 'read-only', worktree: at('wt'), aidevHome: at('aidev'), host: hostGuardEnv() });
+    expect(await guard({ tool: 'Read', input: { file_path: at('wt/s.txt') } })).toMatchObject({ decision: 'deny' });
+  });
 });

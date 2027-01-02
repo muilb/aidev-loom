@@ -130,10 +130,8 @@ describe('AC-06-61, INV-13: tool file và lệnh shell theo luật Linux', () =>
     expect(rules).not.toContain('Read(//home/dev/.aidev/wt/s1)');
   });
 
-  it('hostGuardEnv: chỉ hệ Linux nhận luật Linux; vắng thì theo Windows', async () => {
+  it('hostGuardEnv: chỉ hệ Linux nhận luật Linux; vắng thì theo Windows', () => {
     expect(hostGuardEnv('linux').rules).toBe(linuxPaths);
     expect(hostGuardEnv('win32').rules).toBeUndefined();
-    const guard = createToolGuard({ profile: 'read-only', worktree: WT, aidevHome: '/x', host: { home: '/home/dev', appData: '/a', realpath: (p) => p } });
-    expect(await guard({ tool: 'Read', input: { file_path: `${WT}/src/a.ts` } })).toMatchObject({ decision: 'deny' });
   });
 });
