@@ -40,7 +40,8 @@ Mỗi người làm một lần trên máy của mình:
 2. So từng nhóm ký tự với dấu người giữ trạm đã gửi. Khớp hoàn toàn mới bấm **Khớp, xác nhận dấu này**. **Sai một nhóm cũng bấm Không khớp** và hỏi lại người giữ trạm.
 3. Nhập **Mã mời** và **Tên máy này**, bấm **Nối trạm**. Trạng thái hiện **Đã nối**.
 4. Vào **Projects**, mở **Tổng quan** của project. Ở phần **Bảng việc của nhóm**, chọn project có sẵn trên trạm rồi bấm **Ghép**, hoặc chọn **Tạo project mới trên trạm** rồi bấm **Tạo và ghép**.
-5. Mở màn **Bảng việc** bằng `Ctrl+6`.
+5. Xem phần **Máy này nhận việc** ở **Settings › Trạm**. Nối xong, app để sẵn **Tự chạy lần lượt các việc tôi đã nhận**, **Cả ngày**: thẻ bạn bấm nhận sẽ tự chạy và tốn token. Chỉ muốn chạy khi tự bấm thì chọn **Chỉ chạy khi tôi bấm "Bắt đầu"**.
+6. Mở màn **Bảng việc** bằng `Ctrl+6`.
 
 Chưa ghép thì app không gửi gì về project đó lên trạm.
 

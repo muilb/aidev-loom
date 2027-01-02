@@ -7,7 +7,7 @@ Khi bản mới cần đổi cấu trúc dữ liệu, app tự chép dữ liệu
 ## 1. Biết trước ba điều
 
 - **Mất việc làm sau lúc cập nhật**: session, cài đặt, quyết định duyệt. Code trên đĩa, branch và PR vẫn còn, nhưng app không biết tới các session mới đó nữa.
-- **Màn Audit có thể báo "Chuỗi bị cắt sau…" hoặc "Chuỗi bị gãy tại…"** khi bấm **Xác minh chuỗi**. App đối chiếu lịch sử với một mốc nằm ngoài bản chép, nên trong trường hợp này đó là do bạn quay lại. Đã làm việc tiếp sau khi quay lại thì thường gặp câu thứ hai.
+- **Màn Audit có thể báo "Chuỗi bị cắt sau…" hoặc "Chuỗi bị gãy tại…"** khi bấm **Xác minh chuỗi**. App đối chiếu lịch sử với một mốc nằm ngoài bản chép, nên trong trường hợp này đó là do bạn quay lại. Đã làm việc tiếp sau khi quay lại thì thường gặp câu thứ hai. Không cần làm gì; các lần xác minh sau vẫn báo như vậy.
 - **Bản chép còn giữ dữ liệu bạn đã xoá trong app.** App giữ tối đa ba bản và xoá bản quá 30 ngày mỗi lần mở. Muốn xoá sớm hơn thì tự xoá file trong thư mục `backup`.
 
 ## 2. Tìm bản chép
