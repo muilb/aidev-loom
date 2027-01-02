@@ -1,11 +1,13 @@
 // Cửa sổ của app: cửa sổ chính, cửa sổ project (F16 R23), cửa sổ phụ của session (R12). Kích thước tối thiểu 720 × 480
 // (F16 AC-16-09); lúc hiện và phóng to theo show-when-ready.ts (R30).
 import { BrowserWindow, ipcMain } from 'electron';
+import { systemArg } from '../shared/ipc.ts';
 import { secureWebPreferences } from './hardening.ts';
 import type { Log } from './log.ts';
 import { APP_ENTRY_URL } from './renderer-protocol.ts';
 import { showWhenReady } from './show-when-ready.ts';
 import { markWindow } from './startup-marks.ts';
+import { PLATFORM, systemName } from './system.ts';
 import { MAIN_WINDOW_TITLE } from './work-windows.ts';
 
 /** Cửa sổ làm việc (chính, project; R27): mở phóng to (R30), `width` × `height` là cỡ khi người dùng bỏ phóng to. */
@@ -29,7 +31,7 @@ function createWindow(preload: string, isPackaged: boolean, w: AppWindow): Brows
     minHeight: 480,
     show: false,
     title: w.title,
-    webPreferences: secureWebPreferences(preload, isPackaged),
+    webPreferences: { ...secureWebPreferences(preload, isPackaged), additionalArguments: [systemArg(systemName(PLATFORM))] },
   });
   // Tiêu đề do main quyết, không để <title> của trang đổi.
   win.on('page-title-updated', (ev) => ev.preventDefault());

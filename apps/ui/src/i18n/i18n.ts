@@ -4,6 +4,7 @@
 import i18next, { type i18n as I18n, type Resource } from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import { bundledResources, loadStrings } from './bundled.ts';
+import { bridgeSystem, stringsFor } from './system-strings.ts';
 
 export { buildResources } from './resources.ts';
 
@@ -25,9 +26,13 @@ export function pickLanguage(systemLanguage: string | undefined): Language {
   return isLanguage(base) ? base : FALLBACK_LANGUAGE;
 }
 
-/** Tạo một instance i18next độc lập (mỗi cửa sổ / mỗi test một instance), chỉ dùng chuỗi trong `resources`. */
-export function createI18n(lng: Language, resources: Resource = bundledResources): I18n {
+/**
+ * Tạo một instance i18next độc lập (mỗi cửa sổ / mỗi test một instance), chỉ dùng chuỗi trong `resources`. Câu riêng của hệ điều hành được
+ * chọn ở đây và ở `setLanguage` (system-strings.ts).
+ */
+export function createI18n(lng: Language, all: Resource = bundledResources): I18n {
   const inst = i18next.createInstance();
+  const resources = Object.fromEntries(Object.entries(all).map(([l, strings]) => [l, stringsFor(strings, bridgeSystem())]));
   void inst.use(initReactI18next).init({
     lng,
     resources,
@@ -65,7 +70,7 @@ const chosen = new WeakMap<I18n, Language>();
 export async function setLanguage(inst: I18n, lng: Language): Promise<void> {
   chosen.set(inst, lng);
   if (!inst.hasResourceBundle(lng, DEFAULT_NS)) {
-    const strings = await loadStrings(lng);
+    const strings = stringsFor(await loadStrings(lng), bridgeSystem());
     for (const [ns, texts] of Object.entries(strings)) inst.addResourceBundle(lng, ns, texts);
   }
   if (chosen.get(inst) === lng && inst.language !== lng) await inst.changeLanguage(lng);

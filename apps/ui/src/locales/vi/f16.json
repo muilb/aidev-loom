@@ -98,6 +98,7 @@
     "engineDown": "Engine đang không chạy, thử lại sau.",
     "lost": "Không đọc được khoá audit đang dùng — app tạm ngừng ghi lịch sử audit, không tạo hay tiếp tục session được.",
     "noSafeStorage": "Máy này không có kho khoá an toàn của hệ điều hành — app không ghi được lịch sử audit. Đăng nhập Windows bằng tài khoản có hồ sơ người dùng đầy đủ rồi mở lại app.",
+    "noSafeStorage_linux": "Chưa dùng được kho khoá của Ubuntu — app không ghi được lịch sử audit. Cài hoặc mở khoá GNOME Keyring rồi mở lại app. Trước khi làm xong, máy này chưa chạy được session và chưa nối được trạm.",
     "reset": "Tạo khoá mới",
     "openSettings": "Mở Settings › Bảo mật",
     "dialog": {

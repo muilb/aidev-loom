@@ -117,7 +117,7 @@ Thứ tự:
 | T-16-80 | Đặc tả: ADR-049, sửa README, 01, 02, 03, spec F06, F08, F12, F13, F16, và danh sách task. Không có code | ADR-049 | — | Duet | cloud | 2 | đã duyệt câu chữ, chờ gộp sau khi `int/p3-board` vào `main` (#1318) |
 | T-16-81 | Một bảng nền tảng cho khâu đóng gói và nơi tìm Claude, Codex: tên file, thư mục gói, loại gói. Danh sách file của gói Windows không đổi; đóng được gói Linux dạng thư mục và gói qua bước kiểm có sẵn | R33 (một phần) | T-16-80 | — | cloud | 2 | — |
 | T-16-82 | File `.deb`: icon, người phát hành, gói phụ thuộc, hồ sơ AppArmor, cài đè, gỡ. Kiểm trên Ubuntu 24.04 và 26.04 mới cài | R33, AC-16-33 | T-16-81 | — | cloud | 2 | — |
-| T-16-83 | Câu có chữ "Windows" trên màn hình: chọn chữ theo hệ từ một chỗ, hai ngôn ngữ. Bảng câu cũ và câu mới kèm trong PR để Owner duyệt | NFR-10 | T-16-80 | — | cloud | 1 | — |
+| T-16-83 | Câu có chữ "Windows" trên màn hình: chọn chữ theo hệ từ một chỗ, hai ngôn ngữ. Bảng câu cũ và câu mới kèm trong PR để Owner duyệt | NFR-10 | T-16-80 | Cloud 3 | cloud | 1 | doing |
 | T-16-84 | Số trên icon ở Dock, khay, tắt máy, thông báo trên Ubuntu | R6, R17, R19, R21, AC-16-34 | T-16-82 | — | cloud | 1 | — |
 | T-16-85 | CI chạy cả bộ unit trên `ubuntu-24.04`, lúc đầu chỉ báo; sửa hoặc ghi rõ hệ cho các test chỉ đúng với Windows. Xanh ổn định thì mở PR cấu hình riêng để thành bắt buộc | 03 §5.1 | T-08-41, 42, 43; T-10-78; T-06-71 … 74; T-13-30, 31 | — | cloud | 2 | — |
 | T-16-86 | E2E đóng gói trên `ubuntu-24.04` cho PR vào `main`: cài `.deb`, chạy bộ E2E có sẵn với AI giả | 03 §5.1, AC-16-33, 34 | T-16-82, T-16-84, T-16-85 | — | cloud | 2 | — |

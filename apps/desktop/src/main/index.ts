@@ -21,6 +21,7 @@ import { createSessionWindows } from './session-window.ts';
 import { type SingleInstance, claimSingleInstance } from './single-instance.ts';
 import { createShellBridge } from './shell-open.ts';
 import { markGpu } from './startup-marks.ts';
+import { PLATFORM } from './system.ts';
 import { createSessionWindow } from './window.ts';
 import { setupWorkWindows } from './work-window-setup.ts';
 
@@ -139,7 +140,7 @@ function start(): void {
   // Đã có app trên thư mục dữ liệu này → lần mở này thoát, app đó hiện cửa sổ (F16 R22, T-16-38).
   const instance = claimSingleInstance(app, log);
   if (!instance.primary) return;
-  ensureOsKey({ sessionData: app.getPath('sessionData'), platform: process.platform, runHelper: runKeyHelper, log });
+  ensureOsKey({ sessionData: app.getPath('sessionData'), platform: PLATFORM, runHelper: runKeyHelper, log });
   markGpu(app, log);
   void app.whenReady().then(() => onReady(instance));
 }
