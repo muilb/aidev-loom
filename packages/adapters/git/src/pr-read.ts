@@ -2,35 +2,37 @@
 // `git.pr` tạo; ở đây kiểm thêm host của link trùng host của `origin`. Chữ đọc về đi qua bộ che secret trước khi trả (INV-12).
 import { createHash } from 'node:crypto';
 import {
-  type AbortSignalLike, PR_FEEDBACK_LIMITS, type PrFeedbackItem, PrFeedbackItemSchema, type PrReadError, type PrReading, PrReadingSchema, type ProcessResult, prFeedbackHashInput,
-  redactSecrets, webUrlOf,
+  type AbortSignalLike, PR_FEEDBACK_LIMITS, type PrFeedbackItem, PrFeedbackItemSchema, type PrReadError, type PrReading, PrReadingSchema, prFeedbackHashInput,
+  PR_LINK, prReviewMarkerId, redactSecrets, webUrlOf, withoutPrReviewMarker,
 } from '@aidev/contracts';
-import { type GhClient, ghOk } from './gh.ts';
-import { NETWORK_TIMEOUT_MS } from './git.ts';
+import type { GhClient } from './gh.ts';
+import { ghQuery } from './gh-query.ts';
 
 const PAGE = PR_FEEDBACK_LIMITS.perKind;
-const AUTHOR = 'author{__typename login}';
-export const PR_QUERY = `query($owner:String!,$name:String!,$number:Int!){
-  rateLimit{cost remaining limit resetAt}
-  repository(owner:$owner,name:$name){pullRequest(number:$number){
-    state isCrossRepository headRefName headRefOid updatedAt ${AUTHOR}
+export const AUTHOR = 'author{__typename login}';
+/** Phần góp ý của một PR; `pr-source.ts` dùng chung. */
+export const PR_FEEDBACK_FIELDS = `state isCrossRepository headRefName headRefOid updatedAt ${AUTHOR}
     latestOpinionatedReviews(last:${PAGE}){nodes{state}}
     reviews(last:${PAGE}){pageInfo{hasPreviousPage} nodes{id state body submittedAt url ${AUTHOR}}}
     comments(last:${PAGE}){pageInfo{hasPreviousPage} nodes{id body createdAt url ${AUTHOR}}}
     reviewThreads(last:${PAGE}){pageInfo{hasPreviousPage} nodes{id isResolved isOutdated path line
-      comments(last:${PAGE}){pageInfo{hasPreviousPage} nodes{id state body createdAt url diffHunk ${AUTHOR}}}}}
+      comments(last:${PAGE}){pageInfo{hasPreviousPage} nodes{id state body createdAt url diffHunk pullRequestReview{id} ${AUTHOR}}}}}`;
+export const PR_QUERY = `query($owner:String!,$name:String!,$number:Int!){
+  rateLimit{cost remaining limit resetAt}
+  repository(owner:$owner,name:$name){pullRequest(number:$number){
+    ${PR_FEEDBACK_FIELDS}
   }}
 }`;
 
-type Author = { __typename: string; login: string } | null;
+export type Author = { __typename: string; login: string } | null;
 interface Page<T> { pageInfo: { hasPreviousPage: boolean }; nodes: T[] }
 interface Post { id: string; body: string; createdAt: string; url: string; author: Author }
-interface PullRequest {
+export interface PullRequest {
   state: string; isCrossRepository: boolean; headRefName: string; headRefOid: string; updatedAt: string; author: Author;
   latestOpinionatedReviews: { nodes: { state: string }[] } | null;
   reviews: Page<Omit<Post, 'createdAt'> & { state: string; submittedAt: string | null }>;
   comments: Page<Post>;
-  reviewThreads: Page<{ id: string; isResolved: boolean; isOutdated: boolean; path: string; line: number | null; comments: Page<Post & { state: string; diffHunk: string }> }>;
+  reviewThreads: Page<{ id: string; isResolved: boolean; isOutdated: boolean; path: string; line: number | null; comments: Page<Post & { state: string; diffHunk: string; pullRequestReview?: { id: string } | null }> }>;
 }
 
 /** Số lượt gọi GitHub còn lại của tài khoản (R12); null = máy chủ không tính lượt. */
@@ -41,8 +43,8 @@ export type PrReadResult = { ok: true; reading: PrReading; skipped: number; rate
 /** Giữ 100 mục mới nhất, cũ trước. */
 const newest = (items: readonly PrFeedbackItem[]): PrFeedbackItem[] => [...items].sort((a, b) => a.createdAt - b.createdAt).slice(-PAGE);
 
-function readingOf(pr: PullRequest): { reading: PrReading; skipped: number } {
-  type Extra = Pick<PrFeedbackItem, 'kind' | 'resolved'> & Partial<Pick<PrFeedbackItem, 'at' | 'reviewState'>>;
+export function readingOf(pr: PullRequest): { reading: PrReading; skipped: number } {
+  type Extra = Pick<PrFeedbackItem, 'kind' | 'resolved'> & Partial<Pick<PrFeedbackItem, 'ai' | 'at' | 'reviewState'>>;
   const item = (p: Post, extra: Extra): PrFeedbackItem => {
     const body = redactSecrets(p.body).slice(0, PR_FEEDBACK_LIMITS.body);
     return {
@@ -51,12 +53,15 @@ function readingOf(pr: PullRequest): { reading: PrReading; skipped: number } {
       body, createdAt: Date.parse(p.createdAt), url: p.url, ...extra,
     };
   };
+  // Bản review do app đăng (R24): app chỉ gửi loại bình luận, có dòng mã ở phần chung. Duyệt hay yêu cầu sửa luôn là của người, dù có dòng mã; góp ý theo dòng nhận theo bản review chứa nó. Trả lời của người là bản khác.
+  const byApp = new Set(pr.reviews.nodes.filter((r) => r.state === 'COMMENTED' && prReviewMarkerId(r.body) !== null).map((r) => r.id));
+  const ai = (reviewId: string | undefined) => (reviewId !== undefined && byApp.has(reviewId) ? { ai: true as const } : {});
   // Bản nháp chưa gửi (`PENDING`) chỉ chủ tài khoản thấy, chưa phải góp ý.
   const reviews = pr.reviews.nodes.flatMap(({ submittedAt, state, ...r }) =>
-    submittedAt === null ? [] : [item({ ...r, createdAt: submittedAt }, { kind: 'review', resolved: false, reviewState: state.toLowerCase() as PrFeedbackItem['reviewState'] })]);
+    submittedAt === null ? [] : [item({ ...r, body: byApp.has(r.id) ? withoutPrReviewMarker(r.body) : r.body, createdAt: submittedAt }, { kind: 'review', ...ai(r.id), resolved: false, reviewState: state.toLowerCase() as PrFeedbackItem['reviewState'] })]);
   const comments = pr.comments.nodes.map((c) => item(c, { kind: 'comment', resolved: false }));
   const lines = pr.reviewThreads.nodes.flatMap((t) => t.comments.nodes.filter((c) => c.state !== 'PENDING').map((c) => item(c, {
-    kind: 'line', resolved: t.isResolved,
+    kind: 'line', ...ai(c.pullRequestReview?.id), resolved: t.isResolved,
     at: {
       path: redactSecrets(t.path), ...(t.line === null ? {} : { line: t.line }), outdated: t.isOutdated, threadId: t.id,
       // Dòng được góp ý nằm ở cuối đoạn.
@@ -82,18 +87,6 @@ function readingOf(pr: PullRequest): { reading: PrReading; skipped: number } {
   return { reading, skipped };
 }
 
-/** Lý do từ câu báo lỗi của `gh`. Hết lượt xét trước vì GitHub cũng trả 403. */
-function errorOf(r: ProcessResult): PrReadError {
-  const text = `${r.stderr}\n${r.stdout}`;
-  if (r.outcome === 'spawn_error') return 'gh_missing';
-  if (r.outcome === 'timeout') return 'offline';
-  if (/rate.?limit/i.test(text)) return 'rate_limited';
-  if (r.exitCode === 4 || /gh auth login|HTTP 401|bad credentials/i.test(text)) return 'not_logged_in';
-  if (/HTTP 40[34]|NOT_FOUND|FORBIDDEN|could not resolve to a/i.test(text)) return 'no_access';
-  if (/error connecting to|dial tcp|no such host|connection (?:refused|reset)|i\/o timeout|HTTP 50[234]/i.test(text)) return 'offline';
-  return 'failed';
-}
-
 export interface PrReadRequest {
   /** Thư mục project. */
   repo: string;
@@ -106,21 +99,18 @@ export interface PrReadRequest {
 
 export async function readPr(gh: GhClient | undefined, { repo, prUrl, remoteUrl, signal }: PrReadRequest): Promise<PrReadResult> {
   const fail = (error: PrReadError): PrReadResult => ({ ok: false, error });
-  const [, host, owner, name, number] = /^https:\/\/([^/?#@]+)\/([\w.-]+)\/([\w.-]+)\/pull\/(\d{1,9})\/?$/.exec(prUrl) ?? [];
+  const [, host, owner, name, number] = PR_LINK.exec(prUrl) ?? [];
   const origin = webUrlOf(remoteUrl);
   if (!host || !origin || new URL(origin).host.toLowerCase() !== host.toLowerCase()) return fail('host_unsupported');
-  if (!gh) return fail('gh_missing');
+  type Data = { rateLimit: (Omit<GhRate, 'resetAt'> & { resetAt: string }) | null; repository: { pullRequest: PullRequest | null } | null };
+  const r = await ghQuery<Data>(gh, { repo, host, query: PR_QUERY, variables: { owner, name, number: Number(number) }, signal });
+  if (!r.ok) return r;
+  const pr = r.data.repository?.pullRequest;
+  if (!pr) return fail('no_access');
   try {
-    // Truy vấn đi qua stdin: có xuống dòng và dấu nháy, không an toàn trên dòng lệnh khi `gh` là file `.cmd`.
-    const stdin = JSON.stringify({ query: PR_QUERY, variables: { owner, name, number: Number(number) } });
-    const r = await gh.run(repo, ['api', 'graphql', `--hostname=${host}`, '--input=-'], { stdin, timeoutMs: NETWORK_TIMEOUT_MS, ...(signal && { signal }) });
-    if (!ghOk(r)) return fail(errorOf(r));
-    const { data } = JSON.parse(r.stdout) as { data: { rateLimit: (Omit<GhRate, 'resetAt'> & { resetAt: string }) | null; repository: { pullRequest: PullRequest | null } | null } };
-    const pr = data.repository?.pullRequest;
-    if (!pr) return fail('no_access');
-    return { ok: true, ...readingOf(pr), rate: data.rateLimit && { ...data.rateLimit, resetAt: Date.parse(data.rateLimit.resetAt) } };
+    const { rateLimit } = r.data;
+    return { ok: true, ...readingOf(pr), rate: rateLimit && { ...rateLimit, resetAt: Date.parse(rateLimit.resetAt) } };
   } catch {
     return fail('failed');
   }
 }
-

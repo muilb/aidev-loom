@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathKey } from '@aidev/adapter-process';
-import { CHECKS_DRAFT_PATH } from '@aidev/contracts';
+import { CHECKS_DRAFT_PATH, configFileInUse } from '@aidev/contracts';
 import type { ChecksFilePort } from '@aidev/service-project';
 
 const codeOf = (e: unknown): unknown => (e as { code?: unknown } | null)?.code;
@@ -67,16 +67,17 @@ function writeNew(file: string, text: string): ReturnType<ChecksFilePort['create
 }
 
 export function checksFilePort(): ChecksFilePort {
-  const fileIn = (repo: string): string => path.join(repo, ...CHECKS_DRAFT_PATH.split('/'));
+  const fileIn = (repo: string, file: string = CHECKS_DRAFT_PATH): string => path.join(repo, ...file.split('/'));
+  const existing = (repo: string): string | null => configFileInUse(CHECKS_DRAFT_PATH, (p) => fs.lstatSync(fileIn(repo, p), { throwIfNoEntry: false }) !== undefined)?.path ?? null;
   return {
-    exists: (repo) => fs.lstatSync(fileIn(repo), { throwIfNoEntry: false }) !== undefined,
+    existing,
     create(repo, text) {
       const file = fileIn(fs.realpathSync.native(repo));
       const dir = path.dirname(file);
       const made = makeDir(dir);
       let result: ReturnType<ChecksFilePort['create']> | undefined;
       try {
-        result = isPlainDir(dir) ? writeNew(file, text) : 'unsafe_dir';
+        result = !isPlainDir(dir) ? 'unsafe_dir' : existing(repo) !== null ? 'exists' : writeNew(file, text);
         return result;
       } finally {
         // `rmdir` chỉ xoá được thư mục rỗng, nên file ai đó vừa thêm vào vẫn còn.

@@ -1,6 +1,6 @@
 // ThreadEvent của Codex SDK → AgentEvent (02 §5). Thuần, không I/O — test bằng fixture replay.
 import type { ThreadEvent, ThreadItem } from '@openai/codex-sdk';
-import { agentError, classifyErrorText, redactSecrets, ZERO_USAGE, type AgentEvent, type AgentEventOf, type Usage4, type UsageEvent } from '@aidev/contracts';
+import { agentError, classifyErrorText, markDied, redactSecrets, ZERO_USAGE, type AgentEvent, type AgentEventOf, type Usage4, type UsageEvent } from '@aidev/contracts';
 
 const SUMMARY_MAX = 300;
 
@@ -23,7 +23,7 @@ export function newCodexState(): CodexTurnState {
 }
 
 function clip(text: string): string {
-  const one = redactSecrets(text.replace(/\s+/g, ' ').trim());
+  const one = redactSecrets(text).replace(/\s+/g, ' ').trim(); // che trước: `\s` khớp cả U+FEFF, gộp trước thì khoá bị tách đôi
   return one.length > SUMMARY_MAX ? `${one.slice(0, SUMMARY_MAX - 1)}…` : one;
 }
 
@@ -70,6 +70,11 @@ function onItem(item: ThreadItem, completed: boolean, st: CodexTurnState): Agent
     st.announced.add(item.id);
     out.push({ type: 'tool_call', id: item.id, ...tool });
   }
+  if (completed && item.type === 'file_change' && item.status === 'failed') {
+    // Codex luôn chạy chỉ đọc nên sửa file không áp được là bị chặn (F07 R8). Ghi bằng shell thì sandbox của máy chặn, thấy ở kết quả lệnh.
+    out.push({ type: 'tool_blocked', id: item.id, name: 'apply_patch', rule: 'profile', reason: 'codex: chỉ đọc, không sửa được file' });
+    return out;
+  }
   const res = completed ? resultOf(item) : undefined;
   if (res) out.push({ type: 'tool_result', id: item.id, ...res });
   return out;
@@ -92,8 +97,9 @@ export function codexUsage(u: Partial<Record<string, number>> | null | undefined
 export function mapThreadEvent(ev: ThreadEvent, st: CodexTurnState): AgentEvent[] {
   switch (ev.type) {
     case 'thread.started':
+      if (!ev.thread_id || st.threadId === ev.thread_id) return [];
       st.threadId = ev.thread_id;
-      return [];
+      return [{ type: 'provider_session', sdkSessionId: ev.thread_id }];
     case 'turn.started':
       return [];
     case 'item.started':
@@ -126,9 +132,17 @@ export function codexTurnUsage(st: CodexTurnState): UsageEvent {
   return st.usage ? { type: 'usage', scope: 'session_total', ...st.usage } : { type: 'usage', scope: 'call', ...ZERO_USAGE };
 }
 
-/** Lỗi từ văn bản (Codex không có mã lỗi có cấu trúc). */
+/** API từ chối `outputSchema` (400). Câu lỗi chép tên trường của schema, nên phải nhận ra trước khi phân loại theo chữ. */
+const SCHEMA_REJECTED = /\binvalid_json_schema\b/;
+
+/** Lỗi từ văn bản (Codex không có mã lỗi có cấu trúc). Schema bị từ chối → `internal`: không thử lại, bước báo `config_error` (02 §5, F07 R3). */
 export function codexError(text: string): AgentEventOf<'error'> {
-  return agentError(classifyErrorText(text), text);
+  return agentError(SCHEMA_REJECTED.test(text) ? 'internal' : classifyErrorText(text), text);
+}
+
+/** Lượt đứt mà không có `turn.completed` hay `turn.failed`. API từ chối schema thì vẫn là lỗi cấu hình, dù tiến trình đã mở phiên. */
+export function codexCut(text: string, st: CodexTurnState): AgentEventOf<'error'> {
+  return markDied(codexError(text), st.threadId !== undefined && !SCHEMA_REJECTED.test(text));
 }
 
 /**
@@ -145,7 +159,7 @@ export function isResumeMissing(text: string, resumeSessionId: string | undefine
 /** Event kết thúc khi lượt chạy hết (không abort / timeout). */
 export function codexTerminal(st: CodexTurnState, wantStructured: boolean): AgentEventOf<'done'> | AgentEventOf<'error'> {
   if (st.failure) return codexError(st.failure);
-  if (!st.completed) return codexError(`codex: lượt kết thúc mà không có turn.completed${st.lastStreamError ? ` (${st.lastStreamError})` : ''}`);
+  if (!st.completed) return codexCut(`codex: lượt kết thúc mà không có turn.completed${st.lastStreamError ? ` (${st.lastStreamError})` : ''}`, st);
   const base = { type: 'done' as const, sdkSessionId: st.threadId ?? '', finalText: st.finalText };
   if (!st.threadId) return agentError('internal', 'codex: không có thread id');
   if (!wantStructured) return base;

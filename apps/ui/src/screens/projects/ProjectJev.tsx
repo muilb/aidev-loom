@@ -1,7 +1,7 @@
 // Jev theo project (F12 R19, F14 R9; AC-12-15; T-12-29). Bật = dữ liệu rời máy → luôn qua hộp xác nhận nêu dữ liệu gửi đi và host
 // nhận theo profile đang đặt; đọc lại cài đặt app ngay trước khi hỏi, không biết host thì không cho bật. Tắt thì lưu ngay và luôn
 // làm được (kể cả khi không đọc được cấu hình nhóm). Nhóm đặt `restrict.decisions: deny` → khoá (AC-12-26). Engine tự kiểm lại lúc lưu.
-import { DEFAULT_DECISIONS_APP_SETTINGS, type DecisionProfile, type Project, type ProjectConfigOutput } from '@aidev/contracts';
+import { CONFIG_FILES, configFileOf, DEFAULT_DECISIONS_APP_SETTINGS, type DecisionProfile, type Project, type ProjectConfigOutput } from '@aidev/contracts';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -9,7 +9,6 @@ import { toApiError } from '../../engine/transport.ts';
 import { useSettings } from '../settings/hooks.ts';
 import { JEV_HOSTS } from '../settings/jev-model.ts';
 import { useProjectCommand } from './hooks.ts';
-import { PROJECT_FILE } from './security-model.ts';
 import { SecurityConfirm } from './SecurityConfirm.tsx';
 import { SaveStatus } from './SecurityParts.tsx';
 import { TeamLocked, isTeamLocked } from './TeamLocked.tsx';
@@ -52,18 +51,23 @@ function EnableConfirm({ project, profile, onClose, onConfirm }: { project: Proj
 }
 
 /** Lý do chưa bật được: chưa biết nhóm quy định gì, hoặc chưa biết host nhận. */
-function CannotEnable({ config, settingsError, onRetry }: { config: UseQueryResult<ProjectConfigOutput>; settingsError: unknown; onRetry(): void }) {
+function CannotEnable({ config, settingsError, onRetry, onOpenTeam }: { config: UseQueryResult<ProjectConfigOutput>; settingsError: unknown; onRetry(): void; onOpenTeam(): void }) {
   const { t } = useTranslation('f12');
-  const invalid = config.data?.problems?.some((p) => p.file === PROJECT_FILE);
+  const invalid = config.data?.problems?.find((p) => configFileOf(p.file) === CONFIG_FILES.project);
   if (config.data && !invalid && settingsError === null) return null;
   return (
     <p className="pj-error" role="alert">
       {!config.data
         ? t('projects.team.loadError', { code: toApiError(config.error).code })
         : invalid
-          ? t('projects.agent.jev.teamInvalid', { file: PROJECT_FILE })
+          ? t('projects.agent.jev.teamInvalid', { file: invalid.file })
           : t('projects.agent.jev.hostUnknown', { code: toApiError(settingsError).code })}{' '}
       {t('projects.agent.jev.cannotEnable')}{' '}
+      {invalid && (
+        <button type="button" className="sh-btn" onClick={onOpenTeam}>
+          {t('projects.tab.team')}
+        </button>
+      )}{' '}
       <button
         type="button"
         className="sh-btn"
@@ -78,20 +82,20 @@ function CannotEnable({ config, settingsError, onRetry }: { config: UseQueryResu
   );
 }
 
-export function ProjectJev({ project, config }: { project: Project; config: UseQueryResult<ProjectConfigOutput> }) {
+export function ProjectJev({ project, config, onOpenTeam }: { project: Project; config: UseQueryResult<ProjectConfigOutput>; onOpenTeam(): void }) {
   const { t } = useTranslation('f12');
   const update = useProjectCommand('project.update');
   const settings = useSettings();
   const [asking, setAsking] = useState<DecisionProfile | null>(null);
   if (config.isPending || settings.isPending) return <p role="status">{t('common:status.loading')}</p>;
 
-  const { decisions, workflowSuggest } = project.settings;
+  const { decisions, suggestWorkflow = false } = project.settings;
   const team = config.data?.teamConstraints;
   const locked = team !== undefined && isTeamLocked(team, 'decisions');
   const on = decisions.mode === 'on' && !locked;
   const profile = settings.data ? (settings.data.decisions ?? DEFAULT_DECISIONS_APP_SETTINGS).profile : null;
-  const unknown = !config.data || config.data.problems?.some((p) => p.file === PROJECT_FILE) === true;
-  const save = (patch: { decisions?: { mode?: 'on' | 'off'; shadow?: boolean }; workflowSuggest?: boolean }) => update.mutate({ projectId: project.id, settings: patch });
+  const unknown = !config.data || config.data.problems?.some((p) => configFileOf(p.file) === CONFIG_FILES.project) === true;
+  const save = (patch: { decisions?: { mode?: 'on' | 'off'; shadow?: boolean }; suggestWorkflow?: boolean }) => update.mutate({ projectId: project.id, settings: patch });
   /** Host trong hộp xác nhận phải là host sẽ nhận: cửa sổ khác có thể vừa đổi profile. */
   const askEnable = async () => {
     update.reset();
@@ -101,12 +105,12 @@ export function ProjectJev({ project, config }: { project: Project; config: UseQ
   const to = profile && { host: JEV_HOSTS[profile], profile: t(`jev.profile.${profile}`) };
   return (
     <fieldset className="pj-plain" aria-label={t('projects.agent.jev.title')} disabled={locked || update.isPending}>
-      {team && (
-        <TeamLocked team={team} item="decisions">
+      {config.data && (
+        <TeamLocked config={config.data} item="decisions">
           {decisions.mode === 'on' && t('projects.security.lockedUnscopedIgnored')}
         </TeamLocked>
       )}
-      <CannotEnable config={config} settingsError={settings.error} onRetry={() => void Promise.all([config.refetch(), settings.refetch()])} />
+      <CannotEnable config={config} settingsError={settings.error} onRetry={() => void Promise.all([config.refetch(), settings.refetch()])} onOpenTeam={onOpenTeam} />
       <Toggle
         label={t('projects.agent.jev.enable')}
         hint={to ? t(on ? 'projects.agent.jev.sending' : 'projects.agent.jev.offHint', to) : t('projects.agent.jev.hostAt')}
@@ -119,11 +123,11 @@ export function ProjectJev({ project, config }: { project: Project; config: UseQ
         label={t('projects.agent.jev.suggest')}
         hint={
           <>
-            {t('projects.agent.jev.suggestHint')} <span className="pj-warn">{t('projects.agent.jev.suggestNotYet')}</span>
+            {t('projects.agent.jev.suggestHint')} {decisions.shadow && <span className="pj-warn">{t('projects.agent.jev.suggestShadow')}</span>}
           </>
         }
-        checked={workflowSuggest}
-        onToggle={() => save({ workflowSuggest: !workflowSuggest })}
+        checked={suggestWorkflow}
+        onToggle={() => save({ suggestWorkflow: !suggestWorkflow })}
       />
       <SaveStatus update={update} />
       <EnableConfirm project={project} profile={asking} onClose={() => setAsking(null)} onConfirm={() => save({ decisions: { mode: 'on' } })} />

@@ -1,10 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
+import { MIGRATIONS, openStore } from '@aidev/adapter-store';
 import { createEngineClient, type EngineStatus, EngineStatusSchema } from '@aidev/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import {
-  type ElectronPortLike, electronPortTransport, headlessKeyring, HeadlessError, type ParentPortLike, runUtilityProcess,
+  type ElectronPortLike, electronPortTransport, headlessKeyring, HeadlessError, type ParentPortLike, runUtilityProcess, type UtilityOptions,
   startHeadless,
 } from '../src/index.ts';
 import { flush, manualTimers, tempHome } from './helpers.ts';
@@ -94,6 +95,52 @@ describe('engine-host utilityProcess (parentPort + MessagePort)', () => {
     fs.mkdirSync(path.join(home, 'aidev.db'));
     b.send(init(home), [electronPair()[0]]);
     await vi.waitFor(() => expect(b.statuses[0]).toMatchObject({ type: 'fatal', code: 'store_open_failed' }));
+  });
+
+  it('AC-16-30, AC-16-31: dữ liệu cấu trúc cũ → chép vào `backup` rồi mới nâng; không chép được thì vẫn `ready` và báo `oldDataNotKept`', async () => {
+    const start = async (home: string) => {
+      const { parent, statuses, send } = fakeParent();
+      const errors: unknown[] = [];
+      runUtilityProcess(parent, { engine: { git: null }, exit: () => undefined, onError: (e) => errors.push(e) });
+      send(init(home), [electronPair()[0]]);
+      await vi.waitFor(() => expect(statuses.map((s) => s.type)).toContain('ready'));
+      send({ type: 'shutdown' });
+      await vi.waitFor(() => expect(statuses.at(-1)?.type).toBe('stopped'));
+      return { types: statuses.map((s) => s.type), ready: statuses.find((s) => s.type === 'ready'), errors };
+    };
+    const [kept, notKept, slow] = [tempHome(), tempHome(), tempHome()];
+    for (const home of [kept, notKept, slow]) openStore(path.join(home, 'aidev.db'), MIGRATIONS.slice(0, 16)).close();
+    expect((await start(kept)).ready).not.toHaveProperty('oldDataNotKept');
+    expect(fs.readdirSync(path.join(kept, 'backup'))).toEqual([expect.stringMatching(/^aidev-v16-.*Z\.db$/)]);
+
+    fs.writeFileSync(path.join(notKept, 'backup'), 'không phải thư mục');
+    const first = await start(notKept);
+    expect([first.ready, first.errors.length]).toEqual([expect.objectContaining({ oldDataNotKept: true }), expect.any(Number)]);
+    expect(first.errors.length).toBeGreaterThan(0);
+    expect((await start(notKept)).ready).not.toHaveProperty('oldDataNotKept');
+
+    // Có chép → báo một lần, ngay trước khi chép; lần mở sau không phải chép thì không báo. Đếm 2 giây là việc của main.
+    expect((await start(slow)).types).toEqual(['copying_old_data', 'ready', 'stopped']);
+    expect((await start(slow)).types).toEqual(['ready', 'stopped']);
+  });
+
+  it('F16 R32: chép chặn cả tiến trình engine (SQLite, ghi xuống đĩa) → vẫn báo main trước khi chặn, để main tự đếm 2 giây', async () => {
+    const { parent, statuses, send } = fakeParent();
+    const seen: string[] = [];
+    let turned = false;
+    const blocking: UtilityOptions['keepOldData'] = async (o) => {
+      setImmediate(() => (turned = true));
+      await o.onCopyStart?.();
+      // Đã nhường một lượt cho vòng sự kiện: tin không còn nằm chờ khi việc chép bắt đầu chặn.
+      seen.push(...statuses.map((s) => s.type), ...(turned ? ['turned'] : []));
+      const t = Date.now();
+      while (Date.now() - t < 300); // chép chặn tiến trình: không hẹn giờ nào của engine chạy được
+      return 'made';
+    };
+    runUtilityProcess(parent, { engine: { git: null }, exit: () => undefined, keepOldData: blocking });
+    send(init(tempHome()), [electronPair()[0]]);
+    await vi.waitFor(() => expect(statuses.map((s) => s.type)).toContain('ready'));
+    expect([seen, statuses.map((s) => s.type)]).toEqual([['copying_old_data', 'turned'], ['copying_old_data', 'ready']]);
   });
 
   it('T-06-41: env E2E sai (kịch bản provider giả không có) → fatal lúc khởi động, không chạy tiếp với provider khác', async () => {

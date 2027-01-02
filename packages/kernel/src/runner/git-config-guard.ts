@@ -4,43 +4,34 @@
 // không chụp / so được (vd hơn 512 khoá nguy hiểm trong một file: fail-closed) → bước `failed: workspace_error`, lý do
 // `git_config_changed` / `git_config_unchecked`, kết quả có cấu trúc ở `step_runs.output_json.gitConfig`.
 import {
-  GIT_CONFIG_ERROR_MESSAGE_MAX, GitConfigFailureOutputSchema, WorkspaceInfoSchema, type GitConfigEnforceResult, type GitConfigErrorCause,
+  GIT_CONFIG_ERROR_MESSAGE_MAX, GitConfigFailureOutputSchema, WorkspaceInfoSchema, type GitConfigEnforceResult,
   type GitConfigFailureOutput, type GitConfigSnapshot, type WorkspaceInfo,
 } from '@aidev/contracts';
-import type { Emit } from '../events/index.ts';
+import type { Emit } from '@aidev/event-log';
 import type { KernelServices } from '../services.ts';
-import type { SessionWorktreePort } from '../session/runtime.ts';
+import type { SessionWorktreePort } from '../session/worktree-port.ts';
 import { transitionIn } from '../session/transition.ts';
 import { finishStepRun, readStepRun, type StepRunRow } from './step-runs.ts';
-import type { AgentGateway } from './step-type.ts';
+import { describeChanges, errMessage, type GitConfigFailure, shared } from './config-compare.ts';
+import { createOriginGuard } from './origin-guard.ts';
+import type { AgentGateway, StepGateways } from './step-type.ts';
 
-/** Vì sao bước bị dừng: agent đổi cấu hình git, hoặc không kiểm được (chụp / so lỗi, vượt trần). */
-export interface GitConfigFailure {
-  cause: GitConfigErrorCause;
-  message: string;
-  /** Kết quả so (khi so được). */
-  result?: GitConfigEnforceResult;
-}
+export type { GitConfigFailure };
 
 export interface GitConfigGuard {
-  /** Bọc gateway agent của bước: chụp trước mỗi lượt, so sau lượt; có lỗi → lượt trả `ok: false`, `failure()` có giá trị. */
+  /**
+   * Bọc gateway agent của bước: chụp trước mỗi lượt, so sau lượt; có lỗi → lượt trả `ok: false`, `failure()` có giá trị. Các lượt cùng lúc
+   * (T-07-21) dùng chung một ảnh chụp: chụp trước lượt đầu, so sau lượt cuối, vì chụp giữa chừng có thể lấy phải cấu hình đã bị đổi.
+   */
   wrap(agents: AgentGateway): AgentGateway;
+  /** Bọc lệnh check: so địa chỉ `origin` trước và sau. Đổi → `failure()` có giá trị; khoá khác mà công cụ của project ghi thì không tính. */
+  wrapChecks(checks: StepGateways['checks']): StepGateways['checks'];
   /**
    * Trước bước: còn ảnh chụp chưa so (engine dừng giữa lượt agent, tắt engine) → so lại ngay, trước khi bước chạy bất cứ
    * lệnh git nào. Trả lỗi nếu có.
    */
   pending(): Promise<GitConfigFailure | null>;
   failure(): GitConfigFailure | null;
-}
-
-const errMessage = (err: unknown): string => (err instanceof Error ? err.message : String(err));
-
-/** Mô tả cho dev (không chứa bí mật: khoá đã che subsection URL, không có giá trị). */
-function describe(r: GitConfigEnforceResult): string {
-  const all = r.changes.every((c) => c.restored);
-  const keys = r.changes.slice(0, 10).map((c) => `${c.scope === 'global' ? '(toàn cục) ' : ''}${c.key || c.file}`).join(', ');
-  const more = r.changes.length > 10 || r.truncated ? ', …' : '';
-  return `Agent đổi cấu hình git trong lúc chạy (${all ? 'đã khôi phục' : 'chưa khôi phục hết, dev cần tự xem'}): ${keys}${more}`;
 }
 
 function readInfo(services: KernelServices, sessionId: string): WorkspaceInfo | null {
@@ -75,9 +66,28 @@ export function createGitConfigGuard(d: { services: KernelServices; port: Sessio
     }
     // Đã khôi phục những gì khôi phục được; chạy tiếp (resume) = chụp lại (contracts `PinnedGitWorkspacePort`).
     storeSnapshot(services, sessionId, null);
-    return result.changes.length === 0 ? null : { cause: 'git_config_changed', message: describe(result), result };
+    return result.changes.length === 0 ? null : { cause: 'git_config_changed', message: describeChanges('Agent', result), result };
   };
 
+  /** null = lượt không được chạy: chụp lỗi, hoặc lần so trước đã có lỗi. */
+  const capture = async (): Promise<GitConfigSnapshot | null> => {
+    if (failed) return null;
+    let snapshot: GitConfigSnapshot;
+    try {
+      snapshot = await port.captureConfig(pinned());
+    } catch (err) {
+      failed = { cause: 'git_config_unchecked', message: `Không chụp được cấu hình git trước lượt agent: ${errMessage(err)}` };
+      return null;
+    }
+    storeSnapshot(services, sessionId, snapshot);
+    return snapshot;
+  };
+
+  const shot = shared(capture, async (snapshot) => {
+    if (snapshot) failed = await enforce(snapshot);
+  });
+
+  const origin = createOriginGuard(port, pinned);
   const stop = (agent: Awaited<ReturnType<AgentGateway['run']>>['agent']) => ({
     ok: false as const, code: 'internal' as const, message: failed?.message ?? '', agent: agent ?? null,
   });
@@ -89,34 +99,21 @@ export function createGitConfigGuard(d: { services: KernelServices; port: Sessio
         plugin: (command) => agents.plugin?.(command) ?? Promise.resolve(null),
         previous: (role) => agents.previous?.(role) ?? Promise.resolve(null),
         model: (role) => agents.model?.(role) ?? Promise.resolve(null),
-        fallback: (role, reason) => agents.fallback?.(role, reason) ?? Promise.resolve(null),
+        fallback: (role, reason, images) => agents.fallback?.(role, reason, images) ?? Promise.resolve(null),
         async run(req) {
-          if (failed) return stop(null);
-          let snapshot: GitConfigSnapshot;
-          try {
-            snapshot = await port.captureConfig(pinned());
-          } catch (err) {
-            failed = { cause: 'git_config_unchecked', message: `Không chụp được cấu hình git trước lượt agent: ${errMessage(err)}` };
-            return stop(null);
-          }
-          storeSnapshot(services, sessionId, snapshot);
-          let res: Awaited<ReturnType<AgentGateway['run']>>;
-          try {
-            res = await agents.run(req);
-          } finally {
-            failed = await enforce(snapshot);
-          }
-          return failed ? stop(res.agent) : res;
+          const res = await shot.use((snapshot) => (snapshot ? agents.run(req) : Promise.resolve(null)));
+          return failed || !res ? stop(res?.agent ?? null) : res;
         },
       };
     },
+    wrapChecks: origin.wrap,
     async pending() {
       const snap = readInfo(services, sessionId)?.gitConfig;
       if (snap === undefined) return null;
       failed = await enforce(snap);
       return failed;
     },
-    failure: () => failed,
+    failure: () => failed ?? origin.failure(),
   };
 }
 

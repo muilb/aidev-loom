@@ -89,7 +89,8 @@ function start(w: World, plan: Script) {
     const step = at?.stepId ?? '?';
     const n = (count[step] = (count[step] ?? 0) + 1);
     turns.push({ step, attempt: at?.attempt ?? 0, prompt: input.prompt, ...(input.resumeSessionId ? { resume: input.resumeSessionId } : {}) });
-    const p = plan(step, n, input);
+    // Bước ghi nhớ sau PR (T-15-41) không thuộc nhánh nào ở đây: không có gì đáng ghi.
+    const p = step === 'ghi-nho' ? { structured: { notes: [] } } : plan(step, n, input);
     for (const [f, body] of Object.entries(p.files ?? {})) fs.writeFileSync(path.join(input.cwd, f), body);
     const call: AgentEvent = { type: 'usage', scope: 'call', input: p.tokens ?? 10, output: 0, cacheRead: 0, cacheWrite: 0 };
     if (p.fail) return [{ kind: 'event', event: call }, { kind: 'fail', code: p.fail, message: `giả: ${p.fail}`, ...(p.retryAfterMs ? { retryAfterMs: p.retryAfterMs } : {}) }];
@@ -111,7 +112,7 @@ function start(w: World, plan: Script) {
       return Promise.resolve(ok(args[0] === 'api' ? 'dev-a\n' : args[0] === 'pr' && args[1] === 'create' ? `${PR_URL}\n` : ''));
     },
   };
-  const engine = startEngine({ aidevHome: w.home, keyring: RING, providers, git: { ...real, gh }, workflowsDir: w.wf, hiddenWorkflows: [], onError: (e) => errors.push(e) });
+  const engine = startEngine({ aidevHome: w.home, keyring: RING, providers, git: { ...real, gh }, workflowsDir: w.wf, onError: (e) => errors.push(e) });
   ref.engine = engine;
   engines.push(engine);
   let seq = 0;
@@ -151,7 +152,7 @@ type Run = ReturnType<typeof start>;
 /** Như UI: cấu hình vai trò về provider giả, đăng ký + tin cậy project, tạo session `implement`. */
 async function begin(w: World, e: Run, extra: { workflowId?: string; params?: object; budget?: object } = {}): Promise<string> {
   const chain = { chain: [{ provider: 'fake', model: 'fake-large' }] };
-  await e.call('command', 'settings.update', { agents: { roles: { planner: chain, implementer: chain } } });
+  await e.call('command', 'settings.update', { agents: { roles: { planner: chain, implementer: chain, assistant: chain } } });
   const reg = await e.call<{ project: { id: string }; trust: { configSha: string; commandsHash: string } }>('command', 'project.register', { path: w.repo });
   await e.call('command', 'project.trust', { projectId: reg.project.id, configSha: reg.trust.configSha, commandsHash: reg.trust.commandsHash });
   const { workflowId = 'implement', ...rest } = extra;
@@ -183,7 +184,7 @@ describe('implement — agent giả đi mọi nhánh phần agent (T-06-39)', ()
     expect(git(w.root, 'ls-remote', w.bare, `refs/heads/${branch}`).split(/\s+/)[0]).toBe(sha);
   });
 
-  it('approvePlan tắt + lỗi tạm thời: transient 2 lần rồi rate_limited → cùng step run, 4 lượt, chờ theo retryAfter; không thẻ duyệt plan', { timeout: T }, async () => {
+  it('AC-06-05, approvePlan tắt + lỗi tạm thời: transient 2 lần rồi rate_limited → cùng step run, 4 lượt đều có dòng ở agent_turns, chờ theo retryAfter; không thẻ duyệt plan', { timeout: T }, async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
     const w = world();
     const plan: Plan[] = [{ fail: 'transient' }, { fail: 'transient' }, { fail: 'rate_limited', retryAfterMs: 40 }, OK_FILES];
@@ -196,6 +197,8 @@ describe('implement — agent giả đi mọi nhánh phần agent (T-06-39)', ()
     expect(e.runs(id, 'approve-plan')).toEqual(['1:skipped']);
     expect(e.runs(id, 'code')).toEqual(['1:passed']);
     expect(e.of('code').map((t) => t.attempt)).toEqual([1, 1, 1, 1]);
+    const rows = e.engine.services.db.prepare("SELECT t.error_code AS e FROM agent_turns t JOIN step_runs r ON r.id = t.step_run_id WHERE r.step_id = 'code' ORDER BY t.rowid").all<{ e: string | null }>();
+    expect(rows.map((r) => r.e)).toEqual(['transient', 'transient', 'rate_limited', null]);
     expect(e.events(id, 'agent_rate_limited')).toEqual([expect.objectContaining({ provider: 'fake', waitMs: 40 })]);
   });
 
@@ -386,7 +389,9 @@ describe('implement — agent giả đi mọi nhánh phần agent (T-06-39)', ()
     const w = world();
     const file = path.join(w.wf, 'implement.yaml');
     const now = fs.readFileSync(file, 'utf8');
-    fs.writeFileSync(file, now.replace(', on_changes: code }', ' }'));
+    const before = now.replace(', on_changes: code }', ' }').replace(/^ {2}- id: ghi-nho\n(?: {4}.*\n?)+/m, '');
+    expect(before).not.toContain('- id: ghi-nho');
+    fs.writeFileSync(file, before);
     const preview = async (e: Run) => (await e.call<{ workflow: { hash: string } }>('query', 'workflow.preview', { id: 'implement' })).workflow.hash;
     const first = start(w, nth);
     const id = await begin(w, first);
@@ -400,5 +405,7 @@ describe('implement — agent giả đi mọi nhánh phần agent (T-06-39)', ()
     const card = second.engine.services.db.prepare('SELECT payload_json AS p FROM approvals WHERE session_id = ?').get<{ p: string }>(id)?.p ?? '{}';
     expect(JSON.parse(card)).toMatchObject({ onChanges: null });
     expect([await second.approve(id), second.prCreates.length]).toEqual(['succeeded', 1]);
+    // T-15-41: session tạo từ trước không tự có thêm bước ghi nhớ.
+    expect([second.runs(id, 'ghi-nho'), second.of('ghi-nho')]).toEqual([[], []]);
   });
 });

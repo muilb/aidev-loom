@@ -12,6 +12,8 @@
 import type { Id, TreeFilter } from '@aidev/contracts';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { RenderGuard } from '../../components/RenderGuard.tsx';
+import { useNewSessionDialog } from '../../dialogs/new-session/index.ts';
 import { ScreenSidebar, useLockedProjectId, useScreenExtra, useScreenLocation, useShell, useShortcutCommand, type ScreenTarget, type ShellApi } from '../../shell/context.tsx';
 import { isPendingObject } from '../../shell/layout-state.ts';
 import { navigateTarget, openProjectWindowFn, windowNavBridge } from '../../shell/window-bridge.ts';
@@ -60,7 +62,15 @@ interface MainAreaProps {
 }
 
 /** Khung chính: session đang mở, danh sách Chats hoặc trang trống. */
-function MainArea({ sessionId, chatsView, onlyProject, openInWindow, openSession, eventTarget }: MainAreaProps) {
+function MainArea(props: MainAreaProps) {
+  return (
+    <RenderGuard area="main" resetKey={props.sessionId ?? String(props.chatsView)}>
+      <MainContent {...props} />
+    </RenderGuard>
+  );
+}
+
+function MainContent({ sessionId, chatsView, onlyProject, openInWindow, openSession, eventTarget }: MainAreaProps) {
   if (sessionId !== null && isPendingObject(sessionId)) return <PendingSessionView id={sessionId} />;
   if (sessionId !== null) return <SessionView sessionId={sessionId} onOpenInNewWindow={openInWindow} onOpenSession={openSession} eventTarget={eventTarget} />;
   return chatsView ? <ChatsList onOpen={openSession} onlyProject={onlyProject} /> : <EmptyState />;
@@ -75,6 +85,7 @@ export default function SessionsBody() {
   const [filter, setFilter] = useState<TreeFilter>('all');
   const [addingProject, setAddingProject] = useState(false);
   const [treeReload, setTreeReload] = useState(0);
+  const { open: openNewSession } = useNewSessionDialog();
 
   const showFilter = (f: TreeFilter) => {
     setFilter(f);
@@ -111,10 +122,11 @@ export default function SessionsBody() {
             setExtra({ view: 'chats' });
           }}
           onSelectProject={(projectId) => shell.selectProject(projectId)}
-          // Hộp thoại Session mới (F02) do luồng D đăng ký lệnh `session.new` (Ctrl+N).
+          // Nút "+" của thư mục: đưa thẳng project cho hộp thoại, vì lệnh `session.new` (Ctrl+N) đọc project đang chọn của lần vẽ trước.
           onNewSession={(projectId) => {
-            if (projectId !== null) shell.selectProject(projectId);
-            shell.runCommand('session.new');
+            if (projectId === null) return void shell.runCommand('session.new');
+            shell.selectProject(projectId);
+            openNewSession({ projectId });
           }}
           onAddProject={() => setAddingProject(true)}
           reloadKey={treeReload}

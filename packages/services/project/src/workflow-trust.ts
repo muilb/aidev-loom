@@ -2,7 +2,7 @@
 // phần kiểm ở cổng tạo session. File đọc qua cổng do engine-host nối; không đọc được đủ thì chặn.
 import { createHash } from 'node:crypto';
 import {
-  ApiFailure, apiError, UserWorkflowPathSchema, WORKFLOW_CHANGED, workflowFilesHashInput, type WorkflowTrustFile, type WorkflowTrustRequired,
+  ApiFailure, apiError, isRepoTrustKind, UserWorkflowPathSchema, WORKFLOW_CHANGED, workflowFilesHashInput, type WorkflowTrustFile, type WorkflowTrustRequired,
 } from '@aidev/contracts';
 import type { KernelServices, WorkflowEntry } from '@aidev/kernel';
 import { createProjectStore, type ProjectMeta, type ProjectRow, type ProjectStore } from './store.ts';
@@ -14,7 +14,7 @@ const MAX_FILES = 500;
 export type WorkflowFileRead = Omit<WorkflowTrustFile, 'sha256'> & { sha256: string | null };
 
 export interface WorkflowFilesPort {
-  /** File của đúng workflow này, mọi `prompt_file` nó dùng và file lệnh mà prompt gọi, ở commit `sha` (object git, không fetch). Lỗi đọc thì ném. */
+  /** File của đúng workflow này, mọi `prompt_file` nó dùng, file lệnh mà prompt gọi và file hướng dẫn của vai trò, ở commit `sha` (object git, không fetch). Lỗi đọc thì ném. */
   read(req: { projectId: string; entry: WorkflowEntry; sha: string }): Promise<readonly WorkflowFileRead[]>;
 }
 
@@ -62,12 +62,12 @@ export function grantWorkflowTrust(
     const main = files.find((f) => f.kind === 'workflow');
     if (row.path !== req.root || !main) throw new ApiFailure(apiError('conflict', 'Project đã đổi từ lúc xem workflow', { reason: WORKFLOW_CHANGED }));
     const kept = row.meta.trustedWorkflowFiles.filter((t) => !files.some((f) => f.kind === t.kind && f.path === t.path && f.sha256 === t.sha256));
-    // Workflow của người dùng (F05 R2b): project chỉ giữ file lệnh của repo, phần còn lại app nhớ riêng.
-    const own = files.filter((f) => f.kind === 'command' || !UserWorkflowPathSchema.safeParse(f.path).success);
+    // Workflow của người dùng (F05 R2b): project chỉ giữ file lệnh và file hướng dẫn của repo, phần còn lại app nhớ riêng.
+    const own = files.filter((f) => isRepoTrustKind(f.kind) || !UserWorkflowPathSchema.safeParse(f.path).success);
     store.patch(projectId, () => ({ trustedWorkflowFiles: [...kept, ...own].slice(-MAX_FILES) }));
     const count = (kind: WorkflowTrustFile['kind']) => files.filter((f) => f.kind === kind).length;
-    const commands = count('command');
+    const [commands, roles] = [count('command'), count('role')];
     const filesHash = createHash('sha256').update(workflowFilesHashInput(files)).digest('hex');
-    emit({ type: 'trust_granted', actor: 'user', payload: { projectId, configSha, workflow: { id: req.id, file: main.path, hash: main.sha256, prompts: count('prompt'), ...(commands > 0 ? { commands } : {}), filesHash } } });
+    emit({ type: 'trust_granted', actor: 'user', payload: { projectId, configSha, workflow: { id: req.id, file: main.path, hash: main.sha256, prompts: count('prompt'), ...(commands > 0 ? { commands } : {}), ...(roles > 0 ? { roles } : {}), filesHash } } });
   });
 }

@@ -1,20 +1,14 @@
 // `criteria_file` của bước `review` (T-07-02) đi cùng `prompt_file` khi mở, lưu, xoá, theo dõi workflow của người dùng (F05 R8–R10; T-05-22,
 // T-05-23).
-// Loại bước `review` chưa đăng ký tới T-07-09 nên ở đây khai schema của nó cho danh mục.
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type * as Contracts from '@aidev/contracts';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, expect, it } from 'vitest';
 import { type Engine, startEngine } from '../src/index.ts';
 import { userWorkflows } from '../src/user-workflows.ts';
 import { WATCH_DELAY_MS, watchUserWorkflows } from '../src/user-workflows-watch.ts';
 import { manualTimers, tempHome } from './helpers.ts';
-
-vi.mock('@aidev/contracts', async (original) => {
-  const real = await original<typeof Contracts>();
-  return { ...real, workflowStepConfig: (uses: string) => (uses === 'review' ? real.ReviewStepWithSchema : real.workflowStepConfig(uses)) };
-});
 
 const RING: Contracts.AuditKeyring = { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: randomBytes(32).toString('hex') }] };
 const flow = (id: string, step: string) => `schema: aidev/workflow@1\nid: ${id}\ntitle: ${id}\nworkspace: none\nsteps:\n  - ${step}\n`;
@@ -105,4 +99,14 @@ it('T-07-02, F05 R7: chạy thử workflow có criteria_file và vai trò review
   const yaml = flow('soat', '{ id: r, uses: review, with: { reviewers: [{ role: soat-ky }], criteria_file: prompts/chung.md } }');
   const out = await e.send<{ runs: object[]; end: object }>('query', 'workflow.dryRun', { yaml, prompts: [FILE], scenario: {} });
   expect(out).toMatchObject({ runs: [{ stepId: 'r', result: 'passed' }], end: { state: 'succeeded' } });
+});
+
+it('T-07-02, T-05-38: mở file prompt mà workflow khác dùng làm criteria_file → có tên trong usedBy, sửa rồi lưu thì từ chối', async () => {
+  const e = boot();
+  await e.save(REVIEW, [{ ...FILE, path: 'prompts/Chung.md' }]);
+  const open = await e.send<{ hash: string; usedBy: string[] }>('query', 'workflow.promptFile', { path: FILE.path });
+  expect(open.usedBy).toEqual(['soat']);
+  const save = (text: string) => e.send('command', 'workflow.save', { yaml: AGENT, prompts: [{ ...FILE, text }], expectedHash: null, opened: [{ path: FILE.path, hash: open.hash }] });
+  await expect(save('sửa')).rejects.toThrow('prompt_in_use');
+  await expect(save(FILE.text)).resolves.toBeDefined();
 });

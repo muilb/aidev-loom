@@ -49,6 +49,11 @@ describe('API dọn dẹp (F10 R9, Q-F10-2)', () => {
     // T-10-44: thư mục tạo dở, và thứ lạ làm app không gỡ.
     const one = (o: object) => ProjectCleanupWorktreesOutputSchema.safeParse({ dryRun: false, items: [{ ...item, removed: false, ...o }], truncated: false }).success;
     expect([one({ unfinished: 'session_gone' }), one({ unfinished: 'session_ended', foreign: { reason: 'file', path: 'a.md' } }), one({ foreign: { reason: 'commit' } })]).toEqual([true, true, true]);
+    // Lần gỡ gửi kèm đúng các mục đã xem.
+    const { sizeBytes: _size, removed: _removed, ...seen } = item;
+    const input = (expected: unknown) => ProjectCleanupWorktreesInputSchema.safeParse({ projectId: PID, olderThanDays: 30, dryRun: false, expected }).success;
+    expect([input([]), input([seen, { ...seen, unfinished: 'session_gone' }]), one({ changed: true })]).toEqual([true, true, true]);
+    expect([input([{ ...seen, removed: false }]), input([{ path: seen.path }]), input(Array(501).fill(seen)), one({ changed: false })]).toEqual([false, false, false, false]);
     expect([one({ unfinished: true }), one({ foreign: 'a.md' }), one({ foreign: { reason: 'khác' } })]).toEqual([false, false, false]);
   });
 
@@ -63,6 +68,9 @@ describe('API dọn dẹp (F10 R9, Q-F10-2)', () => {
     expect(ProjectRemoteBranchesOutputSchema.safeParse({ user: 'mui', items: [{ ...b, pr: 'draft' }], truncated: false }).success).toBe(false);
 
     expect(ProjectDeleteRemoteBranchesInputSchema.safeParse({ projectId: PID, branches: ['aidev/mui/1-a'] }).success).toBe(true);
+    // T-10-75: branch của PR bài học cũng dọn được; tên gần giống thì không.
+    const clean = (branch: string) => ProjectDeleteRemoteBranchesInputSchema.safeParse({ projectId: PID, branches: [branch], expectedShas: { [branch]: SHA } }).success;
+    expect(['memory-12', 'memory-abc', 'memory-1-x', 'memory-0', 'wip'].map((n) => clean(`aidev/mui/${n}`))).toEqual([true, false, false, false, false]);
     for (const branches of [[], ['main'], ['refs/heads/aidev/mui/1-a'], Array(CLEANUP_LIMITS.maxDeleteBranches + 1).fill('aidev/mui/1-a')]) {
       expect(ProjectDeleteRemoteBranchesInputSchema.safeParse({ projectId: PID, branches }).success).toBe(false);
     }
@@ -107,7 +115,7 @@ describe('API dọn dẹp (F10 R9, Q-F10-2)', () => {
   });
 
   it('mã lỗi xoá branch: branch_moved, pr_open, pr_unknown, session_active, too_recent — nằm vừa output', () => {
-    expect([...REMOTE_BRANCH_DELETE_ERRORS]).toEqual(['branch_moved', 'pr_open', 'pr_unknown', 'session_active', 'too_recent']);
+    expect([...REMOTE_BRANCH_DELETE_ERRORS]).toEqual(['branch_moved', 'pr_open', 'pr_unknown', 'session_active', 'too_recent', 'base_branch']);
     const failed = REMOTE_BRANCH_DELETE_ERRORS.map((error, i) => ({ branch: `aidev/mui/${i + 1}-x`, error }));
     expect(ProjectDeleteRemoteBranchesOutputSchema.safeParse({ deleted: [], failed }).success).toBe(true);
     // Port nhận sha mong đợi tuỳ chọn: lời gọi cũ (không có expectedShas) vẫn đúng kiểu.

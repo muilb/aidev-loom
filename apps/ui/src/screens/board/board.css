@@ -201,6 +201,10 @@
   background: var(--surface);
 }
 
+.bd-menu-hint {
+  display: block;
+}
+
 .bd-menu > [data-disabled] {
   color: var(--fg-muted);
 }
@@ -340,6 +344,15 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
+}
+
+/* Đầu màn chật thì hàng nút xuống dòng, vẫn canh phải. */
+.sh-screen-head-actions:has(> .bd-actions) {
+  margin-inline-start: auto;
+}
+
+.sh-screen-head-actions .bd-actions {
+  justify-content: flex-end;
 }
 
 .bd-panel .bd-log {

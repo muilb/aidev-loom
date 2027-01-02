@@ -36,6 +36,7 @@ import { FAKE_JOINED } from '../screens/board/fake-data.ts';
 import { FAKE_FINGERPRINT } from '../screens/board/fake-store.ts';
 import { createFakeBoard } from '../screens/board/fake.ts';
 import { createFakeMemory } from '../screens/memory/fake.ts';
+import { createFakeNotes } from '../screens/memory/notes/fake.ts';
 import { createFakeChecks } from '../screens/projects/fake-checks.ts';
 import { createFakeCleanup } from '../screens/projects/fake-cleanup.ts';
 import { fakeProjectConfig } from '../screens/projects/fake-config.ts';
@@ -217,7 +218,7 @@ export function createDevEngine(): FakeEngine {
       ...createFakeJev(settings.current, {}, DEV_DECISIONS).handlers,
       ...projects.handlers,
       // web-shop có `.aidev/roles.yaml` với thay đổi chưa commit (F12 R6c, T-12-29).
-      'project.config': ({ projectId }) => fakeProjectConfig(projectId === FAKE_PROJECT_IDS.webShop ? { roles: { items: [...(DEV_PROJECT_ROLES.items ?? [])], errors: [] }, files: [{ path: '.aidev/roles.yaml', uncommitted: true }] } : {}),
+      'project.config': ({ projectId }) => fakeProjectConfig(projectId === FAKE_PROJECT_IDS.webShop ? { pr: { host: 'auto', resolvedHost: 'github', method: 'gh' }, roles: { items: [...(DEV_PROJECT_ROLES.items ?? [])], errors: [] }, files: [{ path: '.aidev/roles.yaml', uncommitted: true }] } : { pr: { host: 'auto', resolvedHost: 'github', method: 'gh' } }),
       ...createFakeRoles({ settings: settings.current, setCustomRoles: settings.setCustomRoles, projects: projects.list, roles: { [FAKE_PROJECT_IDS.webShop]: DEV_PROJECT_ROLES } }).handlers,
       ...createFakeNewSession({ workflows: [FAKE_CHAT_WORKFLOW, FAKE_BUILT_IN_IMPLEMENT, FAKE_FIX_TICKET_WORKFLOW] }).handlers,
       ...createFakeCleanup().handlers,
@@ -232,6 +233,7 @@ export function createDevEngine(): FakeEngine {
       ...devFakeWorkflows().handlers,
       // F15 R55, R18 (T-15-17): màn Memory — kho của web-shop có mục cần xác minh và một file sai định dạng.
       ...createFakeMemory().handlers,
+      ...createFakeNotes().handlers, // F15 R56 (T-15-39): tab "Ghi nhớ tạm".
       // F17 (T-17-18): đã nối trạm; web-shop có bảng, api chưa ghép.
       ...createFakeBoard({ planStepMs: 300, emit: (events) => engine.emit('board', events), onJoined: settings.setJoined, onPaused: settings.setPaused, onCert: settings.setCert }).handlers,
       // F12 R3b (T-12-33): tab Memory của project — web-shop có `.aidev/memory.yaml` đặt `lean` và CLAUDE.md > 8 KB.

@@ -19,6 +19,8 @@ import { createProviderRegistry, type ProviderRegistry } from '@aidev/kernel';
 import { type ClaudeProviderOptions, createClaudeProvider } from '@aidev/provider-claude';
 import { type CodexProviderOptions, codexBinary, createCodexProvider } from '@aidev/provider-codex';
 import type { FakeStep } from '@aidev/provider-fake';
+import { createModelLists } from '@aidev/service-agents';
+import { createModelStore } from './model-store.ts';
 
 /** Hằng số build (desktop `build/bundle.ts`); không bundle thì không tồn tại. */
 declare const __AIDEV_E2E__: boolean;
@@ -139,7 +141,7 @@ export function echoScript(input: AgentRunInput): { kind: 'event'; event: AgentE
 }
 
 export async function createProviders(o: CreateProvidersOptions): Promise<ProviderRegistry> {
-  const registry = createProviderRegistry();
+  const registry = createProviderRegistry(createModelLists(o.aidevHome ? { store: createModelStore(o.aidevHome) } : {}));
   let fake: AgentProvider | undefined;
   if (typeof __AIDEV_E2E__ === 'undefined' || __AIDEV_E2E__) {
     if (o.e2e) {

@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { afterEach, describe, expect, it } from 'vitest';
+import { createSettingsStore } from '@aidev/service-settings';
 import { kernelEnv, type KernelEnv, unzip } from '@aidev/kernel/testing';
 import {
   buildDiagnosticsBundle, envFileValues, exportDiagnostics, registerDiagnosticsHandlers, scrubJson, scrubText, secretForms,
@@ -63,6 +64,16 @@ describe('service-diagnostics — gói chẩn đoán (F12 R12, 01 §11)', () => 
     expect(JSON.parse(files[1]?.text ?? '{}')).toHaveProperty('security.readScope', 'worktree');
   });
 
+  it('AC-12-39: token người dùng ghi trong cấu hình app (lệnh của guard) không nằm trong settings.json của gói', () => {
+    env = kernelEnv();
+    const guards = [{ name: 'goi-dich-vu', run: ['node', 'guard.mjs', `--header=Bearer ${FAKE_GH}`, FAKE_ENV_VALUE], mode: 'spawn' as const, timeout: 5, enabled: true }];
+    createSettingsStore(env.services).update({ security: { guards } });
+    const files = buildDiagnosticsBundle(env.services, { home: { root: home() }, env: { MY_SERVICE_TOKEN: FAKE_ENV_VALUE } });
+    const text = files.find((f) => f.name === 'settings.json')?.text ?? '';
+    expect(text).toContain('goi-dich-vu');
+    for (const secret of [FAKE_GH, FAKE_ENV_VALUE]) for (const f of forms(secret)) expect(text).not.toContain(f);
+  });
+
   it('AC-12-39 (B2 chạy thử Phase 1): gói có cả main-YYYYMMDD.log (main + stdout / stderr engine) lẫn engine-YYYYMMDD.log, lấy theo 7 ngày gần nhất; secret trong log main bị che', () => {
     env = kernelEnv();
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev diag main '));
@@ -116,6 +127,14 @@ describe('service-diagnostics — gói chẩn đoán (F12 R12, 01 §11)', () => 
     });
     expect(scrubText('ngắn abc', ['abc'])).toBe('ngắn abc');
   });
+
+  it('INV-12: đối số dòng lệnh mang bí mật bị che trong cấu hình và trong log, đối số thường giữ nguyên', () => {
+    const args = ['-y', 'goi-mcp', '--token', 'abc', '--header', 'X-Custom: d e', '--max-tokens', '4096'];
+    const want = ['-y', 'goi-mcp', '--token', '[REDACTED]', '--header', 'X-Custom: [REDACTED]', '--max-tokens', '4096'];
+    expect(scrubJson({ mcp: { command: 'npx', args } }, [])).toEqual({ mcp: { command: 'npx', args: want } });
+    expect(JSON.parse(scrubText(JSON.stringify({ msg: 'chạy', args }), []))).toEqual({ msg: 'chạy', args: want });
+    expect(scrubText('npx goi-mcp --token abc --port 1', [])).toBe('npx goi-mcp --token [REDACTED] --port 1');
+  });
 });
 
 // Secret thử nghiệm đã biết (AC-12-39), dựng lúc chạy.
@@ -162,6 +181,9 @@ function ac39Fixture() {
       '',
     ].join('\n'),
   );
+  // Danh sách model đã nhớ có dấu tài khoản: không vào gói (F12 R6, T-16-62).
+  fs.writeFileSync(path.join(root, 'model-lists.json'), JSON.stringify({ salt: 'x', items: { claude: { account: 'dau-tai-khoan' } } }));
+  fs.writeFileSync(path.join(root, 'gh-login.json'), JSON.stringify({ salt: 'x', account: 'dau-tai-khoan', login: 'ten-gh' }));
   const tdir = path.join(root, 'sessions', SID, 'transcript');
   fs.mkdirSync(tdir, { recursive: true });
   fs.writeFileSync(
@@ -193,9 +215,10 @@ describe('service-diagnostics — diagnostics.export dạng zip (01 §11, F12 R1
       expect(names).toContain('logs/engine-20261210.log');
       expect(names).toContain('logs/main-20261210.log');
       expect(names.some((n) => n.startsWith('transcripts/'))).toBe(includeTranscripts);
-      expect(names.some((n) => /(^|\/)\.env/.test(n) || n.endsWith('.ts') || n.endsWith('.db'))).toBe(false);
+      expect(names.some((n) => /(^|\/)\.env/.test(n) || n.endsWith('.ts') || n.endsWith('.db') || n.includes('model-lists') || n.includes('gh-login'))).toBe(false);
       // Quét cả byte zip thô lẫn nội dung đã giải nén.
       const text = [...files.values()].map((b) => b.toString('utf8')).join('\n');
+      expect(text).not.toContain('dau-tai-khoan');
       for (const s of [ENV_KEY, AUDIT_HEX, DOTENV_PW, CONFIG_TOKEN]) {
         for (const f of forms(s)) {
           expect(text, 'giải nén').not.toContain(f);

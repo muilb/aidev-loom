@@ -1,5 +1,6 @@
 // Quy tắc mức rủi ro của PR — 03 §11.2. Tính TỪ DIFF (đường dẫn + chỉ số), không từ mô tả PR.
 // File này là mức 2 (sửa nó = sửa quy tắc uỷ quyền, 03 §11.3).
+import { taskIdFromTitle } from '../lib/task-id.ts';
 
 export type Level = 0 | 1 | 2;
 
@@ -45,7 +46,11 @@ const TEST = /(^|\/)(test|tests|e2e)\/|\.test\.tsx?$/;
 const LEVEL2: [RegExp, string][] = [
   [/^packages\/contracts\//, 'contracts'],
   [/^packages\/kernel\//, 'kernel'],
-  [/^packages\/services\/(?!views\/)/, 'services/* (trừ views, ADR-013 §5)'],
+  [/^packages\/event-log\//, 'event-log (tách từ kernel, ADR-038)'],
+  [/^packages\/guard\//, 'guard (tách từ kernel, ADR-038)'],
+  [/^packages\/services\/(?!(?:session-)?views\/)/, 'services/* (trừ views và session-views, ADR-013 §5, ADR-035)'],
+  [/^packages\/services\/session-views\/src\/git-config-failure\.ts$/, 'session-views: chọn trường được che (ADR-035)'],
+  [/^packages\/services\/session-views\/src\/summary\.ts$/, 'session-views: dữ liệu vào prompt của bước agent (F06 R21)'],
   [/^apps\/station\//, 'apps/station (ADR-019 §2)'],
   [/^packages\/station-board\//, 'station-board (ADR-025)'],
   [/^packages\/adapters\/(isolation|process)\//, 'adapters/isolation|process'],
@@ -69,6 +74,7 @@ const LEVEL0: [RegExp, string][] = [
 
 const LEVEL1: [RegExp, string][] = [
   [/^packages\/services\/views\//, 'services/views (read model, ADR-013 §5)'],
+  [/^packages\/services\/session-views\//, 'services/session-views (read model, ADR-035)'],
   [/^packages\/steps\//, 'steps'],
   [/^apps\/ui\//, 'ui'],
   [/^packages\/adapters\//, 'adapters (ngoài danh sách mức 2)'],
@@ -110,7 +116,7 @@ export function escalations(input: RiskInput): Reason[] {
   }
   if (input.coverageDropped) out.push({ level: 2, rule: 'coverage kernel giảm' });
   if (input.majorFinding) out.push({ level: 2, rule: 'Approver/reviewer báo finding mức major' });
-  if (input.title !== undefined && !/\bT-\d{2}-\d{2}\b/.test(input.title) && !plansOnlyOffMain(input)) {
+  if (input.title !== undefined && taskIdFromTitle(input.title) === undefined && !plansOnlyOffMain(input)) {
     out.push({ level: 2, rule: 'PR không gắn được với task T-xx-yy' });
   }
   return out;

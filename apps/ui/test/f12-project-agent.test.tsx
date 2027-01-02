@@ -135,15 +135,19 @@ describe('Tab Agent: Jev theo project (T-12-29, F12 R19)', () => {
     expect(dlg.textContent).not.toContain('không hỏi bạn');
   });
 
-  it('F12 R19: gợi ý workflow lưu được và nói rõ phiên bản này chưa gợi ý', async () => {
-    const env = await open();
+  it('F12 R19, AC-02-24: lựa chọn cũ (`workflowSuggest`) hiện là tắt; bật thì lưu khoá mới; đang chỉ ghi lại thì nói không gợi ý', async () => {
+    const env = await open({ saved: { workflowSuggest: true } });
     await jevBox();
-    const box = screen.getByRole<HTMLInputElement>('checkbox', { name: 'Gợi ý workflow bằng Jev' });
-    expect(box.getAttribute('aria-describedby')).toBeTruthy();
-    expect(screen.getByText('Phiên bản này mới lưu lựa chọn, chưa gợi ý.')).toBeTruthy();
-    await env.user.click(box);
-    await waitFor(() => expect(env.saved().workflowSuggest).toBe(true));
-    expect(env.updates()).toEqual([{ workflowSuggest: true }]);
+    const box = () => screen.getByRole<HTMLInputElement>('checkbox', { name: 'Gợi ý workflow bằng Jev' });
+    expect(box().checked).toBe(false);
+    const hint = () => document.getElementById(box().getAttribute('aria-describedby') ?? '')?.textContent ?? '';
+    expect(hint()).toMatch(/ngừng gõ và trước khi bấm Bắt đầu.*Không gửi khi đang chọn Chat/);
+    expect(hint()).not.toContain('Đang chỉ ghi lại');
+    await env.user.click(box());
+    await waitFor(() => expect(box().checked).toBe(true));
+    expect(env.updates()).toEqual([{ suggestWorkflow: true }]);
+    await env.user.click(screen.getByRole('checkbox', { name: 'Chỉ ghi lại câu trả lời (shadow)' }));
+    await waitFor(() => expect(hint()).toContain('Đang chỉ ghi lại nên không gợi ý.'));
   });
 
   it('AC-12-26 (UI): restrict.decisions: deny → khoá, nhãn "Nhóm quy định", giá trị bật đã lưu không có hiệu lực; bấm không gửi gì', async () => {
@@ -171,6 +175,17 @@ describe('Tab Agent: Jev theo project (T-12-29, F12 R19)', () => {
     expect((await jevBox()).checked).toBe(true);
     await env.user.click(await jevBox());
     await waitFor(() => expect(env.saved().decisions.mode).toBe('off'));
+  });
+
+  it('T-12-81: project.yaml hỏng → một câu ngắn và nút mở tab Ràng buộc nhóm; Jev đang bật vẫn bật, không tự gửi gì', async () => {
+    const env = await open({ saved: { decisions: { mode: 'on' } }, config: { problems: [{ source: 'team', file: '.aidev/project.yaml', reason: 'invalid', message: 'x' }] } });
+    expect((await jevBox()).checked).toBe(true);
+    const jev = screen.getByRole('group', { name: 'Jev' });
+    expect(jev.textContent).not.toContain('Chưa tạo được session');
+    expect(env.updates()).toEqual([]);
+    await env.user.click(within(jev).getByRole('button', { name: 'Ràng buộc nhóm' }));
+    const team = await screen.findByRole('tabpanel', { name: 'Ràng buộc nhóm' });
+    expect((await within(team).findByRole('alert')).textContent).toContain('Chưa tạo được session cho tới khi sửa file này trên origin');
   });
 
   it('AC-12-26 (UI): engine từ chối lúc lưu → báo đúng lý do, ô vẫn tắt', async () => {
@@ -306,7 +321,7 @@ describe('Tab Agent: vai trò của project (T-12-29, F12 R6c)', () => {
       roles: {
         items: [
           { id: 'security-reviewer', base: 'reviewer', label: 'Bảo\u202e mật', chain: [{ provider: 'claude', model: 'opus' }] },
-          { id: 'tester', base: 'implementer', label: 'Kiểm thử' },
+          { id: 'tester', base: 'implementer', label: 'Kiểm thử', instructions: 'roles/tester.md' },
         ],
         uncommitted: true,
       },
@@ -319,6 +334,9 @@ describe('Tab Agent: vai trò của project (T-12-29, F12 R6c)', () => {
     const tester = within(section).getByRole('row', { name: /tester/ });
     expect(within(tester).queryByText('ghi đè')).toBeNull();
     expect(within(tester).getByText('Theo vai trò gốc')).toBeTruthy();
+    // T-12-68 (F12 R6d): vai trò có file hướng dẫn thì hiện đường dẫn; vai trò khác thì không.
+    expect(tester.textContent).toContain('File hướng dẫn: .aidev/roles/tester.md');
+    expect(own.textContent).not.toContain('File hướng dẫn');
     expect(within(section).getByRole('note').textContent).toMatch(/^Chưa commit\. \.aidev\/roles\.yaml/);
     expect(within(section).queryAllByRole('button')).toHaveLength(0);
     // Mỗi id một khung ghi đè: bản project thay bản app.

@@ -1,12 +1,13 @@
 // `project.register` (F12 R1): kiểm gốc repo, commit, trùng; cảnh báo danh tính / remote / LFS / submodule; fetch một lần.
 import path from 'node:path';
 import { ApiFailure, apiError, DEFAULT_PROJECT_SETTINGS, type ApiOutput, type ApiErrorCode, type REGISTER_WARNINGS } from '@aidev/contracts';
-import type { KernelServices } from '@aidev/kernel';
+import { eventText, type KernelServices } from '@aidev/kernel';
 import type { RepoInspection, RepoInspector } from './repo-port.ts';
-import { type ProjectMeta, type ProjectRow, type ProjectStore, newUlid, redactRemote, reviewMeta, teamRefOf, toProject } from './store.ts';
+import { redactOrigin, redactRemote } from './remote.ts';
+import { type ProjectMeta, type ProjectRow, type ProjectStore, isUsable, newUlid, reviewMeta, teamRefOf, toProject } from './store.ts';
 import type { ConfigGitPort } from './trust-config.ts';
 import { readTrustReview } from './trust-read.ts';
-import { isBranchName } from '@aidev/service-config';
+import { usableBranch } from './branch.ts';
 
 type RegisterWarning = (typeof REGISTER_WARNINGS)[number];
 type OkInspection = Extract<RepoInspection, { kind: 'ok' }>;
@@ -27,12 +28,10 @@ function assertRegistrable(info: RepoInspection, dir: string): OkInspection {
 /**
  * Tên branch lấy từ repo không phải tên branch hợp lệ (`git check-ref-format --branch`; ví dụ `origin/HEAD` trỏ tới
  * tên lạ do ai đó `symbolic-ref` tay) → coi như không có: không fetch, không làm base (review #261: tên như `main~1`
- * là biểu thức git, đọc ra commit khác). Remote vắng branch mặc định hợp lệ → cảnh báo `no_remote_default_branch`.
+ * là biểu thức git, đọc ra commit khác). Tên quá 255 ký tự cũng vậy. Remote vắng branch mặc định hợp lệ → cảnh báo `no_remote_default_branch`.
  */
 function validBranches(info: OkInspection): OkInspection {
-  const remoteDefaultBranch = info.remoteDefaultBranch !== null && isBranchName(info.remoteDefaultBranch) ? info.remoteDefaultBranch : null;
-  const headBranch = info.headBranch !== null && isBranchName(info.headBranch) ? info.headBranch : null;
-  return { ...info, remoteDefaultBranch, headBranch };
+  return { ...info, remoteDefaultBranch: usableBranch(info.remoteDefaultBranch), headBranch: usableBranch(info.headBranch) };
 }
 
 function warningsOf(info: OkInspection): RegisterWarning[] {
@@ -45,6 +44,14 @@ function warningsOf(info: OkInspection): RegisterWarning[] {
   return w;
 }
 
+/** Dòng của đúng thư mục này. Đang có trong app → báo trùng; dữ liệu đã lưu hỏng nên bị ẩn → lỗi riêng, vì người dùng không thấy project nào để mở. */
+function savedRow(store: ProjectStore, root: string): ProjectRow | undefined {
+  const row = store.findByPath(root);
+  if (row && !isUsable(row)) throw projectFail('conflict', 'Dữ liệu đã lưu của project này bị hỏng', { reason: 'saved_project_invalid' });
+  if (row && row.meta.removedAt === null) throw projectFail('conflict', 'Project đã có trong app', { reason: 'duplicate', details: { projectId: row.id, path: row.path } });
+  return row;
+}
+
 export async function registerProject(
   services: Pick<KernelServices, 'events' | 'now'>,
   store: ProjectStore,
@@ -54,17 +61,15 @@ export async function registerProject(
 ): Promise<ApiOutput<'project.register'>> {
   const dir = path.resolve(input.path);
   const info = validBranches(assertRegistrable(await repo.inspect(dir), dir));
-  const existing = store.findByPath(info.root);
-  if (existing && existing.meta.removedAt === null) {
-    throw projectFail('conflict', 'Project đã có trong app', { reason: 'duplicate', details: { projectId: existing.id, path: existing.path } });
-  }
+  savedRow(store, info.root);
   const warnings = warningsOf(info);
 
-  // Fetch branch mặc định một lần để đọc cấu hình nhóm (F12 R1, 02 §3.9).
+  // Fetch branch mặc định một lần để đọc cấu hình nhóm (F12 R1, 02 §3.9). `origin` vừa không trả lời thì không fetch: chỉ chờ thêm tới hết hạn
+  // mạng rồi cũng lỗi; coi như fetch lỗi để người dùng thấy và bấm "Fetch lại" (T-12-64).
   let lastFetchAt: number | null = null;
   let fetchFailedAt: number | null = null;
-  if (info.remote !== null && info.remoteDefaultBranch !== null) {
-    if ((await repo.fetchBranch(info.root, info.remoteDefaultBranch)).ok) lastFetchAt = services.now();
+  if (info.remote !== null && (info.remoteDefaultBranch !== null || !info.remoteReachable)) {
+    if (info.remoteReachable && info.remoteDefaultBranch !== null && (await repo.fetchBranch(info.root, info.remoteDefaultBranch)).ok) lastFetchAt = services.now();
     else {
       warnings.push('fetch_failed');
       fetchFailedAt = services.now();
@@ -74,6 +79,8 @@ export async function registerProject(
   const name = input.name ?? (path.basename(info.root) || info.root);
   const base: ProjectMeta = {
     remote: redactRemote(info.remote),
+    origin: info.remote === null ? null : redactOrigin(info.origin),
+    originToConfirm: null,
     baseBranch: info.remoteDefaultBranch ?? info.headBranch,
     lastFetchAt,
     fetchedBase: lastFetchAt !== null ? info.remoteDefaultBranch : null,
@@ -88,6 +95,8 @@ export async function registerProject(
     teamUnreadable: null,
     trustedWorkflowFiles: [],
     removedAt: null,
+    baseUnconfirmed: info.remote !== null && !info.remoteReachable,
+    suggestedBase: null,
     fetchFailedAt,
     configHealth: null,
     // Đăng ký lại sau khi gỡ cũng về mặc định: không lặng lẽ khôi phục ghi đè bảo mật cũ (`readScope`, `allowUnscopedProviders`).
@@ -100,17 +109,14 @@ export async function registerProject(
 
   const row = services.events.transact((emit): ProjectRow => {
     // Kiểm trùng lại trên bảng hiện tại: hai lần đăng ký cùng thư mục chạy song song (cùng chờ git) chỉ một lần thắng.
-    const current = store.findByPath(info.root);
-    if (current && current.meta.removedAt === null) {
-      throw projectFail('conflict', 'Project đã có trong app', { reason: 'duplicate', details: { projectId: current.id, path: current.path } });
-    }
+    const current = savedRow(store, info.root);
     // Đăng ký lại project đã gỡ (F12 R4): giữ id cũ để session cũ gắn lại đúng thư mục.
     const r: ProjectRow = current
       ? { ...current, name, path: info.root, meta }
       : { id: newUlid(services.now()), name, path: info.root, createdAt: services.now(), meta };
     if (current) store.save(r);
     else store.insert(r);
-    emit({ type: 'project_registered', actor: 'user', payload: { projectId: r.id, name: r.name, path: r.path, warnings } });
+    emit({ type: 'project_registered', actor: 'user', payload: { projectId: r.id, name: eventText(r.name), path: eventText(r.path), warnings } });
     return r;
   });
   return { project: toProject(row), warnings, trust };

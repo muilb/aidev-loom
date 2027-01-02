@@ -1,8 +1,12 @@
 // Contract step type (02 §4) — tập con Phase 1 (F06 plan §2): đủ cho bước `agent` của chat.
 // Kernel khai báo; `@aidev/steps` cài đặt; engine-host đăng ký vào `StepRegistry` (kernel không import steps, 01 §3.1).
 import type {
-  AgentChoice, AgentErrorCode, AgentHandoffPayload, AgentSkills, Effort, Finding, JSONSchema, ModelInfo, Params, StepContextPorts, StepResult, ToolProfile, WorkflowStep, WorkspaceHandle,
+  AgentChoice, AgentImage, AgentErrorCode, AgentHandoffPayload, AgentSkills, Effort, Finding, JSONSchema, ModelInfo, Params, StepContextPorts, StepResult, ToolProfile, WorkflowStep, WorkspaceHandle,
 } from '@aidev/contracts';
+import type { StepAttachments } from './attachment-port.ts';
+
+/** Vì sao bước `review` không có gì để xem (F07 R1e): không có thay đổi nào, hoặc có mà chưa commit. */
+export type NothingToReview = 'no_changes' | 'dirty_tree';
 
 /** `ctx.workspace` (F10, T-10-08): đường dẫn, branch, `baseSha`, HEAD, file đổi so với `baseSha` đã chốt. */
 export interface SessionWorkspace extends WorkspaceHandle {
@@ -18,6 +22,8 @@ export interface SessionWorkspace extends WorkspaceHandle {
    * trước của bước này để lại. File của bước ghi khác không tính; bước không chạy tiếp lần nào → rỗng.
    */
   pendingFiles?(): Promise<readonly string[]>;
+  /** File đổi so với commit `sha`, gồm cả file mới chưa commit (`changes`, F06 R19). */
+  changedSince?(sha: string): Promise<readonly string[]>;
 }
 
 /** Type gateway và `StepResult` khai ở `contracts/step.ts` (Q2-F06-2); lõi chỉ re-export. */
@@ -48,6 +54,8 @@ export interface AgentTurnRequest {
   continueSession: boolean;
   /** Tin nhắn người dùng của lượt (ghi transcript dạng `user`). */
   userText?: string;
+  /** Lời báo của app về đầu vào của lượt, ghi ở mục mở lượt của transcript (F07 R1b). */
+  notes?: readonly string[];
   /** JSON Schema tập con strict của `output_schema` (F06 R7, ADR-003) → provider trả `structured`. */
   outputSchema?: JSONSchema;
   /**
@@ -62,6 +70,8 @@ export interface AgentTurnRequest {
   freshPrompt?: string;
   /** Giữ phiên SDK sau lượt để lần chạy sau của bước tiếp được (`continue_session`, F06 R17). Vắng = chỉ giữ khi lõi cần. */
   persistSession?: boolean;
+  /** Ảnh gửi kèm lượt (F18 R15). Bước không phải chat mà tiếp được phiên cũ thì lõi không gửi lại (R16). Chuyển dự phòng thì bỏ qua model không nhận ảnh (R11). */
+  attachments?: readonly AgentImage[];
   /**
    * Bước chọn mở phiên mới thay vì tiếp phiên cũ (F06 R15): lõi ghi event `agent_handoff` khi lượt mở. Phiên tiếp dở mà provider
    * báo mất thì lõi tự ghi `session_not_found`.
@@ -73,6 +83,10 @@ export interface AgentTurnRequest {
   skills?: AgentSkills;
   /** CLAUDE.md của snapshot vào `systemAppend`; repo không có CLAUDE.md → không thêm gì. */
   projectInstructions?: boolean;
+  /** Nội dung cần giữ khi SDK tự nén giữa lượt (F06 R16), đọc lúc nén; lõi chuyển nguyên cho provider. */
+  compactNote?: () => Promise<string>;
+  /** Dừng riêng lượt này khi bước chạy nhiều lượt cùng lúc (T-07-21); huỷ session vẫn dừng mọi lượt. */
+  signal?: AbortSignal;
 }
 
 export type AgentTurnResult =
@@ -83,6 +97,8 @@ export type AgentTurnResult =
       code: AgentErrorCode | 'budget_exceeded';
       message: string;
       retryAfterMs?: number;
+      /** Tiến trình AI chết khi lượt đã bắt đầu (`AgentEvent` `error`, F07 R3b). */
+      died?: true;
       agent: AgentChoice | null;
     };
 
@@ -127,9 +143,10 @@ export interface AgentGateway {
   plugin?(command?: string): Promise<SessionPlugin | null>;
   /**
    * Dự phòng lúc chạy (02 §7.2, F06 R5b): chuyển vai trò sang mục kế tiếp trong chuỗi đã snapshot, ghi `agent_fallback`; lượt sau của
-   * vai trò dùng agent mới. Không bật `onUnavailable: next` hoặc không còn mục dùng được → null.
+   * vai trò dùng agent mới. Không bật `onUnavailable: next` hoặc không còn mục dùng được → null. `images`: lượt có gửi ảnh → bỏ qua
+   * model khai không nhận ảnh, ghi vào `skipped` của event; chỉ còn những model như vậy → `no_image` (F18 R11).
    */
-  fallback?(role: string, reason: 'quota' | 'model_unavailable'): Promise<AgentChoice | null>;
+  fallback?(role: string, reason: 'quota' | 'model_unavailable', images?: boolean): Promise<AgentChoice | 'no_image' | null>;
   /** Ghi event `agent_rate_limited {provider, model, waitMs, retryAt}` (retryAt = epoch ms, `providers.status` đọc) (02 §5) trước khi bước chờ. */
   noteRateLimited(agent: AgentChoice, waitMs: number): void;
 }
@@ -152,14 +169,20 @@ export interface StepContext<C = unknown> extends StepContextPorts {
   step: WorkflowStep;
   /** Nội dung gốc của `prompt_file` trong snapshot, trước khi thay template (`config.prompt` là bản đã thay); vắng = bước không dùng. */
   promptText?: string | undefined;
+  /** Nội dung `criteria_file` của bước `review` trong snapshot, đã thay template (F07 R1); vắng = bước không khai hoặc snapshot thiếu file. */
+  criteria?: string;
   session: StepSession;
   project: StepProject | null;
   stepRunId: string;
   attempt: number;
   iteration: number;
   cause: StepRunCause;
+  /** Bước `review` cho chạy lại bước này vì không có gì để review (F07 R1e): message đầu nói rõ là không có thay đổi, hay có mà chưa commit. */
+  nothingToReview?: NothingToReview;
   /** Ghi chú của `session.resume({note})` (02 §2.5) cho bước agent kế tiếp; message đầu đặt nó trước prompt (F06 R1). */
   resumeNote?: string;
+  /** Đính kèm của yêu cầu (F18 R12); vắng = bước không đọc yêu cầu, hoặc không có đính kèm. */
+  attachments?: StepAttachments;
   /** Bước `loop: input`: lượt thứ mấy của hội thoại và tin nhắn người dùng (lượt 1 = yêu cầu của session). */
   turn: { index: number; input: string | null };
   agents: AgentGateway;

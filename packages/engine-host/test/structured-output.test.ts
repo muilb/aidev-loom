@@ -72,7 +72,7 @@ async function run(o: { schema: boolean; project: boolean; profile?: string; gua
   const providers = createProviderRegistry();
   providers.register(createClaudeProvider({ query: fakeClaude(seen), env: { PATH: process.env.PATH, ANTHROPIC_API_KEY: 'x' }, homeDir: home }));
   const keyring: AuditKeyring = { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: randomBytes(32).toString('hex') }] };
-  const engine = startEngine({ aidevHome: home, keyring, dbFile: ':memory:', providers, git: { ...g, gh: null }, workflowsDir: wfDir, hiddenWorkflows: [], onError: () => {} });
+  const engine = startEngine({ aidevHome: home, keyring, dbFile: ':memory:', providers, git: { ...g, gh: null }, workflowsDir: wfDir, onError: () => {} });
   engines.push(engine);
   let seq = 0;
   const call = async <T>(name: string, input: unknown): Promise<T> => {

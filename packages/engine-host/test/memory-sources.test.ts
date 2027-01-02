@@ -92,6 +92,17 @@ describe('service-memory — nguồn episodes (T-15-04, F15 R3)', () => {
     expect([source.id, source.tier]).toEqual(['episodes', 'episodic']);
   });
 
+  it('F10 R8b: bước tạo PR lỗi sau một lần đã đẩy → tóm tắt vẫn ghi PR đã đẩy; chưa đẩy lần nào thì không ghi PR', async () => {
+    const { add, load } = setup();
+    const blocked = { step: 'pr', state: 'failed', output: { pushBlocked: 'pr_not_open' } };
+    add('S1', { runs: [{ step: 'pr', output: { kind: 'pr', url: 'https://git.example/o/r/pull/7', pushedSha: SHA } }, blocked] });
+    add('S2', { runs: [blocked] });
+    const [s2, s1] = await load();
+    expect(s1?.provenance).toMatchObject({ sources: [{ session: 'S1', pr: 7 }] });
+    expect(s1?.body).toContain('PR: https://git.example/o/r/pull/7');
+    expect(s2?.body).not.toContain('PR:');
+  });
+
   it('chỉ session đã kết thúc của đúng project: chat không project, project khác, session đang chạy / chờ / tạm dừng không lọt', async () => {
     const { add, load, source } = setup();
     for (const state of ['queued', 'running', 'waiting', 'paused']) add(`A-${state}`, { state });
@@ -103,6 +114,17 @@ describe('service-memory — nguồn episodes (T-15-04, F15 R3)', () => {
     expect((await load('p2')).map((u) => u.id)).toEqual(['episode:C1']);
     expect(await load('')).toEqual([]);
     expect(await source.version({ ...REF, projectId: 'p9' })).toBe(NO_STORE_VERSION);
+  });
+
+  it('F10 R20: session bắt đầu từ một PR không thành episode; session khác không đổi', async () => {
+    const { db, add, load, version } = setup();
+    add('P1');
+    add('P2');
+    const before = await version();
+    db.prepare("UPDATE sessions SET workspace_pin_json = ? WHERE id = 'P1'").run(JSON.stringify({ fromPr: { number: 7 } }));
+    db.prepare("UPDATE sessions SET workspace_pin_json = ? WHERE id = 'P2'").run(JSON.stringify({ baseBranch: 'main' }));
+    expect((await load()).map((u) => u.id)).toEqual(['episode:P2']);
+    expect(await version()).not.toBe(before);
   });
 
   it('AC-15-20 (episode), INV-12: khoá trong mọi trường chữ đều bị che, kể cả khoá nằm ở mép cắt hay bị tách bằng ký tự ẩn', async () => {
@@ -441,6 +463,14 @@ describe('service-memory — nguồn personal (T-15-04, F15 R4)', () => {
     expect(await version()).toBe(seen.at(-1));
     db.exec("DELETE FROM personal_memory WHERE id = '1'");
     expect(await version()).toBe(NO_STORE_VERSION);
+  });
+
+  it('bộ che nằm trong version của cả hai nguồn: đổi `redact.ts` thì tăng `FORMAT` của chúng rồi cập nhật hai giá trị này', async () => {
+    const own = personal();
+    own.add('1', 'p1', { body: 'a' });
+    const ended = setup();
+    ended.add('S1');
+    expect([await own.version(), await ended.version()]).toEqual(['aef7c47682e3311ed54592080667b6c0', 'S1.deb5742d3230dd94805bd82a14871ed5']);
   });
 
   it('có trần số mục, giữ mục mới nhất', async () => {

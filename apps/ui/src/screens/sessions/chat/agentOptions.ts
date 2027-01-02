@@ -2,7 +2,7 @@
 // cộng model của các provider nhận vai trò này. Mục không dùng được vẫn hiện, khoá, kèm lý do (UI không tự đoán:
 // lý do lấy từ `skipped` của resolve, trạng thái đăng nhập của `providers.status`, ràng buộc nhóm và phạm vi đọc của
 // project; engine vẫn quyết lúc `chat.setAgent`, lý do engine trả về đè lên lý do tính trước).
-import type { AgentChoice, AgentResolution, AppSettings, ProjectConfigOutput, ProjectSettingsV2, ProviderStatus, ResolveSkipReason } from '@aidev/contracts';
+import { type AgentChoice, type AgentResolution, type AppSettings, CONFIG_FILES, configFileOf, type ProjectConfigOutput, type ProjectSettingsV2, type ProviderStatus, type ResolveSkipReason } from '@aidev/contracts';
 
 export interface AgentOption extends AgentChoice {
   /** null = chọn được. */
@@ -24,8 +24,6 @@ export interface ChatLimits {
   unscopedOk?: boolean;
 }
 
-const PROJECT_FILE = '.aidev/project.yaml';
-
 /**
  * Cùng luật với engine (`createProjectReadScope` → `teamReadScope` → `scopeRefusal`, T-06-32, T-06-49): project ghi đè
  * phạm vi của app; ràng buộc nhóm chỉ siết, không đọc được `project.yaml` → chặt nhất. Chat không project → theo app.
@@ -45,7 +43,7 @@ export function chatLimits(
   if (scope === 'worktree' && !project.allowUnscopedProviders) return { ...out, unscopedOk: false };
   // Chưa biết app, hoặc engine chưa điền `problems` → chưa đủ để kết luận.
   if (scope === undefined || !config?.problems) return out;
-  const unreadable = config.problems.some((p) => p.file === PROJECT_FILE);
+  const unreadable = config.problems.some((p) => configFileOf(p.file) === CONFIG_FILES.project);
   const restrict = unreadable ? { minReadScope: 'worktree', allowUnscopedProviders: false } : config.teamConstraints.restrict;
   const open = (restrict.minReadScope ? 'worktree' : scope) === 'unrestricted';
   return { ...out, unscopedOk: open || (project.allowUnscopedProviders && restrict.allowUnscopedProviders !== false) };
@@ -58,6 +56,10 @@ function providerReason(p: ProviderStatus, limits: ChatLimits): ResolveSkipReaso
   if (p.manifest.capabilities.readScope === 'none' && limits.unscopedOk === false) return 'read_scope';
   return null;
 }
+
+/** Provider dùng được cho chat đang đọc danh sách model lần đầu: ô chọn còn thiếu mục. */
+export const readingModels = (providers: readonly ProviderStatus[]) =>
+  providers.some((p) => p.modelsPending && p.auth.state !== 'missing' && p.manifest.roles.includes('assistant'));
 
 export function agentOptions(
   resolution: AgentResolution | undefined,

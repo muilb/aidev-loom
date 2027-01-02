@@ -2,14 +2,24 @@
 // danh tính, tin cậy, đã gỡ) nằm trong `settings_json` — migration 001 không có cột riêng cho chúng.
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
-import { type Db, DEFAULT_PROJECT_SETTINGS, type Project, type ProjectHealth, type ProjectSettingsV2, type TrustCommand, type WorkflowTrustFile } from '@aidev/contracts';
+import { type Db, DEFAULT_PROJECT_SETTINGS, type Project, type ProjectHealth, ProjectSchema, type ProjectSettingsV2, type TrustCommand, type WorkflowTrustFile } from '@aidev/contracts';
 import type { ConfigHealth, TeamProjectRef } from '@aidev/service-config';
-import type { GitIdentity } from './repo-port.ts';
+import { fitProject } from './fit.ts';
+import { originAsk } from './origin-ask.ts';
+import type { GitIdentity, OriginRecord } from './repo-port.ts';
+import { redactOrigin, redactRemote } from './remote.ts';
 import { parseProjectSettings } from './settings.ts';
 import type { ProjectTrustReview, TeamUnreadable } from './trust-read.ts';
 
 export interface ProjectMeta {
   remote: string | null;
+  /**
+   * Nơi lấy về và nơi đẩy lên thật của `origin` lúc thêm project (sau `insteadOf`, `pushurl`), để kiểm trước khi đẩy (F10 R5). Null = chưa ghi nhận:
+   * project thêm trước khi app lưu trường này thì ghi ở lần kiểm kế tiếp khi mọi địa chỉ là repo `remote`, khác thì hỏi (`origin-check.ts`).
+   */
+  origin: OriginRecord | null;
+  /** Địa chỉ `origin` lần kiểm gần nhất, khác mốc: chờ người dùng xác nhận (`project.confirmOrigin`). Null = khớp. */
+  originToConfirm: OriginRecord | null;
   baseBranch: string | null;
   lastFetchAt: number | null;
   /**
@@ -36,6 +46,10 @@ export interface ProjectMeta {
   trustedWorkflowFiles: WorkflowTrustFile[];
   /** Gỡ khỏi app (F12 R4): dòng giữ lại để session cũ vẫn xem được. */
   removedAt: number | null;
+  /** Project thêm lúc `origin` không trả lời nên `baseBranch` là đoán; còn `true` thì lần nối được tới sẽ hỏi lại (T-12-69). */
+  baseUnconfirmed: boolean;
+  /** Branch mặc định `origin` trả lời lúc hỏi lại, khác `baseBranch`; người dùng chọn đổi hay giữ thì về null. */
+  suggestedBase: string | null;
   /** Lần fetch base lỗi gần nhất, xoá khi fetch lại được (F10 R1c): khác null → badge "base có thể cũ" (R22). */
   fetchFailedAt: number | null;
   /** Phần sức khoẻ do `service-config` tính ở lần `projects.health` gần nhất (T-12-44); null = chưa đọc. */
@@ -53,8 +67,8 @@ export interface ProjectRow {
 }
 
 const EMPTY_META: ProjectMeta = {
-  remote: null, baseBranch: null, lastFetchAt: null, fetchedBase: null, identity: null, trustedCommandsHash: null, currentCommandsHash: null,
-  trustedCommands: [], currentCommands: [], configSha: null, currentTeamGuards: [], trustedTeamGuards: [], teamUnreadable: null, trustedWorkflowFiles: [], removedAt: null, fetchFailedAt: null, configHealth: null,
+  remote: null, origin: null, originToConfirm: null, baseBranch: null, lastFetchAt: null, fetchedBase: null, identity: null, trustedCommandsHash: null, currentCommandsHash: null,
+  trustedCommands: [], currentCommands: [], configSha: null, currentTeamGuards: [], trustedTeamGuards: [], teamUnreadable: null, trustedWorkflowFiles: [], removedAt: null, baseUnconfirmed: false, suggestedBase: null, fetchFailedAt: null, configHealth: null,
   settings: DEFAULT_PROJECT_SETTINGS,
 };
 
@@ -75,7 +89,9 @@ function parseMeta(json: string | null): ProjectMeta {
   const fetchedBase = v.fetchedBase !== undefined ? v.fetchedBase : v.lastFetchAt ? (v.baseBranch ?? null) : null;
   const files: unknown = v.trustedWorkflowFiles;
   const trustedWorkflowFiles = (Array.isArray(files) ? files : []).filter((f): f is WorkflowTrustFile => typeof f === 'object' && f !== null);
-  return { ...EMPTY_META, ...v, fetchedBase, trustedWorkflowFiles, settings: parseProjectSettings(v.settings) };
+  // Địa chỉ được đưa về dạng gọn lúc đọc; lần lưu kế tiếp ghi dạng đó.
+  const remote = typeof v.remote === 'string' ? { remote: redactRemote(v.remote) } : {};
+  return { ...EMPTY_META, ...v, ...remote, origin: redactOrigin(v.origin), originToConfirm: redactOrigin(v.originToConfirm), fetchedBase, trustedWorkflowFiles, settings: parseProjectSettings(v.settings) };
 }
 
 const toRow = (r: RawRow): ProjectRow => ({ id: r.id, name: r.name, path: r.path, createdAt: r.createdAt, meta: parseMeta(r.settingsJson) });
@@ -85,12 +101,6 @@ export function pathKey(p: string, platform: NodeJS.Platform = process.platform)
   const abs = platform === 'win32' ? path.win32.resolve(p) : path.posix.resolve(p);
   const trimmed = abs.length > 3 ? abs.replace(/[\\/]+$/, '') : abs;
   return platform === 'win32' ? trimmed.toLowerCase() : trimmed;
-}
-
-/** URL remote không bao giờ mang thông tin đăng nhập (INV-12). */
-export function redactRemote(url: string | null): string | null {
-  if (url === null) return null;
-  return url.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^@/]*@/i, '$1');
 }
 
 const ULID_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
@@ -128,7 +138,8 @@ export function createProjectStore(db: Db) {
     },
     findByPath(p: string): ProjectRow | undefined {
       const key = pathKey(p);
-      return this.all().find((r) => pathKey(r.path) === key);
+      // Đường dẫn trống sẽ thành thư mục đang chạy app, sai kiểu thì ném lỗi: dòng đó không khớp thư mục nào.
+      return this.all().find((r) => typeof r.path === 'string' && r.path !== '' && pathKey(r.path) === key);
     },
     insert(row: ProjectRow): void {
       db.prepare('INSERT INTO projects (id, name, path, created_at, settings_json) VALUES (?, ?, ?, ?, ?)')
@@ -169,10 +180,10 @@ export function healthOf(row: ProjectRow): ProjectHealth {
   const m = row.meta;
   return {
     trustRequired: trustOf(row).state === 'needs_retrust',
-    requiresUpdate: m.configHealth?.requiresUpdate ?? false,
+    requiresUpdate: m.configHealth?.requiresUpdate === true,
     fetchStale: m.remote !== null && m.baseBranch !== null && (m.lastFetchAt === null || m.fetchedBase !== m.baseBranch || m.fetchFailedAt !== null || m.configHealth?.teamRefMissing === true),
     identityMissing: m.identity === null,
-    teamConfigDiffers: m.configHealth?.teamConfigDiffers ?? false,
+    teamConfigDiffers: m.configHealth?.teamConfigDiffers === true,
   };
 }
 
@@ -185,7 +196,7 @@ export function trustOf(row: ProjectRow): Project['trust'] {
 
 export function toProject(row: ProjectRow): Project {
   const m = row.meta;
-  return {
+  return fitProject({
     id: row.id,
     name: row.name,
     path: row.path,
@@ -197,17 +208,23 @@ export function toProject(row: ProjectRow): Project {
     trust: trustOf(row),
     health: healthOf(row),
     settings: structuredClone(m.settings),
-  };
+    ...(m.suggestedBase !== null && m.suggestedBase !== m.baseBranch ? { suggestedBase: m.suggestedBase } : {}),
+    ...(m.baseUnconfirmed ? { baseUnconfirmed: true } : {}),
+    ...originAsk(m),
+  });
 }
+
+/** Trả ra màn hình được. Dòng vẫn sai khuôn sau khi đã sửa bản trả ra (`id` hay đường dẫn bị sửa tay) thì để riêng nó ra ngoài. */
+export const isUsable = (row: ProjectRow): boolean => ProjectSchema.safeParse(toProject(row)).success;
 
 /**
  * Meta sau khi đổi base. Không đặt lại `lastFetchAt`: `configRef` dùng nó để chọn `origin/<base>` (tập lệnh tin cậy, cấu
  * hình), đặt lại thì project đã tin cậy thành "cần tin cậy lại" tới khi fetch. Base mới chưa fetch được biết qua
- * `fetchedBase` (khác `baseBranch`).
+ * `fetchedBase` (khác `baseBranch`). Người dùng đã chọn branch, kể cả giữ branch đang dùng, thì thôi nhắc (T-12-69).
  */
 export function withBaseBranch(meta: ProjectMeta, baseBranch: string | undefined): ProjectMeta {
-  if (baseBranch === undefined || baseBranch === meta.baseBranch) return meta;
-  return { ...meta, baseBranch };
+  if (baseBranch === undefined) return meta;
+  return { ...meta, baseBranch, baseUnconfirmed: false, suggestedBase: null };
 }
 
 /** Phần meta ghi từ một lần đọc tập lệnh (đăng ký, đọc lại, cổng tạo session). */

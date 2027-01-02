@@ -19,6 +19,7 @@ export type Overlay = ReadonlyMap<string, string>;
 
 const C = 'packages/contracts/src';
 const K = 'packages/kernel/src';
+const D = 'packages/services/decisions/src';
 
 /** Contracts chỉ có dữ liệu và hàm thuần về quyết định: được dùng cả file (`file#*`). */
 const DECISION_DATA = [`${C}/decide.ts#*`, `${C}/decision.ts#*`, `${C}/api/decisions.ts#*`, `${C}/common.ts#*`, `${C}/redact.ts#*`];
@@ -31,6 +32,8 @@ interface Group {
   allow: readonly string[];
   /** Mọi câu SQL đưa vào `prepare` phải bắt đầu như vậy. */
   sql: RegExp;
+  /** API được đăng ký; vắng = không được đăng ký API nào. */
+  apis?: readonly string[];
 }
 
 export const GROUPS: readonly Group[] = [
@@ -41,7 +44,7 @@ export const GROUPS: readonly Group[] = [
       ...DECISION_DATA, `${C}/store.ts#Db.prepare`, `${C}/store.ts#DbStatement.run`,
       // Hai hàm đếm lượt gọi / token của Jev; `raiseBudget`, `applyBudget` ở cùng file thì không.
       `${K}/budget/index.ts#addDecisionUsage`, `${K}/budget/index.ts#reserveDecision`,
-      `${K}/events/event-log.ts#Emit`, `${K}/services.ts#KernelServices`, `${K}/services.ts#KernelServices.db`, `${K}/session/ids.ts#newId`,
+      'packages/event-log/src/event-log.ts#Emit', `${K}/services.ts#KernelServices`, `${K}/services.ts#KernelServices.db`, `${K}/session/ids.ts#newId`,
     ],
     sql: /^(SELECT|INSERT INTO decisions)\s/,
   },
@@ -59,6 +62,22 @@ export const GROUPS: readonly Group[] = [
       `${K}/services.ts#KernelServices.db`, `${K}/session/ids.ts#newId`,
     ],
     sql: /^SELECT\s/,
+    apis: ['decisions.list', 'decisions.get', 'decisions.status', 'decision.test'],
+  },
+  {
+    // Gợi ý workflow khi chưa có session (F02 R10, ADR-045): chỉ đọc bảng `decisions` để đếm; ghi và hỏi qua port.
+    name: 'service-workflow-suggest',
+    files: /^packages\/services\/workflow-suggest\/src\//,
+    allow: [
+      ...DECISION_DATA, ...READ_DB, `${C}/api/index.ts#ApiParsedInput`, `${C}/api/envelope.ts#ApiFailure`, `${C}/api/envelope.ts#apiError`,
+      `${C}/api/workflow-suggest.ts#*`, `${C}/session.ts#CHAT_WORKFLOW_ID`,
+      // Phần thuần của `service-decisions`; không có cổng `ask` hay sổ của runner.
+      `${D}/points.ts#*`, `${D}/question.ts#*`, `${D}/state.ts#*`, `${D}/gateway.ts#checkedAnswer`, `${D}/gateway.ts#probabilitiesOf`, `${D}/gateway.ts#recordError`,
+      `${K}/services.ts#KernelRouter`, `${K}/services.ts#KernelRouter.handle`, `${K}/services.ts#KernelRouter.services`,
+      `${K}/services.ts#KernelServices.db`, `${K}/session/ids.ts#newId`,
+    ],
+    sql: /^SELECT\s/,
+    apis: ['workflow.suggest'],
   },
   {
     name: 'steps/decide',
@@ -71,6 +90,16 @@ export const GROUPS: readonly Group[] = [
     ],
     sql: /^SELECT\s/,
   },
+  {
+    // Phần duy nhất của bước `review` được hỏi Jev (F07 R5, R9); phần còn lại của bước không gọi được cổng này.
+    name: 'steps/review/ask-yes',
+    files: /^packages\/steps\/src\/review\/ask-yes\.ts(#|$)/,
+    allow: [
+      ...DECISION_DATA, `${C}/step.ts#StepContextPorts.decide`,
+      `${K}/runner/step-type.ts#StepContext`, `${K}/runner/step-type.ts#StepContext.signal`,
+    ],
+    sql: /(?!)/,
+  },
 ];
 
 /** Khe của các cổng quyết định: thêm khe = thêm việc Jev làm được, phải sửa danh sách này cùng PR. */
@@ -80,19 +109,18 @@ const SURFACES: Readonly<Record<string, readonly string[]>> = {
   'packages/services/decisions/src/gateway.ts#DecisionPorts': ['now', 'providers', 'ledger', 'settings', 'teamDenied', 'memo', 'escalated', 'saveState'],
   'packages/services/decisions/src/human.ts#HumanRecorderPorts': ['now', 'ledger', 'escalated'],
   'packages/services/decisions/src/handlers.ts#DecisionsApiPorts': ['now', 'settings', 'provider', 'playground', 'signal', 'readState'],
+  'packages/services/workflow-suggest/src/index.ts#SuggestPorts': ['now', 'provider', 'hasKey', 'settings', 'project', 'workflows', 'assertWritable', 'record', 'onError'],
 };
 
-/** API duy nhất `service-decisions` được đăng ký. */
-const API_NAMES = ['decisions.list', 'decisions.get', 'decisions.status', 'decision.test'];
-/** Nơi duy nhất gọi `DecisionGateway.ask`: bước `decide` và chỗ gọi `approval.scope_drift` của thẻ duyệt (F14 R13). */
+/** Nơi duy nhất gọi `DecisionGateway.ask`: bước `decide`, chỗ gọi `approval.scope_drift` của thẻ duyệt (F14 R13), và hai điểm `review.*` của bước `review` (F07 R5, R9). */
 const ASK = `${C}/decide.ts#DecisionGateway.ask`;
-const ASK_CALLERS = ['packages/steps/src/decide/index.ts', 'packages/steps/src/approval/index.ts'];
+const ASK_CALLERS = ['packages/steps/src/decide/index.ts', 'packages/steps/src/approval/index.ts', 'packages/steps/src/review/ask-yes.ts'];
 
 const posix = (p: string): string => p.replaceAll('\\', '/');
 
 export function createStaticProgram(root: string, overlay: Overlay = new Map(), old?: ts.Program): ts.Program {
   const base = posix(root);
-  const files = ['packages/steps', 'packages/engine-host', 'packages/services/decisions']
+  const files = ['packages/steps', 'packages/engine-host', 'packages/services/decisions', 'packages/services/workflow-suggest']
     .flatMap((d) => walk(root, `${d}/src`)).filter((f) => f.endsWith('.ts') && !isTestFile(f));
   const { config } = ts.readConfigFile(path.join(root, 'tsconfig.base.json'), (f) => fs.readFileSync(f, 'utf8')) as { config: { compilerOptions: object } };
   const { options } = ts.convertCompilerOptionsFromJson(config.compilerOptions, root);
@@ -174,7 +202,7 @@ function checkCall(s: Scan, g: Group, n: ts.CallExpression): void {
     const head = arg ? sqlHead(s, arg).trimStart() : '';
     if (!g.sql.test(head)) s.add(n, 'sql', head.slice(0, 60) || '(câu SQL không cố định)');
   }
-  if (to.includes(`${K}/services.ts#KernelRouter.handle`) && !(arg && ts.isStringLiteralLike(arg) && API_NAMES.includes(arg.text))) s.add(n, 'api-name', arg?.getText() ?? '');
+  if (to.includes(`${K}/services.ts#KernelRouter.handle`) && !(arg && ts.isStringLiteralLike(arg) && (g.apis ?? []).includes(arg.text))) s.add(n, 'api-name', arg?.getText() ?? '');
 }
 
 /** Ép kiểu một đối tượng của lõi / cổng (vd. `ctx as unknown as {…}`) che mất nơi khai báo thành viên → cấm. */
@@ -182,7 +210,7 @@ function checkCast(s: Scan, g: Group, n: ts.AsExpression | ts.TypeAssertion): vo
   const t = s.checker.getTypeAtLocation(n.expression);
   for (const d of (t.aliasSymbol ?? t.getSymbol())?.declarations ?? []) {
     const key = s.keyOf(d, (t.aliasSymbol ?? t.getSymbol())?.name ?? '');
-    if (/^packages\/(kernel\/|contracts\/src\/(step|store)\.ts)/.test(key) && !g.files.test(key)) s.add(n, 'cast', key);
+    if (/^packages\/(kernel\/|guard\/|event-log\/|contracts\/src\/(step|store)\.ts)/.test(key) && !g.files.test(key)) s.add(n, 'cast', key);
   }
 }
 
@@ -247,12 +275,27 @@ export const DECISIONS_TABLE_FILES: Readonly<Record<string, string>> = {
   'packages/engine-host/src/decision-store.ts': 'memo của đúng câu hỏi đó, bản ghi leo thang theo id, dọn file state',
   'packages/engine-host/src/decide-outcome.ts': 'chỉ dòng `source: human` của thẻ `decision`',
   'packages/services/decisions/src/handlers.ts': 'API xem lịch sử / thống kê',
+  'packages/services/workflow-suggest/src/index.ts': 'chỉ đếm số lần gợi ý trong ngày, không đọc nhãn',
   'packages/services/findings/src/query.ts': 'chỉ điểm `review.finding_resolved`, để hiển thị',
-  'packages/services/views/src/steps.ts': 'chỉ bước `decide`, để hiển thị',
+  'packages/services/session-views/src/steps.ts': 'chỉ bước `decide`, để hiển thị',
   'packages/services/views/src/usage-report.ts': 'đếm lượt và token, không đọc nhãn',
+};
+/**
+ * File ghi dựa trên bảng `decisions`: chỉ đúng câu này, đổi một chữ (bỏ khoá điểm, thêm câu khác) là bị báo. Câu ở đây chỉ
+ * đánh dấu tạm `marked_resolved` cho finding mà điểm `review.finding_resolved` trả "có" trong chính lần chạy đó (F07 R9).
+ */
+export const DECISIONS_TABLE_SQL: Readonly<Record<string, string>> = {
+  'packages/services/findings/src/lifecycle.ts':
+    "UPDATE findings SET state = 'marked_resolved', updated_at = ? WHERE session_id = ? AND state IN ('open', 'reopened') AND id IN ( "
+    + "SELECT subject_id FROM decisions WHERE step_run_id = ? AND point = 'review.finding_resolved' AND subject_type = 'finding' AND label = 'yes' AND cause IS NULL)",
 };
 /** Đọc nhãn của MỌI điểm, gồm `scope_drift`, ngoài thẻ duyệt: trái chữ AC-14-25, nhưng F10 R6 bắt ghi "quyết định Jev đã dùng". */
 export const AC_14_25_OPEN = ['packages/kernel/src/runner/git-provenance.ts'];
+
+export const oneLine = (sql: string): string => sql.replace(/\s+/g, ' ').trim();
+/** File có câu riêng thì chỉ câu đó được phép, kể cả khi nó lỡ nằm trong `DECISIONS_TABLE_FILES`. */
+const mayRead = (file: string, sql: string): boolean =>
+  Object.hasOwn(DECISIONS_TABLE_SQL, file) ? oneLine(sql) === DECISIONS_TABLE_SQL[file] : Object.hasOwn(DECISIONS_TABLE_FILES, file);
 
 const DECISIONS_TABLE = /\b(from|join|into|update)\s+["`[]?decisions\b/i;
 
@@ -268,7 +311,7 @@ export function checkScopeDrift(root: string, overlay: Overlay = new Map()): Vio
     each(sf, (n) => {
       const s = ts.isIdentifier(n) || ts.isStringLiteralLike(n) || ts.isTemplateHead(n) || ts.isTemplateMiddleOrTemplateTail(n) ? n.text : ts.isJsxText(n) ? n.text : '';
       if (SCOPE_DRIFT.test(s) && !Object.hasOwn(SCOPE_DRIFT_FILES, file)) add(n, 'scope-drift', s.slice(0, 80));
-      if (DECISIONS_TABLE.test(s) && !Object.hasOwn(DECISIONS_TABLE_FILES, file)) add(n, 'decisions-table', s.slice(0, 80));
+      if (DECISIONS_TABLE.test(s) && !mayRead(file, s)) add(n, 'decisions-table', s.slice(0, 80));
       // File được phép không được export lại dưới tên khác: nơi dùng tên mới sẽ thoát khỏi phép quét này.
       if ((ts.isExportSpecifier(n) || ts.isImportSpecifier(n)) && n.propertyName && SCOPE_DRIFT.test(n.propertyName.text) && !SCOPE_DRIFT.test(n.name.text)) add(n, 'scope-drift', n.getText());
     });

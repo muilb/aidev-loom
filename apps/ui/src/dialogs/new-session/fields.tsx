@@ -1,9 +1,11 @@
 // Các trường của hộp thoại Session mới: project (R5), yêu cầu (R2, R8, R11), danh sách workflow (R3).
 import { findShortcut, type Project, type RequestMode, type WorkflowSummary } from '@aidev/contracts';
 import { useRef, useState, type KeyboardEvent } from 'react';
+import { flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { MentionList, mentionOptionId } from '../../screens/sessions/chat/MentionList.tsx';
 import { useMention } from '../../screens/sessions/chat/useMention.ts';
+import type { PrWorkflowLock } from './from-pr/model.ts';
 import type { useRequestHistory } from './hooks.ts';
 import { filterWorkflows, groupBySource } from './model.ts';
 
@@ -128,16 +130,32 @@ export interface WorkflowPickerProps {
   errorCode: string | undefined;
   /** Không đọc được workflow của project: danh sách chỉ còn built-in. */
   projectErrorCode?: string | undefined;
+  /** Lý do một workflow bị khoá khi bắt đầu từ PR (F10 R20); `null` = chọn được. */
+  lockOf?: (w: WorkflowSummary) => PrWorkflowLock | null;
+  /** Gợi ý của Jev (R10): chỉ hiện, bấm mới đổi lựa chọn. */
+  suggested?: { id: string; title: string; probability: number } | null;
 }
 
-export function WorkflowPicker({ name, workflows, selected, missing, onSelect, pending, errorCode, projectErrorCode }: WorkflowPickerProps) {
+export function WorkflowPicker({ name, workflows, selected, missing, onSelect, pending, errorCode, projectErrorCode, lockOf = () => null, suggested = null }: WorkflowPickerProps) {
   const { t } = useTranslation('f02');
   const [filter, setFilter] = useState('');
   const shown = filterWorkflows(workflows, filter);
+  const box = useRef<HTMLFieldSetElement>(null);
+  const take = (id: string) => {
+    flushSync(() => (setFilter(''), onSelect(id)));
+    box.current?.querySelector<HTMLInputElement>('input[type=radio]:checked')?.focus(); // chip vừa biến mất (NFR-09)
+  };
   return (
-    <fieldset className="ns-workflows">
+    <fieldset ref={box} className="ns-workflows">
       <legend>{t('workflow.label')}</legend>
       <input type="search" className="sh-input ns-filter" aria-label={t('workflow.filter')} placeholder={t('workflow.filter')} value={filter} onChange={(e) => setFilter(e.target.value)} />
+      <div role="status">
+        {suggested && (
+          <button type="button" className="sh-btn ns-chip" onClick={() => take(suggested.id)}>
+            {t('suggest.chip', { title: suggested.title, p: suggested.probability.toFixed(2) })}
+          </button>
+        )}
+      </div>
       {missing !== undefined && (
         <p className="ns-warn" role="status">
           {t('workflow.missing', { id: missing })}
@@ -162,10 +180,10 @@ export function WorkflowPicker({ name, workflows, selected, missing, onSelect, p
                 {t(`source.${source}`)}
               </h3>
               <ul>
-                {items.map((w) => (
+                {items.map((w) => [w, lockOf(w)] as const).map(([w, lock]) => (
                   <li key={w.id}>
-                    <label className="ns-workflow">
-                      <input type="radio" name={name} value={w.id} checked={selected?.id === w.id} onChange={() => onSelect(w.id)} />
+                    <label className="ns-workflow" data-locked={lock !== null}>
+                      <input type="radio" name={name} value={w.id} disabled={lock !== null} checked={selected?.id === w.id} onChange={() => onSelect(w.id)} />
                       <span>{w.title}</span>
                       <span className="ns-workflow-desc">{w.description ?? ''}</span>
                       <span className="ns-workflow-meta">
@@ -173,6 +191,13 @@ export function WorkflowPicker({ name, workflows, selected, missing, onSelect, p
                         <span>{t(`source.${w.source}`)}</span>
                         {w.overridden && <span>{t('workflow.overridden')}</span>}
                       </span>
+                      {/* Danh sách chỉ có dòng có hiệu lực: bản `user` có nhãn ghi đè là đang thay bản có sẵn (F05 R1, plan F05 §12.5). */}
+                      {w.source === 'user' && w.overridden && <span className="ns-workflow-note">{t('workflow.replacesBuiltIn')}</span>}
+                      {lock !== null && (
+                        <span className="ns-workflow-note">
+                          {t(`f10:start.lock.${lock}`)} {lock === w.fromPr?.block && w.fromPr.step && t('f10:start.lockStep', w.fromPr.step)}
+                        </span>
+                      )}
                     </label>
                   </li>
                 ))}
@@ -182,5 +207,16 @@ export function WorkflowPicker({ name, workflows, selected, missing, onSelect, p
         </div>
       )}
     </fieldset>
+  );
+}
+
+/** Tiêu đề session (R9); để trống thì dùng tiêu đề mặc định đang hiện mờ. */
+export function TitleField({ id, value, placeholder, onChange }: { id: string; value: string; placeholder: string; onChange(v: string): void }) {
+  const { t } = useTranslation('f02');
+  return (
+    <div className="ns-field">
+      <label htmlFor={id}>{t('title.label')}</label>
+      <input id={id} className="sh-input" type="text" value={value} maxLength={200} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
+    </div>
   );
 }

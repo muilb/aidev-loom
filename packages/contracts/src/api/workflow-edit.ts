@@ -6,6 +6,7 @@ import { IdSchema } from '../common.ts';
 import { DECIDE_LIMITS, DecisionLabelSchema } from '../decide.ts';
 import { utf8Bytes } from '../memory.ts';
 import { ParamDeclSchema, ParamNameSchema, ParamsSchema, StepIdSchema, WORKFLOW_LIMITS, WorkflowIdSchema, WorkflowSourceSchema, type Workflow } from '../workflow.ts';
+import { WorkflowFaultSchema } from '../workflow-fault.ts';
 import { stepTextFiles } from '../workflow-refs.ts';
 import { EmptyInputSchema, OkOutputSchema, endpoint } from './endpoint.ts';
 import { WORKFLOW_TRUST_LIMITS } from './trust.ts';
@@ -100,6 +101,8 @@ export const WorkflowDraftIssueSchema = z
     /** Chỗ ngay sau ký tự cuối, để gạch chân đúng đoạn; vắng = chỉ biết chỗ bắt đầu. */
     end: z.strictObject({ line: z.number().int().positive(), column: z.number().int().positive() }).optional(),
     message: z.string().max(1000),
+    /** Sai khuôn mẫu kiểu gì; vắng = chỉ có `message`. */
+    fault: WorkflowFaultSchema.optional(),
     /** Tên gần đúng nhất, ví dụ `check` cho `chek` (AC-05-02). */
     suggestion: z.string().min(1).max(200).optional(),
   })
@@ -108,7 +111,18 @@ export type WorkflowDraftIssue = z.infer<typeof WorkflowDraftIssueSchema>;
 
 const stepIds = z.array(StepIdSchema).max(WORKFLOW_LIMITS.maxSteps);
 /** Workflow được làm gì, tính từ YAML chứ không từ lời AI (F05 R12). `promptFiles`: nguyên văn trong YAML, mỗi file một lần. */
-export const WorkflowGrantsSchema = z.strictObject({ edits: stepIds, prs: stepIds, approvals: stepIds, promptFiles: z.array(z.string().min(1).max(260)).max(WORKFLOW_LIMITS.maxSteps) });
+export const WorkflowGrantsSchema = z.strictObject({
+  edits: stepIds,
+  prs: stepIds,
+  approvals: stepIds,
+  promptFiles: z.array(z.string().min(1).max(260)).max(WORKFLOW_LIMITS.maxSteps),
+  /** Bước kiểm tra: `check` hoặc `review`. */
+  checks: stepIds.optional(),
+  /** Lệnh "/…" ở đầu prompt, nguyên văn sau `/`, mỗi lệnh một lần; vắng = còn file prompt chưa đọc được nên chưa biết. */
+  commands: z.array(z.string().min(1)).max(WORKFLOW_LIMITS.maxSteps).optional(),
+  /** Tên skill các bước được dùng, mỗi tên một lần; `all` = có bước dùng mọi skill của repo. */
+  skills: z.union([z.literal('all'), z.array(z.string().min(1).max(100))]).optional(),
+});
 export type WorkflowGrants = z.infer<typeof WorkflowGrantsSchema>;
 
 export const WorkflowValidateOutputSchema = z
@@ -193,7 +207,7 @@ export const workflowEditQueries = {
   /**
    * Không ghi gì. `projectId` = "Kiểm tra theo project" (F05 R11). `author: 'ai'` = bản nháp do AI viết: thêm luật riêng của R12
    * (`aiDraftProblems`), mỗi chỗ sai là một lỗi có số dòng. `id` trùng một workflow của người dùng = bản sửa của workflow đó: chỗ bản
-   * đang lưu đã có sẵn chỉ là cảnh báo. Chỉ thắt thêm luật, không cho thêm quyền gì.
+   * đang lưu đã có sẵn chỉ là cảnh báo, bước chắn bị bỏ hay bớt chạy cũng là cảnh báo (`lostGuards`). Chỉ thắt thêm luật, không cho thêm quyền gì.
    */
   'workflow.validate': endpoint(z.strictObject({ ...draft, ...rulesOf, projectId: IdSchema.optional(), author: z.literal('ai').optional() }), WorkflowValidateOutputSchema),
   /** Không gọi agent, không worktree, không ghi DB của app. Bản đang soạn có lỗi → `validation_failed` / `workflow_invalid`. */

@@ -2,7 +2,7 @@
 // hành vi khi đóng cửa sổ (F16 R17), dọn dữ liệu (R14b, `DataCleanupSection`). Mỗi thay đổi lưu ngay qua `settings.update`; ngôn ngữ / theme áp trước khi lưu
 // để giao diện đổi tức thì.
 import { DEFAULT_RETENTION_SETTINGS, LOCALES, type AppSettings } from '@aidev/contracts';
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toApiError } from '../../engine/transport.ts';
 import { THEME_MODES } from '../../theme/tokens.ts';
@@ -15,7 +15,7 @@ import { useUpdateSettings } from './hooks.ts';
 type General = AppSettings['general'];
 
 /** Một dòng: tên và giải thích bên trái, hàng lựa chọn (`.sh-seg`) bên phải; khung hẹp thì xuống dòng. */
-function ChoiceRow<V extends string>({ label, value, options, onChange, hint }: { label: string; value: V; options: ReadonlyArray<{ value: V; label: string; lang?: string }>; onChange(v: V): void; hint?: string }) {
+function ChoiceRow<V extends string>({ label, value, options, onChange, hint, error }: { label: string; value: V; options: ReadonlyArray<{ value: V; label: string; lang?: string }>; onChange(v: V): void; hint?: string; error?: string | false }) {
   const id = useId();
   return (
     <div className="st-choice">
@@ -24,6 +24,11 @@ function ChoiceRow<V extends string>({ label, value, options, onChange, hint }: 
         {hint && (
           <p id={`${id}-hint`} className="st-hint">
             {hint}
+          </p>
+        )}
+        {error && (
+          <p className="st-error" role="alert">
+            {error}
           </p>
         )}
       </div>
@@ -52,6 +57,7 @@ export function GeneralSettings({ general, retention }: Pick<AppSettings, 'gener
   const { t, i18n } = useTranslation('f12');
   const update = useUpdateSettings();
   const ids = useId();
+  const [languageFailed, setLanguageFailed] = useState(false);
 
   function save(patch: Partial<General>) {
     // Lưu lỗi → trả ngôn ngữ / theme về giá trị engine đang giữ (UI không khác cài đặt thật).
@@ -69,11 +75,15 @@ export function GeneralSettings({ general, retention }: Pick<AppSettings, 'gener
               value={general.language}
               // Tên ngôn ngữ luôn viết bằng chính ngôn ngữ đó (người không đọc được ngôn ngữ hiện tại vẫn tìm ra).
               options={LOCALES.map((l) => ({ value: l, label: t(`settings.general.languageName.${l}`), lang: l }))}
-              onChange={(language) => {
-                void applyGeneralSettings(i18n, { language, theme: general.theme });
-                save({ language });
+              onChange={async (language) => {
+                setLanguageFailed(false);
+                await applyGeneralSettings(i18n, { language, theme: general.theme });
+                // Không nạp được chữ thì ô chọn ở lại ngôn ngữ đang hiện, kèm câu báo.
+                if (i18n.language === language) save({ language });
+                else setLanguageFailed(true);
               }}
               hint={t('settings.general.languageHint')}
+              error={languageFailed && t('settings.general.languageError')}
             />
             <ChoiceRow
               label={t('settings.general.theme')}

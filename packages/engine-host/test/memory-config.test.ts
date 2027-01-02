@@ -5,8 +5,11 @@ import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { type AuditKeyring, DEFAULT_MEMORY_CONFIG, ENGINE_QUERIES, MEMORY_CORE_WARN_BYTES } from '@aidev/contracts';
+import { createProjectStore } from '@aidev/service-project';
 import { afterEach, describe, expect, it } from 'vitest';
 import { defaultEngineGit, type Engine, startEngine } from '../src/index.ts';
+import { notesEnabled } from '../src/board.ts';
+import { gitConfigReader } from '../src/config.ts';
 import { tempHome } from './helpers.ts';
 
 const RING: AuditKeyring = { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: randomBytes(32).toString('hex') }] };
@@ -32,7 +35,8 @@ async function boot(files: Record<string, string>) {
   git(root, 'init', '-q', '-b', 'main');
   const sha = commit(root, { 'README.md': '# r\n', ...files });
   const errors: unknown[] = [];
-  const engine = startEngine({ aidevHome: tempHome(), keyring: RING, dbFile: ':memory:', git: defaultEngineGit(tempHome(), (e) => errors.push(e)), workflowsDir: null, onError: (e) => errors.push(e) });
+  const engineGit = defaultEngineGit(tempHome(), (e) => errors.push(e));
+  const engine = startEngine({ aidevHome: tempHome(), keyring: RING, dbFile: ':memory:', git: engineGit, workflowsDir: null, onError: (e) => errors.push(e) });
   engines.push(engine);
   let seq = 0;
   const send = async (kind: 'query' | 'command', name: string, input: unknown) =>
@@ -45,7 +49,7 @@ async function boot(files: Record<string, string>) {
     return ENGINE_QUERIES['memory.config'].output.parse(r.output);
   };
   const update = async (memory: unknown) => send('command', 'project.update', { projectId, settings: { memory } });
-  return { root, sha, errors, config, update, send, projectId };
+  return { root, sha, errors, config, update, send, projectId, engine, git: engineGit as NonNullable<typeof engineGit> };
 }
 
 describe('engine-host — memory.config (F12 R3b, T-12-33)', () => {
@@ -80,4 +84,17 @@ describe('engine-host — memory.config (F12 R3b, T-12-33)', () => {
     const r = await s.send('query', 'memory.config', { projectId: '01J00000000000000000000000' });
     expect(r).toMatchObject({ ok: false, error: { code: 'not_found', reason: 'project_not_found' } });
   }, 60_000);
+});
+
+it('F15 R37: hỏi lại trước khi tự gửi ghi nhớ lên trạm: project tắt hay nhóm cấm thì không; chưa đọc được luật của nhóm thì báo lỗi, không đoán', { timeout: 60_000 }, async () => {
+  const team = (restrict: object) => ({ '.aidev/project.yaml': JSON.stringify({ schema: 'aidev/project@1', restrict }) });
+  const ask = async (files: Record<string, string>) => {
+    const t = await boot(files);
+    const enabled = notesEnabled(t.engine.dispatch.bind(t.engine), gitConfigReader(t.git, () => undefined), createProjectStore(t.engine.services.db));
+    return enabled(t.projectId).catch((e: { error?: { reason?: string } }) => e.error?.reason);
+  };
+  expect(await ask({})).toBe(true);
+  expect(await ask({ '.aidev/memory.yaml': JSON.stringify({ schema: 'aidev/memory@1', consolidate: 'off' }) })).toBe(false);
+  expect(await ask(team({ memory_proposals: 'deny' }))).toBe(false);
+  expect(await ask({ '.aidev/project.yaml': 'restrict: [sai' })).toBe('team_config_invalid');
 });

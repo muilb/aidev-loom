@@ -5,8 +5,8 @@ import {
   BaseConflictPayloadSchema, GitPrOutputSchema, PushedPayloadSchema, WorkspacePinSchema,
   type BaseStatus, type GitGateway, type GitPrOutput, type GitTrailer,
 } from '@aidev/contracts';
-import { eventList } from '../events/fit.ts';
-import type { SessionWorktreePort } from '../session/runtime.ts';
+import { eventFiles } from '@aidev/event-log';
+import type { SessionWorktreePort } from '../session/worktree-port.ts';
 import type { PinnedWorktree } from './git-port.ts';
 import { agentTrailers } from './git-provenance.ts';
 import { policyCheckedSha } from './policy-gate.ts';
@@ -15,7 +15,7 @@ import { createPrDelivery, type PrDeliveryDeps } from './pr-delivery.ts';
 /** Lỗi của gateway trước khi gọi adapter; `code` theo nhóm lý do của bước (`config_error` / `workspace_error`). */
 export class GitGatewayError extends Error {
   readonly code: 'config_error' | 'workspace_error';
-  readonly reason: 'identity_missing' | 'checked_sha_missing' | 'head_mismatch' | 'pin_missing';
+  readonly reason: 'identity_missing' | 'checked_sha_missing' | 'head_mismatch' | 'pin_missing' | 'from_pr';
   constructor(code: GitGatewayError['code'], reason: GitGatewayError['reason'], message: string) {
     super(message);
     this.name = 'GitGatewayError';
@@ -67,7 +67,8 @@ export function createGitGateway(d: GitGatewayDeps): GitGateway<BaseStatus, GitP
       const now = await head();
       if (now !== checkedSha) throw new GitGatewayError('workspace_error', 'head_mismatch', `HEAD ${now} khác checkedSha ${checkedSha} (INV-06), không push`);
       if (row.workspacePinJson === null) throw new GitGatewayError('workspace_error', 'pin_missing', 'Session thiếu workspace_pin_json');
-      const { user, continues } = WorkspacePinSchema.parse(JSON.parse(row.workspacePinJson));
+      const { user, continues, fromPr } = WorkspacePinSchema.parse(JSON.parse(row.workspacePinJson));
+      if (fromPr) throw new GitGatewayError('workspace_error', 'from_pr', 'Session bắt đầu từ một PR không đẩy gì (F10 R20)');
       // R5b: chỉ cảnh báo, không chặn; đọc lỗi → bỏ qua phần base.
       let base: BaseStatus | null = null;
       try {
@@ -81,8 +82,8 @@ export function createGitGateway(d: GitGatewayDeps): GitGateway<BaseStatus, GitP
       services.events.transact((emit) => {
         const sessionId = row.id;
         if (base && base.conflicts.length > 0) {
-          // PR đã tạo ở trên: danh sách dài không được làm hỏng bước. Danh sách đủ nằm ở output của bước (`baseStatus`).
-          emit({ type: 'base_conflict', actor: 'system', sessionId, payload: BaseConflictPayloadSchema.parse({ aheadBy: base.aheadBy, files: eventList(base.conflicts) }) });
+          // PR đã tạo ở trên: danh sách dài không được làm hỏng bước. Danh sách adapter đưa nằm ở output của bước (`baseStatus`).
+          emit({ type: 'base_conflict', actor: 'system', sessionId, payload: BaseConflictPayloadSchema.parse({ aheadBy: base.aheadBy, ...eventFiles(base.conflicts, base.omitted) }) });
         }
         if (done.pushedTo !== null) emit({ type: 'pushed', actor: 'system', sessionId, payload: PushedPayloadSchema.parse({ branch: done.pushedTo, sha: checkedSha, lfs: ws.lfs }) });
         done.announce(emit);

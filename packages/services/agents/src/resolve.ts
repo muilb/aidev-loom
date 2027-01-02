@@ -6,7 +6,7 @@ import {
   AGENT_ROLES, DEFAULT_ROLE_ASSIGNMENTS, type AgentChoice, type AgentRef, type AgentResolution, type AgentRole, type AppSettings, type ModelInfo,
   type ProviderManifest, type ResolveSkipReason, type RoleAssignment, type RoleDefinition,
 } from '@aidev/contracts';
-import { type CapabilityRejection, diversityConflict, type ProviderRegistry, runsUnscoped, scopeRefusal } from '@aidev/kernel';
+import { type CapabilityRejection, diversityConflict, type ProviderRegistry, prSourceRefusal, runsUnscoped, sameAgent, scopeRefusal } from '@aidev/kernel';
 
 /** Cấu hình agent của project đã đọc cho một lần resolve (`loadProjectLayer` của `project.ts`). */
 export interface ProjectAgentLayer {
@@ -15,6 +15,10 @@ export interface ProjectAgentLayer {
   roles: readonly RoleDefinition[];
   /** Id vai trò bị bỏ vì chuỗi có provider không ghi được file (AC-06-11): không dùng được, kể cả khi app có vai trò cùng id. */
   rejected?: readonly string[];
+  /** Như `rejected`, vì mục của project khai file hướng dẫn mà sai (F12 R6d): chạy bằng vai trò cùng id của app thì thiếu hướng dẫn. */
+  badInstructions?: readonly string[];
+  /** Cả `.aidev/roles.yaml` không đọc được: không vai trò tuỳ chỉnh nào dùng được, kể cả của app, vì có thể thiếu hướng dẫn mà không ai biết (R6d). */
+  rolesUnreadable?: true;
   restrictProviders: readonly string[] | null;
   /** Phạm vi đọc hiệu lực (project ghi đè > app, siết theo ràng buộc nhóm). */
   readScope: AppSettings['security']['readScope'];
@@ -47,8 +51,14 @@ export interface ResolveContext {
   chain?: readonly AgentRef[];
   /** Agent đã resolve của các vai trò base `implementer` trong cùng session (cho `diversity`). */
   implementers?: readonly ImplementerAgent[];
+  /** Agent của các reviewer đứng trước trong cùng bước `review`: luôn phải khác model, ở mọi mức `diversity`; cùng `family` thì được (F07 R5). */
+  peers?: readonly ImplementerAgent[];
+  /** Mức ghi trong bước `review`, thay mức của vai trò. */
+  diversity?: RoleAssignment['diversity'];
   /** Tầng project (T-12-20); vắng = không có project. */
   project?: ProjectAgentLayer;
+  /** Session bắt đầu từ một PR (F10 R20). */
+  fromPr?: boolean;
 }
 
 export interface ResolveResult {
@@ -67,9 +77,16 @@ export function roleAssignment(role: AgentRole, settings: AppSettings, project?:
 
 const isBase = (id: string): id is AgentRole => (AGENT_ROLES as readonly string[]).includes(id);
 
+/** File vai trò của project không cho dùng vai trò tuỳ chỉnh này, kể cả khi app có vai trò cùng id; null = không cấm. */
+export function roleRefusal(id: string, project: ProjectAgentLayer | undefined): 'roles_file_invalid' | 'role_instructions_invalid' | 'role_capability' | null {
+  if (project?.rolesUnreadable) return 'roles_file_invalid';
+  if (project?.badInstructions?.includes(id)) return 'role_instructions_invalid';
+  return project?.rejected?.includes(id) ? 'role_capability' : null;
+}
+
 /** Định nghĩa vai trò tuỳ chỉnh: project ghi đè app (01 §3.3); không có, hoặc bản của project bị từ chối → null. */
 export function roleDefinition(id: string, settings: AppSettings, project?: ProjectAgentLayer): RoleDefinition | null {
-  if (project?.rejected?.includes(id)) return null;
+  if (roleRefusal(id, project) !== null) return null;
   return project?.roles.find((r) => r.id === id) ?? settings.agents.customRoles?.find((r) => r.id === id) ?? null;
 }
 
@@ -99,7 +116,7 @@ function effective(role: string, ctx: ResolveContext): Effective | null {
   return {
     base,
     chain,
-    diversity: own?.diversity ?? def?.diversity ?? baseA.diversity,
+    diversity: ctx.diversity ?? own?.diversity ?? def?.diversity ?? baseA.diversity,
     onUnavailable: own?.onUnavailable ?? def?.onUnavailable ?? baseA.onUnavailable ?? 'fail',
   };
 }
@@ -134,6 +151,9 @@ async function checkEntry(base: AgentRole, ref: AgentRef, ctx: ResolveContext, d
   if (allowed && !allowed.includes(ref.provider)) return { reason: 'team_restricted', detail: `ràng buộc nhóm chỉ cho ${allowed.join(', ')}` };
   const provider = ctx.registry.get(ref.provider);
   if (!provider) return { reason: 'unknown_provider', detail: `chưa có provider ${ref.provider}` };
+  // Xét trước đăng nhập: lý do này đăng nhập rồi vẫn còn.
+  const closed = ctx.fromPr ? prSourceRefusal(provider.manifest) : null;
+  if (closed) return { reason: 'pr_source', detail: closed };
   let auth: Awaited<ReturnType<typeof provider.authStatus>>;
   try {
     auth = await provider.authStatus();
@@ -151,6 +171,9 @@ async function checkEntry(base: AgentRole, ref: AgentRef, ctx: ResolveContext, d
   if (base === 'reviewer') {
     const v = diversityViolation(diversity ?? 'model', cap.model, ref.provider, ctx.implementers ?? []);
     if (v) return v;
+    if (ctx.peers?.some((p) => sameAgent(p, { provider: ref.provider, model: cap.model.id }))) {
+      return { reason: 'diversity', detail: `${ref.provider}/${cap.model.id} đã dùng cho reviewer khác trong cùng bước` };
+    }
   }
   return { model: cap.model, unscoped: runsUnscoped(scope, cap.provider) };
 }
@@ -191,6 +214,20 @@ export async function resolveAgent(role: AgentRole, ctx: ResolveContext): Promis
   return (await resolveRole(role, ctx)) as ResolveResult;
 }
 
+/**
+ * Bắt đầu đọc danh sách model của mọi provider mà các vai trò này có thể dùng, cùng lúc và không chờ (T-16-66). App mới cài chưa có bản nhớ
+ * nào, nên không làm trước thì vòng resolve đọc xong provider này mới tới provider kia. Bỏ qua provider bị ràng buộc nhóm chặn hay chưa đăng nhập.
+ */
+export function readModelsAhead(roles: readonly { role: string; chain?: readonly AgentRef[] | undefined }[], ctx: Pick<ResolveContext, 'registry' | 'settings' | 'project'>): void {
+  const { registry, project } = ctx;
+  const chains = roles.flatMap(({ role, chain }) => (chain ?? effective(role, ctx)?.chain ?? []).slice(0, 20));
+  for (const id of new Set(chains.map((r) => r.provider))) {
+    if (project?.restrictProviders && !project.restrictProviders.includes(id)) continue;
+    // Lỗi để vòng resolve tự gặp và báo.
+    void registry.get(id)?.authStatus().then(({ state }) => void (state === 'ok' || state === 'unknown' ? registry.modelList(id) : undefined)).catch(() => {});
+  }
+}
+
 /** Vai trò tuỳ chỉnh đang có (app, project ghi đè cùng id), thứ tự khai báo. */
 function customRoleIds(settings: AppSettings, project?: ProjectAgentLayer): string[] {
   return [...new Set([...(settings.agents.customRoles ?? []), ...(project?.roles ?? [])].map((r) => r.id))];
@@ -203,7 +240,9 @@ function customRoleIds(settings: AppSettings, project?: ProjectAgentLayer): stri
 export async function resolveAllRoles(ctx: Omit<ResolveContext, 'chain' | 'implementers'>): Promise<AgentResolution[]> {
   const out = new Map<string, AgentResolution>();
   const implementers: ResolvedAgent[] = [];
-  for (const role of [...RESOLVE_ORDER, ...customRoleIds(ctx.settings, ctx.project)]) {
+  const order = [...RESOLVE_ORDER, ...customRoleIds(ctx.settings, ctx.project)];
+  readModelsAhead(order.map((role) => ({ role })), ctx);
+  for (const role of order) {
     const r = await resolveRole(role, { ...ctx, implementers });
     if (!r) continue;
     if (role === 'implementer' && r.agent) implementers.push(r.agent);

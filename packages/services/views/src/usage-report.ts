@@ -33,8 +33,9 @@ const KEY_SQL: Record<UsageGroupBy, string> = {
  * `input − 0,9 × cacheRead + output`); ROUND của SQLite (cộng 0,5 rồi cắt) cho cùng kết quả với `Math.round` khi giá trị
  * không âm. Token thiếu (lượt lỗi) tính 0. `costUsd` chỉ cộng lượt có số; `turnsWithoutCost` đếm lượt `NULL`.
  */
+const BUDGET_TOKENS_SQL = 'TOTAL(ROUND(COALESCE(t.input_tokens, 0) - 0.9 * COALESCE(t.cache_read, 0) + COALESCE(t.output_tokens, 0)))';
 const AGG_SQL = `COUNT(*) AS turns,
-  TOTAL(ROUND(COALESCE(t.input_tokens, 0) - 0.9 * COALESCE(t.cache_read, 0) + COALESCE(t.output_tokens, 0))) AS budgetTokens,
+  ${BUDGET_TOKENS_SQL} AS budgetTokens,
   TOTAL(t.input_tokens) AS input, TOTAL(t.output_tokens) AS output,
   TOTAL(t.cache_read) AS cacheRead, TOTAL(t.cache_write) AS cacheWrite,
   SUM(t.cost_usd_estimate) AS costUsd, COUNT(*) - COUNT(t.cost_usd_estimate) AS turnsWithoutCost`;
@@ -149,10 +150,39 @@ const MEMORY_SCOPE: Readonly<Record<keyof MemoryTotalsScope, readonly [string, s
 };
 
 /**
+ * Lượt của các bước khai `notes: true` trong workflow (R34). Tìm workflow có bước đó trước, một lần cho mỗi snapshot; hỏi một session hay một
+ * bước thì chỉ mở đúng snapshot của nó, vì chi tiết session đọc số này liên tục.
+ * `t.started_at >= s.created_at` luôn đúng; nó để SQLite dùng chỉ mục theo giờ, vì bảng lượt không có chỉ mục theo lần chạy bước.
+ */
+const NOTES_SCOPE: Readonly<Record<keyof MemoryTotalsScope, string>> = {
+  from: 't.started_at >= ?', to: 't.started_at <= ?', projectId: 's.project_id = ?', sessionId: 's.id = ?', stepRunId: 'sr.id = ?',
+};
+function notesTokens(db: KernelServices['db'], scope: MemoryTotalsScope): number {
+  const on = (Object.keys(NOTES_SCOPE) as (keyof MemoryTotalsScope)[]).filter((k) => scope[k] !== undefined);
+  const only = scope.sessionId !== undefined ? 'WHERE hash = (SELECT workflow_snapshot FROM sessions WHERE id = ?)'
+    : scope.stepRunId !== undefined ? 'WHERE hash = (SELECT s.workflow_snapshot FROM sessions s JOIN step_runs r ON r.session_id = s.id WHERE r.id = ?)' : '';
+  const row = db.prepare(`WITH snaps AS MATERIALIZED (SELECT hash, workflow_json FROM workflow_snapshots ${only}),
+    noted AS MATERIALIZED (SELECT n.hash, json_extract(st.value, '$.id') AS step FROM snaps n, json_each(n.workflow_json, '$.workflow.steps') st WHERE json_extract(st.value, '$.with.notes') = 1)
+    SELECT ${BUDGET_TOKENS_SQL} AS n FROM noted JOIN sessions s ON s.workflow_snapshot = noted.hash JOIN step_runs sr ON sr.session_id = s.id AND sr.step_id = noted.step
+    JOIN agent_turns t ON t.step_run_id = sr.id AND t.started_at >= s.created_at WHERE ${['1', ...on.map((k) => NOTES_SCOPE[k])].join(' AND ')}`)
+    .get<{ n: number }>(...(only === '' ? [] : [(scope.sessionId ?? scope.stepRunId) as string]), ...on.map((k) => scope[k] as string | number));
+  return whole(row?.n ?? 0);
+}
+
+/** Lượt "Nhờ AI gom nhóm" (R38) không thuộc session hay bước nào. */
+function groupTokens(db: KernelServices['db'], { sessionId, stepRunId, projectId, from, to }: MemoryTotalsScope): number {
+  if (sessionId !== undefined || stepRunId !== undefined) return 0;
+  const on = ([['t.project_id = ?', projectId], ['t.created_at >= ?', from], ['t.created_at <= ?', to]] as const).filter(([, v]) => v !== undefined);
+  const row = db.prepare(`SELECT ${BUDGET_TOKENS_SQL} AS n FROM memory_group_runs t WHERE ${['1', ...on.map(([sql]) => sql)].join(' AND ')}`).get<{ n: number }>(...on.map(([, v]) => v as string | number));
+  return whole(row?.n ?? 0);
+}
+
+/**
  * Chi phí memory (`usage.memory`, F15 R47; T-15-12), một cách tính cho session, step run, project và báo cáo. `*TokensEst` = tổng
  * `tokens_est` của `memory_usage`, là **ước lượng**: khối đã chèn (bỏ `mode: shadow` và mục bị cắt, không vào prompt) và phần
  * agent tự đọc. `decision*` = số bản ghi và token vào + ra của `decisions` điểm `memory.*` (chính xác, chỉ đếm, không đọc nhãn).
- * `consolidateTokens` = 0 ở Phase 2: chưa có consolidator (R34) nên `agent_turns` không có lượt nào của nó.
+ * `consolidateTokens` = token tính budget của các lượt ở bước khai `notes: true` (chính xác, từ `agent_turns`) và của các lượt "Nhờ AI gom nhóm"
+ * (từ `memory_group_runs`, chỉ khi hỏi theo project hay toàn máy).
  */
 export function memoryTotals({ db }: Pick<KernelServices, 'db'>, scope: MemoryTotalsScope): MemoryUsageTotals {
   const on = (Object.keys(MEMORY_SCOPE) as (keyof MemoryTotalsScope)[]).filter((k) => scope[k] !== undefined);
@@ -162,7 +192,7 @@ export function memoryTotals({ db }: Pick<KernelServices, 'db'>, scope: MemoryTo
     TOTAL(tokens_est) FILTER (WHERE kind = 'read') AS read FROM memory_usage WHERE ${where(0)}`).get<{ inject: number; read: number }>(...args);
   const d = db.prepare(`SELECT COUNT(*) AS calls, TOTAL(COALESCE(input_tokens, 0) + COALESCE(output_tokens, 0)) AS tokens
     FROM decisions WHERE substr(point, 1, 7) = 'memory.' AND ${where(1)}`).get<{ calls: number; tokens: number }>(...args);
-  return { injectTokensEst: whole(u?.inject ?? 0), readTokensEst: whole(u?.read ?? 0), consolidateTokens: 0, decisionCalls: d?.calls ?? 0, decisionTokens: whole(d?.tokens ?? 0) };
+  return { injectTokensEst: whole(u?.inject ?? 0), readTokensEst: whole(u?.read ?? 0), consolidateTokens: notesTokens(db, scope) + groupTokens(db, scope), decisionCalls: d?.calls ?? 0, decisionTokens: whole(d?.tokens ?? 0) };
 }
 
 /**
@@ -171,7 +201,8 @@ export function memoryTotals({ db }: Pick<KernelServices, 'db'>, scope: MemoryTo
  */
 export function usageMemory(services: KernelServices, from: number, to: number, budgetTokens: number): UsageReport['memory'] {
   const { decisionCalls: _calls, ...m } = memoryTotals(services, { from, to });
-  const inBudget = m.injectTokensEst + m.readTokensEst + m.consolidateTokens;
+  // Lượt gom nhóm không nằm trong `budgetTokens` nên cũng không vào tỉ lệ.
+  const inBudget = m.injectTokensEst + m.readTokensEst + m.consolidateTokens - groupTokens(services.db, { from, to });
   return { ...m, shareOfBudgetTokens: budgetTokens > 0 ? Math.min(1, inBudget / budgetTokens) : null };
 }
 

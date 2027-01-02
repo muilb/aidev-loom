@@ -4,11 +4,12 @@ import { IdSchema, TimestampSchema } from '../common.ts';
 import { EmptyInputSchema, OkOutputSchema, ProjectRefSchema, endpoint } from './endpoint.ts';
 import { GuardTestInputSchema, GuardTestOutputSchema, ProjectConfigOutputSchema, ProjectSettingsPatchSchema, ProjectSettingsV2Schema } from './project-config.ts';
 import { ProjectHealthSchema } from './session-views.ts';
+import { OriginAddressesSchema } from '../origin-match.ts';
 import { CheckNameSchema, CheckRunResultSchema, CHECK_LIMITS } from '../checks.ts';
 import { ChecksFileViewSchema } from './checks-view.ts';
 import { ChecksDraftRunSchema, checksDraftCommands, checksDraftQueries } from './checks-draft.ts';
 import { CommitShaSchema, TrustCommandSchema, TrustInfoSchema, TrustStateSchema } from './trust.ts';
-import { AidevBranchSchema, BranchUserSchema, REMOTE_BRANCH_PR_STATES } from '../workspace.ts';
+import { AidevBranchSchema, BranchUserSchema, CleanupBranchSchema, REMOTE_BRANCH_PR_STATES } from '../workspace.ts';
 
 const sha256 = z.string().regex(/^[0-9a-f]{64}$/);
 const count = z.number().int().nonnegative();
@@ -41,6 +42,11 @@ export const ProjectSchema = z.strictObject({
    * Vắng = không chờ gì, UI không cần đọc lại.
    */
   baseUnconfirmed: z.literal(true).optional(),
+  /**
+   * Nơi lấy về hay nơi đẩy lên của `origin` lúc này khác địa chỉ project đã ghi nhận (F10 R5): PR bài học và xoá branch trên remote chờ người dùng xác nhận
+   * bằng `project.confirmOrigin` (gửi lại đúng `now`). `kept` của project thêm trước khi app ghi nhận là địa chỉ chính lúc thêm. Vắng = khớp.
+   */
+  originToConfirm: z.strictObject({ kept: OriginAddressesSchema, now: OriginAddressesSchema }).optional(),
   lastFetchAt: TimestampSchema.nullable(),
   /** Danh tính git dùng cho commit (F12 R3c); null = thiếu. */
   identity: z.strictObject({ name: z.string().max(200), email: z.string().max(320) }).nullable(),
@@ -55,6 +61,10 @@ export type Project = z.infer<typeof ProjectSchema>;
 export const ProjectListItemSchema = z.strictObject({ project: ProjectSchema, running: count, waiting: count });
 
 export const REGISTER_WARNINGS = ['identity_missing', 'no_remote', 'no_remote_default_branch', 'lfs_missing', 'submodules', 'fetch_failed'] as const;
+
+/** `project.fetch` lỗi (`conflict`, reason `fetch_failed`): `details.why` là một trong các giá trị này, `details.text` là dòng git báo (đã che secret). */
+export const FETCH_FAILURES = ['login', 'access', 'no_branch', 'network', 'timeout', 'other'] as const;
+export type FetchFailure = (typeof FETCH_FAILURES)[number];
 
 /** Màn xác nhận khi thêm / tin cậy (F12 R2): cấu hình đọc từ commit cấu hình + toàn bộ lệnh + hash của tập lệnh. */
 export const TrustReviewSchema = z.strictObject({
@@ -90,6 +100,9 @@ export const ProjectUpdateInputSchema = z.strictObject({
 export const ProjectTrustInputSchema = z.strictObject({ projectId: IdSchema, configSha: CommitShaSchema.nullable(), commandsHash: sha256 });
 const ProjectOutputSchema = z.strictObject({ project: ProjectSchema });
 
+/** `project.confirmOrigin` (F10 R5): `fetch`, `push` là đúng `originToConfirm.now` đã hiện. `origin` đã khác nữa → `conflict` (`origin_changed`), không ghi gì. */
+export const ProjectConfirmOriginInputSchema = z.strictObject({ projectId: IdSchema, ...OriginAddressesSchema.shape });
+
 /** Gợi ý `@` tối đa 50 mục (F04 §6). */
 export const PROJECT_FILES_MAX = 50;
 
@@ -122,6 +135,8 @@ export const ProjectChecksOutputSchema = z.strictObject({
   ...ChecksFileViewSchema.shape,
   /** Thư mục repo đã có `.aidev/checks.yaml` (F08 R12). Tuỳ chọn như `message`. */
   inWorkdir: z.boolean().optional(),
+  /** File đó, `checks.yaml` hay `checks.yml` (02 §3.9); vắng = không có, hay engine chưa điền. */
+  workdirFile: z.string().min(1).max(260).optional(),
 });
 
 /**
@@ -147,6 +162,17 @@ export const ProjectSelfTestChecksOutputSchema = z.strictObject({
 /** Giới hạn của API dọn dẹp: số ngày, số mục một lần trả / xoá. */
 export const CLEANUP_LIMITS = { maxDays: 3650, maxItems: 500, maxDeleteBranches: 200 } as const;
 
+const HALF_WORKTREE_STATES = ['session_ended', 'session_gone'] as const;
+/** Phần của một mục dọn mà engine so lại trước khi gỡ. */
+export const CleanupExpectedItemSchema = z.strictObject({
+  sessionId: IdSchema,
+  path: PathSchema,
+  branch: AidevBranchSchema,
+  endedAt: TimestampSchema,
+  unfinished: z.enum(HALF_WORKTREE_STATES).optional(),
+});
+export type CleanupExpectedItem = z.infer<typeof CleanupExpectedItemSchema>;
+
 /**
  * `project.cleanupWorktrees` (R9): worktree của session đã kết thúc quá `olderThanDays` ngày. `dryRun: true` chỉ liệt
  * kê (UI hỏi xác nhận), `false` → `worktree remove` trong khoá repo; không bao giờ xoá branch đã push. Kèm mọi thư mục tạo dở
@@ -156,6 +182,8 @@ export const ProjectCleanupWorktreesInputSchema = z.strictObject({
   projectId: IdSchema,
   olderThanDays: z.number().int().min(1).max(CLEANUP_LIMITS.maxDays),
   dryRun: z.boolean(),
+  /** Đúng các mục người dùng đã xem ở lần `dryRun: true`: engine chỉ gỡ các mục này, mục nào khác đi thì trả `changed`. Vắng = mọi mục đủ điều kiện. */
+  expected: z.array(CleanupExpectedItemSchema).max(CLEANUP_LIMITS.maxItems).optional(),
 });
 /**
  * Vì sao không gỡ thư mục tạo dở: `file` lạ hoặc bị sửa, `commit` mới trên branch, `repo` git bên trong, `branch_used` ở thư mục khác,
@@ -171,9 +199,11 @@ export const CleanupWorktreeItemSchema = z.strictObject({
   /** Lúc session kết thúc; `unfinished: 'session_gone'` thì là lúc bắt đầu tạo thư mục. */
   endedAt: TimestampSchema,
   /** Thư mục tạo dở vì app dừng khi `git` đang tạo, agent chưa chạy trong đó: session đã kết thúc, hoặc không còn trong dữ liệu. */
-  unfinished: z.enum(['session_ended', 'session_gone']).optional(),
+  unfinished: z.enum(HALF_WORKTREE_STATES).optional(),
   /** Mục `unfinished` không gỡ vì có thứ không phải do lần tạo đó sinh ra. */
   foreign: HalfWorktreeForeignSchema.optional(),
+  /** Mục trong `expected` không còn đúng như lúc xem (session chạy lại, đã gỡ ở nơi khác): không gỡ. */
+  changed: z.literal(true).optional(),
   /** Dung lượng đo được lúc liệt kê; null = không đo được (thư mục đã mất). */
   sizeBytes: count.nullable(),
   /** `dryRun` → luôn false; ngược lại true khi đã gỡ, false kèm `error` khi gỡ lỗi. */
@@ -196,16 +226,16 @@ export const CLEANUP_DEFAULT_DAYS = 30;
 
 /**
  * `project.remoteBranches` (R9): chỉ `aidev/<user>/*` của chính dev, kèm trạng thái PR (qua `gh`) và session nếu biết.
- * Handler lọc theo `AIDEV_BRANCH_RE`: branch lạ trong namespace (vd `aidev/<user>/wip`) không hiện, không xoá qua app.
+ * Handler lọc theo `isOwnCleanupBranch`: branch lạ trong namespace (vd `aidev/<user>/wip`) không hiện, không xoá qua app.
  * Chỉ trả branch được chọn để xoá: PR `merged` / `closed`, hoặc `none` và session đã kết thúc quá `olderThanDays` ngày
- * (mặc định `CLEANUP_DEFAULT_DAYS`); PR `open` / `unknown` không hiện.
+ * (mặc định `CLEANUP_DEFAULT_DAYS`); PR `open` / `unknown` không hiện. Branch của PR bài học chỉ hiện khi PR `merged`.
  */
 export const ProjectRemoteBranchesInputSchema = z.strictObject({
   projectId: IdSchema,
   olderThanDays: z.number().int().min(1).max(CLEANUP_LIMITS.maxDays).optional(),
 });
 export const RemoteBranchViewSchema = z.strictObject({
-  branch: AidevBranchSchema,
+  branch: CleanupBranchSchema,
   sha: CommitShaSchema,
   pr: z.enum(REMOTE_BRANCH_PR_STATES),
   sessionId: IdSchema.nullable(),
@@ -229,8 +259,8 @@ export const ProjectRemoteBranchesOutputSchema = z.strictObject({
 export const ProjectDeleteRemoteBranchesInputSchema = z
   .strictObject({
     projectId: IdSchema,
-    branches: z.array(AidevBranchSchema).min(1).max(CLEANUP_LIMITS.maxDeleteBranches),
-    expectedShas: z.record(AidevBranchSchema, CommitShaSchema).optional(),
+    branches: z.array(CleanupBranchSchema).min(1).max(CLEANUP_LIMITS.maxDeleteBranches),
+    expectedShas: z.record(CleanupBranchSchema, CommitShaSchema).optional(),
     olderThanDays: z.number().int().min(1).max(CLEANUP_LIMITS.maxDays).optional(),
   })
   .refine((v) => v.expectedShas === undefined || Object.keys(v.expectedShas).every((b) => v.branches.includes(b)), {
@@ -238,8 +268,8 @@ export const ProjectDeleteRemoteBranchesInputSchema = z
     path: ['expectedShas'],
   });
 export const ProjectDeleteRemoteBranchesOutputSchema = z.strictObject({
-  deleted: z.array(AidevBranchSchema).max(CLEANUP_LIMITS.maxDeleteBranches),
-  failed: z.array(z.strictObject({ branch: AidevBranchSchema, error: z.string().max(2000) })).max(CLEANUP_LIMITS.maxDeleteBranches),
+  deleted: z.array(CleanupBranchSchema).max(CLEANUP_LIMITS.maxDeleteBranches),
+  failed: z.array(z.strictObject({ branch: CleanupBranchSchema, error: z.string().max(2000) })).max(CLEANUP_LIMITS.maxDeleteBranches),
 });
 
 // ───────────────────────── Dung lượng (F12 R3d, T-12-32) ─────────────────────────
@@ -276,6 +306,7 @@ export const projectCommands = {
   'project.remove': endpoint(ProjectRefSchema, OkOutputSchema),
   'project.trust': endpoint(ProjectTrustInputSchema, ProjectOutputSchema),
   'project.fetch': endpoint(ProjectRefSchema, ProjectOutputSchema),
+  'project.confirmOrigin': endpoint(ProjectConfirmOriginInputSchema, ProjectOutputSchema),
   'project.selfTestChecks': endpoint(ProjectSelfTestChecksInputSchema, ProjectSelfTestChecksOutputSchema),
   'project.cleanupWorktrees': endpoint(ProjectCleanupWorktreesInputSchema, ProjectCleanupWorktreesOutputSchema),
   'project.deleteRemoteBranches': endpoint(ProjectDeleteRemoteBranchesInputSchema, ProjectDeleteRemoteBranchesOutputSchema),
@@ -288,7 +319,7 @@ export const projectQueries = {
   'projects.list': endpoint(EmptyInputSchema, z.strictObject({ items: z.array(ProjectListItemSchema).max(500) })),
   'projects.health': endpoint(
     z.strictObject({ projectId: IdSchema.optional() }),
-    z.strictObject({ items: z.array(z.strictObject({ projectId: IdSchema, health: ProjectHealthSchema, trust: ProjectTrustSchema })).max(500) }),
+    z.strictObject({ items: z.array(z.strictObject({ projectId: IdSchema, health: ProjectHealthSchema, trust: ProjectTrustSchema, originToConfirm: ProjectSchema.shape.originToConfirm })).max(500) }),
   ),
   'project.files': endpoint(ProjectFilesInputSchema, ProjectFilesOutputSchema),
   /** F12 R2: màn tin cậy (lúc thêm và từ tab Tổng quan) — chỉ gọi khi mở màn đó. */

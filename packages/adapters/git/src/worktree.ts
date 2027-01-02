@@ -9,7 +9,7 @@ import { worktreeGitDir, type CleanTreeRequest } from './clean.ts';
 import { WorkspaceError, assertFullSha, listAll, pinGit, type GitClient } from './git.ts';
 import { dirSize } from './dir-usage.ts';
 import { clearCreating, markCreating, readCreating, type HalfWorktree } from './creating-mark.ts';
-import { cannotReuse, foreignIn, hasBranch, isForgotten, nestedRepoIn, worktreeEntry } from './half-worktree.ts';
+import { cannotReuse, foreignIn, hasBranch, hasForeign, isForgotten, nestedRepoIn, worktreeEntry } from './half-worktree.ts';
 import { commitListing } from './head-diff.ts';
 import { blobSizes, entryAt, readBlobs } from './proven-objects.ts';
 import type { GitWorkspace } from './workspace.ts';
@@ -70,6 +70,8 @@ export interface SessionWorktreeRequest {
   branch: string;
   startSha: string;
   sparse?: readonly string[];
+  /** Không tải submodule và file LFS (R18: code của một PR). */
+  noExtras?: boolean;
   signal?: AbortSignalLike;
 }
 
@@ -94,11 +96,11 @@ export interface SessionWorktree {
 export async function createSessionWorktree(git: GitClient, ws: Workspace, req: SessionWorktreeRequest): Promise<SessionWorktree> {
   const target = sessionWorktreePath(req.aidevHome, req.sessionId);
   assertFullSha(req.startSha, 'startSha');
-  const lfs = await lfsRequiredAt(git, req.repo, req.startSha);
+  const lfs = !req.noExtras && (await lfsRequiredAt(git, req.repo, req.startSha));
   if (lfs && !(await lfsAvailable(git, req.repo))) {
     throw new GitConfigError('lfs_missing', 'Commit base dùng Git LFS (filter=lfs trong .gitattributes) nhưng máy chưa có git lfs');
   }
-  const submodules = await hasSubmodulesAt(git, req.repo, req.startSha);
+  const submodules = !req.noExtras && (await hasSubmodulesAt(git, req.repo, req.startSha));
   await fs.mkdir(path.dirname(target), { recursive: true });
   // Thư mục có sẵn đồ, hay branch đã có, thì `addWorktree` sẽ từ chối; chúng không phải do lần tạo này nên không đánh dấu.
   const fresh = (await isAbsentOrEmpty(target)) && !(await hasBranch(git, req.repo, req.branch));
@@ -109,6 +111,7 @@ export async function createSessionWorktree(git: GitClient, ws: Workspace, req: 
     branch: req.branch,
     startSha: req.startSha,
     submodules,
+    ...(req.noExtras ? { skipLfs: true } : {}),
     ...(req.sparse !== undefined ? { sparse: req.sparse } : {}),
     ...(req.signal !== undefined ? { signal: req.signal } : {}),
   }).catch(async (e: unknown) => {
@@ -139,22 +142,19 @@ export interface AdoptWorktreeRequest {
   repo: string;
   aidevHome: string;
   sessionId: string;
-  /** Tên branch chưa có hậu tố (`aidev/<user>/<seq>-<slug>`); branch nhận lại phải là nó hoặc `<nó>-<n>` (R1). */
-  branchBase: string;
+  /** `aidev/<user>/<seq>-`: phần không đổi của tên branch. Phần sau lấy từ tên git đã lưu, vì cách rút tiêu đề thành tên có thể đổi theo phiên bản app. */
+  branchPrefix: string;
   startSha: string;
   sparse?: readonly string[];
+  /** Không tải submodule và file LFS (R18: code của một PR). */
+  noExtras?: boolean;
   signal?: AbortSignalLike;
-}
-
-/** `base`, hoặc `<base>-<n>` với n từ 2 (R1). */
-function isBranchOf(base: string, branch: string): boolean {
-  return branch === base || (branch.startsWith(`${base}-`) && /^([2-9]|[1-9]\d+)$/.test(branch.slice(base.length + 1)));
 }
 
 /**
  * Engine dừng sau khi tạo worktree mà trước khi lõi ghi `workspace_json` (T-10-08): thư mục `<AIDEV_HOME>/worktrees/<id>`
  * còn, tạo lại sẽ lỗi. Thư mục không có / rỗng → `null` (bên gọi tạo mới). Có → chỉ nhận lại khi kiểm kỹ đều khớp: là
- * worktree đã đăng ký của `repo`, ở branch `branchBase` (hoặc có hậu tố `-<n>`), HEAD đúng `startSha` (chưa có bước agent
+ * worktree đã đăng ký của `repo`, ở branch bắt đầu bằng `branchPrefix`, HEAD đúng `startSha` (chưa có bước agent
  * nào chạy), gitdir trỏ ngược đúng thư mục, cây sạch so với HEAD (`cleanTree`, kể cả sparse), submodule đã khởi tạo đủ.
  * Không khớp → `WorkspaceError` nói rõ lý do và cách gỡ; không tạo trùng, không tự xoá.
  */
@@ -176,12 +176,12 @@ export async function adoptSessionWorktree(
   const entry = await worktreeEntry(git, req.repo, target, req.signal);
   if (!entry) throw refuse('không phải worktree đã đăng ký của repo');
   const branch = entry.branch?.startsWith('refs/heads/') ? entry.branch.slice('refs/heads/'.length) : null;
-  if (branch === null || !isBranchOf(req.branchBase, branch)) {
-    throw refuse(`branch ${branch ?? '(detached)'} không phải branch của session (${req.branchBase})`);
+  if (branch === null || !branch.startsWith(req.branchPrefix)) {
+    throw refuse(`branch ${branch ?? '(detached)'} không phải branch của session (${req.branchPrefix}…)`);
   }
   if (entry.head !== req.startSha) throw refuse(`HEAD ${entry.head ?? '?'} khác base đã chốt ${req.startSha}`);
   const gitDir = await worktreeGitDir(git, req.repo, target, req.signal);
-  const submodules = await hasSubmodulesAt(git, req.repo, req.startSha);
+  const submodules = !req.noExtras && (await hasSubmodulesAt(git, req.repo, req.startSha));
   try {
     await ws.cleanTree({ worktree: target, gitDir, keepDirs: [], ...(req.sparse ? { sparse: req.sparse } : {}), ...sig });
     if (submodules) {
@@ -193,7 +193,7 @@ export async function adoptSessionWorktree(
   } catch (e) {
     throw refuse(e instanceof Error ? e.message.slice(0, 1000) : String(e));
   }
-  const lfs = await lfsRequiredAt(git, req.repo, req.startSha);
+  const lfs = !req.noExtras && (await lfsRequiredAt(git, req.repo, req.startSha));
   return { path: canonicalPath(target), headSha: req.startSha, durationMs: 0, sizeBytes: null, lfs, submodules, gitDir, branch };
 }
 
@@ -206,11 +206,11 @@ export async function resumeSessionWorktree(
 ): Promise<(SessionWorktree & { branch: string }) | null> {
   const target = sessionWorktreePath(req.aidevHome, req.sessionId);
   const half: HalfWorktree | null = readCreating({ repo: req.repo, path: target, sessionId: req.sessionId, startSha: req.startSha });
-  if (half === null || !isBranchOf(req.branchBase, half.branch)) return adoptSessionWorktree(git, ws, req);
+  if (half === null || !half.branch.startsWith(req.branchPrefix)) return adoptSessionWorktree(git, ws, req);
   // Mỗi session chỉ do một engine chạy, nên lần tạo của chính nó chắc chắn đã dừng.
   await ws.dropHalfRecords(req.repo, target, req.signal);
   const foreign = await foreignIn(git, half, req.signal);
-  if (foreign !== null) throw cannotReuse(target, `có thứ không phải do lần tạo đó: ${foreign}`);
+  if (foreign !== null) throw hasForeign(target, foreign);
   try {
     const adopted = await adoptSessionWorktree(git, ws, req);
     if (adopted !== null) {

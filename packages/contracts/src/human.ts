@@ -31,7 +31,7 @@ export const ExpiresInSchema = z.string().refine((s) => parseExpiresIn(s) !== nu
 
 // ───────────────────────── Step `approval` ─────────────────────────
 
-/** Khối hiển thị trên thẻ duyệt (spec F09 §4, §5); `memory` là Phase 3 (R14). */
+/** Khối hiển thị trên thẻ duyệt (spec F09 §4, §5); `memory` chỉ còn để đọc workflow cũ, thẻ không hiện gì (R14). */
 export const APPROVAL_SHOW_BLOCKS = ['plan', 'diff', 'checks', 'memory'] as const;
 export const ApprovalShowSchema = z.enum(APPROVAL_SHOW_BLOCKS);
 export type ApprovalShow = z.infer<typeof ApprovalShowSchema>;
@@ -164,6 +164,8 @@ export const ReviewApprovalPayloadSchema = z.strictObject({
   baseStatus: BaseStatusSchema.nullable(),
   /** R10: điểm `approval.scope_drift` (chỉ hiển thị); null = Jev tắt / không có `diff` / lỗi. */
   scopeDrift: z.strictObject({ decisionId: IdSchema, probability: prob }).nullable(),
+  /** R10: không có gợi ý vì đọc thay đổi quá chừng này ms (chỉ hiển thị). Vắng = không có chuyện đó, hoặc thẻ tạo trước T-09-20. */
+  scopeDiffLateMs: z.number().int().positive().optional(),
 });
 export const PolicyOverrideApprovalPayloadSchema = z.strictObject({
   kind: z.literal('policy_override'),

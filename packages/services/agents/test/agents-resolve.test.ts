@@ -3,7 +3,7 @@ import { createProviderRegistry } from '@aidev/kernel';
 import { claudeLike, codexLike, kernelEnv, type KernelEnv } from '@aidev/kernel/testing';
 import { defaultSettings, registerSettingsHandlers } from '@aidev/service-settings';
 import { registerAgentsHandlers } from '../src/index.ts';
-import { DEFAULT_ROLE_ASSIGNMENTS, resolveAgent, resolveAllRoles } from '../src/resolve.ts';
+import { DEFAULT_ROLE_ASSIGNMENTS, type ImplementerAgent, resolveAgent, resolveAllRoles } from '../src/resolve.ts';
 import { testModel } from '../src/test-model.ts';
 
 let env: KernelEnv;
@@ -65,6 +65,23 @@ describe('service-agents — resolveAgent (02 §7.2, 01 §3.3)', () => {
     expect(impl.resolution.skipped.map((x) => x.reason)).toEqual(['not_logged_in', 'not_logged_in']);
   });
 
+  it('AC-10-63: session bắt đầu từ PR bỏ qua provider chưa khai dùng được, kể cả khi chưa đăng nhập; chỉ có provider đó → không chọn được; session thường không đổi', async () => {
+    const { r, codex } = registry();
+    const base = defaultSettings(['vi-VN']);
+    const settings = { ...base, security: { ...base.security, readScope: 'unrestricted' as const } };
+    const gpt = { provider: 'codex', model: 'default' };
+    const pick = async (chain: { provider: string; model: string }[], fromPr?: boolean) => {
+      const { resolution: x } = await resolveAgent('reviewer', { registry: r, settings, chain, ...(fromPr === undefined ? {} : { fromPr }) });
+      return [x.selected?.provider ?? null, x.skipped.map((s) => [s.ref.provider, s.reason])];
+    };
+    const both = [gpt, { provider: 'claude', model: 'opus' }];
+    expect(await pick(both, true)).toEqual(['claude', [['codex', 'pr_source']]]);
+    expect(await pick([gpt], true)).toEqual([null, [['codex', 'pr_source']]]);
+    expect([await pick(both), await pick(both, false)]).toEqual([['codex', []], ['codex', []]]);
+    codex.authStatus = () => Promise.resolve({ state: 'missing' });
+    expect(await pick([gpt], true)).toEqual([null, [['codex', 'pr_source']]]);
+  });
+
   it('model không có / effort không hỗ trợ / diversity provider; authStatus ném → coi như không rõ (không chặn)', async () => {
     const { r, claude } = registry();
     const s = { ...defaultSettings(['vi-VN']), security: { readScope: 'unrestricted' as const, guards: [] } };
@@ -80,6 +97,37 @@ describe('service-agents — resolveAgent (02 §7.2, 01 §3.3)', () => {
     });
     expect(div.resolution.skipped[0]).toMatchObject({ reason: 'diversity' });
     expect(div.resolution.selected).toEqual({ provider: 'codex', model: 'gpt-x' });
+  });
+
+  it('F07 R5, 02 §7.2 (T-07-05): reviewer sau khác model với reviewer trước ở mọi mức; diversity ghi trong bước thay mức của vai trò', async () => {
+    const { r } = registry();
+    const s = { ...defaultSettings(['vi-VN']), security: { readScope: 'unrestricted' as const, guards: [] } };
+    const opus = { provider: 'claude', model: 'claude-opus-x', family: 'claude-opus' };
+    const chain = [{ provider: 'claude', model: 'opus' }, { provider: 'claude', model: 'sonnet' }, { provider: 'codex', model: 'default' }];
+    const pick = async (o: object) => (await resolveAgent('reviewer', { registry: r, settings: s, chain, ...o })).agent?.model;
+    expect(await pick({ implementers: [opus] })).toBe('claude-sonnet-x');
+    expect(await pick({ implementers: [opus], peers: [{ provider: 'claude', model: 'claude-sonnet-x', family: 'claude-sonnet' }] })).toBe('gpt-x');
+    expect(await pick({ implementers: [opus], diversity: 'provider' })).toBe('gpt-x');
+    expect(await pick({ implementers: [opus], diversity: 'none' })).toBe('claude-opus-x');
+    expect(await pick({ diversity: 'none', peers: [opus] })).toBe('claude-sonnet-x');
+  });
+
+  it('F07 R5 (T-07-05): máy chỉ có Claude, implementer opus → đủ ba reviewer khi có đủ model, cùng family với nhau cũng được; hết model → lý do từng mục', async () => {
+    const { r, claude } = registry({ codex: false });
+    const [opus, sonnet] = await claude.listModels();
+    const model = (id: string, family: string) => ({ ...sonnet, id, family, alias: id }) as typeof sonnet & object;
+    claude.listModels = () => Promise.resolve([opus as never, model('sonnet-1', 'sonnet'), model('sonnet-2', 'sonnet'), model('haiku-1', 'haiku')]);
+    const chain = ['claude-opus-x', 'sonnet-1', 'sonnet-2', 'haiku-1'].map((m) => ({ provider: 'claude', model: m }));
+    const ctx = { registry: r, settings: defaultSettings(['vi-VN']), chain, implementers: [{ provider: 'claude', model: 'claude-opus-x', family: (opus as { family: string }).family }] };
+    const peers: ImplementerAgent[] = [];
+    for (let i = 0; i < 3; i++) peers.push((await resolveAgent('reviewer', { ...ctx, peers })).agent as ImplementerAgent);
+    expect(peers.map((p) => p.model)).toEqual(['sonnet-1', 'sonnet-2', 'haiku-1']);
+    const none = await resolveAgent('reviewer', { ...ctx, peers });
+    expect(none.agent).toBeNull();
+    expect(none.resolution.skipped.map((s) => [s.ref.model, s.reason, s.detail])).toEqual([
+      ['claude-opus-x', 'diversity', 'cùng model với claude/claude-opus-x'],
+      ...['sonnet-1', 'sonnet-2', 'haiku-1'].map((m) => [m, 'diversity', `claude/${m} đã dùng cho reviewer khác trong cùng bước`]),
+    ]);
   });
 
   it('chuỗi từ Settings thay hẳn chuỗi built-in; chuỗi mặc định theo bảng 01 §3.3', async () => {
@@ -191,6 +239,59 @@ describe('service-agents — agent.testModel (AC-12-33 phía engine)', () => {
     expect(out).toEqual({ ok: true, model: 'claude-opus-x', latencyMs: 0, error: null, usage: { input: 12, output: 2 } });
     expect(claude.runs).toHaveLength(1);
     expect(claude.runs[0]).toMatchObject({ model: 'claude-opus-x', profile: 'none', persistSession: false, limits: { maxTurns: 1 } });
+  });
+
+  it('F06 R17: thử xong thì xoá đúng file phiên của lượt thử; xoá lỗi không làm hỏng kết quả; lượt không mở phiên thì không xoá gì', async () => {
+    const { claude } = setup();
+    const deleted: (readonly string[])[] = [];
+    const errors: unknown[] = [];
+    const run = () => testModel(env.services as never, { provider: 'claude', model: 'opus' }, 1000, (e) => errors.push(e));
+    let bytes = 9;
+    claude.sessionFilesSize = () => Promise.resolve({ bytes });
+    claude.deleteSessionFiles = (ids) => (deleted.push(ids), Promise.resolve({ deleted: 1 }));
+    claude.script = [{ type: 'done', sdkSessionId: 'phien-thu', finalText: 'OK' }];
+    expect(await run()).toMatchObject({ ok: true });
+    await expect.poll(() => deleted).toEqual([['phien-thu']]);
+    expect(errors).toEqual([]);
+
+    // Như Codex: xoá hỏng thì đếm 0 chứ không ném lỗi.
+    claude.deleteSessionFiles = () => Promise.resolve({ deleted: 0 });
+    expect(await run()).toMatchObject({ ok: true });
+    await expect.poll(() => errors.map(String)).toEqual([expect.stringContaining('không xoá được file phiên')]);
+
+    // Provider không lưu phiên nên không có file: không gọi xoá, không ghi nhật ký.
+    bytes = 0;
+    claude.deleteSessionFiles = (ids) => (deleted.push(ids), Promise.resolve({ deleted: 0 }));
+    expect(await run()).toMatchObject({ ok: true });
+    await new Promise((r) => setTimeout(r, 20));
+    expect([deleted.length, errors.length]).toEqual([1, 1]);
+
+    bytes = 9;
+    claude.script = [{ type: 'error', code: 'model_unavailable', message: 'x', retryable: false }];
+    expect(await run()).toMatchObject({ ok: false });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(deleted).toHaveLength(1);
+  });
+
+  it('F06 R17, AC-06-27: lượt thử đã mở phiên rồi lỗi, ném hay quá giờ → vẫn xoá đúng file phiên đó', async () => {
+    const { claude } = setup();
+    const deleted: string[] = [];
+    claude.sessionFilesSize = () => Promise.resolve({ bytes: 9 });
+    claude.deleteSessionFiles = (ids) => (deleted.push(...ids), Promise.resolve({ deleted: 1 }));
+    const run = async () => (await testModel(env.services as never, { provider: 'claude', model: 'opus' }, 10)).error?.code;
+    claude.script = [{ type: 'provider_session', sdkSessionId: 'phien-loi' }, { type: 'error', code: 'model_unavailable', message: 'x', retryable: false }];
+    expect(await run()).toBe('model_unavailable');
+    claude.run = async function* () {
+      yield { type: 'provider_session', sdkSessionId: 'phien-nem' };
+      throw new Error('boom');
+    };
+    expect(await run()).toBe('internal');
+    claude.run = async function* (input) {
+      yield { type: 'provider_session', sdkSessionId: 'phien-qua-gio' };
+      await new Promise<void>((_, rej) => input.signal.addEventListener('abort', () => rej(new Error('aborted'))));
+    };
+    expect(await run()).toBe('timeout');
+    await expect.poll(() => deleted).toEqual(['phien-loi', 'phien-nem', 'phien-qua-gio']);
   });
 
   it('AC-06-18, 02 §7.3: thử model theo phạm vi đọc cấp app — worktree → không gọi provider không ép được phạm vi, nêu lý do; unrestricted → gọi', async () => {

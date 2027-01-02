@@ -2,7 +2,7 @@
 // tin cậy → bước `failed: config_error` kèm diff và lượt agent không chạy (INV-21).
 import { type AgentEvent, type AgentRunInput, type GuardDef, type TrustDiff, UntrustedCommandOutputSchema, WorkflowSchema } from '@aidev/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { GuardHost, GuardScriptHost, SnapshotGuard } from '../src/guard/index.ts';
+import type { GuardHost, GuardScriptHost, SnapshotGuard } from '@aidev/guard';
 import { CANCEL_DEADLINE_MS } from '../src/runner/runner.ts';
 import { chatHarness, type ChatHarness } from './helpers/chat-harness.ts';
 import { reply, TEST_AGENT_STEP } from './helpers/fake-agent.ts';
@@ -142,10 +142,10 @@ describe('kernel/runner — guard script của session (T-06-23)', () => {
   const output = (id: string) =>
     JSON.parse(ch.db.prepare('SELECT output_json AS o FROM step_runs WHERE session_id = ?').get<{ o: string }>(id)?.o ?? 'null') as Record<string, unknown>;
 
-  it('INV-21: guard .aidev/ chưa tin cậy → lượt agent không chạy, host không mở, bước failed: config_error, diff trong output', async () => {
+  it.each(['continue', 'ignore'])('INV-21: guard .aidev/ chưa tin cậy, bước khai on_fail: %s → lượt agent không chạy, host không mở, bước failed: config_error, diff trong output', async (on_fail) => {
     const ONE = WorkflowSchema.parse({
       schema: 'aidev/workflow@1', id: 'one', title: 'One', input: { request: 'required' },
-      steps: [{ id: 'plan', uses: 'agent', on_fail: 'continue', with: { role: 'planner', profile: 'read-only', prompt: 'x' } }],
+      steps: [{ id: 'plan', uses: 'agent', on_fail, with: { role: 'planner', profile: 'read-only', prompt: 'x' } }],
     });
     const { h, log } = host();
     setup([guard('g')], { guardScripts: h, guardTrust: () => DIFF, workflows: [CHAT_WORKFLOW, ONE] });

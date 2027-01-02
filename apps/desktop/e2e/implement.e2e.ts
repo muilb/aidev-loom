@@ -15,6 +15,7 @@ const PR_URL = 'https://github.example/o/r/pull/41';
 const REQUEST = 'E2E implement: add ok.txt';
 const SCRIPT = `schema: aidev/fake-script@1
 steps:
+  ghi-nho: { text: "không có gì đáng ghi", structured: { notes: [] } }
   plan:
     - text: "Plan E2E: thêm ok.txt, sửa a.ts"
   code:
@@ -49,7 +50,7 @@ test('T-06-41, M2: implement từ UI với provider giả → check pass → duy
     await win.keyboard.press('Control+N');
     const dlg = win.getByRole('dialog', { name: 'Session mới' });
     await dlg.getByRole('combobox', { name: 'Project' }).selectOption(projectId);
-    await dlg.getByRole('radio', { name: /^Thực hiện một thay đổi/ }).check();
+    await dlg.getByRole('radio', { name: /^Thực hiện một thay đổi(?!,)/ }).check();
     await dlg.getByRole('textbox', { name: 'Yêu cầu' }).fill(REQUEST);
     const start = dlg.getByRole('button', { name: 'Bắt đầu' });
     await expect(start).toHaveAttribute('aria-disabled', 'false');

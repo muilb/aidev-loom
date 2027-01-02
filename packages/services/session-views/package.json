@@ -1,0 +1,17 @@
+{
+  "name": "@aidev/service-session-views",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Read model của màn session: dải bước, tab Thay đổi, tab Kiểm tra, dòng Memory, lý do dừng vì cấu hình git. Tách từ service-views theo ADR-035.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@aidev/contracts": "workspace:*",
+    "@aidev/kernel": "workspace:*"
+  }
+}

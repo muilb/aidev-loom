@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 // T-12-32: tab Repo lớn (F12 R3d, F10 R1d, R9) trên engine giả, gắn trong khung thật.
-import { CLEANUP_DEFAULT_DAYS, CLEANUP_LIMITS } from '@aidev/contracts';
+import { ApiFailure, apiError, CLEANUP_DEFAULT_DAYS, CLEANUP_LIMITS } from '@aidev/contracts';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { FAKE_PROJECT_IDS, createFakeProjects } from '../src/screens/projects/fake.ts';
 import { createFakeCleanup, type FakeCleanupSeed } from '../src/screens/projects/fake-cleanup.ts';
+import type { FakeHandlers } from '../src/dev/fake-engine.ts';
 import { renderInShell, seededSettings } from './f12-shell-harness.tsx';
 
 afterEach(cleanup);
@@ -23,11 +24,11 @@ const payload = (durationMs: number) => ({
 });
 const lastCreated = () => screen.getByText('Worktree tạo gần nhất').nextElementSibling?.textContent;
 
-async function setup(seed: FakeCleanupSeed = {}) {
+async function setup(seed: FakeCleanupSeed = {}, over: FakeHandlers = {}) {
   const store = createFakeProjects();
   const fake = createFakeCleanup(seed);
   const settings = seededSettings({ lastScreen: 'projects', projects: { projectId: FAKE_PROJECT_IDS.webShop, tab: 'large-repo' } });
-  const { engine } = await renderInShell({ ...store.handlers, ...settings.handlers, ...fake.handlers });
+  const { engine } = await renderInShell({ ...store.handlers, ...settings.handlers, ...fake.handlers, ...over });
   await screen.findByRole('tab', { name: 'Repo lớn', selected: true });
   return { store, fake, engine, user: userEvent.setup() };
 }
@@ -123,6 +124,25 @@ describe('Tab Repo lớn (T-12-32, F12 R3d)', () => {
     await waitFor(() => expect(dt.nextElementSibling?.textContent).toBe(`${at}（作成に 3.2 秒）`));
   });
 
+  it('T-10-44: thư mục tạo dở có nhãn riêng và lời giải thích; có file lạ → nói tên file, không báo "gỡ lỗi"', async () => {
+    const env = await setup({
+      worktrees: [
+        { sessionId: '01JF0000000000000000000008', path: 'D:\\w\\s8', branch: 'aidev/dev/8-s8', endedAt: ENDED, unfinished: 'session_gone', foreign: { reason: 'file', path: 'ghi chú\u202e.md' }, sizeBytes: 10 },
+        { sessionId: '01JF0000000000000000000009', path: 'D:\\w\\s9', branch: 'aidev/dev/9-s9', endedAt: ENDED, sizeBytes: 10 },
+      ],
+    });
+    await env.user.click(screen.getByRole('button', { name: 'Dọn worktree…' }));
+    const dlg = await screen.findByRole('group', { name: 'Gỡ 2 worktree?' });
+    const rows = within(dlg).getAllByRole('listitem').map((li) => li.textContent ?? '');
+    expect(rows[0]).toMatch(/^tạo dở.*bắt đầu tạo .*session không còn trong dữ liệu/);
+    expect(rows[1]).not.toMatch(/tạo dở/);
+    expect(within(dlg).getByText(/agent chưa chạy trong đó/)).toBeTruthy();
+    await env.user.click(within(dlg).getByRole('button', { name: 'Gỡ worktree' }));
+    const result = await screen.findByRole('status', { name: 'Kết quả dọn' });
+    expect(within(result).getByText('không gỡ: có file không phải do lần tạo này: ghi chú⟨U+202E⟩.md')).toBeTruthy();
+    expect(within(result).getByText('đã gỡ')).toBeTruthy();
+  });
+
   it('F10 R9: "Dọn worktree" liệt kê (dryRun) → hộp xác nhận nói rõ file bị ignore cũng bị xoá → Gỡ (dryRun false)', async () => {
     const env = await setup({
       worktrees: [{ sessionId: '01JF0000000000000000000009', path: 'D:\\aidev\\worktrees\\s9', branch: 'aidev/dev/9-s9', endedAt: ENDED, sizeBytes: 3 * 1024 * 1024 }],
@@ -137,7 +157,19 @@ describe('Tab Repo lớn (T-12-32, F12 R3d)', () => {
     await env.user.click(within(dlg).getByRole('button', { name: 'Gỡ worktree' }));
     const result = await screen.findByRole('status', { name: 'Kết quả dọn' });
     expect(within(result).getByText(/đã gỡ/)).toBeTruthy();
-    expect(env.engine.calls.filter((c) => c.name === 'project.cleanupWorktrees').at(-1)?.input).toMatchObject({ dryRun: false });
+    expect(env.engine.calls.filter((c) => c.name === 'project.cleanupWorktrees').at(-1)?.input).toEqual({
+      projectId: FAKE_PROJECT_IDS.webShop, olderThanDays: CLEANUP_DEFAULT_DAYS, dryRun: false,
+      expected: [{ sessionId: '01JF0000000000000000000009', path: 'D:\\aidev\\worktrees\\s9', branch: 'aidev/dev/9-s9', endedAt: ENDED }],
+    });
+  });
+
+  it('T-10-44: mục đổi sau khi đã hiện → không gỡ, nói rõ để xem lại', async () => {
+    const env = await setup({ worktrees: [{ sessionId: '01JF0000000000000000000009', path: 'D:\\w\\s9', branch: 'aidev/dev/9-s9', endedAt: ENDED, sizeBytes: null }] });
+    await env.user.click(screen.getByRole('button', { name: 'Dọn worktree…' }));
+    const dlg = await screen.findByRole('group', { name: 'Gỡ 1 worktree?' });
+    env.fake.touchWorktree('01JF0000000000000000000009', ENDED + 1);
+    await env.user.click(within(dlg).getByRole('button', { name: 'Gỡ worktree' }));
+    expect(within(await screen.findByRole('status', { name: 'Kết quả dọn' })).getByText(/không gỡ: mục này đã đổi từ lúc bạn xem danh sách/)).toBeTruthy();
   });
 
   it('F10 R9: Huỷ ở hộp xác nhận → không gọi dryRun false', async () => {
@@ -175,6 +207,18 @@ describe('Tab Repo lớn (T-12-32, F12 R3d)', () => {
     expect(within(result).getByText('aidev/dev/1-s1: đã xoá')).toBeTruthy();
     expect(within(result).getByText('aidev/dev/2-s2: không xoá — branch đã có commit mới sau khi liệt kê')).toBeTruthy();
     expect(within(result).getByText('aidev/dev/3-s3: không xoá — session kết thúc chưa đủ số ngày')).toBeTruthy();
+  });
+
+  it('AC-10-71, F10 R9: origin khác địa chỉ project đã ghi nhận → không xoá gì, nói lý do và cách đi tiếp', async () => {
+    const env = await setup({ branches: [branch('1-s1', SHA.a)] }, { 'project.deleteRemoteBranches': () => { throw new ApiFailure(apiError('conflict', 'x', { reason: 'remote_changed' })); } });
+    await env.user.click(screen.getByRole('button', { name: 'Dọn branch trên remote…' }));
+    await env.user.click(await screen.findByRole('checkbox', { name: /aidev\/dev\/1-s1/ }));
+    await env.user.click(screen.getByRole('button', { name: 'Xoá 1 branch đã chọn…' }));
+    const health = () => env.engine.calls.filter((c) => c.name === 'projects.health').length;
+    const before = health();
+    await env.user.click(within(screen.getByRole('group', { name: /Xoá 1 branch trên remote/ })).getByRole('button', { name: 'Xoá trên remote' }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/^Chưa xoá branch nào: địa chỉ origin của repo khác.*xác nhận địa chỉ mới ở tab Tổng quan/);
+    await waitFor(() => expect(health()).toBeGreaterThan(before)); // đọc lại địa chỉ để tab Tổng quan hiện ô xác nhận ngay
   });
 
   it('F10 R9: chọn quá giới hạn (200 branch) → báo giới hạn, nút xoá khoá; bỏ bớt một → xoá được', async () => {

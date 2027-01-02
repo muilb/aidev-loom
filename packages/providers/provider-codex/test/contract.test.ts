@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import type { ThreadEvent } from '@openai/codex-sdk';
 import type { AgentRunInput, ProviderToolProfile } from '@aidev/contracts';
 import { providerContract, runTurn, totalUsage, type ContractHarness, type ProfileEffect } from '@aidev/provider-testkit';
-import { codexAuthStatus, codexFamily, codexModels, codexUsage, createCodexProvider, toModelInfo, type CodexProviderOptions } from '../src/index.ts';
+import { codexAuthStatus, codexFamily, codexModels, codexUsage, codexAccountMark, createCodexProvider, toModelInfo, type CodexProviderOptions } from '../src/index.ts';
 import { loadFixture, replayCodex } from './replay-codex.ts';
 
 const CWD = path.resolve('replay-cwd');
@@ -62,6 +62,30 @@ const harness: ContractHarness = {
     expectSecond: { input: 10232, output: 13, cacheRead: 10207, cacheWrite: 22 },
     expectSecondCostUsd: undefined, // Codex không báo chi phí (AC-06-24)
   }),
+  images: () => {
+    const { spy, provider } = codex(loadFixture('basic', CWD));
+    // CLI đọc file lúc lượt chạy; bản phát lại đọc ngay trong bộ sự kiện của lượt nên file còn đó.
+    const read: { bytes: Uint8Array }[] = [];
+    const run: typeof provider.run = (input) => {
+      const it = provider.run(input);
+      return (async function* () {
+        for await (const e of it) {
+          const sent = spy.lastInput();
+          if (read.length === 0 && Array.isArray(sent)) for (const b of sent) if (b.type === 'local_image') read.push({ bytes: fs.readFileSync(b.path) });
+          yield e;
+        }
+      })();
+    };
+    return { provider: { ...provider, run }, sent: () => (spy.lastInput() === undefined ? null : read) };
+  },
+  dies: () => {
+    // Cùng một câu và mã thoát ở hai bên: chỉ tin đầu của lượt phân biệt được.
+    const died = new Error('Codex Exec exited with code 1: ');
+    return {
+      before: [{ provider: codex([], { throwOnStart: died }).provider }, { provider: codex([], { throwAfter: died }).provider }, { provider: codex([]).provider }],
+      after: [{ provider: codex([started], { throwAfter: died }).provider }, { provider: codex([started]).provider }],
+    };
+  },
   hanging: () => {
     const { spy, provider } = codex(loadFixture('abort', CWD), { hang: true });
     return { provider, released: spy.released };
@@ -70,6 +94,7 @@ const harness: ContractHarness = {
     { label: 'model không tồn tại (fixture thật)', provider: codex(loadFixture('model-error', CWD)).provider, code: 'model_unavailable' },
     { label: 'CODEX_HOME trống → 401 (fixture thật)', provider: codex(loadFixture('auth-error', CWD)).provider, code: 'auth' },
     { label: 'turn.failed 429', provider: codex([started, failed('unexpected status 429 Too Many Requests')]).provider, code: 'rate_limited' },
+    { label: 'lỗi đăng nhập có nhắc chữ quota', provider: codex([started, failed('unexpected status 401 Unauthorized: could not load account quota')]).provider, code: 'auth' },
     { label: 'turn.failed hết hạn mức', provider: codex([started, failed("You've hit your usage limit.")]).provider, code: 'quota' },
     {
       label: 'stream error rồi process chết',
@@ -86,6 +111,20 @@ const harness: ContractHarness = {
       label: 'outputSchema mà trả không phải JSON',
       provider: codex([started, ev({ type: 'item.completed', item: { id: 'i', type: 'agent_message', text: 'not json' } }), ev({ type: 'turn.completed', usage: { input_tokens: 1, output_tokens: 1 } })]).provider,
       code: 'schema',
+      input: { outputSchema: { type: 'object' } },
+    },
+    // Dữ liệu giả theo hình dạng lỗi đã đo (S3): câu lỗi chép tên trường 'quota' của schema, không được hiểu là hết hạn mức.
+    { label: 'AC-07-19: schema bị từ chối (400)', provider: codex(loadFixture('schema-rejected', CWD)).provider, code: 'internal', input: { outputSchema: { type: 'object' } } },
+    {
+      label: 'AC-07-19: schema bị từ chối, process thoát trước turn.failed',
+      provider: codex(loadFixture('schema-rejected', CWD).slice(0, 3), { throwAfter: new Error('Codex Exec exited with code 1: ') }).provider,
+      code: 'internal',
+      input: { outputSchema: { type: 'object' } },
+    },
+    {
+      label: 'F07 R3: mất kết nối giữa lượt có schema',
+      provider: codex([started, failed('stream disconnected before completion')]).provider,
+      code: 'transient',
       input: { outputSchema: { type: 'object' } },
     },
     { label: 'profile workspace-write không hỗ trợ', provider: codex([]).provider, code: 'internal', input: { profile: 'workspace-write' } },
@@ -134,12 +173,52 @@ describe('provider-codex — riêng', () => {
     expect(events.at(-1)).toMatchObject({ type: 'done', sdkSessionId: '01a258f3-6973-7882-be91-40f37b9a39ca' });
   });
 
+  it('AC-06-40: Codex không gọi onPartialText; dãy event y như khi không truyền', async () => {
+    const partials: unknown[] = [];
+    const listened = await runTurn(codex(loadFixture('resume', CWD)).provider, harness.input({ onPartialText: (p) => partials.push(p) }));
+    const plain = await runTurn(codex(loadFixture('resume', CWD)).provider, harness.input());
+    expect(listened.events.some((e) => e.type === 'text')).toBe(true);
+    expect([partials, listened.events]).toEqual([[], plain.events]);
+  });
+
+  it('AC-06-27: mã phiên phát ngay khi hãng mở phiên, lượt lỗi cũng đã có; hãng chưa mở phiên thì không phát', async () => {
+    const opened = async (events: ThreadEvent[]) => (await runTurn(codex(events).provider, harness.input())).events.flatMap((e) => (e.type === 'provider_session' ? [e.sdkSessionId] : []));
+    expect(await opened([started, started, failed('boom')])).toEqual(['t-syn']);
+    expect(await opened([failed('boom')])).toEqual([]);
+  });
+
+  it('F07 R3b, AC-07-19: phiên đã mở nhưng API từ chối schema → vẫn là lỗi cấu hình, không báo `died`', async () => {
+    const died = codex([started], { throwAfter: new Error('Codex Exec exited with code 1: 400 invalid_json_schema') });
+    const ends = [died, codex(loadFixture('schema-rejected', CWD))].map(async (c) => (await runTurn(c.provider, harness.input({ outputSchema: { type: 'object' } }))).events.at(-1));
+    for (const end of await Promise.all(ends)) {
+      expect(end).toMatchObject({ type: 'error', code: 'internal' });
+      expect(end).not.toHaveProperty('died');
+    }
+  });
+
   it('usage: turn.completed → đúng một session_total (cộng dồn thread); lượt lỗi → call bằng 0 (02 §5)', async () => {
     const ok = await runTurn(codex(loadFixture('resume', CWD)).provider, harness.input({ resumeSessionId: 'x' }));
     expect(ok.events.filter((e) => e.type === 'usage')).toEqual([{ type: 'usage', scope: 'session_total', input: 20442, output: 25, cacheRead: 10207, cacheWrite: 10229 }]);
     const bad = await runTurn(codex([started, failed('boom')]).provider, harness.input());
     expect(bad.events.filter((e) => e.type === 'usage')).toEqual([{ type: 'usage', scope: 'call', input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }]);
     expect(totalUsage(bad.events)).toEqual({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
+  });
+
+  it('AC-07-06: reviewer có schema cố ghi file → sandbox chỉ đọc, lệnh ghi thất bại, sửa file bị chặn', async () => {
+    const review = { profile: 'read-only' as const, outputSchema: { type: 'object' } };
+    const shell = codex(loadFixture('write-probe', CWD));
+    const byShell = await runTurn(shell.provider, harness.input(review));
+    expect(shell.spy.threadOptions()).toMatchObject({ sandboxMode: 'read-only', approvalPolicy: 'never' });
+    expect(shell.spy.clientOptions()?.config).toMatchObject({ sandbox_mode: 'read-only', approval_policy: 'never' });
+    expect(byShell.events.filter((e) => e.type === 'tool_result')).toEqual([expect.objectContaining({ ok: false })]);
+    const patch = (type: string, status: string) => ev({ type, item: { id: 'p', type: 'file_change', changes: [{ path: 'a.ts', kind: 'update' }], status } });
+    const done = [ev({ type: 'item.completed', item: { id: 'm', type: 'agent_message', text: '{}' } }), ev({ type: 'turn.completed', usage: { input_tokens: 1, output_tokens: 1 } })];
+    const byPatch = await runTurn(codex([started, patch('item.completed', 'failed'), ...done]).provider, harness.input(review));
+    expect(byPatch.events.filter((e) => e.type.startsWith('tool_'))).toEqual([
+      { type: 'tool_call', id: 'p', name: 'apply_patch', input: { changes: [{ path: 'a.ts', kind: 'update' }] } },
+      { type: 'tool_blocked', id: 'p', name: 'apply_patch', rule: 'profile', reason: 'codex: chỉ đọc, không sửa được file' },
+    ]);
+    expect(byPatch.events.at(-1)).toMatchObject({ type: 'done', structured: {} });
   });
 
   it('profile none: read-only trong thư mục trống riêng, xoá sau lượt (02 §7.1)', async () => {
@@ -169,6 +248,9 @@ describe('provider-codex — riêng', () => {
     expect((await broken.listModels()).length).toBeGreaterThan(0);
     expect(codexFamily('gpt-6.2-sol')).toBe('gpt-sol');
     expect(toModelInfo({ slug: 'x', supported_in_api: false })).toBeUndefined();
+    // F18 R11: catalog không ghi loại đầu vào → để trống (chưa biết, vẫn cho gửi).
+    const image = (input_modalities?: string[]) => toModelInfo({ slug: 'x', ...(input_modalities ? { input_modalities } : {}) })?.capabilities.image;
+    expect([image(['text', 'image']), image(['text']), image()]).toEqual([true, false, undefined]);
   });
 
   it('01 §3.3: model mặc định của Codex có alias `default`: priority nhỏ nhất trong các model hiện, không có priority thì mục đầu; đúng một model', async () => {
@@ -178,6 +260,30 @@ describe('provider-codex — riêng', () => {
     expect(aliases()).toEqual([]);
     const broken = createCodexProvider({ catalog: () => Promise.reject(new Error('x')) });
     expect((await broken.listModels()).filter((m) => m.alias === 'default')).toHaveLength(1);
+  });
+
+  it('T-16-62: dấu tài khoản đổi khi đăng nhập, đổi khoá, đăng xuất; không chứa giá trị khoá; readModels lỗi thì ném', async () => {
+    const homeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codex home '));
+    const login = path.join(homeDir, '.codex', 'auth.json');
+    const mark = (env: Record<string, string> = {}) => codexAccountMark(env, homeDir);
+    expect(mark()).toBeNull();
+    fs.mkdirSync(path.dirname(login));
+    fs.writeFileSync(login, '{}');
+    const first = mark();
+    expect(first).toMatch(/^[0-9a-f]{16}$/);
+    expect(mark()).toBe(first);
+    fs.writeFileSync(login, '{"khac":1}');
+    expect(mark()).not.toBe(first);
+    expect(mark({ OPENAI_API_KEY: 'mot' })).not.toBe(mark({ OPENAI_API_KEY: 'hai' }));
+    expect(mark({ OPENAI_API_KEY: 'mot' })).not.toContain('mot');
+    // Dấu lấy từ file đăng nhập có thể tự đổi; dấu lấy từ khoá thì không.
+    const drifts = (env: Record<string, string>) => createCodexProvider({ env, homeDir }).accountMarkCanDrift;
+    expect([drifts({}), drifts({ OPENAI_API_KEY: 'mot' })]).toEqual([true, false]);
+    fs.rmSync(login);
+    expect(mark()).toBeNull();
+    const empty = createCodexProvider({ env: {}, homeDir, catalog: () => Promise.resolve([]) });
+    await expect(empty.readModels?.()).rejects.toThrow();
+    fs.rmSync(homeDir, { recursive: true, force: true });
   });
 
   it('listModels: đăng nhập sau khi mở app → đọc lại catalog; không đổi trạng thái → dùng cache', async () => {

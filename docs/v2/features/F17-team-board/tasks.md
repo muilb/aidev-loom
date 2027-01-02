@@ -82,7 +82,7 @@ Plan: [plan.md](plan.md). Mỗi task một PR dưới 400 dòng, tiêu đề `T-
 | T-17-42 | **Bản cài trạm cho Windows và Linux**: file nén kèm `node`, `better-sqlite3` đúng hệ; mẫu dịch vụ systemd và Task Scheduler; hướng dẫn người giữ trạm; CI build và chạy thử cả hai bản. Đã xong (#790) | NFR-07, ADR-019 | T-17-51 | A | cloud | int | 2 | done (#790) |
 | T-17-43 | **E2E bản đóng gói, mức 1**: nhận ba thẻ, chạy lần lượt, tạm dừng rồi mở lại app, dừng hết | AC-17-02, AC-17-08, AC-17-09 | T-17-33, T-17-39, T-17-40 | D | cloud | int | 0 | done (#828) |
 | T-17-44 | **M4: thử hai người, hai máy Windows, một trạm**: trạm từ bản cài; một thẻ cỡ S từ "Backlog" tới "Xong" với PR thật; ghi kết quả vào `docs/plans/phase3/` | AC-17-01 | T-17-42, T-17-43 | D | hai máy | int | 0 | done (2026-12-30, [biên bản](../../../plans/phase3/thu-tay-f17.md) phần C) |
-| T-17-45 | **Đóng F17**: INV của Phase 3 vào 03 §2 và `PHASE_INVS`; bảng AC → test; đề xuất chỉnh các con số sau sprint thử đầu tiên bằng PR sửa spec | F17 §4 "Về các con số", INV-22 … INV-24 | T-17-44 | D | cloud | main | 2 | todo |
+| T-17-45 | **Đóng F17**: INV của Phase 3 vào 03 §2 và `PHASE_INVS`; bảng AC → test; đề xuất chỉnh các con số sau sprint thử đầu tiên bằng PR sửa spec | F17 §4 "Về các con số", INV-22 … INV-24 | T-17-44 | D | cloud | main | 2 | doing (#1150, #1158, #1164, #1171, #1200; còn chỉnh các con số sau sprint thử) |
 | T-17-52 | **Cửa gửi duy nhất và lệnh sửa bảng** (tách từ T-17-17): `outgoing.ts` che secret rồi kiểm schema kín; `board.card.save`, `move`, `comment`, `review`, `board.sprint.open`, `close` | R5, R8, R9, R21, R22, R28, R30; AC-17-14, AC-17-15, AC-17-30 (phần engine); INV-23 | T-17-17 | B | cloud | int | 2 | done (#794) |
 | T-17-53 | **Việc tự làm** (tách từ T-17-17): `board.card.start`, `release`, `setPrLink` cho thẻ không dùng agent, nhắc dán link | R9, R19, R26, R27; AC-17-26 (phần engine) | T-17-52 | B | cloud | int | 2 | done (#795) |
 | T-17-54 | **Nối phần ghi ghép project vào engine thật** (tách từ T-17-16): hàm ghi `settings_json.board` trong `service-project`, `engine-host` nối vào cổng `projects.link` | R3; AC-17-24 (phần engine) | T-17-16, T-17-47 | B | cloud | int | 2 | done (#811) |
@@ -104,7 +104,7 @@ Plan: [plan.md](plan.md). Mỗi task một PR dưới 400 dòng, tiêu đề `T-
 | T-17-70 | **Hạn 30 giây cho một lần tra workflow**, quá hạn thì báo không đọc được, lần hỏi sau tra lại từ đầu; repo nhiều file thì tra nhanh hơn | R11, R24 | T-17-27 | B | cloud | int | 2 | done (#839) |
 | T-17-71 | **Bù test cho AC-17-36 và AC-17-38**, chỉ có test: màn hình ghi đúng "trạm khác phiên bản"; "Dừng hết" với trạm thật giữ session chờ duyệt, chờ nhập và chờ session con | AC-17-36, AC-17-38 | T-17-40 | D | cloud | int | 0 | done (#851) |
 | T-17-72 | **Trạm tự chạy sau khi bật máy, cả với tài khoản miền**: lịch gọi lại mỗi 5 phút; `station status` in lần tự chạy gần nhất và mã lỗi. Tìm ra ở phần C, bước C7 | NFR-07, plan §7 | T-17-42 | A | local | int | 2 | done (#853); đã đạt trên máy thật ở C7 lần hai |
-| T-17-73 | **Giới hạn số trang khi tải lịch sử thẻ**: trạm trả mãi trang đầy thì app dừng ở một số trang chốt trước, coi như không đọc hết | R11 | T-17-68 | B | cloud | int | 2 | để sau |
+| T-17-73 | **Giới hạn số trang khi tải lịch sử thẻ**: trạm trả mãi trang đầy thì app dừng ở một số trang chốt trước, coi như không đọc hết | R11 | T-17-68 | B | cloud | int | 2 | done (#1244) |
 | T-17-74 | **Thẻ "Chờ review" và "Xong" không ghi bước đang chạy**; chỉ thẻ "Đang làm" mới ghi. Tìm ra ở phần C | R18 | T-17-31 | C | local | int | 1 | done (#862) |
 | T-17-75 | **`station status` tìm đúng lịch khi đặt tên khác**, và giới hạn cỡ `station.log` | NFR-07, plan §7 | T-17-72 | A | local | int | 2 | done (#882) |
 
@@ -116,12 +116,12 @@ Thứ tự và cách làm ở [plan §11](plan.md#11-lập-sprint-r36r41).
 
 | Task | Mô tả | AC / INV | Phụ thuộc | Làn | Môi trường | Đích | Mức | Trạng thái |
 |---|---|---|---|---|---|---|---|---|
-| T-17-76 | **Đặc tả và khai báo lập sprint**: R36–R41, plan §11, ADR-031, `contracts/src/board/plan.ts`, lệnh `board.plan.*`, tin `plan` | R36–R41 | — | D | cloud | main | 2 | doing |
-| T-17-77 | **Engine giữ bản nháp**: gói `service-board-plan` (ADR-031), migration 012 `board_plan`, `board.plan.get`, `save`, `discard`; dọn khi bỏ ghép, gỡ project, hoặc nối lại với người hay trạm khác | R37, R38; AC-17-46 (phần engine) | T-17-76 | B | cloud | int | 2 | doing |
-| T-17-78 | **Đưa cả nhóm sang "Sẵn sàng"**: `batch.ts` gửi theo loạt có mã cố định, `send.ts`, `board.plan.send`, `resume`; mở, đóng rồi mở, hoặc thêm vào sprint; tin `plan` | R40, R41; AC-17-48 (phần lệnh), AC-17-49 đến AC-17-52 (phần engine) | T-17-77 | B | cloud | int | 2 | doing |
-| T-17-79 | **Màn Lập sprint**: chọn thẻ, gán nhiều thẻ, xếp thứ tự bằng kéo thả và bàn phím, mục còn thiếu, khối lượng, chép Markdown; engine giả cho `board.plan.*` | R36, R39; AC-17-46, AC-17-48 (phần màn hình) | T-17-76 | C | cloud | int | 1 | todo |
-| T-17-80 | **Thẻ vừa đổi, đưa đi và đưa tiếp**: xác nhận bản mới, chọn đóng hay thêm vào sprint, hộp xác nhận, tiến độ, thẻ bị từ chối, trả lại người cũ, đang chờ ai nhận | R38, R40, R41; AC-17-47, AC-17-50 đến AC-17-52 (phần màn hình) | T-17-79 | C | cloud | int | 1 | todo |
-| T-17-81 | **Thử chung**: hai app với trạm thật (mất mạng ở từng chỗ, mất câu trả lời, hai người cùng lập, tắt mở app) và E2E bản đóng gói từ soạn tới "Sẵn sàng" | AC-17-46 đến AC-17-52 | T-17-78, T-17-80 | D | cloud | int | 2 | todo |
+| T-17-76 | **Đặc tả và khai báo lập sprint**: R36–R41, plan §11, ADR-031, `contracts/src/board/plan.ts`, lệnh `board.plan.*`, tin `plan` | R36–R41 | — | D | cloud | main | 2 | done (#891) |
+| T-17-77 | **Engine giữ bản nháp**: gói `service-board-plan` (ADR-031), migration 012 `board_plan`, `board.plan.get`, `save`, `discard`; dọn khi bỏ ghép, gỡ project, hoặc nối lại với người hay trạm khác | R37, R38; AC-17-46 (phần engine) | T-17-76 | B | cloud | int | 2 | done (#898) |
+| T-17-78 | **Đưa cả nhóm sang "Sẵn sàng"**: `batch.ts` gửi theo loạt có mã cố định, `send.ts`, `board.plan.send`, `resume`; mở, đóng rồi mở, hoặc thêm vào sprint; tin `plan` | R40, R41; AC-17-48 (phần lệnh), AC-17-49 đến AC-17-52 (phần engine) | T-17-77 | B | cloud | int | 2 | done (#910) |
+| T-17-79 | **Màn Lập sprint**: chọn thẻ, gán nhiều thẻ, xếp thứ tự bằng kéo thả và bàn phím, mục còn thiếu, khối lượng, chép Markdown; engine giả cho `board.plan.*` | R36, R39; AC-17-46, AC-17-48 (phần màn hình) | T-17-76 | C | cloud | int | 1 | done (#926) |
+| T-17-80 | **Thẻ vừa đổi, đưa đi và đưa tiếp**: xác nhận bản mới, chọn đóng hay thêm vào sprint, hộp xác nhận, tiến độ, thẻ bị từ chối, trả lại người cũ, đang chờ ai nhận | R38, R40, R41; AC-17-47, AC-17-50 đến AC-17-52 (phần màn hình) | T-17-79 | C | cloud | int | 1 | done (#927) |
+| T-17-81 | **Thử chung**: hai app với trạm thật (mất mạng ở từng chỗ, mất câu trả lời, hai người cùng lập, tắt mở app) và E2E bản đóng gói từ soạn tới "Sẵn sàng" | AC-17-46 đến AC-17-52 | T-17-78, T-17-80 | D | cloud | int | 2 | done (#938) |
 
 ### Đợt 6 — thẻ nháp và AI gợi ý
 
@@ -129,19 +129,27 @@ Làm theo thứ tự trong bảng, sau Đợt 5; cách làm ở [plan §12](plan
 
 | Task | Mô tả | AC / INV | Phụ thuộc | Làn | Môi trường | Đích | Mức | Trạng thái |
 |---|---|---|---|---|---|---|---|---|
-| T-17-82 | **Khai báo thẻ nháp**: khuôn thẻ nháp, lệnh tạo nhiều thẻ, event trước khi gửi và sau mỗi thẻ (F13), dấu ngăn phần kèm; 02 §10, §11, §13 | R42, R45; F04 R11 | T-17-76 | D | cloud | main | 2 | doing |
-| T-17-83 | **Đọc và kiểm khối thẻ nháp**: hàm thuần, lỗi theo từng thẻ, so tiêu đề, mã gửi | R43, R44; AC-17-54, AC-17-55 (phần hàm) | T-17-82 | A | cloud | main | 2 | doing |
-| T-17-84 | **Ghép tin "Soạn thẻ"**: khuôn, workflow có thật, thẻ đang mở trong khung dữ liệu, trần 8 000 ký tự; tách phần kèm lúc hiện | R43; F04 R11; AC-04-17 (phần hàm) | T-17-83 | A | cloud | main | 2 | doing |
-| T-17-85 | **Engine tạo nhiều thẻ**: dùng `batch.ts`, ghi event, gửi lại lệnh chưa rõ kết quả rồi mới so tiêu đề, dừng khi bị từ chối, kiểm trần số thẻ | R45, INV-10; AC-17-56 (phần engine) | T-17-78, T-17-83 | B | cloud | int | 2 | todo |
+| T-17-82 | **Khai báo thẻ nháp**: khuôn thẻ nháp, lệnh tạo nhiều thẻ, event trước khi gửi và sau mỗi thẻ (F13), dấu ngăn phần kèm; 02 §10, §11, §13 | R42, R45; F04 R11 | T-17-76 | D | cloud | main | 2 | done (#948) |
+| T-17-83 | **Đọc và kiểm khối thẻ nháp**: hàm thuần, lỗi theo từng thẻ, so tiêu đề, mã gửi | R43, R44; AC-17-54, AC-17-55 (phần hàm) | T-17-82 | A | cloud | main | 2 | done (#953) |
+| T-17-84 | **Ghép tin "Soạn thẻ"**: khuôn, workflow có thật, thẻ đang mở trong khung dữ liệu, trần 8 000 ký tự; tách phần kèm lúc hiện | R43; F04 R11; AC-04-17 (phần hàm) | T-17-83 | A | cloud | main | 2 | done (#966) |
+| T-17-85 | **Engine tạo nhiều thẻ**: dùng `batch.ts`, ghi event, gửi lại lệnh chưa rõ kết quả rồi mới so tiêu đề, dừng khi bị từ chối, kiểm trần số thẻ | R45, INV-10; AC-17-56 (phần engine) | T-17-78, T-17-83 | B | cloud | int | 2 | done (#988) |
 | T-17-86 | **Thử với Claude và Codex thật** trên ba repo: tỷ lệ đúng khuôn, token mỗi lần, thẻ có dùng được không; ghi vào `docs/plans/phase3/` | R43 | T-17-84 | D | Windows, tài khoản thật | main | 0 | todo |
-| T-17-87 | **Giao diện soạn thẻ**: nút "Soạn thẻ", gập phần kèm, khối thẻ trong hội thoại, màn thẻ nháp, "Nhờ AI sửa lỗi" | R43, R44, R46; F04 R11; AC-17-53, AC-17-54, AC-17-55, AC-17-58, AC-04-16, AC-04-17 | T-17-86 | C | cloud | int | 1 | todo |
-| T-17-88 | **Tạo và tạo tiếp**: tiến độ, "Đã tạo", hỏi khi trùng, "Nhờ AI soạn" ở Bảng việc, chép Markdown; E2E bản đóng gói | R44, R45; AC-17-53, AC-17-56, AC-17-57 | T-17-85, T-17-87 | C | cloud | int | 1 | todo |
-| T-17-89 | **Khối gợi ý sprint**: ghép tin kèm danh sách Backlog, đọc khối, lọc số thẻ, bỏ tên người; hàm thuần | R49; AC-17-61 (phần hàm) | T-17-84 | A | cloud | main | 2 | todo |
-| T-17-90 | **Đổ gợi ý vào kế hoạch**: hỏi trước khi thay, thứ tự kèm lý do, nhận điều kiện xong từng thẻ | R49; AC-17-61 | T-17-80, T-17-89 | C | cloud | int | 1 | todo |
+| T-17-87 | **Giao diện soạn thẻ**: nút "Soạn thẻ", gập phần kèm, khối thẻ trong hội thoại, màn thẻ nháp, "Nhờ AI sửa lỗi" | R43, R44, R46; F04 R11; AC-17-53, AC-17-54, AC-17-55, AC-17-58, AC-04-16, AC-04-17 | T-17-86 | C | cloud | int | 1 | done (#1009, #1010, #1011, #1021, #1063, #1067) |
+| T-17-88 | **Tạo và tạo tiếp**: tiến độ, "Đã tạo", hỏi khi trùng, "Nhờ AI soạn" ở Bảng việc, chép Markdown; E2E bản đóng gói | R44, R45; AC-17-53, AC-17-56, AC-17-57 | T-17-85, T-17-87 | C | cloud | int | 1 | done (#1005, #1016) |
+| T-17-89 | **Khối gợi ý sprint**: ghép tin kèm danh sách Backlog, đọc khối, lọc số thẻ, bỏ tên người; hàm thuần | R49; AC-17-61 (phần hàm) | T-17-84 | A | cloud | main | 2 | done (#999) |
+| T-17-90 | **Đổ gợi ý vào kế hoạch**: hỏi trước khi thay, thứ tự kèm lý do, nhận điều kiện xong từng thẻ | R49; AC-17-61 | T-17-80, T-17-89 | C | cloud | int | 1 | done (#1006, #1021) |
 | T-17-91 | **Thử gợi ý với Claude và Codex thật** trên bảng 30 thẻ | R49 | T-17-90 | D | Windows, tài khoản thật | main | 0 | todo |
-| T-17-92 | **Đọc bảng dán, CSV, Markdown**: dấu ngăn, ô nhiều dòng, UTF-8 và Shift-JIS, đoán cột, ghép cột thành thẻ nháp; bộ file mẫu tiếng Việt và Nhật; hàm thuần | R47, R48; AC-17-59 (phần hàm) | T-17-83 | A | cloud | main | 2 | todo |
-| T-17-93 | **Bước ghép cột**: ví dụ dưới mỗi cột, phần chưa dùng tới, hỏi tên lạ, chọn lại cách đọc, nối vào màn thẻ nháp; E2E | R47, R48; AC-17-59, AC-17-60 | T-17-88, T-17-92 | C | cloud | int | 1 | todo |
-| T-17-94 | **Ghi rõ điều kiện xong do AI đề xuất**: nhận điều kiện xong từ gợi ý sprint thì lịch sử thẻ ghi "AI đề xuất, <người> nhận"; app gửi dấu này kèm lần lưu thẻ, trạm chỉ ghi vào lịch sử, không đổi quyền hay luật chuyển cột; trạm bản cũ từ chối thì app gửi lại không kèm dấu | R49 | T-17-90 | C | cloud | int | 2 | todo |
+| T-17-92 | **Đọc bảng dán, CSV, Markdown**: dấu ngăn, ô nhiều dòng, UTF-8 và Shift-JIS, đoán cột, ghép cột thành thẻ nháp; bộ file mẫu tiếng Việt và Nhật; hàm thuần | R47, R48; AC-17-59 (phần hàm) | T-17-83 | A | cloud | main | 2 | done (#980) |
+| T-17-93 | **Bước ghép cột**: ví dụ dưới mỗi cột, phần chưa dùng tới, hỏi tên lạ, chọn lại cách đọc, nối vào màn thẻ nháp; E2E | R47, R48; AC-17-59, AC-17-60 | T-17-88, T-17-92 | C | cloud | int | 1 | done (#1064, #1065, #1066) |
+| T-17-94 | **Ghi rõ điều kiện xong do AI đề xuất**: nhận điều kiện xong từ gợi ý sprint thì lịch sử thẻ ghi "AI đề xuất, <người> nhận"; app gửi dấu này kèm lần lưu thẻ, trạm chỉ ghi vào lịch sử, không đổi quyền hay luật chuyển cột; trạm bản cũ từ chối thì app gửi lại không kèm dấu | R49 | T-17-90 | C | cloud | int | 2 | done (#1043) |
+| T-17-97 | **Lưu thẻ xong làm tiếp ngay được**: lệnh trên bảng chỉ báo xong khi bảng trên máy đã có thay đổi đó; người khác sửa thật thì vẫn báo như cũ | R24, R28 | T-17-52 | C | cloud | int | 2 | done (#1209, #1213, #1232) |
+| T-17-98 | **Ghi nhớ tạm của sprint và chọn bài học khi đóng sprint**. Chia thành T-17-99 … T-17-103 theo [plan-ghi-nho.md](../F15-project-memory/plan-ghi-nho.md); xong khi cả năm task xong | R50–R52 | T-15-30 | — | cloud | int | 2 | đã chia |
+| T-17-99 | **Trạm giữ ghi nhớ**: bảng và migration số 2 của trạm, đường nhận riêng, lời chào báo nhận được, sửa theo số bản, "Muốn giữ", chốt một lần, link PR, xoá sau 30 ngày | R50–R52; AC-17-65, AC-17-66 (phần trạm) | T-15-33 | A · Cloud 2 | cloud | int | 2 | done (#1261) |
+| T-17-100 | **App gửi ghi nhớ lên trạm**: gói mới `service-board-notes`, hàng chờ riêng, chỉ tự gửi khi đủ điều kiện ở F15 R37, "Đưa lên trạm"; trạm cũ thì giữ ở máy. Điều kiện tự gửi xét theo đúng những gì đã vào prompt ở lần chạy đó và ghi lại ngay lúc bước chạy, kể cả khi session được gắn vào thẻ sau đó. Lưu **ngay lúc ghi** một cờ "được tự gửi lên trạm" cho từng ghi nhớ; không có cờ thì không bao giờ tự gửi. Cần thêm cột thì thêm trong migration mới của task này, không sửa 019. Kèm test: tóm tắt còn finding hoặc lý do duyệt thì không tự gửi; bước nhận lời "Yêu cầu sửa" thì không tự gửi; gắn thẻ sau khi bước đã chạy. Mỗi ghi nhớ chưa lên trạm kèm lý do (`hold`) để màn hình hiện | R50, F15 R37; AC-17-64 | T-15-36, T-17-99 | B · Cloud 2 | cloud | int | 2 | done (#1269) |
+| T-17-101 | **"Ghi nhớ (n)" trong sprint**: xem, thêm, sửa, "Muốn giữ", "vừa đổi" khi hai người cùng sửa; lệnh của app để đọc và sửa ghi nhớ trên trạm (`board.notes`, `board.note.*`), app nghe tin báo ghi nhớ đổi. Danh sách và khung chi tiết cuộn riêng, để bấm dòng ở cuối vẫn thấy chi tiết. Sau đó rút chữ vài nút để đầu màn vừa một dòng ở 1280 px. | R51, R52; AC-17-67 (phần sửa) | T-15-38, T-17-100 | C · Cloud 1 | cloud | int | 2 | done (#1276) |
+| T-17-102 | **Đóng sprint ba phần**: thẻ chưa xong, bài học, xem trước; từ thanh trên của bảng và từ màn Lập sprint; chọn sau, tạo PR sau, máy khác tạo PR thay. E2E hai app một trạm. Bỏ AC-17-65, 66, 67 và xoá `--later` ở `package.json`. Danh sách và khung chi tiết cuộn riêng, để bấm dòng ở cuối vẫn thấy chi tiết. Trạm từ chối một việc về ghi nhớ thì nói đúng lý do, và nêu máy đang tạo PR; đang bấm tạo PR thì bảo chờ rồi tạo lại, không bảo sửa. | R52; AC-17-65, AC-17-66, AC-17-67 | T-17-101, T-17-103 | C · Cloud 3 | cloud | int | 2 | done (#1295, #1302, #1313) |
+| T-17-103 | **Bài học từ ghi nhớ trên trạm**, phần engine: xem trước, tạo PR và gom nhóm với `sprintId`. Báo trạm "đang tạo PR", ghi link PR, máy khác làm tiếp khi máy đầu bỏ dở, bằng các lệnh trạm của T-17-99. Thêm query đọc lần tạo PR bài học đang làm dở (branch, commit, bước hỏng), dùng chung cho màn Memory và màn Đóng sprint | R52, F15 R38, R39; AC-17-66 (phần engine) | T-15-37, T-17-100, T-17-101 | A · Cloud 2 | cloud | int | 2 | done (#1280) |
+| T-17-104 | **Ảnh chuẩn hai màn ghi nhớ tạm** ở 1280×800, VI và JA: màn Đóng sprint phần Bài học, tab "Ghi nhớ tạm" của màn Memory. Ảnh gốc do lần cập nhật ở Windows sinh ra. Khung chi tiết: mọi dòng chung một cột nhãn, rộng theo nhãn dài nhất | R52; F15 R56 | T-17-102, T-15-39 | C · Cloud 1 | cloud | int | 0 | done (#1301) |
 
 ## 2. Ghi chú
 
@@ -221,7 +229,7 @@ Task in đậm là nơi AC được kiểm trọn; các task khác làm và ki�
 
 ## 4. AC → test
 
-Tên file bỏ đuôi `.test.ts` / `.test.tsx` / `.e2e.ts`; phần trước dấu `:` là package (`ui:f17-accept` = `apps/ui/test/f17-accept.test.tsx`, `board:taker` = `packages/services/board/test/taker.test.ts`, `desktop:e2e/…` = `apps/desktop/e2e/…`). "Hai app, trạm thật" là hai app nối một trạm chạy thật. "Tầng" chỉ ghi các tầng ngoài test đơn vị. `trace-check` chỉ kiểm có ID trong tên test; bảng này ghi chỗ đọc.
+Tên file bỏ đuôi `.test.ts` / `.test.tsx` / `.e2e.ts`; phần trước dấu `:` là package (`ui:f17-accept` = `apps/ui/test/f17-accept.test.tsx`, `board:taker` = `packages/services/board/test/taker.test.ts`, `desktop:e2e/…` = `apps/desktop/e2e/…`, `ui:src/…` = file test nằm cạnh code trong `apps/ui/src/…`). "Hai app, trạm thật" là hai app nối một trạm chạy thật. "Tầng" chỉ ghi các tầng ngoài test đơn vị. `trace-check` chỉ kiểm có ID trong tên test; bảng này ghi chỗ đọc. AC-17-62, 63 thêm vào cùng lúc với nút "Nhờ AI review" (T-10-60).
 
 | AC / INV | File test | Tầng |
 |---|---|---|
@@ -231,13 +239,13 @@ Tên file bỏ đuôi `.test.ts` / `.test.tsx` / `.e2e.ts`; phần trước dấ
 | AC-17-04 | `board:start` · `station-board:board/claims` · `station:two-apps/agent-work` · `station:two-apps/work` | hai app, trạm thật |
 | AC-17-05 | `board:accept` · `board:taker` · `station:two-apps/agent-work` · `ui:f17-card-progress` | hai app, trạm thật · giao diện |
 | AC-17-06 | `board:accept` · `board:start` · `board:taker` · `engine-host:board` | engine thật |
-| AC-17-07 | `board:taker` · `station:two-apps/auto-work` · `ui:f17-run-bar` | hai app, trạm thật · giao diện |
+| AC-17-07 | `board-take:take-rules` · `board:taker` · `station:two-apps/auto-work` · `ui:f17-run-bar` | hai app, trạm thật · giao diện |
 | AC-17-08 | `board:run-control` · `desktop:e2e/team-board-auto` · `engine-host:board` · `station:two-apps/auto-work` | bản đóng gói · hai app, trạm thật |
 | AC-17-09 | `board:run-control` · `desktop:e2e/team-board-auto` · `engine-host:board` · `station:two-apps/auto-work` · `ui:f17-run-bar` | bản đóng gói · hai app, trạm thật · giao diện |
-| AC-17-10 | `board:outbox` · `station:http/changes` · `station:http/routes` · `station:two-apps/offline` | hai app, trạm thật |
+| AC-17-10 | `board:outbox` · `station:http/changes` · `station:http/routes` · `station:two-apps/offline` · `station:two-apps/stream-cut` | hai app, trạm thật |
 | AC-17-11 | `board:track` · `station-board:board/claims` · `station:two-apps/offline` · `station:two-apps/work` | hai app, trạm thật |
 | AC-17-12 | `board:start` · `contracts:board/moves` · `station-board:board/claims` · `station:two-apps/work` · `ui:f17-card-actions-model` | hai app, trạm thật · giao diện |
-| AC-17-13 | `engine-host:board-rework` · `station:two-apps/rework` | hai app, trạm thật |
+| AC-17-13 | `board:rework-pr` · `engine-host:board-rework` · `station:two-apps/rework` | hai app, trạm thật |
 | AC-17-14 | `board:edits` · `station:http/routes` · `station:two-apps/agent-privacy` | hai app, trạm thật |
 | AC-17-15 | `board:edits` · `station:two-apps/agent-privacy` | hai app, trạm thật |
 | AC-17-16 | `desktop:engine-link` · `desktop:station-key` · `engine-host:station-key` · `station:two-apps/agent-privacy` | hai app, trạm thật |
@@ -260,14 +268,34 @@ Tên file bỏ đuôi `.test.ts` / `.test.tsx` / `.e2e.ts`; phần trước dấ
 | AC-17-33 | `station:backup/backup` · `station:setup/setup` | đơn vị |
 | AC-17-34 | `desktop:e2e/team-board` · `ui:f17-station-connect` · `ui:f17-station-limits` · `ui:f17-station-settings` | bản đóng gói · giao diện |
 | AC-17-35 | `desktop:e2e/team-board` · `ui:f17-board-screen` · `ui:shell/screen-project` | bản đóng gói · giao diện |
-| AC-17-36 | `board:taker` · `ui:f17-run-bar` | giao diện |
+| AC-17-36 | `board-take:take-rules` · `board:taker` · `ui:f17-run-bar` | giao diện |
 | AC-17-37 | `board-take:take-rules` · `board:run-control` · `board:taker` · `ui:f17-card-progress` | giao diện |
 | AC-17-38 | `board:run-control` · `station:two-apps/auto-work` · `station:two-apps/stop-all` · `ui:f17-run-bar` | hai app, trạm thật · giao diện |
 | AC-17-39 | `board:mirror-many` · `board:taker` | đơn vị |
 | AC-17-40 | `board:release-accept` · `station:two-apps/release` · `ui:f17-accept` | hai app, trạm thật · giao diện |
 | AC-17-41 | `contracts:ui-settings-v2` · `ui:f17-hide-columns` | giao diện |
-| INV-22 | `board:accept` · `board:start` · `contracts:board/board-api` · `ui:f17-accept-model` · `ui:f17-accept` | giao diện |
-| INV-23 | `contracts:board/station-fields` · `station-link:client` · `station:http/routes` | đơn vị |
+| AC-17-42 | `board-take:take-rules` · `board:rework-pr` · `engine-host:board-rework` · `engine-host:pr-fix` · `ui:f17-accept` | engine thật · giao diện |
+| AC-17-43 | `engine-host:board-rework` · `ui:f17-card-feedback` | engine thật · giao diện |
+| AC-17-44 | `board-take:take-rules` · `board:rework-pr` · `engine-host:pr-fix` | engine thật |
+| AC-17-45 | `board:run-control` · `board:taker` · `engine-host:board` · `ui:f17-run-bar` | engine thật · giao diện |
+| AC-17-46 | `board:plan` · `desktop:e2e/sprint-plan` · `station:two-apps/plan` · `ui:f17-plan` · `ui:f17-plan-fake` | bản đóng gói · hai app, trạm thật · giao diện |
+| AC-17-47 | `station:two-apps/plan` · `ui:f17-plan-send` | hai app, trạm thật · giao diện |
+| AC-17-48 | `board-plan:send` · `board:plan` · `station:two-apps/plan` · `ui:f17-plan` · `ui:f17-plan-fake` · `ui:f17-plan-model` | hai app, trạm thật · giao diện |
+| AC-17-49 | `board-plan:send` · `board:plan` · `desktop:e2e/sprint-plan` · `station:two-apps/plan` · `ui:f17-plan-send` | bản đóng gói · hai app, trạm thật · giao diện |
+| AC-17-50 | `board-plan:send` · `desktop:e2e/sprint-plan` · `station:two-apps/plan` · `ui:f17-plan-send` | bản đóng gói · hai app, trạm thật · giao diện |
+| AC-17-51 | `board-plan:send` · `board:plan` · `station:two-apps/plan-cut` · `ui:f17-plan-send` | hai app, trạm thật · giao diện |
+| AC-17-52 | `board-plan:send` · `station:two-apps/plan` · `station:two-apps/plan-cut` · `ui:f17-plan-send` | hai app, trạm thật · giao diện |
+| AC-17-53 | `desktop:e2e/draft-cards` · `provider-claude:board-tools` · `ui:src/screens/sessions/chat/draft-block` | bản đóng gói · giao diện |
+| AC-17-54 | `contracts:board/draft-read` · `ui:src/screens/sessions/chat/draft-block` | giao diện |
+| AC-17-55 | `contracts:board/draft-check` · `contracts:board/draft-read` · `ui:src/screens/board/drafts/DraftsView` · `ui:src/screens/board/drafts/drafts-model` | giao diện |
+| AC-17-56 | `board-drafts:create` · `desktop:e2e/draft-cards` · `station:two-apps/drafts` · `ui:f17-drafts-create` · `ui:f17-drafts-fake` | bản đóng gói · hai app, trạm thật · giao diện |
+| AC-17-57 | `ui:f17-add-menu` · `ui:f17-drafts-connect` · `ui:f17-drafts-create` · `ui:f17-drafts-model` · `ui:src/screens/board/drafts/DraftsView` | giao diện |
+| AC-17-58 | `contracts:board/draft-check` · `ui:src/screens/board/drafts/drafts-model` | giao diện |
+| AC-17-59 | `contracts:board/table-cards` · `contracts:board/table-read` · `ui:src/screens/board/drafts/TableDrafts` · `ui:src/screens/board/drafts/table-model` | giao diện |
+| AC-17-60 | `contracts:board/table-cards` · `ui:src/screens/board/drafts/TableDrafts` · `ui:src/screens/board/drafts/table-model` | giao diện |
+| AC-17-61 | `contracts:board/suggest` · `ui:f17-suggest` | giao diện |
+| INV-22 | `board:accept` · `board:rework-pr` · `board:start` · `contracts:board/board-api` · `station:two-apps/plan` · `ui:f17-accept` · `ui:f17-accept-model` | hai app, trạm thật · giao diện |
+| INV-23 | `board-plan:send` · `contracts:board/station-fields` · `station-link:client` · `station:http/routes` | đơn vị |
 | INV-24 | `board:start` · `contracts:board/station-api` · `contracts:board/station-fields` · `station-board:board/claims` · `station:two-apps/work` · `store:schema008` | hai app, trạm thật |
 
 ### AC-17-36 đến AC-17-41: phần đã kiểm và phần chưa có test

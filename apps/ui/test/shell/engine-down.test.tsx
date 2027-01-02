@@ -55,6 +55,16 @@ describe('T-04-35 — dòng báo engine dừng (F16 R29)', () => {
     await waitFor(() => expect(engine.restarts()).toBe(1));
   });
 
+  it.each([
+    ['vi', /do bản aidev mới hơn ghi.*Hãy cập nhật aidev.*Dữ liệu không bị thay đổi/],
+    ['ja', /新しいバージョンの aidev.*更新して.*データは変更されていません/],
+  ] as const)('AC-16-29: dữ liệu do bản app mới hơn ghi → bảo cập nhật app, không có "Thử lại" (%s)', async (lang, text) => {
+    const { engine } = await renderShellApp(lang);
+    act(() => engine.setConnection({ state: 'down', generation: 1, cause: 'fatal', restarting: false, problem: 'data_too_new' }));
+    expect((await screen.findByText(text)).getAttribute('role')).toBe('alert');
+    expect(banner()?.querySelector('button')).toBeNull();
+  });
+
   it('bỏ qua giá trị sai dạng và giá trị của lần mở engine cũ', async () => {
     const { engine } = await renderShellApp('vi');
     act(() => engine.setConnection({ state: 'ready', generation: 3 }));
@@ -98,5 +108,33 @@ describe('T-04-35 — đọc lại khi engine chạy lại (EngineRecovery)', ()
     act(() => engine.setConnection({ state: 'ready', generation: 2 }));
     await act(() => new Promise((r) => setTimeout(r, 10)));
     expect(invalidate.mock.calls.length).toBe(base + 1);
+  });
+});
+
+describe('T-16-73 — không giữ được dữ liệu cũ (F16 R32)', () => {
+  const at = (ms: number): EngineConnection => ({ state: 'ready', generation: 1, oldDataNotKeptAt: ms });
+  const text = /không quay lại được bản aidev trước/;
+  afterEach(() => localStorage.clear());
+
+  it('AC-16-31: cửa sổ chính có dòng báo; đóng rồi mở lại cửa sổ → không hiện; lần nâng khác → hiện lại', async () => {
+    const first = await renderShellApp('vi');
+    act(() => first.engine.setConnection(at(5)));
+    expect((await screen.findByText(text)).getAttribute('role')).toBe('status');
+    await userEvent.click(screen.getByRole('button', { name: 'Đóng thông báo' }));
+    expect(screen.queryByText(text)).toBeNull();
+    cleanup();
+
+    const again = await renderShellApp('vi');
+    act(() => again.engine.setConnection(at(5)));
+    await act(() => new Promise((r) => setTimeout(r, 10)));
+    expect(screen.queryByText(text)).toBeNull();
+    act(() => again.engine.setConnection(at(6)));
+    expect(await screen.findByText(text)).toBeTruthy();
+  });
+
+  it('AC-16-31: giao diện tiếng Nhật', async () => {
+    const { engine } = await renderShellApp('ja');
+    act(() => engine.setConnection(at(5)));
+    expect(await screen.findByText(/前のバージョンには戻せません/)).toBeTruthy();
   });
 });

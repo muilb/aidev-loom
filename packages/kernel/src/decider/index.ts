@@ -1,9 +1,9 @@
 // kernel/decider — phần quyết định cần nằm trong lõi (F14, T-14-15; ADR-014 §2, phương án C): registry decision provider,
 // cổng `ctx.decide` khi chưa nối, và `DecisionLedger` ghi dòng `decisions` + event trong ĐÚNG transaction kết quả bước hoặc
 // `applyHuman` (INV-16). Điều phối 02 §5b ở `@aidev/service-decisions`; dịch vụ đó không ghi store.
-import { DecisionRecordSchema, type DecisionGateway, type DecisionProvider, type DecisionRecord } from '@aidev/contracts';
+import { DecisionRecordSchema, type DecisionGateway, type DecisionProvider, type DecisionRecord, redactSecrets } from '@aidev/contracts';
 import { addDecisionUsage, reserveDecision } from '../budget/index.ts';
-import type { Emit } from '../events/index.ts';
+import type { Emit } from '@aidev/event-log';
 import type { KernelServices } from '../services.ts';
 import { newId } from '../session/ids.ts';
 
@@ -111,6 +111,17 @@ export function writeDecisions(services: KernelServices, emit: Emit, records: re
     const at = { actor: r.source === 'human' ? 'user' : 'system', sessionId: r.sessionId } as const;
     const { id: decisionId, point, label, probability, threshold, source, model } = r;
     if (r.cause !== null) emit({ ...at, type: 'decision_escalated', payload: { decisionId, point, cause: r.cause } });
-    else emit({ ...at, type: 'decision_made', payload: { decisionId, point, label: label ?? '', probability, threshold, source, model } });
+    else emit({ ...at, type: 'decision_made', payload: { decisionId, point, label: redactSecrets(label ?? ''), probability, threshold, source, model } });
   }
+}
+
+/**
+ * Ghi lần hỏi không có session trong transaction đang mở: một dòng + một event, như `writeDecisions` (INV-16, F14 R12). Chỉ nhận điểm
+ * `workflow.route`, không bước, không file state; khác đi là lỗi lập trình → ném.
+ */
+export function writeSessionlessDecision(services: KernelServices, emit: Emit, input: DecisionRecord): void {
+  const rec = DecisionRecordSchema.parse(input);
+  if (rec.point !== 'workflow.route' || rec.sessionId !== null || rec.stepRunId !== null || rec.statePath !== null) throw new Error(`kernel: quyết định ${rec.id} phải thuộc một bước`);
+  if (rec.cause === null && rec.label === null) throw new Error(`kernel: quyết định ${rec.id} không có nhãn lẫn cause`);
+  writeDecisions(services, emit, [rec]);
 }

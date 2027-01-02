@@ -1,14 +1,12 @@
 // `.aidev/checks.yaml` (loại chức năng, chỉ commit cấu hình) và `.aidev/policy.yaml` (loại ràng buộc, hợp với bản nhóm)
 // — 02 §3.9b, §8.2; T-08-06. Query `project.checks` và R6 ở `service-project-checks` (ADR-029). Đọc git qua `ConfigGitPort` (engine-host nối bằng adapters/git); chỉ đọc commit, không đọc working tree.
 import {
-  type ApiOutput, type ChecksFile, ChecksFileSchema, DEFAULT_POLICY, type PolicyFile, PolicyFileSchema, checkSchemaVersion, mergePolicy,
+  CONFIG_FILES, type ApiOutput, type ChecksFile, ChecksFileSchema, DEFAULT_POLICY, type PolicyFile, PolicyFileSchema, checkSchemaVersion, mergePolicy,
 } from '@aidev/contracts';
-import type { ConfigDoc, ConfigGitPort } from './git-port.ts';
+import { CHECKS_YAML, type ConfigDoc, type ConfigGitPort, configRef } from '@aidev/service-config-trust';
 import { type TeamConfigProblem, type TeamProjectRef, readTeamDoc } from './team.ts';
-import { configRef } from './trust-commands.ts';
 
-export const CHECKS_YAML = '.aidev/checks.yaml';
-export const POLICY_YAML = '.aidev/policy.yaml';
+export const POLICY_YAML = CONFIG_FILES.policy;
 
 export interface ChecksRead {
   /** Commit cấu hình; null = ref cấu hình không có (repo trống / branch mất). */
@@ -18,6 +16,8 @@ export interface ChecksRead {
   /** Lý do khi `problem` khác null (hiện ở tab Checks). */
   message: string | null;
   file: ChecksFile | null;
+  /** File đang dùng (`.yaml` hay `.yml`, 02 §3.9); không có file nào → `checks.yaml`. */
+  path: string;
 }
 
 const firstIssue = (issues: readonly { path: PropertyKey[]; message: string }[]): string => {
@@ -28,13 +28,14 @@ const firstIssue = (issues: readonly { path: PropertyKey[]; message: string }[])
 /** Parse một `checks.yaml` đã đọc (không đổi gì ngoài kiểu). */
 export function parseChecks(doc: ConfigDoc | null): ChecksRead {
   const configSha = doc?.sha ?? null;
-  const fail = (problem: NonNullable<ChecksRead['problem']>, message: string): ChecksRead => ({ configSha, problem, message, file: null });
+  const path = doc?.path ?? CHECKS_YAML;
+  const fail = (problem: NonNullable<ChecksRead['problem']>, message: string): ChecksRead => ({ configSha, problem, message, file: null, path });
   if (!doc?.present) return fail('missing', 'Không có .aidev/checks.yaml ở commit cấu hình');
   if (typeof doc.data !== 'object' || doc.data === null || Array.isArray(doc.data)) return fail('invalid', 'YAML không đọc được');
   const v = checkSchemaVersion(doc.data, 'checks');
   if (!v.ok) return v.reason === 'unsupported_major' ? fail('unsupported_major', `Cần aidev hỗ trợ checks@${v.major}`) : fail('invalid', 'schema phải là aidev/checks@1');
   const r = ChecksFileSchema.safeParse(doc.data);
-  return r.success ? { configSha, problem: null, message: null, file: r.data } : fail('invalid', firstIssue(r.error.issues));
+  return r.success ? { configSha, problem: null, message: null, file: r.data, path } : fail('invalid', firstIssue(r.error.issues));
 }
 
 /** `checks.yaml` ở commit cấu hình của project (loại chức năng: không hợp bản nhóm). */
@@ -52,7 +53,7 @@ export interface PolicyRead {
 function parsePolicySide(doc: ConfigDoc | null, source: TeamConfigProblem['source'], problems: TeamConfigProblem[]): PolicyFile | null {
   if (!doc?.present) return null;
   const fail = (reason: TeamConfigProblem['reason'], message: string): null => {
-    problems.push({ source, file: POLICY_YAML, reason, message: message.slice(0, 1000) });
+    problems.push({ source, file: doc.path ?? POLICY_YAML, reason, message: message.slice(0, 1000) });
     return null;
   };
   const v = checkSchemaVersion(doc.data, 'policy');

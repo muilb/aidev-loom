@@ -1,10 +1,10 @@
 // Bảng `step_runs` (02 §2.3, §10.1) + trạng thái của bước nhiều lượt (chat, F04 R2–R6) lưu trong `output_json`.
 // Bước `loop: input` dùng MỘT step run cho cả hội thoại: step run ở `running` trong khi session `waiting(input)`.
-import type { AgentChoice, Db, StepRunReason, StepRunState, UsageBaseline } from '@aidev/contracts';
-import type { Emit } from '../events/index.ts';
+import type { AgentChoice, CutOff, Db, StepRunReason, StepRunState, UsageBaseline, WorkflowStep } from '@aidev/contracts';
+import type { Emit } from '@aidev/event-log';
 import type { KernelServices } from '../services.ts';
 import { newId } from '../session/ids.ts';
-import type { StepRunCause } from './step-type.ts';
+import type { NothingToReview, StepRunCause } from './step-type.ts';
 
 export interface StepRunRow {
   id: string;
@@ -24,6 +24,8 @@ export interface ChatState {
   turns: number;
   /** Tin nhắn `input.submit` chờ lượt sau. */
   pendingInput: string | null;
+  /** Tin gửi gần nhất là tin thứ mấy (1 = yêu cầu của session). Không suy từ `turns` được: lượt bị Dừng không tăng `turns`. */
+  messageNo: number;
   /** Agent do `chat.setAgent` chọn (F04 R6); null = theo snapshot. */
   agent: AgentChoice | null;
   /** Phiên SDK đang dùng + mốc usage cộng dồn (02 §5): lượt sau trừ mốc. */
@@ -31,7 +33,7 @@ export interface ChatState {
   lastFinalText: string | null;
 }
 
-export const EMPTY_CHAT: ChatState = { turns: 0, pendingInput: null, agent: null, sdk: null, lastFinalText: null };
+export const EMPTY_CHAT: ChatState = { turns: 0, pendingInput: null, messageNo: 1, agent: null, sdk: null, lastFinalText: null };
 
 const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
 const COLS = `id, session_id AS sessionId, step_id AS stepId, attempt, iteration, cause, state, output_json AS outputJson, reason`;
@@ -131,4 +133,34 @@ export function resumeChain(db: Db, id: string): { id: string; cause: StepRunCau
 export function gotoOrigin(db: Db, sr: StepRunRow): string | null {
   const origin = resumeChain(db, sr.id).at(-1);
   return origin?.cause === 'goto' ? origin.id : null;
+}
+
+/** Bước tự chấm thay đổi: `review`, và `agent` có `fail_when` (F06 R18). */
+export const isJudge = (s: WorkflowStep): boolean => s.uses === 'review' || (s.uses === 'agent' && s.fail_when !== undefined);
+
+const CUT_OFF: Readonly<Record<string, CutOff>> = { timeout: 'timeout', transient: 'network', internal: 'died' };
+
+/**
+ * Lần chạy của bước tự chấm hỏng mà không có kết quả thì vì sao, và lần này có phải chạy lại vì lần trước như vậy không (F07 R3b). Đọc từ
+ * dữ liệu đã ghi nên đúng cả với session cũ. Không khởi động được cũng là `internal` nhưng `reason` là `config_error`, không vào đây.
+ */
+export function judgeNote(db: Db, step: WorkflowStep, stepRunId: string): { cutOff?: CutOff; rerun?: true } {
+  if (!isJudge(step)) return {};
+  const r = db.prepare(
+    `SELECT cause, CASE WHEN state = 'failed' AND reason = 'step_failed' AND output_json IS NULL THEN
+       (SELECT error_code FROM agent_turns WHERE step_run_id = step_runs.id AND error_code IN ('timeout', 'transient', 'internal') ORDER BY id DESC LIMIT 1) END AS code
+     FROM step_runs WHERE id = ?`,
+  ).get<{ cause: string | null; code: string | null }>(stepRunId);
+  const cutOff = r?.code ? CUT_OFF[r.code] : undefined;
+  return { ...(cutOff ? { cutOff } : {}), ...(r?.cause === 'retry_transient' ? { rerun: true } : {}) };
+}
+
+/** Bước `review` không có gì để xem (F07 R1e). */
+export const isEmptyReview = (step: Pick<WorkflowStep, 'uses'> | undefined, reason: string | null): reason is NothingToReview =>
+  step?.uses === 'review' && (reason === 'no_changes' || reason === 'dirty_tree');
+
+/** Step run `origin` (xem {@link gotoOrigin}) chạy lại vì bước `review` không có gì để xem → lý do; vì chuyện khác → null. */
+export function fromEmptyReview(db: Db, steps: readonly WorkflowStep[], origin: string | null): NothingToReview | null {
+  const by = origin === null ? undefined : db.prepare('SELECT f.step_id AS stepId, f.reason AS reason FROM step_runs r JOIN step_runs f ON f.id = r.cause_step_run_id WHERE r.id = ?').get<{ stepId: string; reason: string | null }>(origin);
+  return by !== undefined && isEmptyReview(steps.find((s) => s.id === by.stepId), by.reason) ? by.reason : null;
 }

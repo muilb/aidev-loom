@@ -3,7 +3,7 @@
 // `approvals`, lõi (`kernel/human`) chuyển `running → waiting` và áp quyết định khi session chạy lại (approve → `passed`,
 // `request_changes` → goto `on_changes`, `reject` → `failed`) — bước không đọc `outcome` lần hai.
 // Payload thẻ `plan` / `changes` (contracts `ReviewApprovalPayloadSchema`, strict): `show`, `headSha`, `baseStatus`
-// (R13, chỉ khi `show` có `diff`), `scopeDrift` (R10, chỉ khi có `diff`). Nội dung từng khối (output bước plan, số dòng
+// (R13, chỉ khi `show` có `diff`), `scopeDrift`, `scopeDiffLateMs` (R10, chỉ khi có `diff`). Nội dung từng khối (output bước plan, số dòng
 // +/− của diff, kết quả check cuối) UI đọc theo `stepRunId` / `headSha` qua `approval.get` và query session — payload
 // không có trường cho chúng. `baseStatus` / `scopeDrift` chỉ để hiển thị: lỗi → `null`, không chặn, không đổi
 // quyết định (INV-15).
@@ -24,8 +24,8 @@ const SCOPE_DRIFT_QUESTION: Question = {
   },
 };
 
-/** Văn bản diff đã commit `from..to` để hỏi phạm vi, đã bỏ nội dung file nhạy cảm; rỗng = không có gì đổi. */
-export type ScopeDiffPort = (from: string, to: string, signal: AbortSignal) => Promise<string>;
+/** Văn bản diff đã commit `from..to` để hỏi phạm vi, đã bỏ nội dung file nhạy cảm; rỗng = không có gì đổi; `null` = Jev tắt, hết lượt hay chưa có khoá nên không đọc; `lateMs` = đọc quá hạn này, thẻ nói ra (T-09-20). */
+export type ScopeDiffPort = (from: string, to: string, signal: AbortSignal) => Promise<string | null | { lateMs: number }>;
 /** Khai tạm trên `ctx.checks`: `CheckGateway` / `StepContextPorts` của contracts chưa có cổng này. `engine-host` cài. */
 export type ScopeDiffCapable = CheckRunner & { scopeDiff?: ScopeDiffPort };
 
@@ -33,6 +33,12 @@ export interface ScopeDrift {
   decisionId: string;
   probability: number;
 }
+/** Phần của payload về gợi ý phạm vi. */
+export interface ScopeHint {
+  scopeDrift: ScopeDrift | null;
+  scopeDiffLateMs?: number;
+}
+const NO_HINT: ScopeHint = { scopeDrift: null };
 
 /** `plan` khi thẻ không có `diff` (duyệt plan), ngược lại `changes`. */
 export const approvalKindOf = (show: readonly string[]): 'plan' | 'changes' => (show.includes('diff') ? 'changes' : 'plan');
@@ -50,30 +56,32 @@ async function baseStatusOf(ctx: StepContext<ApprovalWith>): Promise<BaseStatus 
 
 /**
  * R10: chỗ gọi duy nhất của `approval.scope_drift` (F14 R13, T-14-10). Hỏi về diff đã commit `baseSha..headSha`; chưa có commit
- * nào thì không hỏi. Jev tắt / lỗi / chậm / hết lượt / không chắc, hay không đọc được diff → `null`. Kết quả chỉ vào payload.
+ * nào thì không hỏi. Jev tắt / lỗi / chậm / hết lượt / không chắc, hay không đọc được diff → `scopeDrift` null; riêng đọc diff quá hạn thì kèm hạn đó. Kết quả chỉ vào payload.
  */
-export async function scopeDriftOf(ctx: StepContext<ApprovalWith>, headSha: string): Promise<ScopeDrift | null> {
+export async function scopeDriftOf(ctx: StepContext<ApprovalWith>, headSha: string): Promise<ScopeHint> {
   const read = (ctx.checks as ScopeDiffCapable).scopeDiff;
   const from = ctx.workspace?.baseSha;
-  if (!read || from === undefined || from === headSha) return null;
+  if (!read || from === undefined || from === headSha) return NO_HINT;
   const task = [ctx.session.title, ctx.session.request ?? ''].filter((s) => s !== '').join('\n\n');
   try {
     const diff = await read(from, headSha, ctx.signal);
-    if (diff === '') return null;
+    if (diff === '') return NO_HINT;
+    if (diff !== null && typeof diff === 'object') return { scopeDrift: null, scopeDiffLateMs: diff.lateMs };
     const out = await ctx.decide.ask({
       point: 'approval.scope_drift',
-      state: [{ title: 'Task', text: task }, { title: 'Diff', text: diff, untrusted: true }],
+      state: [{ title: 'Task', text: task }, ...(diff === null ? [] : [{ title: 'Diff', text: diff, untrusted: true }])],
       question: SCOPE_DRIFT_QUESTION,
       rule: { threshold: SCOPE_DRIFT_THRESHOLD },
       onUncertain: 'safe',
       subject: { type: 'step_run', id: ctx.stepRunId },
     }, ctx.signal);
-    if (out.kind !== 'decided' || out.answer?.type !== 'noul') return null;
+    // Không có diff: hỏi chỉ để có bản ghi vì sao không hỏi được (nơi cấp `scopeDiff` giữ cho lần hỏi này không gửi gì).
+    if (diff === null || out.kind !== 'decided' || out.answer?.type !== 'noul') return NO_HINT;
     const p = out.answer.p;
-    if (!IdSchema.safeParse(out.decisionId).success || !Number.isFinite(p) || p < 0 || p > 1) return null;
-    return { decisionId: out.decisionId, probability: p };
+    if (!IdSchema.safeParse(out.decisionId).success || !Number.isFinite(p) || p < 0 || p > 1) return NO_HINT;
+    return { scopeDrift: { decisionId: out.decisionId, probability: p } };
   } catch {
-    return null;
+    return NO_HINT;
   }
 }
 
@@ -93,14 +101,14 @@ export async function runApprovalStep(ctx: StepContext<ApprovalWith>): Promise<S
       return { status: 'failed', reason: 'workspace_error', findings: [], message: (err instanceof Error ? err.message : String(err)).slice(0, 2000) };
     }
   }
-  const [baseStatus, scopeDrift] = diff && headSha !== null ? await Promise.all([baseStatusOf(ctx), scopeDriftOf(ctx, headSha)]) : [null, null];
+  const [baseStatus, hint] = diff && headSha !== null ? await Promise.all([baseStatusOf(ctx), scopeDriftOf(ctx, headSha)]) : [null, NO_HINT];
   if (ctx.signal.aborted) return interrupted();
   const expiresInMs = c.expires_in === undefined ? null : parseExpiresIn(c.expires_in);
   // Yêu cầu là lời gọi cuối: lõi ghép yêu cầu với kết quả `waiting` trả về ngay sau.
   return ctx.human.requestApproval({
     kind: approvalKindOf(c.show),
     title: c.title,
-    payload: { show: c.show, headSha, baseStatus, scopeDrift },
+    payload: { show: c.show, headSha, baseStatus, ...hint },
     ...(expiresInMs === null ? {} : { expiresInMs }),
     ...(c.on_changes ? { onChanges: c.on_changes } : {}),
   });

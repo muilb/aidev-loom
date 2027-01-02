@@ -21,12 +21,12 @@ export const ProviderStatusSchema = z.strictObject({
   manifest: ProviderManifestSchema,
   sdkVersion: z.string().max(64).nullable(),
   auth: AuthStatusSchema,
-  /** Từ `listModels()` (có cache); lỗi → mảng rỗng + `modelsError`. */
+  /** Từ `listModels()` (có cache); lỗi → `modelsError`, kèm mảng rỗng hoặc bản trước khi dấu tài khoản đổi. */
   models: z.array(ModelInfoSchema).max(500),
   modelsError: z.string().max(2000).nullable(),
   /** Lúc đọc được `models` từ provider; null = đang dùng danh sách dự phòng. Vắng = engine không biết. */
   modelsReadAt: TimestampSchema.nullable().optional(),
-  /** Chưa có danh sách nào và đang đọc lần đầu: `models` rỗng, giao diện hỏi lại sau. */
+  /** Đang đọc, giao diện hỏi lại sau. `models` rỗng = lần đầu; có mục = bản trước khi dấu tài khoản đổi. */
   modelsPending: z.literal(true).optional(),
   turns: z.strictObject({ running: count, waiting: count, maxConcurrent: z.number().int().min(1).max(8) }),
   rateLimitedUntil: TimestampSchema.nullable(),
@@ -58,7 +58,10 @@ export const AgentResolutionSchema = z
      * `unrestricted`). Chỉ có khi `selected` khác null.
      */
     unscoped: z.literal(true).optional(),
+    /** Chỉ ở Xem trước, khi `selected` null: mọi bước dùng vai trò này đều bỏ qua được nên không chặn tạo session (02 §7.2). */
+    optional: z.literal(true).optional(),
   })
+  .refine((r) => r.optional === undefined || r.selected === null, { message: 'optional_needs_none', path: ['optional'] })
   .refine((r) => r.unscoped === undefined || r.selected !== null, { message: 'unscoped_needs_selected', path: ['unscoped'] });
 export type AgentResolution = z.infer<typeof AgentResolutionSchema>;
 

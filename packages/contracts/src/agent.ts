@@ -189,6 +189,11 @@ export const AgentEventSchema = z.discriminatedUnion('type', [
     /** Có danh sách vượt `PLUGINS_LOADED_LIMITS` và đã bị cắt. */
     truncated: z.literal(true).optional(),
   }),
+  /**
+   * Mã phiên phía hãng, phát ngay ở tin đầu của lượt (Claude: `system/init`; Codex: `thread.started`), một lần cho mỗi mã, để lượt hỏng cũng dọn
+   * được file phiên (F06 R17). Chỉ ghi transcript, không hiện thành dòng. Bước chỉ tiếp tục phiên của lượt đã xong (`done`).
+   */
+  z.object({ type: z.literal('provider_session'), sdkSessionId: z.string().min(1) }),
   z.object({
     type: z.literal('done'),
     sdkSessionId: z.string().min(1),
@@ -209,6 +214,8 @@ export const AgentEventSchema = z.discriminatedUnion('type', [
     retryAfterMs: tokens.optional(),
     /** Chỉ cho `quota`: lúc dùng lại được (epoch ms) theo hãng báo; vắng = hãng không báo (F04 R9b). */
     availableAt: tokens.optional(),
+    /** Chỉ cho `internal`: tiến trình AI thoát khi lượt đã bắt đầu (đã có `provider_session`) mà chưa có kết quả. Không khởi động được thì vắng (F07 R3b). */
+    died: z.literal(true).optional(),
   }),
 ]);
 export type AgentEvent = z.infer<typeof AgentEventSchema>;
@@ -261,6 +268,11 @@ export interface AgentRunInput {
    * đẩy lên UI. Chỉ để hiển thị — không phải `AgentEvent`, không vào transcript. Vắng / provider không hỗ trợ → bỏ qua.
    */
   onPartialText?: (p: AgentPartialText) => void;
+  /**
+   * Nội dung cần giữ khi SDK tự nén giữa lượt (F06 R16): provider có chỗ gắn chỉ dẫn nén (Claude) gọi hàm này lúc nén và dùng lại một kết
+   * quả cho mọi lần hook chạy trong cùng lần nén. Đã che khoá và cắt theo trần. Vắng / provider không hỗ trợ → bỏ qua.
+   */
+  compactNote?: () => Promise<string>;
 }
 
 /**

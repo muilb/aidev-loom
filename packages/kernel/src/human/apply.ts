@@ -4,7 +4,7 @@
 // (hết hạn / từ chối). Phần ghi báo `conflict` → rollback cả phần ghi, event lẫn chuyển state (R9).
 import { ApiFailure, apiError, type DecisionRecord, type SessionFailReason } from '@aidev/contracts';
 import { openDecisions, writeDecisions } from '../decider/index.ts';
-import type { Emit } from '../events/index.ts';
+import type { Emit } from '@aidev/event-log';
 import { ReviewConflict, runReviewWrite, type ReviewWrite } from '../runner/findings.ts';
 import { finishStepRun, latestStepRun } from '../runner/step-runs.ts';
 import type { KernelServices } from '../services.ts';

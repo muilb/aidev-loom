@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 // Dòng git của header (T-03-14, T-03-29): F03 R1c, F10 §5, AC-03-14 (UI). Engine giả; bridge `window.aidev.shell` giả.
-import type { DomainEventView, SessionDetail } from '@aidev/contracts';
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { PR_FALLBACK_REASONS, type DomainEventView, type PrContentView, type SessionDetail } from '@aidev/contracts';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createFakeEngine } from '../../../dev/fake-engine.ts';
 import type { ShellResult } from '../../../engine/transport.ts';
 import type { Language } from '../../../i18n/i18n.ts';
@@ -17,6 +17,7 @@ beforeAll(() => installFakeLayout());
 const g = globalThis as { aidev?: unknown };
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   delete g.aidev;
 });
 
@@ -41,11 +42,12 @@ function installShell(answer: ShellResult = { ok: true }) {
   return { opened, folders };
 }
 
-function setup(patch: Partial<SessionDetail>, o: { lng?: Language; events?: DomainEventView[] } = {}) {
+function setup(patch: Partial<SessionDetail>, o: { lng?: Language; events?: DomainEventView[]; content?: PrContentView | null } = {}) {
   const engine = createFakeEngine();
   const s = fakeSession({ git: fakeGit({ branch: BRANCH }), ...patch });
   engine.handle('session.get', () => s);
   engine.handle('session.events', () => ({ items: o.events ?? [], nextCursor: null }));
+  engine.handle('session.prContent', () => o.content ?? null);
   renderWithEngine(<Connected id={s.id} />, { engine, ...(o.lng ? { lng: o.lng } : {}) });
   return { engine, s };
 }
@@ -77,6 +79,21 @@ describe('Dòng git (F03 R1c, T-03-14)', () => {
     // Cửa sổ app không tự đi tới URL: click bị chặn mặc định (`fireEvent` trả `false`), chỉ bridge mở.
     expect(fireEvent.click(link)).toBe(false);
     await waitFor(() => expect(opened).toEqual([PR]));
+  });
+
+  it('AC-03-14 (UI): chưa chép xong thì chưa báo "Đã chép"; bấm một lần chỉ chép một lần', async () => {
+    setup({});
+    await gitLine();
+    const user = userEvent.setup();
+    let done = () => {};
+    const write = vi.spyOn(navigator.clipboard, 'writeText').mockImplementation(() => new Promise<void>((ok) => (done = ok)));
+    const status = within(screen.getByRole('banner')).getByRole('status');
+    await user.click(screen.getByRole('button', { name: `Chép branch ${BRANCH}` }));
+    await act(() => new Promise((ok) => setTimeout(ok, 50)));
+    expect(status.textContent).toBe('');
+    await act(async () => done());
+    expect(status.textContent).toBe('Đã chép tên branch.');
+    expect(write.mock.calls).toEqual([[BRANCH]]);
   });
 
   it('AC-03-14 (UI): session queued vì hết slot → chip ◌ queued kèm "Chờ slot (2/2 đang chạy)", dòng git vẫn có', async () => {
@@ -142,9 +159,9 @@ describe('Dòng git (F03 R1c, T-03-14)', () => {
     expect(within(line).getByText('http://git.internal/acme/web/compare/main...x').closest('bdi')).not.toBeNull();
   });
 
-  it.each(['local', 'compare'] as const)('T-03-29, AC-10-22: pr_created kind %s không có link, sau pushed → nói rõ branch đã lên remote (tên branch, commit) và không có PR', async (kind) => {
+  it('T-03-29: dữ liệu Phase 2 ghi local, sau pushed → nói rõ branch đã lên remote (tên branch, commit) và không có PR', async () => {
     const { engine } = setup({}, {
-      events: [prEvent({ kind, branch: BRANCH, baseBranch: 'main' }), pushedEvent({ branch: BRANCH, sha: 'e'.repeat(40), lfs: false })],
+      events: [prEvent({ kind: 'local', branch: BRANCH, baseBranch: 'main' }), pushedEvent({ branch: BRANCH, sha: 'e'.repeat(40), lfs: false })],
     });
     const line = await gitLine();
     await waitFor(() =>
@@ -188,6 +205,86 @@ describe('Dòng git (F03 R1c, T-03-14)', () => {
     events.unshift(pr);
     engine.emit(`session:${s.id}`, [{ type: 'event', event: pushed }, { type: 'event', event: pr }]);
     await waitFor(() => expect(line.textContent).toContain('Không có PR: remote không phải GitHub'));
+  });
+
+  it('AC-10-21, AC-10-23: compare không có link → nhắc mở trang của host; hai nút chép đúng tiêu đề và nội dung', async () => {
+    const content = { title: 'feat: thêm "email" & kiểm', body: '## Tóm tắt\n\n- a\r\n\n### Nguồn gốc (aidev)\n' };
+    setup({}, { events: [prEvent({ kind: 'compare', branch: BRANCH, baseBranch: 'main', via: 'link' }), pushedEvent({ branch: BRANCH, sha: 'e'.repeat(40), lfs: false })], content });
+    const user = userEvent.setup();
+    const line = await gitLine();
+    await user.click(await within(line).findByRole('button', { name: 'Sao chép tiêu đề' }));
+    expect(await navigator.clipboard.readText()).toBe(content.title);
+    expect(within(line).getByRole('status').textContent).toBe('Đã sao chép tiêu đề PR.');
+    await user.click(within(line).getByRole('button', { name: 'Sao chép nội dung' }));
+    expect(await navigator.clipboard.readText()).toBe(content.body);
+    expect(within(line).getByRole('status').textContent).toBe('Đã sao chép nội dung PR.');
+    expect(line.textContent).toContain('Branch đã push, hãy mở trang tạo PR của host.');
+    expect(line.textContent).not.toContain('remote không phải GitHub');
+    expect(within(line).queryByRole('link')).toBeNull();
+    expect(line.querySelector('.sh-git-reason')).toBeNull();
+  });
+
+  it('AC-10-23: compare có link https → bấm mở bằng trình duyệt mặc định; dữ liệu cũ không lưu nội dung thì không có nút chép', async () => {
+    const { opened } = installShell();
+    const url = 'https://gitlab.example.test/acme/web/-/merge_requests/new?x=1';
+    const { engine } = setup({}, { events: [prEvent({ kind: 'compare', url, branch: BRANCH, baseBranch: 'main' })] });
+    const line = await gitLine();
+    expect(fireEvent.click(await within(line).findByRole('link', { name: url }))).toBe(false);
+    await waitFor(() => expect(opened).toEqual([url]));
+    await waitFor(() => expect(engine.calls.some((c) => c.name === 'session.prContent')).toBe(true));
+    expect(within(line).queryByRole('button', { name: /Sao chép/ })).toBeNull();
+  });
+
+  it('AC-10-23: kết quả local → không hỏi nội dung, không có nút chép', async () => {
+    const { engine } = setup({}, { events: [prEvent({ kind: 'local', branch: BRANCH, baseBranch: 'main' })] });
+    const line = await gitLine();
+    await waitFor(() => expect(line.textContent).toContain('chưa đẩy lên remote'));
+    expect(engine.calls.some((c) => c.name === 'session.prContent')).toBe(false);
+    expect(within(line).queryByRole('button', { name: /Sao chép/ })).toBeNull();
+  });
+
+  it('F10 §5: lệnh của project lỗi → bấm xem được phần cuối stderr, ký tự ẩn hiện thành dấu; không có stderr thì không có mục này', async () => {
+    const events = [prEvent({ kind: 'compare', branch: BRANCH, baseBranch: 'main', fallbackReason: 'command_failed' })];
+    setup({}, { events, content: { title: 'a', body: 'b', commandStderrTail: '<b>401</b> \u202eabc' } });
+    const line = await gitLine();
+    const summary = await within(line).findByText('Xem lỗi lệnh in ra');
+    const details = summary.closest('details') as HTMLDetailsElement;
+    expect(details.open).toBe(false);
+    expect(details.querySelector('pre')?.textContent).toBe('<b>401</b> ⟨U+202E⟩abc');
+    cleanup();
+    setup({}, { events, content: { title: 'a', body: 'b' } });
+    const plain = await gitLine();
+    await within(plain).findByRole('button', { name: 'Sao chép nội dung' });
+    expect(plain.querySelector('details')).toBeNull();
+  });
+
+  it('AC-10-68 (UI): lệnh lỗi khi máy thiếu biến → lý do nêu tên biến', async () => {
+    setup({}, { events: [prEvent({ kind: 'compare', branch: BRANCH, baseBranch: 'main', fallbackReason: 'command_failed', missingEnv: ['GITLAB_TOKEN', 'CI_JOB'] })] });
+    const line = await gitLine();
+    expect(await within(line).findByText('Máy này chưa có biến môi trường mà lệnh cần: GITLAB_TOKEN, CI_JOB. Hãy đặt biến rồi mở lại app.')).toBeTruthy();
+  });
+
+  it('F10 §5: không chép được thì báo lỗi, không báo đã chép', async () => {
+    setup({}, { events: [prEvent({ kind: 'compare', branch: BRANCH, baseBranch: 'main' })], content: { title: 'a', body: 'b' } });
+    const line = await gitLine();
+    const button = await within(line).findByRole('button', { name: 'Sao chép nội dung' });
+    const user = userEvent.setup();
+    vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValueOnce(new Error('denied'));
+    await user.click(button);
+    expect(within(line).getByRole('status').textContent).toBe('Không sao chép được.');
+  });
+
+  it.each(PR_FALLBACK_REASONS)('F10 §5: lý do %s có một câu riêng ở cả hai tiếng', async (fallbackReason) => {
+    const texts: string[] = [];
+    for (const [lng, name] of [['vi', 'Chi tiết'], ['ja', '詳細']] as const) {
+      setup({}, { lng, events: [prEvent({ kind: 'compare', branch: BRANCH, baseBranch: 'main', fallbackReason })] });
+      const line = await gitLine(name);
+      await waitFor(() => expect(line.querySelector('.sh-git-reason')).not.toBeNull());
+      texts.push(line.querySelector('.sh-git-reason')?.textContent ?? '');
+      cleanup();
+    }
+    expect(new Set(texts).size).toBe(2);
+    expect(texts.join()).not.toContain('fallback');
   });
 
   it('có link https → không đọc event; không có worktree (git null / vắng) hoặc chat → không có dòng git', async () => {

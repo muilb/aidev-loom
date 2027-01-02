@@ -1,15 +1,15 @@
 // `workflow.preview` (F02 R6; 02 §3.8, §3.10), dời từ `service-workflow-catalog` (T-05-34). Bản đang soạn dùng chung bảng bước (F05 R6).
 import {
-  PREVIEW_NOTICE_LIMITS, agentSteps, effectiveDecisionsMode, evalWhen, parseWhen, previewOnFail, validateSessionInput,
+  PREVIEW_NOTICE_LIMITS, agentSteps, effectiveDecisionsMode, previewOnFail, surelySkipped, validateSessionInput,
   type ApiOutput, type Params, type PreviewBase, type PreviewStep, type PreviewWarning, type ProjectDecisionsSettings, type SessionBase,
-  type TeamRestrict, type Workflow, type WorkflowStep,
+  type TeamRestrict, type Workflow,
 } from '@aidev/contracts';
 import { type KernelRouter, withPolicySteps } from '@aidev/kernel';
 import { type AgentServices, loadProjectLayer, type ProjectAgentConfig, requireProviders } from '@aidev/service-agents';
 import { createSettingsStore } from '@aidev/service-settings';
 import {
-  type CatalogEntry, checkPreviewPlugin, checkProject, findEntry, type LayeredCatalog, maxTurnsNotices, noticeText, onceWarner,
-  resolveWorkflowAgents, staticNotices, workflowBudget, workflowNeedsPlugin, type WorkflowPlugin, workspaceOf,
+  type CatalogEntry, checkPreviewPlugin, checkProject, findEntry, type LayeredCatalog, markOptional, maxTurnsNotices, noticeText, onceWarner,
+  resolveWorkflowAgents, staticNotices, type TeamFile, workflowBudget, workflowNeedsPlugin, type WorkflowPlugin, workflowTeamFiles, workspaceOf,
 } from '@aidev/service-workflow-catalog';
 
 /** Phần của Xem trước đọc từ project (git cục bộ, không fetch — Q2-F02-4). */
@@ -33,9 +33,9 @@ export interface PreviewPorts {
   trusted?(req: { projectId: string | undefined; entry: CatalogEntry; sha: string | undefined }): Promise<boolean>;
   /**
    * Lệnh của repo ở commit cấu hình (T-06-33): `sha` = base đã chọn, vắng = commit cấu hình mặc định; null = không đọc được commit.
-   * Chỉ gọi khi workflow dùng `.claude/` hoặc CLAUDE.md.
+   * Chỉ gọi khi workflow dùng `.claude/` hoặc CLAUDE.md. `team`: phần của nhóm mà có bước dùng, không đọc được thì ném như `session.create`.
    */
-  plugin?(req: { projectId: string; sha?: string }): Promise<WorkflowPlugin | null>;
+  plugin?(req: { projectId: string; sha?: string; team?: readonly TeamFile[] }): Promise<WorkflowPlugin | null>;
   /** Nội dung `prompt_file` của `entry`, để biết prompt gọi lệnh nào; null = không đọc được. `sha` như `plugin`. */
   promptText?(req: { projectId: string; sha?: string; entry: CatalogEntry; file: string }): Promise<string | null>;
   /** Cài đặt Jev của project (F14); vắng = chưa có Jev → `off` (T-14-11 nối cài đặt thật). */
@@ -69,27 +69,28 @@ export function previewParams(w: Pick<Workflow, 'params'>, raw: Params): Params 
   return out;
 }
 
-/**
- * Bước `skipped` ở Xem trước (F02 R6): chỉ `when` tra `params.*` mới biết trước được (cùng hàm `when` với runner, T-06-10);
- * `when` theo output / trạng thái bước trước chỉ biết lúc chạy → không gạch.
- */
-export function previewSkipped(s: Pick<WorkflowStep, 'when'>, params: Params): boolean {
-  const expr = s.when === undefined ? null : parseWhen(s.when);
-  if (expr === null || !(expr.path === 'params' || expr.path.startsWith('params.'))) return false;
-  return !evalWhen(expr, { params });
-}
-
 /** Bước ở Xem trước: cùng hàm chèn `policy` trước `git.pr` với snapshot (02 §3.8 quy tắc 6, INV-08) → `auto: true`. */
 export function previewSteps(w: Workflow, params: Params): PreviewStep[] {
   return withPolicySteps(w).steps.map((s) => ({
-    id: s.id, uses: s.uses, skipped: previewSkipped(s, params), auto: s.uses === 'policy', when: s.when ?? null, onFail: previewOnFail(s.on_fail),
+    id: s.id, uses: s.uses, skipped: surelySkipped(s, params), auto: s.uses === 'policy', when: s.when ?? null, onFail: previewOnFail(s.on_fail),
   }));
+}
+
+/** Xem trước hỏi với `quick`: phần agent xong trong khoảng này thì trả luôn một lần, lâu hơn (đang đọc danh sách model) thì trả sau. */
+export const QUICK_AGENTS_MS = 200;
+
+/** Kết quả của `p` nếu xong trong `ms`; `null` = chưa xong. */
+function within<T>(p: Promise<T>, ms: number): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([p, new Promise<null>((done) => (timer = setTimeout(() => done(null), ms)))]).finally(() => clearTimeout(timer));
 }
 
 interface PreviewRequest {
   params: Params;
+  quick?: true | undefined;
   projectId?: string | undefined;
   base?: SessionBase | undefined;
+  fromPr?: true | undefined;
 }
 
 /**
@@ -131,7 +132,10 @@ async function preview(
   const project = projectId !== undefined && agentConfig ? await loadProjectLayer(agentConfig, { settings, registry }, projectId, at) : undefined;
   const workspace = workspaceOf(e.workflow) === 'worktree';
   const jev = projectId !== undefined && ports.decisions ? ports.decisions(projectId) : null;
-  const agents = await resolveWorkflowAgents(e.workflow, { registry, settings, project });
+  const resolving = resolveWorkflowAgents(e.workflow, { registry, settings, project, fromPr: req.fromPr === true });
+  const resolved = await (req.quick ? within(resolving, QUICK_AGENTS_MS) : resolving);
+  // Chưa có agent thì lưu ý theo agent cũng chưa có; lần hỏi đủ sau đó sẽ trả cả hai.
+  const agents = resolved ?? [];
   // Lưu ý không chặn (T-06-33): hiện ở Xem trước và ghi log; nhãn `decide` đã ghi log lúc nạp. Có worktree mà chưa biết base
   // (chưa fetch lần nào) → chưa biết lệnh; `session.create` kiểm sau khi fetch.
   const commit = at === undefined ? {} : { sha: at };
@@ -140,18 +144,22 @@ async function preview(
   for (const file of files) texts.set(file, await ports.promptText?.({ projectId: projectId ?? '', ...commit, entry: e, file }));
   const textOf = (file: string) => texts.get(file) ?? undefined;
   const ask = projectId !== undefined && workflowNeedsPlugin(e.workflow, textOf) && (!workspace || info.base) ? ports.plugin : undefined;
-  const cleaned = ask && projectId !== undefined ? checkPreviewPlugin(e.workflow, await ask({ projectId, ...commit }), textOf) : null;
+  const team = workflowTeamFiles(e.workflow);
+  const cleaned = ask && projectId !== undefined ? checkPreviewPlugin(e.workflow, await ask({ projectId, ...commit, ...(team.length > 0 ? { team } : {}) }), textOf) : null;
+  const params = previewParams(e.workflow, req.params);
+  const marked = markOptional(e.workflow, params, agents);
   const logged = [...maxTurnsNotices(e.workflow, agents, registry), ...(cleaned ? [cleaned] : [])];
   logged.forEach((n) => warn(noticeText(n)));
   // Một vai trò dùng ở nhiều bước có cùng kết quả khi không ghi đè `agent` — gộp để hiện một dòng.
   const seen = new Set<string>();
-  const roles = agents.map((a) => a.resolution).filter((r) => {
+  const roles = marked.agents.filter((r) => {
     const key = JSON.stringify(r);
     return seen.has(key) ? false : (seen.add(key), true);
   });
   return {
-    steps: previewSteps(e.workflow, previewParams(e.workflow, req.params)),
+    steps: previewSteps(e.workflow, params),
     agents: roles,
+    ...(resolved === null ? { agentsPending: true as const } : {}),
     budget: workflowBudget(e.workflow, settings),
     // Trần app đọc mỗi lần (F12 R9: Settings `budget.session`), cùng trần ô budget của R6b.
     budgetCap: { ...settings.budget.session },
@@ -160,7 +168,8 @@ async function preview(
     decisions: jev ? effectiveDecisionsMode(jev, info.teamRestrictions?.decisions === 'deny') : 'off',
     base: workspace ? info.base : null,
     warnings: workspace ? [...new Set(info.warnings)] : [],
-    notices: [...logged, ...staticNotices(e.workflow)].slice(0, PREVIEW_NOTICE_LIMITS.notices),
+    // Thiếu agent là chuyện của máy này chứ không phải của file, và bước bị bỏ qua tự ghi lý do: không ghi log lỗi ở đây.
+    notices: [...marked.notices, ...logged, ...staticNotices(e.workflow)].slice(0, PREVIEW_NOTICE_LIMITS.notices),
     teamRestrictions: info.teamRestrictions,
     ...(await versionOf(e, projectId, at, ports)),
   };
@@ -171,9 +180,9 @@ export function registerWorkflowPreviewHandler(router: KernelRouter, deps: Workf
   const { catalog } = deps;
   const services = router.services as AgentServices;
   const warnOnce = onceWarner(deps.onWarning);
-  router.handle('workflow.preview', async ({ id, projectId, source, params, base }) => {
+  router.handle('workflow.preview', async ({ id, projectId, source, params, base, fromPr, quick }) => {
     checkProject(services, projectId);
-    const req: PreviewRequest = { params, projectId, base };
+    const req: PreviewRequest = { params, projectId, base, fromPr, quick };
     const { e, info } = await lookup((at) => findEntry(catalog, { id, projectId, source }, at), source === undefined ? catalog.byCommit(id) : source === 'project', req, deps.preview);
     const { file } = e;
     return preview(services, e, info, req, deps, (message) => warnOnce(projectId ?? '', file, message));

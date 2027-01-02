@@ -1,16 +1,19 @@
 // Lệnh, query và topic của bảng việc trong app (F17 §6, plan F17 §5.3, 02 §11). Chỉ màn hình gọi được (INV-10). `projectId` là
 // project trên máy này, không phải mã project trên trạm.
 import { z } from 'zod';
-import { CardDraftSchema, CardReasonSchema, CardSizeSchema, PrUrlInputSchema, SprintDraftSchema } from '../board/card.ts';
+import { CardDraftSchema, CardReasonSchema, CardSizeSchema, PrUrlInputSchema, SprintDraftSchema, SuggestedCriteriaSchema } from '../board/card.ts';
 import { DRAFT_LIMITS, DraftIndexSchema, DraftSourceSchema } from '../board/draft.ts';
 import { PLAN_MAX, SprintPlanSchema } from '../board/plan.ts';
+import { REWORK_BLOCKS, ReworkChoiceSchema, ReworkPrSchema } from '../board/rework.ts';
 import { CertFingerprintSchema, Sha256Schema, StationAddressSchema } from '../board/settings.ts';
+import { SprintNotesSchema, STATION_NOTE_COMMANDS, STATION_NOTE_LIMITS, StationNoteLogSchema, StationNoteSchema } from '../board/station-notes.ts';
 import { InviteCodeSchema } from '../board/station-api.ts';
 import {
   BoardCardSchema, BoardSnapshotSchema, CardLogSchema, ProjectKeySchema, STATION_LIMITS, StationMemberSchema, StationNameSchema,
   StationProjectSchema,
 } from '../board/station-view.ts';
 import { IdSchema, TimestampSchema } from '../common.ts';
+import { MemoryLessonEditSchema, MemoryNoteContentSchema } from '../memory-notes.ts';
 import { MAX_REQUEST_CHARS, WorkflowIdSchema } from '../workflow.ts';
 import { EmptyInputSchema, OkOutputSchema, ProjectRefSchema, endpoint } from './endpoint.ts';
 import { ExpectedWorkflowSchema } from './session.ts';
@@ -25,12 +28,16 @@ const rev = { expectedRev: z.number().int().positive() };
  * `board_too_large`: bảng trạm gửi dài hơn mức app đọc. `plan_changed`: bản kế hoạch đã đổi sau lần màn hình đọc; `plan_not_ready`: còn thẻ
  * thiếu mục, vừa đổi hoặc đã rời Backlog; `plan_sending`: đang đưa đi nên chưa sửa được (R40). `draft_same_title`: bảng đã có thẻ cùng tiêu đề,
  * phải hỏi người dùng (R45); `drafts_sending`: đang tạo thẻ từ chính danh sách nháp này.
+ * `no_open_sprint`: đưa ghi nhớ lên trạm mà project chưa có sprint nào đang mở (R50). `note_changed`, `already_decided`, `too_old`: như
+ * `STATION_NOTE_ERRORS`; `station_old`: trạm chưa nhận ghi nhớ, cần cập nhật; `pr_taken`: đang có máy tạo PR bài học
+ * (`details.deviceId`), hoặc đã có PR (`details.prUrl`).
  */
 export const BOARD_ERROR_REASONS = [
   'card_claimed', 'card_changed', 'claim_expired', 'transition_not_allowed', 'station_version', 'station_offline',
   'not_joined', 'project_not_linked', 'cert_not_confirmed', 'cert_changed', 'invite_invalid', 'too_many_attempts', 'key_storage_unavailable',
   'not_accepted', 'sprint_already_open', 'sprint_cards', 'project_exists', 'limit_reached', 'board_too_large',
-  'plan_changed', 'plan_not_ready', 'plan_sending', 'draft_same_title', 'drafts_sending',
+  'plan_changed', 'plan_not_ready', 'plan_sending', 'draft_same_title', 'drafts_sending', 'no_open_sprint',
+  'note_changed', 'already_decided', 'too_old', 'station_old', 'pr_taken', ...REWORK_BLOCKS,
 ] as const;
 
 export const STATION_CONNECTIONS = ['not_joined', 'connecting', 'online', 'offline', 'version_mismatch', 'cert_changed', 'revoked'] as const;
@@ -41,7 +48,7 @@ export const STATION_CONNECTIONS = ['not_joined', 'connecting', 'online', 'offli
  */
 export const WAIT_REASONS = [
   'offline', 'version_mismatch', 'board_unavailable', 'paused', 'outside_hours', 'needs_accept', 'card_refused', 'project_untrusted', 'workflow_untrusted',
-  'agent_not_ready', 'sessions_full', 'approvals_full', 'failed_streak', 'daily_tokens',
+  'agent_not_ready', ...REWORK_BLOCKS, 'sessions_full', 'approvals_full', 'failed_streak', 'daily_tokens',
 ] as const;
 export const BoardStatusSchema = z.strictObject({
   connection: z.enum(STATION_CONNECTIONS),
@@ -70,6 +77,10 @@ export const CardLocalSchema = z.strictObject({
   cardId: IdSchema,
   /** `stale` = "Cần nhận lại" (R11). */
   accept: z.enum(['none', 'accepted', 'stale']),
+  /** Lần nhận hết hiệu lực vì PR đang review đã khác lúc nhận (R23): commit của người khác, hoặc không còn sửa tiếp được. */
+  prChanged: z.literal(true).optional(),
+  /** Phải nhận lại vì lần nhận từ bản app trước chưa ghi nơi sửa; PR không đổi. */
+  placeMissing: z.literal(true).optional(),
   /** Session của thẻ trên máy này; `null` thì không có nút "Mở session". */
   sessionId: IdSchema.nullable(),
   /** Máy không tự tạo được PR: nhắc dán link (R19). */
@@ -109,13 +120,19 @@ export const AcceptPreviewItemSchema = z.strictObject({
   fromBase: z.boolean(),
   /** Chỉ có khi `fromBase`; vắng = engine chưa nói lý do. Không phải phần người dùng gửi lại lúc nhận. */
   fromBaseReason: z.enum(FROM_BASE_REASONS).optional(),
+  /** PR đang review mà lần sửa này nối tiếp; `null` = không phải lần sửa, hoặc làm lại từ branch base (R23). */
+  pr: ReworkPrSchema.nullable().default(null),
   blocked: z.enum(ACCEPT_BLOCKS).nullable(),
   /** Cỡ và workflow của đúng bản thẻ đang hiện; `null` = engine chưa trả. */
   size: CardSizeSchema.nullable().default(null),
   workflowId: WorkflowIdSchema.nullable().default(null),
 });
 /** Gửi lại đúng những gì đã hiện; khác bản hiện tại thì thẻ đó vào `changed`, không được nhận (INV-22). */
-export const AcceptItemSchema = AcceptPreviewItemSchema.pick({ cardId: true, contentHash: true, fromBase: true }).extend({ workflow: ExpectedWorkflowSchema });
+export const AcceptItemSchema = AcceptPreviewItemSchema.pick({ cardId: true, contentHash: true, fromBase: true }).extend({
+  workflow: ExpectedWorkflowSchema,
+  /** Bắt buộc có khi mục đã hiện có `pr`. */
+  pr: ReworkChoiceSchema.nullable().default(null),
+});
 const cardIds = z.array(IdSchema).max(ACCEPT_MAX);
 
 const IdOutputSchema = z.strictObject({ id: IdSchema });
@@ -166,6 +183,9 @@ const drafts = { projectId: IdSchema, source: DraftSourceSchema };
 /** Phần của `sprint.close` người lập chọn cho sprint đang mở; tên và ngày của sprint sau lấy từ kế hoạch. */
 const closing = z.strictObject({ sprintId: IdSchema, toBacklog: z.array(IdSchema).max(STATION_LIMITS.cards), toNext: z.array(IdSchema).max(STATION_LIMITS.cards) });
 
+const note = { projectId: IdSchema, noteId: IdSchema };
+const NoteOutputSchema = z.strictObject({ note: StationNoteSchema });
+
 export const boardQueries = {
   'board.status': endpoint(EmptyInputSchema, BoardStatusSchema),
   'board.projects': endpoint(ProjectRefSchema, BoardProjectsOutputSchema),
@@ -181,6 +201,10 @@ export const boardQueries = {
   'board.plan.get': endpoint(ProjectRefSchema, z.strictObject({ current: BoardPlanSchema.nullable() })),
   /** Thẻ nháp nào đã thành thẻ nào, còn sau khi mở lại app khi nguồn là chat (R45); `null` = chưa tạo lần nào. */
   'board.drafts.get': endpoint(z.strictObject(drafts), z.strictObject({ send: DraftSendSchema.nullable() })),
+  /** Ghi nhớ của một sprint trên trạm (R51), đọc thẳng từ trạm. `null` = trạm cũ chưa giữ ghi nhớ (R50). */
+  'board.notes': endpoint(z.strictObject({ projectId: IdSchema, sprintId: IdSchema }), z.strictObject({ sprint: SprintNotesSchema.nullable() })),
+  /** Ai sửa ghi nhớ này, mới nhất trước (R51). */
+  'board.note.log': endpoint(z.strictObject(note), z.strictObject({ log: StationNoteLogSchema })),
 } as const;
 
 export const boardCommands = {
@@ -201,8 +225,9 @@ export const boardCommands = {
     }),
     OkOutputSchema,
   ),
+  /** `suggested`: các dòng điều kiện xong vừa nhận từ gợi ý của AI (R49), để trạm ghi vào lịch sử. Trạm cũ không nhận thì thẻ vẫn lưu, chỉ thiếu dấu này. */
   'board.card.save': endpoint(
-    z.union([z.strictObject({ projectId: IdSchema, draft: CardDraftSchema }), z.strictObject({ ...card, ...rev, draft: CardDraftSchema })]),
+    z.union([z.strictObject({ projectId: IdSchema, draft: CardDraftSchema }), z.strictObject({ ...card, ...rev, draft: CardDraftSchema, suggested: SuggestedCriteriaSchema.optional() })]),
     IdOutputSchema,
   ),
   /** Sang "Sẵn sàng", huỷ, hoặc đổi thứ tự trong cột (`afterId: null` = lên đầu). Các chuyển khác của R9 có lệnh riêng. */
@@ -238,6 +263,17 @@ export const boardCommands = {
     }).refine((c) => c.toNext.length === 0 || c.next !== null, { message: 'next_required', path: ['next'] }),
     OkOutputSchema,
   ),
+  /** Thêm một ghi nhớ bằng tay vào sprint (R51). */
+  'board.note.add': endpoint(z.strictObject({ projectId: IdSchema, sprintId: IdSchema, content: MemoryNoteContentSchema }), NoteOutputSchema),
+  /** Trạm đã có bản mới hơn `expectedRev` → `note_changed`, không lưu gì (R52). `lesson`: phần sửa ở màn xem trước; vắng = giữ nguyên, null = bỏ. */
+  'board.note.save': endpoint(z.strictObject({ ...note, ...rev, content: MemoryNoteContentSchema, lesson: MemoryLessonEditSchema.nullable().optional() }), NoteOutputSchema),
+  /** "Muốn giữ" của người đang dùng máy này; không tính là sửa. */
+  'board.note.want': endpoint(z.strictObject({ ...note, want: z.boolean() }), NoteOutputSchema),
+  /**
+   * Chốt bài học của sprint (R52): trạm nhận cả lần hoặc không nhận gì. Có ghi nhớ đã đổi sau bản `rev` đang xem → `note_changed`; đã chốt ở máy
+   * khác → `already_decided`. PR bài học tạo sau, bằng `memory.lessons.preview` với `sprintId`.
+   */
+  'board.notes.decide': endpoint(STATION_NOTE_COMMANDS['notes.decide'].safeExtend({ projectId: IdSchema }), z.strictObject({ notes: z.array(StationNoteSchema).max(STATION_NOTE_LIMITS.sprint) })),
   /** Thay cả bản đang soạn. `planRev` khác bản đang lưu → `plan_changed`. */
   'board.plan.save': endpoint(z.strictObject({ ...plan, plan: SprintPlanSchema }), BoardPlanSchema),
   /** Bỏ bản đang soạn; không đổi gì trên bảng. */
@@ -286,6 +322,8 @@ export const BoardTopicEventSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('plan'), projectId: IdSchema }),
   /** Lần tạo thẻ từ danh sách nháp này có tiến độ mới; màn hình gọi lại `board.drafts.get`. */
   z.strictObject({ type: z.literal('drafts'), ...drafts }),
+  /** Ghi nhớ của project trên trạm vừa đổi; màn hình gọi lại `board.notes`. */
+  z.strictObject({ type: z.literal('notes'), projectId: IdSchema }),
   z.strictObject({ type: z.literal('notice'), notice: z.enum(BOARD_NOTICES), projectId: IdSchema.nullable(), cardId: IdSchema.nullable() }),
 ]);
 export type BoardTopicEvent = z.infer<typeof BoardTopicEventSchema>;

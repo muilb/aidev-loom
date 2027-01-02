@@ -7,7 +7,8 @@ import { DecisionBudgetSchema, DecisionUsageTotalsSchema } from '../decide.ts';
 import { MemoryUsageTotalsSchema } from '../memory.ts';
 import { SessionFailReasonSchema, SessionStateSchema, WaitingForSchema } from '../session.ts';
 import { ParamsSchema, StepIdSchema, WorkflowIdSchema, WorkflowSourceSchema } from '../workflow.ts';
-import { AidevBranchSchema, BaseBranchSchema, PrStartSchema } from '../workspace.ts';
+import { PrStartSchema } from '../session-base-pin.ts';
+import { AidevBranchSchema, BaseBranchSchema } from '../workspace.ts';
 import { CommitShaSchema } from './trust.ts';
 import { AgentChoiceSchema, ProviderIdSchema } from './endpoint.ts';
 
@@ -149,7 +150,7 @@ export const SessionDetailSchema = z.strictObject({
   /** Đính kèm của yêu cầu; với chat là của mọi tin, mới nhất trước (F18 §6, R20). Vắng = không có. */
   attachments: z.array(AttachmentRefSchema).min(1).max(ATTACHMENT_LIMITS.listed).optional(),
   /** Session bắt đầu từ PR (F10 R17): "Chạy lại" mở lại màn chọn với PR đó, và màn session biết PR đã có commit mới chưa. Vắng = không phải. */
-  fromPr: PrStartSchema.pick({ prUrl: true, number: true, headSha: true }).optional(),
+  fromPr: PrStartSchema.pick({ prUrl: true, number: true, headSha: true, cardId: true }).optional(),
 }).refine((s) => s.agentUnscoped === undefined || s.agent !== null, { message: 'unscoped_needs_agent', path: ['agentUnscoped'] });
 export type SessionDetail = z.infer<typeof SessionDetailSchema>;
 
@@ -241,11 +242,11 @@ export const DOMAIN_EVENT_TYPES = [
   'policy_result', 'approval_requested', 'approval_decided', 'policy_override', 'budget_exceeded', 'workspace_created',
   'pushed', 'pr_created', 'settings_changed', 'project_registered', 'workflow_saved', 'agent_fallback', 'loop_iteration',
   'finding_dismissed', 'finding_reopened', 'decision_made', 'decision_escalated', 'agent_rate_limited', 'repo_lock_wait',
-  'base_conflict', 'memory_proposed', 'memory_proposal_decided', 'memory_committed', 'memory_consolidate_skipped',
+  'base_conflict', 'memory_noted', 'memory_lessons_chosen', 'memory_committed', 'memory_consolidate_skipped',
   'trust_required', 'trust_granted', 'chat_context_reset', 'chat_agent_changed', 'agent_compacted', 'agent_handoff', 'data_cleanup', 'key_rotated',
   'key_reset', 'budget_changed', 'project_updated', 'project_removed', 'workflow_deleted', 'audit_exported',
   'checks_draft_tested',
-  'board_card_accepted', 'board_card_claimed', 'board_card_released', 'board_station_changed', 'board_drafts_sent', 'board_draft_created', 'pr_updated', 'pr_feedback_given', 'pr_review_posted', 'attachments_sent',
+  'board_card_accepted', 'board_card_claimed', 'board_card_released', 'board_station_changed', 'board_drafts_sent', 'board_draft_created', 'board_notes_sent', 'board_lessons_chosen', 'pr_updated', 'pr_feedback_given', 'pr_review_posted', 'attachments_sent',
 ] as const;
 export type DomainEventType = (typeof DOMAIN_EVENT_TYPES)[number];
 

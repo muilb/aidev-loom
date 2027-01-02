@@ -24,17 +24,17 @@ function findRepoWorkflows(starts: readonly string[]): string | null {
   return null;
 }
 
+/** Theo tên bỏ đuôi, để `implement` đứng trước `implement-review` trong danh sách. */
+const byStem = (a: string, b: string): number => {
+  const [x, y] = [path.parse(a).name, path.parse(b).name];
+  return x < y ? -1 : x > y ? 1 : 0;
+};
+
 /** Thư mục workflow built-in; dev không tìm thấy gốc repo → `null` (catalog trả `not_configured`). */
 export function builtInWorkflowsDir(o: { isPackaged: boolean; resourcesPath: string }): string | null {
   if (o.isPackaged) return path.join(o.resourcesPath, WORKFLOWS_DIR);
   return findRepoWorkflows([path.dirname(fileURLToPath(import.meta.url)), process.cwd()]);
 }
-
-/**
- * Workflow built-in tạm ẩn khỏi catalog (không có trong `workflow.list`, không tạo session được). Rỗng từ T-06-36:
- * `implement.yaml` hiện lại vì engine nối nguồn `prompt_file` của workflow built-in (`builtInPromptFile`).
- */
-export const HIDDEN_BUILTIN_WORKFLOWS: readonly string[] = [];
 
 /** `yamlText`: chữ gốc của một file trong thư mục (`workflow.source`). */
 export interface BuiltInWorkflows extends WorkflowSourcePort, PromptFileSource {
@@ -42,19 +42,17 @@ export interface BuiltInWorkflows extends WorkflowSourcePort, PromptFileSource {
 }
 
 /**
- * Đọc `*.yaml` / `*.yml` theo thứ tự tên, trừ file trong `hidden`. File YAML lỗi → bỏ qua + `onError` (catalog báo
+ * Đọc `*.yaml` / `*.yml` theo thứ tự tên. File YAML lỗi → bỏ qua + `onError` (catalog báo
  * file sai schema). `promptFile`: nguồn `prompt_file` của workflow built-in trong cùng thư mục (T-06-36).
  */
-export function yamlWorkflowSource(
-  dir: string, onError: (err: unknown) => void, hidden: readonly string[] = HIDDEN_BUILTIN_WORKFLOWS,
-): BuiltInWorkflows {
+export function yamlWorkflowSource(dir: string, onError: (err: unknown) => void): BuiltInWorkflows {
   return {
     promptFile: builtInPromptFile(dir),
     yamlText: (file) => readInside(dir, file, WORKFLOW_LIMITS.maxFileBytes)?.toString('utf8') ?? null,
     builtIns() {
       let names: string[];
       try {
-        names = fs.readdirSync(dir).filter((n) => /\.ya?ml$/i.test(n) && !hidden.includes(n)).sort();
+        names = fs.readdirSync(dir).filter((n) => /\.ya?ml$/i.test(n)).sort(byStem);
       } catch (err) {
         onError(err);
         return [];

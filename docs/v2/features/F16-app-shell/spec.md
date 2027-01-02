@@ -1,5 +1,5 @@
 # F16 — Khung ứng dụng và điều hướng
-Trạng thái: approved (Owner duyệt 2026-12-09, gồm §4.8; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; bảng màn Memory sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R20 ghi nguồn đếm của banner, R17 số session ở khay, Owner duyệt 2026-12-10; R22, AC-16-17, AC-16-18 theo T-16-38, Owner đồng ý 2026-12-25, duyệt khi merge PR; §4.9 cửa sổ theo project (R23–R28, AC-16-19 … AC-16-25), Owner duyệt 2026-12-25; §4.10 R29, AC-16-26 engine dừng giữa chừng (T-04-35), Owner chốt 2026-12-27, duyệt khi merge PR; R2 sidebar của Memory, thêm R31, AC-16-28 bề rộng nội dung, Owner chốt 2026-12-28 (issue #447), chờ Owner duyệt câu chữ khi merge PR; R29, AC-16-26 thêm trường hợp engine cũ không dừng được (T-16-44), Owner giao 2026-12-27, duyệt khi merge PR; R30, AC-16-27 mở cửa sổ phóng to (T-16-46), Owner giao 2026-12-28, duyệt khi merge PR; R18 ghi câu hỏi về bản nháp thuộc Phase 3, theo review PR #680, chờ Owner duyệt khi merge PR; §2, R2, R5, R13, R24 màn Bảng việc theo ADR-019 và F17 (bảng việc nhóm), Owner chọn hướng 2026-12-27, chờ Owner duyệt câu chữ khi merge PR; R5 thanh trạng thái hiện project của bảng đang xem, Owner chốt 2026-12-29; R31 thêm màn nhận việc và khung chi tiết thẻ của Bảng việc, Owner chốt 2026-12-29 sau khi xem ảnh; câu về chat ở AC-16-26 sửa cho khớp app, chờ Owner duyệt khi merge PR)   Phase: 1   Liên quan: NFR-03, NFR-04, NFR-05, NFR-06, NFR-09, NFR-10, F01, F03, F04, F05, F09, F12, F13, F15
+Trạng thái: approved (Owner duyệt 2026-12-09, gồm §4.8; §7 chia AC theo phase theo kế hoạch Phase 1, Owner duyệt cùng ngày; bảng màn Memory sửa theo F15 mới (ADR-011) khi duyệt F15, Owner duyệt cùng ngày; R20 ghi nguồn đếm của banner, R17 số session ở khay, Owner duyệt 2026-12-10; R22, AC-16-17, AC-16-18 theo T-16-38, Owner đồng ý 2026-12-25, duyệt khi merge PR; §4.9 cửa sổ theo project (R23–R28, AC-16-19 … AC-16-25), Owner duyệt 2026-12-25; §4.10 R29, AC-16-26 engine dừng giữa chừng (T-04-35), Owner chốt 2026-12-27, duyệt khi merge PR; R2 sidebar của Memory, thêm R31, AC-16-28 bề rộng nội dung, Owner chốt 2026-12-28 (issue #447), chờ Owner duyệt câu chữ khi merge PR; R29, AC-16-26 thêm trường hợp engine cũ không dừng được (T-16-44), Owner giao 2026-12-27, duyệt khi merge PR; R30, AC-16-27 mở cửa sổ phóng to (T-16-46), Owner giao 2026-12-28, duyệt khi merge PR; R18 ghi câu hỏi về bản nháp thuộc Phase 3, theo review PR #680, chờ Owner duyệt khi merge PR; §2, R2, R5, R13, R24 màn Bảng việc theo ADR-019 và F17 (bảng việc nhóm), Owner chọn hướng 2026-12-27, chờ Owner duyệt câu chữ khi merge PR; R5 thanh trạng thái hiện project của bảng đang xem, Owner chốt 2026-12-29; R31 thêm màn nhận việc và khung chi tiết thẻ của Bảng việc, Owner chốt 2026-12-29 sau khi xem ảnh; câu về chat ở AC-16-26 sửa cho khớp app, chờ Owner duyệt khi merge PR; R29, AC-16-29 dữ liệu do bản app mới hơn ghi (T-16-72), Owner duyệt câu chữ 2027-01-02; §4.11 R32, AC-16-30 … AC-16-32 chép dữ liệu trước khi nâng cấu trúc (T-16-73), Owner đồng ý 2027-01-01, duyệt câu chữ 2027-01-02; R32 câu báo đang chép tính cả lúc nâng (T-16-89), Owner duyệt câu chữ 2027-01-02)   Phase: 1   Liên quan: NFR-03, NFR-04, NFR-05, NFR-06, NFR-09, NFR-10, F01, F03, F04, F05, F09, F12, F13, F15
 
 ## 1. Mục tiêu
 Một khung cố định cho mọi màn của app: biết mình đang ở đâu, vào được mọi màn từ một chỗ, thấy ngay việc đang chờ mình và tình trạng hệ thống (slot, provider, Jev, mức cô lập). Phím tắt toàn cục khai báo ở một nơi duy nhất để không trùng nhau.
@@ -25,7 +25,7 @@ Một khung cố định cho mọi màn của app: biết mình đang ở đâu,
   | Sessions (mặc định) | Sessions | Cây session (F01) | Session đang mở (F03), danh sách chat (F04), trang trống có nút "Session mới" |
   | Workflows | Workflows | Danh sách workflow theo nguồn (F05 R1) | Editor + xem trước + dry-run (F05) |
   | Projects | Projects | Danh sách project kèm badge (F12 R22) | Chi tiết project theo tab (F12 R23) |
-  | Memory | Memory | Danh sách mục, kèm ô tìm và bộ lọc: loại, tag, trạng thái, "cần xác minh", "mâu thuẫn", "có thể bỏ", "mồ côi" (F15 R55) | Mục đang chọn / đề xuất / thử truy xuất / chất lượng & chi phí (F15) |
+  | Memory | Memory | Danh sách mục, kèm ô tìm và bộ lọc: loại, tag, trạng thái, "cần xác minh", "mâu thuẫn", "có thể bỏ", "mồ côi" (F15 R55) | Mục đang chọn / ghi nhớ tạm / thử truy xuất / chất lượng & chi phí (F15) |
   | Audit | Audit | Bộ lọc: project, session, loại event, actor, thời gian (F13 R5) | Event, usage, xác minh chuỗi (F13) |
   | Bảng việc (Phase 3) | Bảng việc | Project, sprint, bộ lọc "Việc của tôi" (F17 §5) | Bảng năm cột, chi tiết thẻ; chưa nối trạm thì hướng dẫn nối (F17) |
   | *(dưới cùng)* **Cần bạn** + badge số | Cần bạn | — (ẩn sidebar) | Hàng approval / input / quyết định chờ người, cũ nhất trước (R6) |
@@ -43,7 +43,7 @@ Một khung cố định cho mọi màn của app: biết mình đang ở đâu,
 
 ### 4.3 Cần bạn
 - R6. Badge = số approval + input + quyết định `on_uncertain: human` đang `pending` (subscribe `approvals`), cập nhật ≤ 1 s.
-  - Màn Cần bạn: mỗi dòng gồm loại (duyệt plan / duyệt thay đổi / override policy / input / quyết định / đề xuất memory), session, project, thời gian chờ, hạn (nếu có). Bấm → mở session ở màn Sessions, cuộn tới đúng thẻ.
+  - Màn Cần bạn: mỗi dòng gồm loại (duyệt plan / duyệt thay đổi / override policy / input / quyết định), session, project, thời gian chờ, hạn (nếu có). Bấm → mở session ở màn Sessions, cuộn tới đúng thẻ.
   - Cùng số đếm hiện trên icon app ở taskbar Windows (overlay badge).
 
 ### 4.4 Thanh trạng thái
@@ -81,6 +81,8 @@ Một khung cố định cho mọi màn của app: biết mình đang ở đâu,
   | `Ctrl+F` | Tìm trong sidebar của màn hiện tại |
   | `Alt+←` / `Alt+→` | Lùi / tiến (R9) |
   | `F6` / `Shift+F6` | Chuyển focus giữa thanh icon → sidebar → khung chính → thanh trạng thái |
+
+  Đang mở hộp thoại thì các phím này không chạy, để không mở hộp khác hay đổi màn phía sau hộp (T-05-63).
 
 - R14. Danh sách phím tắt nằm trong `contracts` (một bảng dùng chung); test kiểm tra không có tổ hợp nào bị khai báo hai lần, kể cả phím trong phạm vi vùng trùng với phím toàn cục.
 
@@ -122,7 +124,7 @@ Engine là process con của app (01 §2): app thoát thì engine dừng theo. C
   - Không còn session `running` / `queued` → thoát ngay.
   - Còn → hộp xác nhận liệt kê từng session đang chạy (tiêu đề, bước đang chạy), 3 nút:
     - **Dừng ở ranh giới bước rồi thoát**: mọi session đang chạy được tạm dừng sau khi bước hiện tại xong (như Tạm dừng, F03 R1) → `paused`; session `queued` → `paused` ngay. Trong lúc chờ, hộp hiện "Đang chờ N bước kết thúc…" và vẫn bấm được Thoát ngay.
-    - **Thoát ngay**: engine dừng cả cây tiến trình (≤ 10 s, NFR-05); session đang chạy → `interrupted` (state `failed`, `resumable = true`, 01 §7.2), session `queued` vẫn `queued`.
+    - **Thoát ngay**: engine dừng cả cây tiến trình (≤ 10 s, NFR-05); session đang chạy → `interrupted` (state `failed`, `resumable = true`, 01 §7.2; chỉ còn bước phụ thì session vẫn xong, 02 §3.7), session `queued` vẫn `queued`.
     - **Huỷ**: không thoát.
   - Session `waiting` / `paused` không có tiến trình nào đang chạy → giữ nguyên qua lần khởi động sau, không cần xử lý.
   - Phase 3 (F12 R25): còn bản nháp chưa lưu → hỏi về bản nháp trước. "Ở lại" → không thoát. "Bỏ thay đổi" → đi tiếp theo các quy tắc trên; bấm "Huỷ" ở hộp session → không thoát và bản nháp vẫn còn.
@@ -170,10 +172,22 @@ Cửa sổ chính vẫn làm được mọi project như cũ. Cửa sổ project
   - Main tự mở lại engine: chờ 1 s / 3 s / 10 s, tối đa 3 lần liên tiếp (tính cả lỗi lúc khởi động); engine chạy đủ 60 s thì bộ đếm về 0.
   - Tiến trình engine cũ bị buộc dừng mà vẫn không thoát (rất hiếm) → main không mở engine mới, báo như hết lượt. Bấm "Thử lại" → main thử dừng nó lần nữa, thoát được rồi mới mở engine mới.
   - Trong lúc engine không chạy, **mọi cửa sổ** (chính, project, cửa sổ phụ session) có một dòng báo ở khung: "Engine đã dừng — đang chạy lại…"; hết lượt: "Không chạy lại được engine." kèm nút "Thử lại". Không có thông báo của hệ điều hành. Engine chạy lại → dòng báo tự mất, không báo gì thêm.
+  - Dữ liệu trên máy do bản app mới hơn ghi (cấu trúc dữ liệu mới hơn bản đang chạy) → engine không đổi gì trong DB, main không thử lại. Dòng báo nói rõ: cần cập nhật app, dữ liệu không bị thay đổi; không có nút "Thử lại", vì mở lại cũng vẫn vậy. Chỉ có từ bản đầu tiên có T-16-72: các bản trước đó vẫn hiện "Không chạy lại được engine.".
   - Dòng "đang làm gì" của session (F03 R4b) đổi chữ thành engine đã dừng / đang chạy lại, không spinner, không đồng hồ; khối chữ đang viết thành bị ngắt (F03 R4c).
   - Engine chạy lại → các màn tự đọc lại dữ liệu, push (`sessions`, `slots`, `approvals`, `session:<id>`) tới lại mà không cần mở lại cửa sổ; session `running` cũ thành `failed: interrupted` (F03 R4d).
   - Lời gọi lúc engine không chạy nhận lỗi `internal` / `engine_unavailable` (02 §13); từng màn hiện lỗi như lỗi `internal` hiện nay, không có cách báo riêng.
   - Đóng cửa sổ, thoát app (R17, R18) không bị chặn khi engine không chạy; app đang thoát thì không mở lại engine.
+
+### 4.11 Giữ dữ liệu cũ khi cập nhật app
+
+- R32. **Chép dữ liệu trước khi nâng cấu trúc** (T-16-73, Owner chốt 2027-01-01): bản app mới cần cấu trúc dữ liệu mới → app chép `aidev.db` xong rồi mới nâng. Không cần nâng thì không chép.
+  - Bản chép nằm ở `<AIDEV_HOME>/backup/`, tên `aidev-v<số cấu trúc cũ>-<giờ UTC>.db`, cùng quyền truy cập như `aidev.db`. Chép bằng cách sao lưu của SQLite, gồm cả phần chưa gộp vào file chính. Bản chép dở thì bị xoá, không bao giờ mang tên thật.
+  - Chỉ chép `aidev.db`. Không chép khoá, hội thoại, worktree, hay dữ liệu của trạm (trạm có sao lưu riêng, F17 R32).
+  - Giữ bản mới nhất của hai số cấu trúc gần nhất, và của **số thấp nhất**: app bị tắt giữa lúc nâng thì để lại số trung gian mà không bản app nào đã phát mở được, nên bản thấp nhất mới là bản để quay lại. Mỗi lần mở app thì xoá bản quá 30 ngày.
+  - Chép và nâng lâu hơn 2 giây, tính từ lúc bắt đầu chép tới lúc app chạy được → khung chờ lúc mở app đổi sang câu báo đang chép và không mời tải lại; app chạy được thì vào app như thường. Không chép được (hết chỗ hay không ghi được) mà nâng lâu thì câu này cũng hiện. Không cần nâng thì không có câu này.
+  - Ổ đĩa không còn chỗ cho bản chép và cho việc nâng, hoặc không ghi được → **vẫn nâng và mở app**. Cửa sổ chính có một dòng báo chưa giữ được bản cũ; đóng rồi thì không hiện lại.
+  - Quay lại bản trước là việc làm bằng tay theo `docs/huong-dan-quay-lai-ban-cu.md`; app chưa có nút. Quay lại thì mất việc làm sau lúc nâng, và màn Audit có thể báo lịch sử bị cắt (mốc đối chiếu nằm ngoài DB). Bản chép còn giữ dữ liệu đã xoá trong app, tới khi bản chép bị xoá; hộp "Dọn ngay" ở Settings nói rõ điều này và rằng việc dọn không đụng tới bản chép.
+  - `aidev-cli` không chép: nó không chạy trên thư mục dữ liệu của app.
 
 ## 5. Giao diện
 ```
@@ -207,7 +221,7 @@ Cửa sổ chính vẫn làm được mọi project như cũ. Cửa sổ project
 - Kết nối engine (R29): bridge `window.aidev.engine` (`state`, `onState`, `restart`; kiểu `EngineConnection` trong `contracts`, 01 §4).
 
 ## 7. Tiêu chí chấp nhận
-**Theo phase** (trace-check strict theo phase, 03 §2): Phase 1: AC 01, 02, 07, 08, 09, 10, 11, 12, 16. Phase 2: AC 03, 04, 05, 13, 14, 15, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27. Phase 3: AC 06, 28 (R31). Ở Phase 1, AC-16-10 chụp 6 màn; Workflows / Memory / Audit là trang trống ghi "có ở phase sau".
+**Theo phase** (trace-check strict theo phase, 03 §2): Phase 1: AC 01, 02, 07, 08, 09, 10, 11, 12, 16. Phase 2: AC 03, 04, 05, 13, 14, 15, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27. Phase 3: AC 06, 28 (R31), 29 (R29). Ở Phase 1, AC-16-10 chụp 6 màn; Workflows / Memory / Audit là trang trống ghi "có ở phase sau".
 
 - AC-16-01: Mở app lần đầu → màn Sessions, thanh icon có đủ 5 màn trên + Cần bạn + Settings, mỗi icon có tooltip VI/JA.
 - AC-16-02: `Ctrl+1`…`Ctrl+5`, `Ctrl+,`, `Ctrl+Shift+U` mở đúng màn; `F6` đi vòng qua 4 vùng.
@@ -237,6 +251,10 @@ Cửa sổ chính vẫn làm được mọi project như cũ. Cửa sổ project
 - AC-16-26: Giết tiến trình engine khi có chat đang viết → trong ≤ 2 s mọi cửa sổ có dòng báo, khối đang viết thành bị ngắt, lời gọi đang chờ nhận lỗi `engine_unavailable`. Engine chạy lại → dòng báo mất, session `interrupted`, bấm "Tiếp tục chat" thì tin dở chạy lại rồi gửi tin mới được, push `slots` / `session:<id>` tới lại mà không mở lại cửa sổ. Engine chết 4 lần liên tiếp → không mở lại nữa, dòng báo có "Thử lại"; bấm → engine chạy lại. Tiến trình engine cũ bị buộc dừng mà vẫn sống → không có engine thứ hai, dòng báo có "Thử lại". Thoát app lúc engine không chạy → app thoát, không hỏi thêm.
 - AC-16-27: Mở app, rồi mở project trong cửa sổ mới → cả hai cửa sổ phóng to ngay lần hiện đầu. Thu nhỏ hoặc đóng cửa sổ chính rồi đưa lên lại → vẫn phóng to. Bỏ phóng to → 1 280 × 800, hoặc vừa vùng làm việc nếu màn hình nhỏ hơn. Cửa sổ phụ của session không phóng to.
 - AC-16-28: Cửa sổ 1 920 × 1 080, mở lần lượt từng màn ở bảng R31 → bề rộng nội dung đúng bảng, không trang nào cuộn ngang; đổi giữa các nhóm của Settings → mép trái nội dung không nhảy. Khung chính 1 200 px → mọi nhóm của Settings hai cột, không nội dung nào tràn khỏi thẻ hay bị che, ở cả hai ngôn ngữ; 1 199 px → một cột, thẻ rộng hết khung. Cửa sổ rộng 2 560 px → màn hai cột rộng 1 600 px, ở giữa khung chính.
+- AC-16-29: Mở app với dữ liệu có cấu trúc mới hơn bản đang chạy → mọi cửa sổ có dòng báo cần cập nhật app, không có "Thử lại", engine không được mở lại lần nào; file dữ liệu giữ nguyên nội dung. Lỗi khởi động khác → vẫn tự mở lại 3 lần rồi mới hiện "Thử lại".
+- AC-16-30: Mở app bản mới trên dữ liệu cấu trúc cũ → có một bản chép mở được, còn cấu trúc cũ và đủ dữ liệu, kể cả phần chưa gộp vào file chính; `aidev.db` lên cấu trúc mới. Mở lần nữa → không có bản chép mới. Thay `aidev.db` bằng bản chép thì bản app cũ mở được, và bản app mới nâng lại được. Chép lâu → khung chờ nói đang chép, không có nút tải lại; app chạy được thì vào app.
+- AC-16-31: Không đủ chỗ hoặc không ghi được thư mục `backup` → dữ liệu vẫn được nâng, app mở, cửa sổ chính có dòng báo; đóng dòng báo rồi đóng mở cửa sổ → không hiện lại; không có file dở dang.
+- AC-16-32: Nâng dở rồi mở lại nhiều lần → bản chép của cấu trúc thấp nhất vẫn còn. Bốn số cấu trúc → còn số thấp nhất và hai số gần nhất; bản quá 30 ngày bị xoá khi mở app dù không có gì để nâng.
 
 ## 8. Câu hỏi mở
 - (Đã chốt khi duyệt) Nhãn dưới icon: mặc định chỉ icon + tooltip; Settings › Chung có tuỳ chọn "Hiện nhãn dưới icon" (R2).

@@ -1,14 +1,15 @@
 // provider-claude qua provider-testkit ở chế độ REPLAY (offline): fixture ghi từ lượt thật (test/fixtures/*.jsonl,
 // AIDEV_RECORD=1) + vài message tổng hợp cho các nhánh lỗi khó gây ra bằng tài khoản thật.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { ModelInfo as SdkModelInfo, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
-import { AGENT_ENV_FORCED, turnUsage, type AgentRunInput, type ProviderToolProfile } from '@aidev/contracts';
+import { AGENT_ENV_FORCED, turnUsage, type AgentEvent, type AgentRunInput, type ProviderToolProfile } from '@aidev/contracts';
 import { providerContract, runTurn, totalUsage, type ContractHarness, type ProfileEffect } from '@aidev/provider-testkit';
 import { CLAUDE_DIR_ENV, claudeAuthStatus, claudeLoginDir, createClaudeProvider, type ClaudeProviderOptions } from '../src/index.ts';
 import { preToolUseHook, type ClaudeOptionsContext } from '../src/options.ts';
-import { CONTEXT_USAGE_TIMEOUT_MS } from '../src/provider.ts';
+import { CONTEXT_USAGE_TIMEOUT_MS, userContent } from '../src/provider.ts';
 import { FIXTURE_DIR, loadFixture, replayQuery, type ReplayOptions } from './replay-query.ts';
 
 const CWD = path.resolve('replay-cwd');
@@ -57,6 +58,28 @@ const harness: ContractHarness = {
     expectUsage: { input: 7937, output: 180, cacheRead: 6182, cacheWrite: 563 },
     expectText: /xin chao S9/,
   }),
+  images: () => {
+    const { spy, provider } = claude(loadFixture('basic', CWD));
+    return {
+      provider,
+      sent() {
+        const p = spy.lastPrompt();
+        if (!Array.isArray(p)) return null;
+        const blocks = p.flatMap((m) => (typeof m.message.content === 'string' ? [] : m.message.content));
+        return blocks.flatMap((b) => (b.type === 'image' && b.source.type === 'base64' ? [{ mediaType: b.source.media_type, bytes: Buffer.from(b.source.data, 'base64') }] : []));
+      },
+    };
+  },
+  dies: () => {
+    const [init, said] = loadFixture('basic', CWD);
+    if (init?.type !== 'system' || !said) throw new Error('fixture đổi: message đầu không phải init');
+    // Cùng một câu và mã thoát ở hai bên: chỉ tin đầu của lượt phân biệt được.
+    const died = { throwAfter: new Error('Claude Code process exited with code 1') };
+    return {
+      before: [{ provider: claude([], died).provider }, { provider: claude([]).provider }],
+      after: [{ provider: claude([init, said], died).provider }, { provider: claude([init, said]).provider }],
+    };
+  },
   hanging: () => {
     const { spy, provider } = claude(loadFixture('abort', CWD), { hang: true });
     return { provider, released: spy.released };
@@ -164,6 +187,19 @@ describe('provider-claude — riêng', () => {
     expect(r.events.at(-1)).toMatchObject({ type: 'error', code: 'aborted' });
   });
 
+  it('F18 R15: chữ đứng trước ảnh (lệnh `/` phải mở đầu message); không có ảnh thì message như cũ', async () => {
+    expect(await userContent('/thu:ma')).toEqual([{ type: 'text', text: '/thu:ma' }]);
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'aidev-anh-')), 'a.png');
+    try {
+      fs.writeFileSync(file, 'abc');
+      expect(await userContent('/thu:ma', [{ kind: 'image', path: file, mediaType: 'image/png' }])).toEqual([
+        { type: 'text', text: '/thu:ma' }, { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'YWJj' } },
+      ]);
+    } finally {
+      fs.rmSync(path.dirname(file), { recursive: true, force: true });
+    }
+  });
+
   it('prompt gửi dạng luồng một message, giữ mở tới khi đọc xong context rồi đóng (lượt xong, lỗi, bị huỷ)', async () => {
     const ok = claude(loadFixture('basic', CWD), { contextUsage: 1_234 });
     const done = await runTurn(ok.provider, harness.input({ prompt: 'xin chào' }));
@@ -227,6 +263,21 @@ describe('provider-claude — riêng', () => {
     expect(events.find((e) => e.type === 'compacted')).toEqual({ type: 'compacted', trigger: 'auto', preTokens: 180_000, postTokens: 12_000, durationMs: 4_200 });
   });
 
+  it('AC-06-27: mã phiên phát ngay khi hãng mở phiên, một lần mỗi lượt; lượt đứt hay bị dừng cũng đã có', async () => {
+    const opened = (events: readonly AgentEvent[]) => events.flatMap((e) => (e.type === 'provider_session' ? [e.sdkSessionId] : []));
+    const [init, ...rest] = loadFixture('basic', CWD);
+    if (init?.type !== 'system' || init.subtype !== 'init') throw new Error('fixture đổi: message đầu không phải init');
+    const id = init.session_id;
+    const whole = await runTurn(claude([init, init, ...rest]).provider, harness.input());
+    expect(opened(whole.events)).toEqual([id]);
+    expect(whole.events.at(-1)).toMatchObject({ type: 'done', sdkSessionId: id });
+    const cut = await runTurn(claude([init]).provider, harness.input());
+    expect([opened(cut.events), cut.events.at(-1)?.type]).toEqual([[id], 'error']);
+    const stopped = await runTurn(claude([init], { hang: true }).provider, harness.input(), { abortAfterMs: 50 });
+    expect([opened(stopped.events), stopped.events.at(-1)]).toEqual([[id], expect.objectContaining({ type: 'error', code: 'aborted' })]);
+    expect(opened((await runTurn(claude([]).provider, harness.input())).events)).toEqual([]);
+  });
+
   it('dừng (F06 R8): interrupt() trước, close() sau thời gian chờ; lượt kết thúc ngay', async () => {
     const spy = replayQuery(loadFixture('abort', CWD), { hang: true, models: MODELS });
     const provider = createClaudeProvider({ query: spy.query, env: { PATH: 'x' }, homeDir: CWD, stopGraceMs: 30 });
@@ -268,6 +319,20 @@ describe('provider-claude — riêng', () => {
     expect(o?.env).toEqual({ PATH: 'p', ANTHROPIC_API_KEY: 'a', ...AGENT_ENV_FORCED, CLAUDE_AGENT_SDK_CLIENT_APP: 'aidev', MAX_STRUCTURED_OUTPUT_RETRIES: '2', CLAUDE_CODE_DISABLE_FILE_MENTIONS: '1' });
     await runTurn(provider, harness.input({ profile: 'none' }));
     expect(spy.lastOptions()?.tools).toEqual([]);
+  });
+
+  it('AC-06-23: cùng vai trò, khác thư mục và khác memory → systemPrompt và danh sách tool giống hệt; phần khác chỉ ở message đầu', async () => {
+    const { spy, provider } = claude(loadFixture('basic', CWD));
+    const sent = async (cwd: string, memory: string) => {
+      await runTurn(provider, harness.input({ cwd: path.resolve(cwd), prompt: `sửa lỗi\n${memory}`, systemAppend: 'vai trò', profile: 'workspace-write' }));
+      const { systemPrompt, tools, allowedTools, cwd: at } = spy.lastOptions() ?? {};
+      return { at, fixed: JSON.stringify({ systemPrompt, tools, allowedTools }) };
+    };
+    const [a, b] = [await sent('cay-mot', 'NHỚ MỘT'), await sent('cay-hai', 'NHỚ HAI')];
+    expect(a.at).not.toBe(b.at);
+    expect(a.fixed).toBe(b.fixed);
+    expect(a.fixed).toContain('"excludeDynamicSections":true,"append":"vai trò"');
+    for (const own of ['cay-mot', 'NHỚ']) expect(a.fixed).not.toContain(own);
   });
 
   it('T-06-47 (F06 R17, H8): configDir → CLAUDE_CONFIG_DIR riêng, đăng nhập đọc ở thư mục của dev, tắt auto-memory', async () => {

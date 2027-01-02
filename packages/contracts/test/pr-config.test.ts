@@ -40,6 +40,29 @@ describe('khối pr của project.yaml', () => {
   });
 });
 
+describe('pr.env (T-10-52, AC-10-67)', () => {
+  const messages = (env: unknown, create: unknown = ['glab']) => parse({ create, env }).error?.issues.map((i) => `${i.path.join('.')}: ${i.message}`) ?? [];
+
+  it('nhận tên biến thường; giữ nguyên', () => {
+    expect(parse({ create: ['glab'], env: ['GITLAB_TOKEN', '_x1'] }).data?.pr?.env).toEqual(['GITLAB_TOKEN', '_x1']);
+  });
+
+  it.each([
+    ['ANTHROPIC_API_KEY', 'là khoá hoặc cấu hình của AI'], ['codex_home', 'là khoá hoặc cấu hình của AI'], ['AIDEV_HOME', 'là biến riêng của app'], ['aidev_moi', 'là biến riêng của app'],
+    ['path', 'app đã truyền sẵn biến này'], ['GIT_SSH_COMMAND', 'làm đổi cách git hoặc chương trình chạy'], ['LD_PRELOAD', 'làm đổi cách git hoặc chương trình chạy'], ['Node_Options', 'làm đổi cách git hoặc chương trình chạy'],
+  ])('từ chối %s, lỗi nêu đúng tên và lý do', (name, why) => {
+    expect(messages(['GITLAB_TOKEN', name])).toEqual([`pr.env.1: không khai được biến ${name}: ${why}`]);
+  });
+
+  it('tên sai dạng, khai hai lần, thiếu create, quá nhiều → sai schema, lỗi đúng chỗ', () => {
+    for (const bad of ['A-B', 'A=1', '1A', 'A B', '%A%']) expect(messages([bad])).toEqual([`pr.env.0: tên biến không hợp lệ: ${bad}`]);
+    expect(messages(['TOKEN', 'token'])).toEqual(['pr.env.1: biến token khai hai lần']);
+    expect(paths({ env: ['TOKEN'] })).toEqual(['pr.env']);
+    expect(parse({ create: ['glab'], env: [] }).success).toBe(false);
+    expect(paths({ create: ['glab'], env: Array.from({ length: PR_CONFIG_LIMITS.maxEnv + 1 }, (_, i) => `T${i}`) })).toEqual(['pr.env']);
+  });
+});
+
 describe('pr ở tập lệnh phải tin cậy và project.config', () => {
   it('TrustCommand nhận kind pr.create (INV-21)', () => {
     expect(TrustCommandSchema.safeParse({ kind: 'pr.create', name: 'pr.create', run: 'glab mr create', file: '.aidev/project.yaml' }).success).toBe(true);

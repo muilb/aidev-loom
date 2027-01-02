@@ -3,7 +3,7 @@
 // khi ghi, INV-12). Chỉ đọc file nằm trong `<AIDEV_HOME>/sessions/<id>/` của đúng session đó, kể cả sau khi theo liên kết.
 import fs from 'node:fs';
 import path from 'node:path';
-import type { CheckOutputPort } from '@aidev/service-views';
+import type { CheckOutputPort } from '@aidev/service-session-views';
 
 type Tail = { text: string; truncated: boolean };
 

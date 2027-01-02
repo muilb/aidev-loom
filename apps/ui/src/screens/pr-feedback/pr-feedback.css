@@ -4,21 +4,13 @@
   flex: none;
 }
 
-.pf-list,
-.pf-files {
+.pf-list {
   display: grid;
   gap: var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
   overflow-wrap: anywhere;
-}
-
-/* Có thể tới hàng nghìn file. */
-.pf-files {
-  gap: 2px;
-  max-height: 180px;
-  overflow-y: auto;
 }
 
 .pf-where {
@@ -28,3 +20,7 @@
 .pf-why {
   flex: 1;
 }
+
+/* Khung "không đẩy tiếp được" dưới dải bước (T-10-54). */
+.pf-blocked { flex: none; display: grid; gap: var(--space-1); padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.pf-blocked :is(h3, p) { margin: 0; font-size: inherit; }

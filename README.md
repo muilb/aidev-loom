@@ -34,7 +34,8 @@ Package nội bộ xuất thẳng mã nguồn TS (`exports: ./src/index.ts`); im
 | `pnpm typecheck` | `tsc --noEmit` strict, từng package + scripts |
 | `pnpm lint` | ESLint; `max-lines` 400/file, 300/step, 250/component; 80/hàm (01 §3.2) |
 | `pnpm deps` | dependency-cruiser, quy tắc 01 §3.1 (`.dependency-cruiser.cjs`) |
-| `pnpm size` | LOC lõi `kernel` ≤ 9 000 (ADR-017) và từng package dịch vụ ≤ trần ADR-014 (01 §3.2), bundle renderer ≤ 2,25 MiB (ADR-028), chỉ số sức khỏe |
+| `pnpm size` | LOC lõi `kernel` ≤ 8 000 (ADR-038) và từng package dịch vụ ≤ trần ADR-014 (01 §3.2), bundle renderer: code ≤ 2 176 KiB, chữ tiếng Việt ≤ 184 KiB, chữ tiếng Nhật ≤ 240 KiB (ADR-048), phần nạp lúc mở app ≤ 1,5 MiB (ADR-039), chỉ số sức khỏe |
+| `pnpm test:merge`, `pnpm test:merged` | Chỉ CI dùng: gộp báo cáo hai phần test, kiểm đủ file (03 §5.1) |
 | `pnpm test:coverage` | Vitest; coverage `kernel` và `packages/services/*` ≥ 85 % dòng |
 | `pnpm test --project perf` | Riêng các ca đo thời gian (`*.perf.test.ts`); `pnpm test` tự chạy chúng sau cùng, từng file một |
 | `pnpm i18n` | `apps/ui/src/locales/{vi,ja}.json` đủ khoá |

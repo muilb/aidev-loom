@@ -2,15 +2,17 @@
 // `output_schema`, slash command theo plugin snapshot, `max_turns` với provider không áp được. Hàm thuần; danh sách lệnh do
 // engine-host đọc ở commit cấu hình rồi đưa vào.
 import {
-  type AgentRef, type AgentResolution, type AgentStep, ApiFailure, PREVIEW_NOTICE_LIMITS, type PreviewNotice, apiError, checkStrictJsonSchema, decideLabelWarnings, isAgentStep, parseWhen, slashCommandOf, type Workflow, type WorkflowStep, workflowSlashCalls,
+  type AgentRef, type AgentResolution, type AgentStep, agentSteps, ApiFailure, PREVIEW_NOTICE_LIMITS, type PreviewNotice, apiError, checkStrictJsonSchema, decideLabelWarnings, failWhenProblem, findingsShape, isAgentStep, notesShape, optionalAgents, parseWhen, slashCommandOf, stepAgentNeed, surelyPassed, type Workflow, type WorkflowStep, workflowSlashCalls,
 } from '@aidev/contracts';
-import { type ProviderRegistry, sensitiveName } from '@aidev/kernel';
+import { type ProviderRegistry, reviewSteps, sensitiveRepoPath } from '@aidev/kernel';
 
 /** Lệnh gọi được của repo ở commit cấu hình, và các chỗ bị làm sạch lúc tạo snapshot. */
 export interface WorkflowPlugin {
   /** Tên plugin: prompt được viết sẵn `/<name>:<lệnh>`. */
   name: string;
   commands: readonly string[];
+  /** Tên skill gọi được. */
+  skills: readonly string[];
   changes: readonly { file: string; line: number; kind: string; detail?: string }[];
 }
 
@@ -42,13 +44,19 @@ export function roleAgentConflicts(w: Pick<Workflow, 'steps'>): { at: string; co
   });
 }
 
-/** Mục tĩnh của `context.files` có tên nhạy cảm (quy tắc 9). Mẫu `*` hay có `{{…}}` thì chỉ biết lúc chạy: bước tự bỏ file đó (F07 R1b). */
+/** `workspace` thực tế (02 §3.2): vắng → `worktree` nếu có bước ghi file, không thì `none`. */
+export function workspaceOf(w: Pick<Workflow, 'steps' | 'workspace'>): 'worktree' | 'none' {
+  return w.workspace ?? (agentSteps(w).some((s) => s.with.profile === 'workspace-write') ? 'worktree' : 'none');
+}
+
+const usesChanges = (s: WorkflowStep): boolean => isAgentStep(s) && (s.with.changes ?? 'off') !== 'off';
+
+/** Mục tĩnh của `context.files` là file nhạy cảm (quy tắc 9). Mẫu `*` hay có `{{…}}` thì chỉ biết lúc chạy: bước tự bỏ file đó (F07 R1b). */
 function sensitiveContext(context: unknown): string[] {
   const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
   return list(context).flatMap((c, j) => list((c as { files?: unknown } | null)?.files).flatMap((p, k) => {
     if (typeof p !== 'string') return [];
-    const name = p.split(/[\\/]/).filter((s) => s !== '').at(-1) ?? '';
-    return !/[*?[\]{}]/.test(p) && sensitiveName(name) !== null ? [`${j}.files.${k}`] : [];
+    return !/[*?[\]{}]/.test(p) && sensitiveRepoPath(p) !== null ? [`${j}.files.${k}`] : [];
   }));
 }
 
@@ -60,8 +68,17 @@ export function workflowAgentIssues(w: Pick<Workflow, 'steps' | 'workspace'>): R
     if (!isAgentStep(s)) return;
     // Quy tắc 5. `workspace` vắng → `workspaceOf` tự chọn `worktree`.
     if (s.with.profile === 'workspace-write' && w.workspace === 'none') out['workspace'] = 'write_needs_worktree';
+    // Quy tắc 11: không có worktree thì không có commit nào để so.
+    if (usesChanges(s) && workspaceOf(w) === 'none') out[`steps.${i}.with.changes`] = 'changes_needs_worktree';
     if (s.with.output_schema === undefined) return;
-    for (const x of checkStrictJsonSchema(s.with.output_schema)) out[`steps.${i}.with.output_schema${x.path.replaceAll('/', '.')}`] ??= x.code;
+    const bad = checkStrictJsonSchema(s.with.output_schema);
+    for (const x of bad) out[`steps.${i}.with.output_schema${x.path.replaceAll('/', '.')}`] ??= x.code;
+    // Quy tắc 10: chỉ đối chiếu với khuôn đã đúng, để một chỗ sai không ra hai lỗi.
+    // Khuôn đã có `notes` dạng khác thì app không thêm khoá cùng tên được (F15 R34).
+    if (bad.length === 0 && s.with.notes === true && notesShape(s.with.output_schema) === 'other') out[`steps.${i}.with.notes`] = 'notes_shape';
+    const expr = s.fail_when === undefined || bad.length > 0 ? null : parseWhen(s.fail_when);
+    const problem = expr && failWhenProblem(expr, s.with.output_schema);
+    if (problem) out[`steps.${i}.fail_when`] = problem;
   });
   return out;
 }
@@ -70,11 +87,16 @@ export function workflowAgentIssues(w: Pick<Workflow, 'steps' | 'workspace'>): R
 export type PromptTextOf = (promptFile: string) => string | undefined;
 const unread: PromptTextOf = () => undefined;
 
-/** Bước dùng nội dung `.claude/` hoặc CLAUDE.md của repo. */
-export function workflowNeedsPlugin(w: Pick<Workflow, 'steps'>, textOf = unread): boolean {
-  return workflowSlashCalls(w, textOf).length > 0
-    || w.steps.some((s) => isAgentStep(s) && ((s.with.skills !== undefined && s.with.skills !== 'off') || s.with.project_instructions === true));
+/** Phần của nhóm mà một bước dùng tới; luôn đọc ở branch base của project (F06 R2b, F07 R1d). */
+export type TeamFile = 'CLAUDE.md' | '.claude/skills';
+export function workflowTeamFiles(w: Pick<Workflow, 'steps'>): TeamFile[] {
+  const rules = w.steps.some((s) => (isAgentStep(s) ? s.with.project_instructions === true : s.uses === 'review' && s.with?.['project_instructions'] === true));
+  const skills = w.steps.some((s) => isAgentStep(s) && s.with.skills !== undefined && s.with.skills !== 'off');
+  return [...(rules ? ['CLAUDE.md' as const] : []), ...(skills ? ['.claude/skills' as const] : [])];
 }
+
+/** Bước dùng nội dung `.claude/` hoặc CLAUDE.md của repo. */
+export const workflowNeedsPlugin = (w: Pick<Workflow, 'steps'>, textOf = unread): boolean => workflowSlashCalls(w, textOf).length > 0 || workflowTeamFiles(w).length > 0;
 
 /** Tên lệnh trong plugin của chữ viết sau `/` (có thể kèm tiền tố plugin). */
 export const commandName = (token: string, plugin: string): string => (token.startsWith(`${plugin}:`) ? token.slice(plugin.length + 1) : token);
@@ -92,6 +114,23 @@ export function workflowCommandIssues(w: Pick<Workflow, 'steps'>, plugin: Pick<W
     if (call && !call.dynamic && !plugin.commands.includes(commandName(call.token, plugin.name))) out[`steps.${i}.with.${prompt === undefined ? 'prompt_file' : 'prompt'}`] = 'unknown_command';
   });
   return out;
+}
+
+/** `skills` khai tên skill mà repo không có: bước vẫn chạy nhưng thiếu skill đó, nên chỉ báo cho người dùng biết. */
+export function workflowSkillIssues(w: Pick<Workflow, 'steps'>, plugin: Pick<WorkflowPlugin, 'name' | 'skills'>): Record<string, string> {
+  return Object.fromEntries(w.steps.flatMap((s, i) => {
+    const names = isAgentStep(s) && Array.isArray(s.with.skills) ? s.with.skills : [];
+    return names.flatMap((n, j) => (plugin.skills.includes(commandName(n, plugin.name)) ? [] : [[`steps.${i}.with.skills.${j}`, 'unknown_skill']]));
+  }));
+}
+
+/** Bước hay reviewer khai `agent` mà app không có provider nào trong chuỗi đó. */
+export function workflowProviderIssues(w: Workflow, registry: ProviderRegistry): Record<string, string> {
+  const uses = w.steps.flatMap((s, i): [string, AgentStep['with']['agent']][] => {
+    if (isAgentStep(s)) return [[`steps.${i}.with.agent`, s.with.agent]];
+    return s.uses === 'review' ? reviewSteps({ ...w, steps: [s] }).flatMap((r) => r.reviewers.map((x, j) => [`steps.${i}.with.reviewers.${j}.agent`, x.agent] as [string, typeof x.agent])) : [];
+  });
+  return Object.fromEntries(uses.filter(([, agent]) => stepChain(agent)?.every((a) => !registry.get(a.provider))).map(([at]) => [at, 'unknown_provider']));
 }
 
 /** `workflowCommandIssues` có lỗi → `validation_failed` reason `workflow_invalid`; dùng chung cho Xem trước và `session.create`. */
@@ -113,6 +152,25 @@ export function maxTurnsNotices(w: Pick<Workflow, 'steps'>, agents: readonly { s
   });
 }
 
+type StepAgent = { step: string; resolution: AgentResolution };
+
+/**
+ * Vai trò chưa có agent mà session vẫn tạo được (02 §7.2): đánh dấu `optional`, và một lưu ý cho mỗi bước sẽ bị bỏ qua. Bước đã tắt bằng tham số
+ * thì không cần lưu ý. Vai trò dùng ở nhiều bước xét theo bước đầu tiên, như `session.create`.
+ */
+export function markOptional(w: Pick<Workflow, 'steps'>, params: Readonly<Record<string, unknown>>, agents: readonly StepAgent[]): { agents: AgentResolution[]; notices: PreviewNotice[] } {
+  const optional = optionalAgents(w, params);
+  const notices = w.steps.flatMap((s): PreviewNotice[] => {
+    const role = isAgentStep(s) && stepAgentNeed(s, params) === 'ignored' && optional.has(s.with.role) ? s.with.role : null;
+    const first = agents.find((a) => a.resolution.reviewer === undefined && a.resolution.role === role);
+    return role !== null && first?.resolution.selected === null ? [{ code: 'step_without_agent', stepId: s.id, role }] : [];
+  });
+  return {
+    agents: agents.map(({ resolution: r }) => (r.selected === null && optional.has(r.reviewer ?? r.role) ? { ...r, optional: true } : r)),
+    notices,
+  };
+}
+
 /** File của `.claude/` bị sửa hoặc bỏ lúc làm sạch, gộp theo file; `files` cắt theo trần của contracts, `total` là số thật. */
 export function sanitizedNotice(plugin: Pick<WorkflowPlugin, 'changes'>): PreviewNotice | null {
   const L = PREVIEW_NOTICE_LIMITS;
@@ -125,20 +183,35 @@ export function labelNotices(w: Pick<Workflow, 'steps'>): PreviewNotice[] {
   return decideLabelWarnings(w.steps).map((x) => ({ code: 'unknown_decide_label', stepId: x.stepId, decideStepId: x.decideStepId, label: x.label.slice(0, 200) }));
 }
 
-/**
- * `approval` này chắc đã được duyệt mỗi khi `pr` chạy: luôn chạy, hoặc cùng `when` với `pr` (`when` của `approval` chỉ theo
- * `params`, cố định cả session), hoặc `pr` tự đòi nó `passed`. `on_fail: continue` thì bước trượt vẫn đi tiếp nên không chắc.
- */
-function surelyApproved(approval: WorkflowStep, pr: WorkflowStep): boolean {
-  const same = (a: string | undefined, b: string | undefined) => JSON.stringify(parseWhen(a ?? '')) === JSON.stringify(parseWhen(b ?? ''));
-  if (same(pr.when, `steps.${approval.id}.status == passed`)) return true;
-  return approval.on_fail !== 'continue' && (approval.when === undefined || same(approval.when, pr.when));
+/** Bước có `fail_when` khai `findings` khác khuôn: vẫn chạy, nhưng lỗi vào prompt bước sửa thành một khối (F06 R18). */
+function unusedFindings(s: WorkflowStep): boolean {
+  return isAgentStep(s) && s.fail_when !== undefined && s.with.output_schema !== undefined && findingsShape(s.with.output_schema) === 'other';
 }
 
-/** Lưu ý biết được ngay từ file: nhãn `decide` lạ, `git.pr` không chắc có `approval` đứng trước (F12 R2d, chỉ báo, không chặn). */
+/** Khuôn tự viết có `notes` khác dạng, không kèm `notes: true`: có thể là khoá riêng của người viết, nên chỉ nhắc (F15 R34). */
+const unusedNotes = (s: WorkflowStep): boolean => isAgentStep(s) && s.with.notes !== true && s.with.output_schema !== undefined && notesShape(s.with.output_schema) === 'other';
+
+/** Bước có `changes` mà bước ghi file gần nhất trước nó chưa qua `git.commit` nào (F06 R19). */
+function uncommittedChanges(steps: readonly WorkflowStep[]): PreviewNotice[] {
+  let after: string | null = null;
+  return steps.flatMap((s): PreviewNotice[] => {
+    const notice: PreviewNotice[] = usesChanges(s) && after !== null ? [{ code: 'changes_not_committed', stepId: s.id, after }] : [];
+    if (s.uses === 'git.commit') after = null;
+    else if (isAgentStep(s) && s.with.profile === 'workspace-write') after = s.id;
+    return notice;
+  });
+}
+
+/** Lưu ý biết được ngay từ file, chỉ báo, không chặn: nhãn `decide` lạ, `git.pr` không chắc có `approval` đứng trước (F12 R2d), `findings` hay `notes` khác khuôn, `changes` thiếu `git.commit`. */
 export function staticNotices(w: Pick<Workflow, 'steps'>): PreviewNotice[] {
-  const unapproved = w.steps.filter((s, i) => s.uses === 'git.pr' && !w.steps.slice(0, i).some((a) => a.uses === 'approval' && surelyApproved(a, s)));
-  return [...labelNotices(w), ...unapproved.map((s): PreviewNotice => ({ code: 'pr_without_approval', stepId: s.id }))];
+  const unapproved = w.steps.filter((s, i) => s.uses === 'git.pr' && !w.steps.slice(0, i).some((a) => a.uses === 'approval' && surelyPassed(a, s)));
+  return [
+    ...labelNotices(w),
+    ...unapproved.map((s): PreviewNotice => ({ code: 'pr_without_approval', stepId: s.id })),
+    ...w.steps.filter(unusedFindings).map((s): PreviewNotice => ({ code: 'findings_not_used', stepId: s.id })),
+    ...w.steps.filter(unusedNotes).map((s): PreviewNotice => ({ code: 'notes_not_used', stepId: s.id })),
+    ...uncommittedChanges(w.steps),
+  ];
 }
 
 /** Một dòng log cho người viết workflow (engine không có i18n). */
@@ -146,6 +219,10 @@ export function noticeText(n: PreviewNotice): string {
   if (n.code === 'max_turns_unsupported') return `bước ${n.stepId}: ${n.provider === 'codex' ? 'Codex' : n.provider} không áp được max_turns`;
   if (n.code === 'plugin_files_sanitized') return `${n.total} file trong .claude/ bị làm sạch hoặc bỏ khi tạo snapshot: ${n.files.slice(0, 10).join(', ')}${n.total > 10 ? ', …' : ''}`;
   if (n.code === 'pr_without_approval') return `bước ${n.stepId}: mở PR mà có thể không có bước approval nào chạy trước`;
+  if (n.code === 'findings_not_used') return `bước ${n.stepId}: findings trong output_schema khác khuôn của app nên không tách được từng lỗi`;
+  if (n.code === 'notes_not_used') return `bước ${n.stepId}: notes trong output_schema khác khuôn ghi nhớ của app nên không được lưu`;
+  if (n.code === 'step_without_agent') return `bước ${n.stepId}: chưa có agent cho vai trò ${n.role} nên sẽ bị bỏ qua`;
+  if (n.code === 'changes_not_committed') return `bước ${n.stepId}: changes chỉ gồm phần đã commit, mà sau bước ${n.after} không có git.commit`;
   return `bước ${n.stepId}: when so với nhãn "${n.label}" không có trong bước decide ${n.decideStepId}`;
 }
 

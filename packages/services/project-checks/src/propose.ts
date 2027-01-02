@@ -65,8 +65,8 @@ export function proposeFrom(files: RootFiles, detectors: readonly Detector[] = D
 }
 
 export async function proposeChecks(port: RepoRootPort, config: ConfigGitPort, project: TeamProjectRef): Promise<Proposal> {
-  const { configSha, problem } = await readChecks(config, project);
+  const { configSha, problem, path } = await readChecks(config, project);
   if (configSha === null) throw new ApiFailure(apiError('invalid_input', 'Repo chưa có commit nào ở nhánh cấu hình', { reason: 'no_commits' }));
-  if (problem !== 'missing') throw new ApiFailure(apiError('conflict', 'Commit cấu hình đã có .aidev/checks.yaml', { reason: 'checks_exists' }));
+  if (problem !== 'missing') throw new ApiFailure(apiError('conflict', `Commit cấu hình đã có ${path}`, { reason: 'checks_exists' }));
   return { configSha, ...proposeFrom(await rootFilesOf(port, project.path, configSha)) };
 }

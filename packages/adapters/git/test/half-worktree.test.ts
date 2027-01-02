@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { createGitWorkspace, createSessionWorktree, resumeSessionWorktree, sessionWorktreePath, type GitClient, type GitWorkspace } from '../src/index.ts';
+import { createGitWorkspace, createSessionWorktree, halfWorktreesIn, resumeSessionWorktree, sessionWorktreePath, type GitClient, type GitWorkspace } from '../src/index.ts';
 import { initRepo, makeKit, tmp, write } from './helpers.ts';
 
 const BRANCH = 'aidev/dev/1-the';
@@ -22,7 +22,7 @@ async function setup(n = 3) {
     const create = (w: GitWorkspace = ws, name = branch) => createSessionWorktree(git, w, { ...at, branch: name });
     return {
       dir, create,
-      resume: (w: GitWorkspace = ws) => resumeSessionWorktree(git, w, { ...at, branchBase: branch }),
+      resume: (w: GitWorkspace = ws) => resumeSessionWorktree(git, w, { ...at, branchPrefix: branch.replace(/-.*$/, '-') }),
       /** Engine dừng đột ngột ở `during`: lần tạo không bao giờ chạy tiếp, nên không bước dọn nào chạy và dấu còn lại. */
       crash: (during: (args: string[]) => Promise<unknown>) =>
         new Promise<void>((stopped) => {
@@ -50,27 +50,35 @@ async function halfMade(change: (dir: string, s: Awaited<ReturnType<typeof setup
 const first = path.join('thư mục 0', 'tệp 0.txt');
 
 describe('worktree tạo dở lúc engine dừng (T-10-21)', { timeout: 120_000 }, () => {
-  it('ngắt git ở nhiều thời điểm → lần nào cũng chạy lại được, đúng commit, đúng tên branch, không còn dấu', async () => {
-    const { git, ws, repo, make, startSha } = await setup(1000);
-    const left: number[] = [];
-    for (const [i, ms] of [1, 5, 10, 20, 30, 45, 60, 80, 120, 200, 400, 800, 1500].entries()) {
-      const branch = `aidev/dev/${i + 1}-the`;
-      const w = make(`ses_${i}`, branch);
+  // Mỗi mốc ngắt là một ca, dùng chung một repo: gộp cả 13 mốc vào một ca thì máy Windows bận chạm hạn 120 giây.
+  describe('ngắt git ở nhiều thời điểm → lần nào cũng chạy lại được, đúng commit, đúng tên branch, không còn dấu', () => {
+    const at = [1, 5, 10, 20, 30, 45, 60, 80, 120, 200, 400, 800, 1500].map((ms, i) => ({ ms, seq: i + 1 }));
+    const left = new Map<number, number>();
+    let shared: ReturnType<typeof setup> | undefined;
+
+    it.each(at)('ngắt sau $ms ms', async ({ ms, seq }) => {
+      const { git, ws, repo, make, startSha } = await (shared ??= setup(1000));
+      const branch = `aidev/dev/${seq}-the`;
+      const w = make(`ses_${seq}`, branch);
       await w.crash((args) => git.run(repo, args, { signal: AbortSignal.timeout(ms) }));
-      left.push(fs.existsSync(w.dir) ? fs.readdirSync(w.dir).length : 0);
+      left.set(ms, fs.existsSync(w.dir) ? fs.readdirSync(w.dir).length : 0);
       // Như app thật: nhận lại hoặc gỡ phần dở, rồi mới tính tên branch cho lần tạo mới.
       const adopted = await w.resume();
-      const name = adopted?.branch ?? (await ws.branchName({ repo, user: 'dev', seq: i + 1, title: 'the', workflowId: 'implement' }));
+      const name = adopted?.branch ?? (await ws.branchName({ repo, user: 'dev', seq, title: 'the', workflowId: 'implement' }));
       const again = adopted ?? (await w.create(ws, name));
       // Đuôi `-2` chỉ khi git để lại file `.lock` của tên cũ.
-      expect(name, `${ms} ms`).toBe(fs.existsSync(path.join(repo, '.git', 'refs', 'heads', `${branch}.lock`)) ? `${branch}-2` : branch);
-      expect(again.headSha, `${ms} ms`).toBe(startSha);
-      expect(await git.out(w.dir, ['status', '--porcelain']), `${ms} ms`).toBe('');
+      expect(name).toBe(fs.existsSync(path.join(repo, '.git', 'refs', 'heads', `${branch}.lock`)) ? `${branch}-2` : branch);
+      expect(again.headSha).toBe(startSha);
+      expect(await git.out(w.dir, ['status', '--porcelain'])).toBe('');
       expect(await git.out(w.dir, ['rev-parse', '--abbrev-ref', 'HEAD'])).toBe(name);
       expect(fs.readdirSync(path.dirname(w.dir)).filter((f) => f.endsWith('.creating'))).toEqual([]);
-    }
-    // Ít nhất một lần phải ngắt đúng lúc thư mục đã có mà chưa đủ, không thì test không kiểm được gì.
-    expect(left.some((n) => n > 0 && n < 32), left.join(' ')).toBe(true);
+    });
+
+    it('ít nhất một lần ngắt đúng lúc thư mục đã có mà chưa đủ, không thì các ca trên không kiểm được gì', (ctx) => {
+      if (left.size < at.length) ctx.skip('chỉ chạy một phần các mốc');
+      const counts = [...left.values()];
+      expect(counts.some((n) => n > 0 && n < 32), counts.join(' ')).toBe(true);
+    });
   });
 
   it('thiếu file, file ghi cụt, còn khoá của git → gỡ sạch rồi tạo lại cùng tên branch', async () => {
@@ -151,6 +159,24 @@ describe('worktree tạo dở lúc engine dừng (T-10-21)', { timeout: 120_000 
     expect(await w.ws.dropHalfRecords(w.repo)).toEqual([{ dir: path.dirname(file), recent: true }]);
     expect(await w.resume()).toBeNull();
     expect((await w.create()).headSha).toBe(w.startSha);
+  });
+
+  it('T-10-49: giờ ghi ở tương lai (đồng hồ máy bị lùi) → coi là bản ghi cũ, gỡ được', async () => {
+    const w = await halfMade(cut('commondir', 'rỗng'));
+    const later = new Date(Date.now() + 3_600_000);
+    fs.utimesSync(path.join(adminOf(w.repo, w.dir), 'commondir'), later, later);
+    expect(await w.ws.dropHalfRecords(w.repo)).toEqual([]);
+  });
+
+  it('T-10-49: người dùng đã khoá worktree → chính session đó chạy lại cũng không gỡ', async () => {
+    const w = await halfMade(cut('commondir', 'rỗng'));
+    const admin = adminOf(w.repo, w.dir);
+    fs.writeFileSync(path.join(admin, 'locked'), 'đang giữ\n');
+    await expect(w.resume()).rejects.toThrow(admin);
+    expect(fs.existsSync(w.dir)).toBe(true);
+    // Khoá do chính git đặt lúc đang tạo thì không phải của người dùng.
+    fs.writeFileSync(path.join(admin, 'locked'), 'initializing');
+    expect(await w.resume()).toBeNull();
   });
 
   it('T-10-49: có dấu của app nhưng bản ghi đủ → không gỡ', async () => {
@@ -257,6 +283,44 @@ describe('worktree tạo dở lúc engine dừng (T-10-21)', { timeout: 120_000 
     await expect(w.resume(late)).rejects.toThrow(/không nhận lại được/);
     expect([path.join(w.dir, rel), `${w.dir}.creating`].map((f) => fs.existsSync(f))).toEqual([true, true]);
     expect(await w.branches()).toBe(BRANCH);
+  });
+
+  /** Như màn "Dọn worktree": tìm theo dấu rồi gỡ. */
+  const clean = async (w: Awaited<ReturnType<typeof halfMade>>, idle = () => true) => {
+    const [half] = halfWorktreesIn(path.dirname(w.dir), w.repo);
+    return half && { result: await w.ws.removeHalfWorktree(half, idle), left: [w.dir, `${w.dir}.creating`].map((f) => fs.existsSync(f)), branches: await w.branches() };
+  };
+
+  it('T-10-44: dọn thư mục dở → gỡ thư mục, dấu và branch; chạy lại session sau đó vẫn tạo được', async () => {
+    const w = await halfMade((dir) => fs.rmSync(path.join(dir, first)));
+    expect(await clean(w)).toEqual({ result: { state: 'removed' }, left: [false, false], branches: '' });
+    expect(await w.resume()).toBeNull();
+    expect((await w.create()).headSha).toBe(w.startSha);
+  });
+
+  it.each<[string, (dir: string, git: GitClient) => unknown, object]>([
+    ['file lạ', (dir) => write(dir, { 'ghi chú.md': 'x' }), { reason: 'file', path: 'ghi chú.md' }],
+    ['commit mới', (dir, git) => git.run(dir, ['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', 'commit', '-q', '--allow-empty', '-m', 'mới']), { reason: 'commit' }],
+    ['repo bên trong', (dir) => write(dir, { 'repo khác/.git/HEAD': 'x' }), { reason: 'repo', path: 'repo khác/.git' }],
+  ])('T-10-44: có %s → không gỡ gì, còn dấu, nói rõ thứ đó', async (_name, change, foreign) => {
+    const w = await halfMade((dir, { git }) => change(dir, git));
+    expect(await clean(w)).toEqual({ result: { state: 'foreign', foreign }, left: [true, true], branches: BRANCH });
+  });
+
+  it('T-10-44: session vừa chạy lại trong lúc chờ khoá → không gỡ', async () => {
+    const w = await halfMade((dir) => fs.rmSync(path.join(dir, first)));
+    expect(await clean(w, () => false)).toEqual({ result: { state: 'busy' }, left: [true, true], branches: BRANCH });
+  });
+
+  it('T-10-44: dấu của repo khác, dấu thiếu phần hay sai commit → không liệt kê; chưa có thư mục worktree thì rỗng', async () => {
+    const w = await halfMade(() => undefined);
+    const mark = JSON.parse(fs.readFileSync(`${w.dir}.creating`, 'utf8')) as object;
+    const found = (change: object) => {
+      fs.writeFileSync(`${w.dir}.creating`, JSON.stringify({ ...mark, ...change }));
+      return halfWorktreesIn(path.dirname(w.dir), w.repo).length;
+    };
+    expect([found({}), found({ repo: tmp() }), found({ branch: 1 }), found({ startSha: '--help' }), found({ sessionId: 'khac' })]).toEqual([1, 0, 0, 0, 0]);
+    expect(halfWorktreesIn(path.join(w.dir, 'không có'), w.repo)).toEqual([]);
   });
 
   // Chỉ Windows không cho xoá thư mục mà tiến trình khác đang đứng trong đó.

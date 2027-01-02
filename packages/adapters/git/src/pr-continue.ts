@@ -1,9 +1,10 @@
 // Đẩy tiếp vào PR đang review (F10 R8b; T-10-38): kiểm lại ngay trước khi đẩy. PR phải còn mở và branch trên remote đúng ở commit
 // mà session tách ra; khác đi thì không đẩy, vì phần kiểm tra chưa chạy với commit đó. Không bao giờ force.
-import type { AbortSignalLike, PrContinues } from '@aidev/contracts';
+import type { AbortSignalLike, ExpectedOrigin, PrContinues } from '@aidev/contracts';
 import { type GhClient, ghOk } from './gh.ts';
 import { NETWORK_TIMEOUT_MS, WorkspaceError } from './git.ts';
-import { assertOwnBranch, pushChecked, type PushCtx } from './push.ts';
+import { isPrUrl } from './pr-body.ts';
+import { assertOrigin, assertOwnBranch, pushChecked, type PushCtx } from './push.ts';
 
 export interface PushContinuedRequest {
   worktree: string;
@@ -12,6 +13,7 @@ export interface PushContinuedRequest {
   checkedSha: string;
   user: string;
   lfs: boolean;
+  expectOrigin?: ExpectedOrigin | undefined;
   signal?: AbortSignalLike;
 }
 
@@ -19,7 +21,7 @@ type PrHead = { state: string; headRefName: string; isCrossRepository: boolean }
 
 /** `null` = không đọc được, vì bất kỳ lý do gì. */
 async function readPr(gh: GhClient | undefined, cwd: string, prUrl: string): Promise<PrHead | null> {
-  if (!gh || !/^https:\/\/[^/?#\s]+\/[\w.-]+\/[\w.-]+\/pull\/\d+\/?$/.test(prUrl)) return null;
+  if (!gh || !isPrUrl(prUrl)) return null;
   try {
     const r = await gh.run(cwd, ['pr', 'view', prUrl, '--json', 'state,headRefName,isCrossRepository'], { timeoutMs: NETWORK_TIMEOUT_MS });
     const pr = (ghOk(r) ? JSON.parse(r.stdout) : null) as { [K in keyof PrHead]?: unknown } | null;
@@ -38,8 +40,10 @@ async function assertPr(gh: GhClient | undefined, cwd: string, { prUrl, branch }
 }
 
 export async function pushContinued(c: PushCtx, gh: GhClient | undefined, req: PushContinuedRequest): Promise<void> {
-  const { worktree, continues, checkedSha, user, lfs, signal } = req;
+  const { worktree, continues, checkedSha, user, lfs, expectOrigin, signal } = req;
   assertOwnBranch(continues.branch, user);
+  // Trước cả lần đọc remote đầu tiên: origin lạ thì câu trả lời của nó cũng không tin được.
+  await assertOrigin(c.git, worktree, { remote: 'origin', expectOrigin, signal });
   const headOf = async () => (await c.git.out(worktree, ['ls-remote', 'origin', `refs/heads/${continues.branch}`], { signal, timeoutMs: NETWORK_TIMEOUT_MS })).split(/\s+/)[0];
   // Chạy lại bước sau khi đã đẩy xong (AC-10-31).
   if ((await headOf()) === checkedSha) return;
@@ -48,7 +52,7 @@ export async function pushContinued(c: PushCtx, gh: GhClient | undefined, req: P
   // Đọc lại sau lần gọi `gh`: khoảng hở còn lại do git tự chặn (non-fast-forward).
   if ((await headOf()) !== continues.sha) throw moved();
   try {
-    await pushChecked(c, { worktree, remote: 'origin', checkedSha, branch: continues.branch, user, lfs, ...(signal && { signal }) });
+    await pushChecked(c, { worktree, remote: 'origin', checkedSha, branch: continues.branch, user, lfs, expectOrigin, ...(signal && { signal }) });
   } catch (e) {
     throw e instanceof WorkspaceError && e.reason === 'non_fast_forward' ? moved() : e;
   }

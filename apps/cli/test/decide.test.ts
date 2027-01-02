@@ -99,7 +99,7 @@ async function boot(provider?: DecisionProvider) {
   });
   const engine = startEngine({
     aidevHome: home, keyring: { activeKeyId: 'k1', keys: [{ id: 'k1', keyHex: randomBytes(32).toString('hex') }] }, providers,
-    git: { ...git, gh: null }, workflowsDir: workflows(), hiddenWorkflows: [], onError: (e) => errors.push(e), ...(provider ? { decisionProvider: provider } : {}),
+    git: { ...git, gh: null }, workflowsDir: workflows(), onError: (e) => errors.push(e), ...(provider ? { decisionProvider: provider } : {}),
   });
   late.engine = engine;
   const api = clientOf(engine);

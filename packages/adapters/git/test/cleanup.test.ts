@@ -118,7 +118,7 @@ describe('adapters/git — branch trên remote chỉ trong namespace của dev (
     const { ws, fake } = t.ghWith({
       prs: [
         { headRefName: 'aidev/dev/1-a', state: 'CLOSED' },
-        { headRefName: 'aidev/dev/1-a', state: 'MERGED' },
+        { headRefName: 'aidev/dev/1-a', headRefOid: t.base, state: 'MERGED' },
         { headRefName: 'aidev/dev/2-b', state: 'OPEN' },
         { headRefName: 'aidev/dev/3-c', state: 'OPEN', isCrossRepository: true },
         { headRefName: 'aidev/other/1-y', state: 'OPEN' },
@@ -143,6 +143,32 @@ describe('adapters/git — branch trên remote chỉ trong namespace của dev (
     const lone = path.join(tmp(), 'repo lẻ');
     await initRepo(t.git, lone);
     expect(await plain.listRemoteBranches({ repo: lone, user: 'dev' })).toEqual([]);
+  }, 120_000);
+
+  it('T-10-75, AC-10-19: branch bài học vào danh sách kèm trạng thái PR; tên gần giống thì không; PR đã gộp mà remote đang ở commit khác thì là không rõ; xoá được như branch session', async () => {
+    const t = await remoteSetup();
+    const names = ['memory-1', 'memory-2', 'memory-3', 'memory-4', 'memory-5', 'memory-abc', 'memory-1-x', 'memory-0'].map((n) => `aidev/dev/${n}`);
+    await t.git.run(t.repo, ['push', '-q', 'origin', ...[...names, 'aidev/other/memory-1'].map((b) => `${t.base}:refs/heads/${b}`)]);
+    const pr = (n: number, state: string, headRefOid = t.base) => ({ headRefName: `aidev/dev/memory-${n}`, headRefOid, state });
+    const { ws } = t.ghWith({ prs: [pr(1, 'MERGED'), pr(2, 'OPEN'), pr(3, 'CLOSED'), pr(5, 'MERGED', 'f'.repeat(40))] });
+    const listed = (await ws.listRemoteBranches({ repo: t.repo, user: 'dev' })).filter((b) => b.branch.includes('memory-'));
+    expect(listed.map((b) => [b.branch.split('/').pop(), b.pr])).toEqual([['memory-1', 'merged'], ['memory-2', 'open'], ['memory-3', 'closed'], ['memory-4', 'none'], ['memory-5', 'unknown']]);
+    expect(await ws.deleteRemoteBranches({ repo: t.repo, user: 'dev', branches: ['aidev/dev/memory-1'], expectedShas: { 'aidev/dev/memory-1': t.base } })).toEqual({ deleted: ['aidev/dev/memory-1'], failed: [] });
+    expect(await t.heads()).toEqual(expect.arrayContaining(['aidev/dev/memory-2', 'aidev/other/memory-1']));
+  }, 120_000);
+
+  it('T-10-76, AC-10-19: branch session đã gộp cũng so commit cuối: khớp một PR đã gộp là đủ; không khớp, hay gh không trả commit, thì là không rõ kể cả khi có PR đã đóng; PR đang mở vẫn đứng trên', async () => {
+    const t = await remoteSetup();
+    const other = 'f'.repeat(40);
+    const states = async (...prs: [string, string | undefined][]) => {
+      const { ws } = t.ghWith({ prs: prs.map(([state, headRefOid]) => ({ headRefName: 'aidev/dev/1-a', state, ...(headRefOid !== undefined && { headRefOid }) })) });
+      return (await ws.listRemoteBranches({ repo: t.repo, user: 'dev' })).find((b) => b.branch === 'aidev/dev/1-a')?.pr;
+    };
+    expect(await states(['MERGED', other])).toBe('unknown');
+    expect(await states(['MERGED', undefined])).toBe('unknown');
+    expect(await states(['MERGED', other], ['MERGED', t.base])).toBe('merged');
+    expect(await states(['CLOSED', t.base], ['MERGED', other])).toBe('unknown');
+    expect(await states(['MERGED', other], ['OPEN', other])).toBe('open');
   }, 120_000);
 
   it('AC-10-19: xoá chỉ branch đã chọn của chính dev; một branch ngoài namespace → không xoá gì', async () => {

@@ -4,7 +4,8 @@ import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { hiddenCount } from '../../components/hidden-chars.ts';
 import { Body, HiddenText } from '../../components/HiddenText.tsx';
-import { shownWork, type AcceptRow } from './accept-model.ts';
+import { shownWork, type AcceptChoice, type AcceptRow } from './accept-model.ts';
+import { AcceptPlace, placeNote } from './AcceptPlace.tsx';
 import { useGapsText } from './useGapsText.ts';
 
 export interface AcceptCardProps {
@@ -13,21 +14,21 @@ export interface AcceptCardProps {
   code: string;
   hasOpenSprint: boolean;
   disabled: boolean;
-  onCheck(checked: boolean): void;
+  onChoose(choice: AcceptChoice): void;
 }
 
-export function AcceptCard({ row: { item, sent, changed, checked }, card, code, hasOpenSprint, disabled, onCheck }: AcceptCardProps) {
+export function AcceptCard({ row: { item, newPr, sent, changed, checked }, card, code, hasOpenSprint, disabled, onChoose }: AcceptCardProps) {
   const { t } = useTranslation('f17');
   const gapsText = useGapsText();
   const { blocked, workflow } = item;
   const work = shownWork(item, card);
   const id = useId();
   const hidden = hiddenCount(item.agentRequest) > 0;
-  const notes = [changed && 'changed', blocked !== null && 'blocked', item.fromBase && 'base', hidden && 'hidden'].filter((n) => n !== false);
+  const notes = [changed && 'changed', blocked !== null && 'blocked', item.fromBase && 'base', item.pr !== null && placeNote(item.pr, newPr) !== null && 'place', hidden && 'hidden'].filter((n) => n !== false);
   return (
     <li className="sh-card bd-accept">
       <label>
-        <input type="checkbox" checked={checked} disabled={disabled || sent === null} aria-describedby={notes.map((n) => `${id}-${n}`).join(' ') || undefined} onChange={(e) => onCheck(e.target.checked)} />{' '}
+        <input type="checkbox" checked={checked} disabled={disabled || sent === null} aria-describedby={notes.map((n) => `${id}-${n}`).join(' ') || undefined} onChange={(e) => onChoose({ checked: e.target.checked })} />{' '}
         <strong>
           {code} <HiddenText text={card.title} />
         </strong>
@@ -39,6 +40,7 @@ export function AcceptCard({ row: { item, sent, changed, checked }, card, code, 
       {changed && <p id={`${id}-changed`} className="sh-warn-line" role="note">{t('accept.changed')}</p>}
       {blocked !== null && <p id={`${id}-blocked`} className="sh-warn-line" role="note">{blocked === 'not_ready' ? gapsText(code, readyGaps(card, hasOpenSprint)) : t(`accept.blocked.${blocked}`)}</p>}
       {item.fromBase && <p id={`${id}-base`} className="sh-warn-line" role="note">{t(`accept.fromBase.${item.fromBaseReason ?? 'no_session'}`)}</p>}
+      {item.pr && <AcceptPlace pr={item.pr} newPr={newPr} disabled={disabled} id={id} onNewPr={(on) => onChoose({ newPr: on })} />}
       <Body text={item.agentRequest} noteId={`${id}-hidden`} />
     </li>
   );

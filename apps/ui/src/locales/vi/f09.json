@@ -16,6 +16,7 @@
     "jev": "Jev:",
     "jevDrift": "Có thể vượt phạm vi task ({{p}})",
     "jevInScope": "Đúng phạm vi ({{p}})",
+    "jevLate": "Không có gợi ý phạm vi: đọc thay đổi quá {{seconds, number}} giây",
     "base": "Base đã tiến {{count}} commit",
     "conflicts": "xung đột: {{files}}",
     "moreFiles": "và {{count}} file khác"

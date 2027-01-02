@@ -7,6 +7,7 @@ import { BoardColumn } from './BoardColumn.tsx';
 import type { CardLocal } from './card-model.ts';
 import { afterIdBefore, columnSteps, soleReviewer, toColumns, type Column, type Steps } from './model.ts';
 import { MoveDialogs } from './MoveDialogs.tsx';
+import { useCardFeedback } from './useCardFeedback.ts';
 import { useHiddenColumns } from './useHiddenColumns.ts';
 import { useMoves } from './useMoves.ts';
 
@@ -38,11 +39,13 @@ export interface BoardColumnsProps {
 
 export function BoardColumns({ projectId, board, local, shown, sprintId, me, readOnly, openId, onOpen }: BoardColumnsProps) {
   const { t } = useTranslation('f17');
+  const feedback = useCardFeedback(projectId);
   const moves = useMoves(projectId, board, me, sprintId);
   const { hidden, toggle } = useHiddenColumns(projectId);
   const [dragged, setDragged] = useState<BoardCard | null>(null);
   const all = toColumns(board.cards);
   const visible = toColumns(shown);
+  const savingCodes = board.cards.filter((c) => moves.saving.includes(c.card.id)).map(moves.code).join(', ');
   const names = new Map(board.members.map((m) => [m.id, m.name]));
   const locals = new Map(local.map((l) => [l.cardId, l]));
 
@@ -79,7 +82,9 @@ export function BoardColumns({ projectId, board, local, shown, sprintId, me, rea
         assignee={assigneeId === null ? null : (names.get(assigneeId) ?? null)}
         reviewer={soleReviewer(row.card, board.members)}
         local={locals.get(id)}
+        feedback={feedback(row.card.prUrl)}
         opened={openId === id}
+        saving={moves.saving.includes(id)}
         hasOpenSprint={moves.hasOpenSprint}
         me={me}
         up={steps?.up}
@@ -92,6 +97,7 @@ export function BoardColumns({ projectId, board, local, shown, sprintId, me, rea
   return (
     <>
       <p role="status" className="sh-hint bd-notice">{moves.notice?.error === false && moves.notice.text}</p>
+      <p role="status" className="visually-hidden">{savingCodes !== '' && `${savingCodes} · ${t('plan.saving')}`}</p>
       {moves.notice?.error && <p role="alert" className="sh-error-line">{moves.notice.text}</p>}
       <div ref={moves.root} className="bd-columns" tabIndex={-1}>
         <div className="bd-grid" style={gridWidths(hidden)}>

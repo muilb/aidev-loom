@@ -11,6 +11,7 @@ beforeAll(installDomStubs);
 afterEach(cleanup);
 
 type Item = ApiOutput<'board.acceptPreview'>['items'][number];
+const PR = { prUrl: 'https://github.example/acme/web/pull/30', headSha: 'c'.repeat(40), newPrReason: null, foreign: null, block: null } satisfies Item['pr'];
 const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>('button', { name });
 const pick = (name: RegExp) => screen.getByRole<HTMLInputElement>('checkbox', { name });
 const rowOf = (name: RegExp) => within(pick(name).closest('li') as HTMLElement);
@@ -24,7 +25,7 @@ async function openAccept(cards: Partial<Card>[] = [], over: Partial<Item> = {})
   const r = await openBoard({ board });
   const read = r.fake.handlers['board.acceptPreview'];
   r.engine.handle('board.acceptPreview', ((i: { projectId: string }) => ({ items: read(i).items.map((x) => (x.cardId === fakeId('C', 30) ? { ...x, ...over } : x)) })) as never);
-  await r.user.click(button(/^Nhận các việc của tôi/));
+  await r.user.click(button(/^Nhận việc của tôi/));
   await screen.findByRole('checkbox', { name: /WS-12/ });
   return r;
 }
@@ -41,7 +42,7 @@ describe('màn nhận việc', () => {
     expect([pick(/WS-12/).checked, pick(/WS-30/).checked]).toEqual([true, false]);
     await user.click(pick(/WS-30/));
     await user.click(button('Nhận 2 việc'));
-    await waitFor(() => expect(document.activeElement).toBe(button('Nhận các việc của tôi (0)')));
+    await waitFor(() => expect(document.activeElement).toBe(button('Nhận việc của tôi (0)')));
     const { items } = fake.handlers['board.acceptPreview']({ projectId: WEB });
     expect(items).toEqual([]);
     expect(sent('board.card.accept')).toEqual([{ projectId: WEB, items: [expect.objectContaining({ cardId: fakeId('C', 12), fromBase: false }), expect.objectContaining({ cardId: fakeId('C', 30) })] }]);
@@ -77,6 +78,45 @@ describe('màn nhận việc', () => {
     expect(rowOf(/WS-30/).getByText(/không còn commit trong repo.*sẽ làm lại từ branch base/)).toBeTruthy();
   });
 
+  it('AC-17-42: PR có commit của người khác → ghi ai viết; không sửa tiếp được → ghi "Sẽ mở PR mới" kèm lý do', async () => {
+    const foreign = { count: 1, authors: [{ name: 'Chi', bot: false }], files: [{ path: 'src/a.ts', flagged: false }], moreFiles: 0 };
+    const { engine, user, sent } = await openAccept([{}], { pr: { ...PR, foreign } });
+    const where = () => within(rowOf(/WS-30/).getByRole('radiogroup', { name: 'Nơi sửa' }));
+    expect(where().getByRole<HTMLInputElement>('radio', { name: 'Sửa tiếp trong PR này' }).checked).toBe(true);
+    expect(rowOf(/WS-30/).getByRole('region', { name: '1 commit không do app đẩy' }).textContent).toContain('Chi');
+    engine.handle('board.card.accept', (() => ({ accepted: [], changed: [fakeId('C', 30)] })) as never);
+    await user.click(button('Nhận 2 việc'));
+    expect(sent('board.card.accept')).toEqual([{ projectId: WEB, items: [expect.objectContaining({ pr: null }), expect.objectContaining({ pr: { target: 'continue', headSha: PR.headSha } })] }]);
+    cleanup();
+    await openAccept([{}], { pr: { ...PR, newPrReason: 'pr_history_rewritten' } });
+    expect(describedBy(/WS-30/)).toBe('Sẽ mở PR mới: Lịch sử branch của PR đã bị viết lại.');
+    expect(where().getByRole<HTMLInputElement>('radio', { name: 'Sửa tiếp trong PR này' }).disabled).toBe(true);
+  });
+
+  it('AC-17-42: chưa đọc được PR → chưa nhận được, nói vì sao; chọn "Mở PR mới" thì nhận được', async () => {
+    const { user, engine, sent } = await openAccept([{}], { pr: { ...PR, headSha: null, block: 'pr_unreadable' } });
+    expect(pick(/WS-30/)).toMatchObject({ checked: false, disabled: true });
+    expect(describedBy(/WS-30/)).toContain('Chưa đọc được PR');
+    await user.click(rowOf(/WS-30/).getByRole('radio', { name: 'Mở PR mới' }));
+    expect(pick(/WS-30/)).toMatchObject({ checked: true, disabled: false });
+    expect(rowOf(/WS-30/).queryByText(/Chưa đọc được PR/)).toBeNull();
+    expect(describedBy(/WS-30/)).toBe('');
+    engine.handle('board.card.accept', (() => ({ accepted: [], changed: [fakeId('C', 30)] })) as never);
+    await user.click(button('Nhận 2 việc'));
+    expect(sent('board.card.accept')).toEqual([{ projectId: WEB, items: [expect.anything(), expect.objectContaining({ pr: { target: 'new_pr', headSha: null } })] }]);
+  });
+
+  it('AC-17-42: PR có commit mới trong lúc đang mở màn → đọc lại, bỏ chọn và ghi commit của ai', async () => {
+    const over: Partial<Item> = { pr: PR };
+    const { engine } = await openAccept([{}], over);
+    expect(pick(/WS-30/).checked).toBe(true);
+    over.pr = { ...PR, headSha: 'd'.repeat(40), foreign: { count: 1, authors: [{ name: 'Chi', bot: false }], files: [{ path: 'src/a.ts', flagged: false }], moreFiles: 0 } };
+    act(() => engine.emit('pr', [{ type: 'pr_feedback', prUrl: PR.prUrl, projectId: WEB, sessionId: fakeId('T', 1) }]));
+    expect(await rowOf(/WS-30/).findByRole('region', { name: '1 commit không do app đẩy' })).toBeTruthy();
+    expect(pick(/WS-30/).checked).toBe(false);
+    expect(rowOf(/WS-30/).getByText(/vừa đổi hoặc vừa thêm/)).toBeTruthy();
+  });
+
   it('AC-17-03: nhận xong chưa chạy gì; mở thẻ thấy nút Bắt đầu', async () => {
     const { user, sent } = await openAccept();
     await user.click(button('Nhận 1 việc'));
@@ -89,12 +129,12 @@ describe('màn nhận việc', () => {
 it('AC-17-40: thẻ vừa bị trả lại → nút nhận đếm lại thẻ đó, và màn nhận có thẻ để nhận lần nữa', async () => {
   const board = defaultFakeBoard();
   const { fake, user, engine } = await openBoard({ board });
-  await user.click(button('Nhận các việc của tôi (1)'));
+  await user.click(button('Nhận việc của tôi (1)'));
   await user.click(await screen.findByRole('button', { name: 'Nhận 1 việc' }));
-  await waitFor(() => expect(button('Nhận các việc của tôi (0)')).toBeTruthy());
+  await waitFor(() => expect(button('Nhận việc của tôi (0)')).toBeTruthy());
   const at = () => ({ projectId: WEB, cardId: fakeId('C', 12), expectedRev: fake.handlers['board.get']({ projectId: WEB }).board?.cards.find((c) => c.card.id === fakeId('C', 12))?.card.rev ?? 0 });
   await act(() => engine.call('board.card.start', at()));
   await act(() => engine.call('board.card.release', { ...at(), reason: 'Chưa làm được' }));
-  await user.click(await screen.findByRole('button', { name: 'Nhận các việc của tôi (1)' }));
+  await user.click(await screen.findByRole('button', { name: 'Nhận việc của tôi (1)' }));
   expect(await screen.findByRole('checkbox', { name: /WS-12/ })).toBeTruthy();
 });

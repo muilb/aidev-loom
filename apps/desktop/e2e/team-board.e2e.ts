@@ -12,6 +12,7 @@ import { startStation, stopStations } from './station.ts';
 const REQUEST = 'E2E bảng việc: thêm ok.txt';
 const SCRIPT = `schema: aidev/fake-script@1
 steps:
+  ghi-nho: { text: "không có gì đáng ghi", structured: { notes: [] } }
   plan:
     - text: "Plan E2E: thêm ok.txt"
   code:

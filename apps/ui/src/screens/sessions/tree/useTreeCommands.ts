@@ -8,6 +8,7 @@ import { rerunOptions, type OpenNewSessionOptions } from '../../../dialogs/new-s
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { viaShell } from '../../../engine/shell-bridge.ts';
 import { toApiError } from '../../../engine/transport.ts';
+import { archiveSession } from '../common/archive.ts';
 
 export interface TreeCommands {
   rename(node: SessionNode, title: string): Promise<void>;
@@ -48,7 +49,7 @@ export function useTreeCommands(clipboard: ClipboardLike | undefined = globalThi
     clearError: () => setError(null),
     rename: (node, title) => run(() => engine.call('session.rename', { sessionId: node.id, title })),
     setPinned: (node, pinned) => run(() => engine.call('session.pin', { sessionId: node.id, pinned })),
-    archive: (node) => run(() => engine.call('session.archive', { sessionId: node.id, archived: true })),
+    archive: (node) => run(() => archiveSession(engine, node.id)),
     stop: (node) => run(() => engine.call('session.cancel', { sessionId: node.id })),
     copyRequest: (node) =>
       run(async () => {

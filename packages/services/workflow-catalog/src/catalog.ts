@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto';
 import {
   AGENT_ROLES, ApiFailure, apiError, checkSchemaVersion, isAgentStep, stepRoleUses, validateWorkflow, WORKFLOW_LIMITS, workflowStepConfig,
-  type AgentRole, type Workflow, type WorkflowStep, type WorkflowSkipped, type WorkflowSource,
+  type AgentRole, type Workflow, type WorkflowStep, type WorkflowSkipped, type WorkflowSource, type WorkflowFault,
 } from '@aidev/contracts';
 import { policyIssues } from '@aidev/kernel';
 import { labelNotices, noticeText, roleAgentConflicts, workflowAgentIssues } from './agent-step.ts';
@@ -99,6 +99,7 @@ export interface WorkflowProblem {
   path: readonly (string | number)[];
   code: string;
   text?: string | undefined;
+  fault?: WorkflowFault | undefined;
 }
 /** `id` null = chưa qua schema, không biết là workflow nào; `cause` vắng = `invalid`. */
 export type WorkflowCheck = { workflow: Workflow } | { problems: readonly WorkflowProblem[]; id: string | null; cause?: SkipCause };
@@ -119,6 +120,10 @@ const PROBLEM_TEXT: Readonly<Record<string, string>> = {
   reserved_id: 'id "chat" dành riêng cho chat của app, hãy đặt id khác',
   policy_unsupported: 'chưa hỗ trợ policy cấp workflow, hãy bỏ trường này',
   sensitive_path: 'không đưa file nhạy cảm vào ngữ cảnh review',
+  fail_when_unknown_key: 'fail_when trỏ tới khoá không có trong output_schema',
+  fail_when_nullable: 'khoá này được phép null nên fail_when chỉ so được với null',
+  fail_when_value: 'fail_when so với giá trị mà output_schema không cho phép',
+  notes_shape: 'output_schema đã có khoá notes dạng khác nên notes: true không thêm được, hãy đổi tên khoá đó hoặc viết đúng khuôn ghi nhớ',
   pr_without_check: 'git.pr cần ít nhất một bước check hoặc review đứng trước',
 };
 
@@ -163,7 +168,7 @@ function check(data: unknown, source: WorkflowSource, bytes?: number): WorkflowC
   const r = validateWorkflow(data, { stepConfig: workflowStepConfig, ...(bytes === undefined ? {} : { fileBytes: bytes }) });
   if (!r.ok) {
     const parsed = r.issues.every((i) => i.code !== 'schema' && i.code !== 'limit');
-    return { id: parsed ? (data as Workflow).id : null, problems: r.issues.map((i) => ({ path: i.path, code: i.code, text: i.message })) };
+    return { id: parsed ? (data as Workflow).id : null, problems: r.issues.map((i) => ({ path: i.path, code: i.code, text: i.message, fault: i.fault })) };
   }
   const w = r.workflow;
   const roles = roleProblems(w);

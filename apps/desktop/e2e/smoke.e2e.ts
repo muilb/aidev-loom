@@ -29,6 +29,7 @@ type HookGlobal = {
     engineState(): string;
     hubStats(): { engineTopics: number; windowSubscriptions: number };
     shellOpened(): { kind: string; target: string }[];
+    replies(): string[];
   };
 };
 
@@ -98,7 +99,7 @@ test.beforeAll(async () => {
   codexHome = path.join(home, 'codex home');
   fs.mkdirSync(codexHome);
   const codexEnv = { CODEX_HOME: codexHome, OPENAI_API_KEY: '', CODEX_API_KEY: '' };
-  app = await electron.launch({ executablePath: EXE, env: { ...process.env, ...codexEnv, AIDEV_HOME: home, AIDEV_AUDIT_KEY_HEX: KNOWN_KEY } });
+  app = await electron.launch({ executablePath: EXE, env: { ...process.env, ...codexEnv, AIDEV_HOME: home, AIDEV_AUDIT_KEY_HEX: KNOWN_KEY, AIDEV_E2E_RECORD_REPLIES: '1' } });
   // AC-12-36: ghi lại mọi message main → renderer (webContents.send) suốt phiên test.
   await app.evaluate(({ webContents }) => {
     const g = globalThis as unknown as { __sent?: string[] };
@@ -211,7 +212,7 @@ test('T-16-02: hardening 01 §6.4 — renderer không có Node, preload chỉ ph
   });
   expect(shape).toEqual({
     keys: ['audit', 'call', 'dialog', 'engine', 'shell', 'subscribe', 'window'], dialog: ['pickFolder'],
-    window: ['focusMain', 'onChanged', 'onNavigate', 'openProject', 'openSession', 'projectDrafts', 'reportDrafts'], engine: ['onState', 'restart', 'state'],
+    window: ['focusMain', 'onChanged', 'onNavigate', 'openProject', 'openSession', 'projectDrafts', 'reload', 'reportDrafts', 'reportRenderError', 'reportRendered'], engine: ['onState', 'restart', 'state'],
   });
   expect(await win.evaluate(() => window.open('https://example.com') === null)).toBe(true);
   expect(await win.evaluate(() => fetch('https://example.com').then(() => 'ok', () => 'blocked'))).toBe('blocked');
@@ -424,12 +425,18 @@ test('AC-12-35: audit.rotateKey → mã khoá mới, keyCount tăng 1; engine v�
   expect(resets).toEqual(['invalid_input/reset_reason', 'invalid_input/reset_reason', 'conflict/audit_state']);
 });
 
-test('AC-12-36: khoá thử nghiệm đã biết không xuất hiện trong state() và mọi message main → renderer', async () => {
+test('AC-12-36: khoá thử nghiệm đã biết không xuất hiện trong state() và mọi message main → renderer (tin đẩy, tin trả lời lệnh)', async () => {
   const win = await firstWindow();
   const state = await win.evaluate(() => (window as unknown as BridgeWindow).aidev.audit.state());
   expect(Object.keys(state).sort()).toEqual(['activeKeyId', 'createdAt', 'keyCount', 'status']);
-  const sent = await app.evaluate(() => (globalThis as unknown as { __sent?: string[] }).__sent ?? []);
-  const seen = JSON.stringify(state) + sent.join('\n');
+  const captured = () => app.evaluate(() => (globalThis as unknown as { __sent?: string[] }).__sent ?? []);
+  const replies = () => app.evaluate(() => (globalThis as unknown as HookGlobal).__aidevE2E.replies());
+  // Không bắt được loại tin nào thì phép quét dưới đây luôn xanh cho loại đó, dù khoá có lọt ra hay không.
+  await expect.poll(async () => (await captured()).length, { message: 'phải bắt được ít nhất một tin main đẩy sang renderer' }).toBeGreaterThan(0);
+  const channels = async () => new Set((await replies()).map((r) => r.slice(0, r.indexOf(' '))));
+  await expect.poll(async () => (await channels()).has('aidev:call'), { message: 'phải bắt được tin trả lời lệnh gọi engine' }).toBe(true);
+  expect(await channels(), 'phải bắt được tin trả lời của bridge khoá audit').toContain('aidev:audit.state');
+  const seen = [JSON.stringify(state), ...(await captured()), ...(await replies())].join('\n');
   for (const form of KNOWN_FORMS) expect(seen).not.toContain(form);
   // Log kỹ thuật của main cũng không chứa khoá.
   const logs = fs.readdirSync(path.join(home, 'logs')).map((f) => fs.readFileSync(path.join(home, 'logs', f), 'utf8')).join('\n');
@@ -460,10 +467,15 @@ test('T-06-31: AC-06-12 — vendor Codex đủ file (bỏ voice), codex.exe ch�
   expect(visible.length).toBeGreaterThan(0);
 
   const win = await firstWindow();
-  const out = (await win.evaluate(() => (window as unknown as BridgeWindow).aidev.call('providers.status', {}))) as {
-    items: { manifest: { id: string }; auth: { state: string }; models: { id: string }[]; modelsError: string | null }[];
+  const readCodex = async () => {
+    const out = (await win.evaluate(() => (window as unknown as BridgeWindow).aidev.call('providers.status', {}))) as {
+      items: { manifest: { id: string }; auth: { state: string }; models: { id: string }[]; modelsError: string | null; modelsPending?: true }[];
+    };
+    return out.items.find((i) => i.manifest.id === 'codex');
   };
-  const codex = out.items.find((i) => i.manifest.id === 'codex');
+  // Lần đầu engine trả lời ngay kèm `modelsPending`, danh sách đọc ở phía sau (F12 R6).
+  await expect.poll(async () => (await readCodex())?.modelsPending ?? false, { timeout: 60_000 }).toBe(false);
+  const codex = await readCodex();
   expect(codex?.auth.state).toBe('missing');
   expect(codex?.modelsError).toBeNull();
   // Đúng catalog của codex.exe đóng gói (danh sách tĩnh dự phòng chỉ có 3 model) → listModels đã spawn được file vendor.

@@ -1,7 +1,7 @@
 // Phần cấu hình của tab Memory (F12 R3b, F15 R14, R1, R36, R52; T-12-33). Đọc `memory.config({projectId})` ở commit cấu
 // hình: mỗi ô hiện giá trị hiệu lực và nguồn (ghi đè trên máy / `.aidev/memory.yaml` / mặc định); một nút "Lưu" cho cả thẻ
 // (T-12-56), bỏ ghi đè từng ô hoặc tất cả (`memory: null`). File lõi `CLAUDE.md` / `AGENTS.md` > 8 KB → cảnh báo. Ràng buộc nhóm đọc ở `project.config`.
-import { MemoryLevelSchema, type ApiInput, type MemoryConfigOutput, type Project, type TeamConstraints } from '@aidev/contracts';
+import { CONFIG_FILES, MemoryLevelSchema, type ApiInput, type MemoryConfigOutput, type Project, type ProjectConfigOutput } from '@aidev/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../engine/EngineProvider.tsx';
@@ -10,13 +10,13 @@ import { intlLocale, isLanguage } from '../../i18n/i18n.ts';
 import { SaveBar } from '../../components/SaveBar.tsx';
 import { Card } from './Card.tsx';
 import { HoldoutEditor, RetrievalEditor } from './MemoryEditors.tsx';
+import { configFileView } from './config-file-model.ts';
+import { ConfigFileNotes } from './ConfigFileNotes.tsx';
 import { MemoryField, SelectEditor } from './MemoryField.tsx';
-import { CONSOLIDATE_OPTIONS, coreFileTooLarge, MEMORY_KEYS, withCurrent, type MemoryKey } from './memory-config-model.ts';
+import { coreFileTooLarge, MEMORY_KEYS, notesOptions, type MemoryKey } from './memory-config-model.ts';
 import { useProjectConfig } from './hooks.ts';
 import { TeamLocked } from './TeamLocked.tsx';
 import { useMemoryForm, type MemoryForm } from './useMemoryForm.ts';
-
-const MEMORY_FILE = '.aidev/memory.yaml';
 
 function useMemoryConfig(projectId: string) {
   const engine = useEngine();
@@ -24,12 +24,11 @@ function useMemoryConfig(projectId: string) {
   return useQuery({ queryKey: ['memory.config', input], queryFn: () => engine.call('memory.config', input), staleTime: 0 });
 }
 
-function Fields({ form, cfg, team }: { form: MemoryForm; cfg: MemoryConfigOutput; team: TeamConstraints | undefined }) {
+function Fields({ form, cfg, config }: { form: MemoryForm; cfg: MemoryConfigOutput; config: ProjectConfigOutput | undefined }) {
   const { t } = useTranslation('f12');
   const { enabled, level, retrieval, consolidate } = form.fields;
   const row = (field: MemoryKey) => ({ form, cfg, field });
   const onOff = (v: string) => t(v === 'on' ? 'projects.memory.on' : 'projects.memory.off');
-  const off = (v: string) => (v === 'off' ? t('projects.memory.consolidateOff') : v);
   return (
     <>
       <MemoryField {...row('enabled')} label={t('projects.memory.enabled')}>
@@ -46,10 +45,10 @@ function Fields({ form, cfg, team }: { form: MemoryForm; cfg: MemoryConfigOutput
         <p className="sh-hint">{t('projects.memory.holdoutPhase2')}</p>
       </MemoryField>
       <MemoryField {...row('consolidate')} label={t('projects.memory.consolidator')}>
-        <SelectEditor draft={consolidate} label={t('projects.memory.consolidator')} options={withCurrent(CONSOLIDATE_OPTIONS, cfg.effective.consolidate)} format={off} />
-        <p className="sh-hint">{t('projects.memory.consolidatorPhase3')}</p>
-        {team && (
-          <TeamLocked team={team} item="memoryProposals">
+        <SelectEditor draft={consolidate} label={t('projects.memory.consolidator')} options={notesOptions(cfg.effective.consolidate)} format={(v) => onOff(v === 'off' ? 'off' : 'on')} />
+        <p className="sh-hint">{t('projects.memory.consolidatorHint')}</p>
+        {config && (
+          <TeamLocked config={config} item="memoryProposals">
             {t('projects.team.value.memoryProposals')} {t('projects.memory.consolidatorTeamOff')}
           </TeamLocked>
         )}
@@ -112,13 +111,14 @@ function ConfigError({ error }: { error: unknown }) {
 interface LoadedProps {
   projectId: string;
   cfg: MemoryConfigOutput;
-  team: TeamConstraints | undefined;
+  config: ProjectConfigOutput | undefined;
   /** Mã lỗi khi không đọc được ràng buộc nhóm. */
   teamError: string | null;
 }
 
-function ConfigForm({ projectId, cfg, team, teamError }: LoadedProps) {
+function ConfigForm({ projectId, cfg, config, teamError }: LoadedProps) {
   const { t } = useTranslation('f12');
+  const file = configFileView(config, CONFIG_FILES.memory).path;
   const form = useMemoryForm(projectId, cfg);
   // Lỗi của một khoá đã hiện ở hàng của khoá đó.
   const atField = MEMORY_KEYS.some(form.invalid);
@@ -129,10 +129,11 @@ function ConfigForm({ projectId, cfg, team, teamError }: LoadedProps) {
   );
   return (
     <Card title={t('projects.memory.config')} actions={resetAll}>
-      <p className="sh-hint">{t('projects.memory.configHint', { file: MEMORY_FILE })}</p>
+      <p className="sh-hint">{t('projects.memory.configHint', { file })}</p>
+      <ConfigFileNotes config={config} file={CONFIG_FILES.memory} />
       {cfg.file.issue !== null && (
         <p className="pj-warn" role="note">
-          {t('projects.memory.fileIgnored', { file: MEMORY_FILE, issue: cfg.file.issue })}
+          {t('projects.memory.fileIgnored', { file, issue: cfg.file.issue })}
         </p>
       )}
       <form
@@ -143,7 +144,7 @@ function ConfigForm({ projectId, cfg, team, teamError }: LoadedProps) {
           form.save();
         }}
       >
-        <Fields form={form} cfg={cfg} team={team} />
+        <Fields form={form} cfg={cfg} config={config} />
         <dl className="pj-rows">
           <div className="pj-field">
             <dt>{t('projects.memory.wiki')}</dt>
@@ -181,7 +182,7 @@ export function ConfigSection({ project }: { project: Project }) {
   }
   return (
     <>
-      <ConfigForm projectId={project.id} cfg={q.data} team={config.data?.teamConstraints} teamError={config.isError ? toApiError(config.error).code : null} />
+      <ConfigForm projectId={project.id} cfg={q.data} config={config.data} teamError={config.isError ? toApiError(config.error).code : null} />
       <CoreFilesCard files={q.data.coreFiles} />
     </>
   );

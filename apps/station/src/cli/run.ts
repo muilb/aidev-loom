@@ -5,10 +5,11 @@ import type { AddressInfo } from 'node:net';
 import { request } from 'node:https';
 import { parseArgs } from 'node:util';
 import { EngineLockedError, acquireEngineLock } from '@aidev/adapter-store';
-import { STATION_PATHS } from '@aidev/contracts';
+import { redactSecrets, STATION_PATHS } from '@aidev/contracts';
 import { createInvite, listDevices, revokeDevice } from '@aidev/station-board';
+import { startLogTrim } from '../backup/log-trim.ts';
 import { NotABackupError, restoreBackup } from '../backup/restore.ts';
-import { listBackups, startDailyBackup, writeBackup } from '../backup/snapshot.ts';
+import { listBackups, startDailyBackup, type UpgradeReport, writeBackup } from '../backup/snapshot.ts';
 import { ChangeStreams } from '../http/change-streams.ts';
 import { stationRoutes } from '../http/routes.ts';
 import { createStationServer } from '../http/server.ts';
@@ -32,15 +33,17 @@ export interface CliIo {
   lastLaunch?(dataDir: string): Launch | null;
 }
 
-const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+/** Câu của một lỗi, đã che khoá: các dòng lỗi còn vào `station.log`. */
+const messageOf = (e: unknown): string => redactSecrets(e instanceof Error ? e.message : String(e));
 const when = (at: number): string => new Date(at).toLocaleString('sv-SE').slice(0, 16);
 const identity = ({ config, cert }: StationHome): string[] => [TEXT.address(stationUrl(config.host, config.port)), TEXT.fingerprint(cert.fingerprint)];
 class UsageError extends Error {}
+const upgradeTo = (io: CliIo): UpgradeReport => (r) => ('file' in r ? io.print(TEXT.upgradeCopied(r.file)) : io.printError(TEXT.upgradeNotCopied(explain(r.error))));
 
 function explain(e: unknown): string {
   if (e instanceof SetupError) return TEXT.problems[e.problem];
-  if (e instanceof NotPrivateError) return TEXT.notPrivate(e.target, process.platform === 'win32');
-  if (e instanceof NotABackupError) return TEXT.notABackup(e.message);
+  if (e instanceof NotPrivateError) return TEXT.notPrivate(redactSecrets(e.target), process.platform === 'win32');
+  if (e instanceof NotABackupError) return TEXT.notABackup(messageOf(e));
   if (e instanceof EngineLockedError) return TEXT.alreadyRunning;
   return (e as NodeJS.ErrnoException).code === 'EADDRINUSE' ? TEXT.portInUse : TEXT.failed(messageOf(e));
 }
@@ -64,8 +67,10 @@ async function start(dir: string, home: StationHome, io: CliIo): Promise<number>
   io.print(TEXT.started(config.name));
   identity({ ...home, config: { ...config, port: (server.address() as AddressInfo).port } }).forEach((line) => io.print(line));
   const stopBackup = startDailyBackup(db, backupDir, (e) => io.printError(TEXT.backupFailed(explain(e))));
+  const stopTrim = startLogTrim(db, onError);
   if (!io.stop.aborted) await new Promise((stopped) => io.stop.addEventListener('abort', stopped, { once: true }));
   stopBackup();
+  stopTrim();
   streams.close();
   await server.shutdown();
   return 0;
@@ -137,7 +142,7 @@ function restore(dir: string, target: string | undefined, io: CliIo): Promise<nu
   // Tên trong danh sách, hoặc đường dẫn tới một file ở chỗ khác.
   const source = listBackups(backupDir).includes(target) ? path.join(backupDir, target) : path.resolve(target);
   return whileLocked(dir, () => {
-    const { previous, toInviteAgain } = restoreBackup(dir, source, Date.now());
+    const { previous, toInviteAgain } = restoreBackup(dir, source, Date.now(), upgradeTo(io));
     io.print(TEXT.restored);
     if (previous !== null) io.print(TEXT.previousKept(previous));
     if (toInviteAgain === null) io.print(TEXT.accessUnknown);
@@ -174,9 +179,9 @@ async function dispatch(args: readonly string[], io: CliIo): Promise<number> {
     io.print(TEXT.renewNote);
     return 0;
   }
+  const startIo = values.log === undefined || command !== 'start' ? io : loggedTo(path.resolve(values.log), io);
   const run = {
     start: async (home: StationHome) => {
-      const startIo = values.log === undefined ? io : loggedTo(path.resolve(values.log), io);
       // Báo ở đây để lý do không chạy được cũng vào file log.
       return whileLocked(dir, () => start(dir, home, startIo)).catch((e: unknown) => (startIo.printError(explain(e)), 1));
     },
@@ -191,7 +196,7 @@ async function dispatch(args: readonly string[], io: CliIo): Promise<number> {
     cert: target !== 'show' ? undefined : (home: StationHome) => (identity(home).forEach((line) => io.print(line)), 0),
   }[command ?? ''];
   if (!run) throw new UsageError();
-  const home = openHome(dir, Date.now());
+  const home = openHome(dir, Date.now(), upgradeTo(startIo));
   try {
     return await run(home);
   } finally {

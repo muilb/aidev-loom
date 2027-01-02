@@ -6,7 +6,7 @@ import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { AuditKeyring, ProcessResult } from '@aidev/contracts';
-import { type GhClient, RepoMutex, createDefaultGit } from '@aidev/adapter-git';
+import { type GhClient, type GitClient, type GitWorkspace, RepoMutex, createDefaultGit, markCreating } from '@aidev/adapter-git';
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanupPort, type Engine, type EngineGit, sessionWorktreePort, startEngine } from '../src/index.ts';
 import { tempHome } from './helpers.ts';
@@ -22,7 +22,7 @@ const engines: Engine[] = [];
 afterEach(() => engines.splice(0).forEach((e) => e.close()));
 
 /** `gh` giả (Q8): `pr list` trả danh sách PR cố định; lệnh khác lỗi. */
-function fakeGh(prs: { headRefName: string; state: string }[]): GhClient {
+function fakeGh(prs: { headRefName: string; headRefOid?: string; state: string }[]): GhClient {
   const res = (exitCode: number, stdout = ''): ProcessResult => ({ outcome: 'exited', exitCode, stdout, stderr: '', durationMs: 1 }) as ProcessResult;
   return { run: async (_cwd, args) => (args[0] === 'pr' && args[1] === 'list' ? res(0, JSON.stringify(prs)) : res(1)) };
 }
@@ -46,7 +46,7 @@ async function setup() {
   const home = tempHome();
   const mutex = new RepoMutex();
   const gh = fakeGh([
-    { headRefName: 'aidev/dev/1-merged', state: 'MERGED' },
+    { headRefName: 'aidev/dev/1-merged', headRefOid: base, state: 'MERGED' },
     { headRefName: 'aidev/dev/2-open', state: 'OPEN' },
     { headRefName: 'aidev/other/1-x', state: 'MERGED' },
   ]);
@@ -155,9 +155,82 @@ describe('engine-host dọn dẹp (T-10-13, git thật + remote bare + gh giả)
     expect(heads).toEqual(['aidev/dev/2-open', 'aidev/other/1-x', 'main']);
   }, 120_000);
 
+  it('T-10-76, AC-10-19: đẩy thêm commit lên branch session sau khi PR gộp → không hiện, không xoá được, dù session kết thúc đã lâu', async () => {
+    const s = await setup();
+    const branch = 'aidev/dev/1-merged';
+    addSession(s.engine, s.projectId, 1, { path: path.join(s.home, 'mất'), branch, baseSha: s.base }, NOW - 40 * DAY);
+    const list = async () => ((await s.call('query', 'project.remoteBranches', { projectId: s.projectId })).output as unknown as { items: { branch: string }[] }).items.map((i) => i.branch);
+    expect(await list()).toEqual([branch]);
+
+    git(s.repo, 'commit', '-q', '--allow-empty', '-m', 'thêm sau khi gộp');
+    git(s.repo, 'push', '-q', 'origin', `HEAD:refs/heads/${branch}`);
+    expect(await list()).toEqual([]);
+    expect(await s.call('command', 'project.deleteRemoteBranches', { projectId: s.projectId, branches: [branch] })).toMatchObject({ ok: true, output: { deleted: [], failed: [{ branch, error: 'pr_unknown' }] } });
+    expect(git(s.remote, 'rev-parse', `refs/heads/${branch}`)).toBe(git(s.repo, 'rev-parse', 'HEAD'));
+  }, 120_000);
+
+  it('AC-10-71, F10 R9: nơi đẩy lên của origin đổi sang repo khác → không xoá gì ở repo nào, lý do remote_changed; trả lại thì xoá được', async () => {
+    const s = await setup();
+    const other = path.join(s.root, 'khac.git');
+    git(s.root, 'init', '-q', '--bare', '-b', 'main', other);
+    git(s.repo, 'push', '-q', other, `${s.base}:refs/heads/aidev/dev/1-merged`);
+    git(s.repo, 'config', 'remote.origin.pushurl', other);
+    const heads = (bare: string) => git(bare, 'for-each-ref', '--format=%(refname:short)', 'refs/heads/aidev/dev/1-merged');
+    const del = () => s.call('command', 'project.deleteRemoteBranches', { projectId: s.projectId, branches: ['aidev/dev/1-merged'] });
+    const blocked = await del();
+    expect(blocked).toMatchObject({ ok: false, error: { code: 'conflict', reason: 'remote_changed' } });
+    expect([heads(s.remote), heads(other)]).toEqual(['aidev/dev/1-merged', 'aidev/dev/1-merged']);
+    git(s.repo, 'config', '--unset', 'remote.origin.pushurl');
+    expect(await del()).toMatchObject({ ok: true, output: { deleted: ['aidev/dev/1-merged'] } });
+    expect([heads(s.remote), heads(other)]).toEqual(['', 'aidev/dev/1-merged']);
+  }, 120_000);
+
+  it('T-10-44: thư mục tạo dở của session không còn trong dữ liệu hiện trong danh sách; có file lạ thì để nguyên, dọn file rồi thì gỡ được', async () => {
+    const s = await setup();
+    const sessionId = '01JF0000000000000000000044';
+    const wt = path.join(s.home, 'worktrees', sessionId);
+    const branch = 'aidev/dev/44-do';
+    fs.mkdirSync(path.dirname(wt), { recursive: true });
+    await markCreating({ repo: s.repo, path: wt, sessionId, branch, startSha: s.base });
+    await s.workspace.addWorktree({ repo: s.repo, path: wt, branch, startSha: s.base });
+    fs.writeFileSync(path.join(wt, 'ghi chú.md'), 'của tôi');
+    const run = (dryRun: boolean) => s.call('command', 'project.cleanupWorktrees', { projectId: s.projectId, olderThanDays: 30, dryRun });
+    expect(await run(true)).toMatchObject({ ok: true, output: { items: [{ path: wt, branch, unfinished: 'session_gone', removed: false }] } });
+    expect(await run(false)).toMatchObject({ ok: true, output: { items: [{ removed: false, foreign: { reason: 'file', path: 'ghi chú.md' } }] } });
+    expect(fs.readFileSync(path.join(wt, 'ghi chú.md'), 'utf8')).toBe('của tôi');
+    fs.rmSync(path.join(wt, 'ghi chú.md'));
+    expect(await run(false)).toMatchObject({ ok: true, output: { items: [{ removed: true }] } });
+    expect([fs.existsSync(wt), fs.existsSync(`${wt}.creating`), git(s.repo, 'branch', '--list', branch)]).toEqual([false, false, '']);
+    expect(await run(true)).toMatchObject({ ok: true, output: { items: [] } });
+  }, 120_000);
+
+  it('T-10-44: thư mục đã xoá mà git còn giữ branch → vẫn trong danh sách và gỡ nốt được; chỉ còn dấu thì không liệt kê', async () => {
+    const s = await setup();
+    const [sessionId, branch] = ['01JF0000000000000000000045', 'aidev/dev/45-do'];
+    const wt = path.join(s.home, 'worktrees', sessionId);
+    fs.mkdirSync(path.dirname(wt), { recursive: true });
+    await markCreating({ repo: s.repo, path: wt, sessionId, branch, startSha: s.base });
+    const run = (dryRun: boolean) => s.call('command', 'project.cleanupWorktrees', { projectId: s.projectId, olderThanDays: 30, dryRun });
+    expect(await run(true)).toMatchObject({ ok: true, output: { items: [] } });
+    git(s.repo, 'branch', branch, s.base);
+    expect(await run(true)).toMatchObject({ ok: true, output: { items: [{ path: wt, branch, sizeBytes: null, unfinished: 'session_gone' }] } });
+    expect(await run(false)).toMatchObject({ ok: true, output: { items: [{ removed: true }] } });
+    expect([fs.existsSync(`${wt}.creating`), git(s.repo, 'branch', '--list', branch)]).toEqual([false, '']);
+  }, 120_000);
+
+  it('F10 R9, R18: không xác định được commit PR nào còn cần → worktree vẫn gỡ xong, không bỏ ref nào, lỗi được báo', async () => {
+    const dropped: unknown[] = [];
+    const errors: unknown[] = [];
+    const workspace = { ...({} as GitWorkspace), removeWorktree: async () => undefined, dropPrHeads: async (r: unknown) => void dropped.push(r) };
+    const boom = new Error('dòng session hỏng');
+    const port = cleanupPort({ git: {} as GitClient, workspace, gh: null, prHeads: () => { throw boom; }, onError: (e) => errors.push(e) });
+    await port.removeWorktree({ repo: 'r', path: 'p' });
+    expect([dropped, errors]).toEqual([[], [boom]]);
+  });
+
   it('review #250: cổng xoá theo sha mong đợi — branch đã tiến sau khi liệt kê không bị xoá (branch_moved)', async () => {
     const s = await setup();
-    const port = cleanupPort({ git: s.client, workspace: s.workspace, gh: null });
+    const port = cleanupPort({ git: s.client, workspace: s.workspace, gh: null, prHeads: () => new Set() });
     const [first] = await port.listRemoteBranches({ repo: s.repo, user: 'dev' });
     expect(first?.branch).toBe('aidev/dev/1-merged');
     fs.writeFileSync(path.join(s.repo, 'b.txt'), 'b\n');

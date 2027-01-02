@@ -20,7 +20,9 @@ import { IdSchema, TimestampSchema } from './common.ts';
 import { DecisionEscalatedPayloadSchema, DecisionMadePayloadSchema } from './decide.ts';
 import { AgentHandoffPayloadSchema, ToolBlockedPayloadSchema } from './event-payloads.ts';
 import { REVIEWER_KEY } from './finding.ts';
+import { MEMORY_NOTE_ORIGINS } from './memory-notes.ts';
 import { PrReviewPostedPayloadSchema } from './pr-review-post.ts';
+import { ROLES_YAML_MAX } from './roles.ts';
 import { SettingsChangedPayloadSchema } from './settings.ts';
 import { StepIdSchema, WORKFLOW_LIMITS, WorkflowIdSchema } from './workflow.ts';
 import { BaseConflictPayloadSchema, PrFeedbackGivenPayloadSchema, PrUpdatedPayloadSchema } from './workspace.ts';
@@ -36,6 +38,8 @@ export const DOMAIN_EVENT_PAYLOAD_SCHEMAS = {
     role, from: AgentChoiceSchema, to: AgentChoiceSchema, reason: shortText,
     /** Reviewer của bước `review`, khoá `<bước>#<thứ tự>` (`reviewerKey`): chỉ reviewer đó đổi agent. Vắng = đổi cho cả vai trò. */
     reviewer: z.string().regex(REVIEWER_KEY).optional(),
+    /** Mục trong chuỗi bị bỏ qua vì lượt có ảnh mà model không nhận ảnh (F18 R11). Vắng = không có. */
+    skipped: z.array(z.strictObject({ agent: AgentChoiceSchema, reason: z.literal('no_image') })).min(1).optional(),
   }),
   loop_iteration: z.strictObject({
     iteration: count, cause: z.string().min(1).max(64), fromStep: StepIdSchema, toStep: StepIdSchema, count, max: count,
@@ -54,16 +58,19 @@ export const DOMAIN_EVENT_PAYLOAD_SCHEMAS = {
     provider: ProviderIdSchema, model: z.string().min(1).max(200), waitMs: count, retryAt: TimestampSchema,
   }),
   repo_lock_wait: z.strictObject({ projectId: IdSchema, waitedMs: count, holder: z.string().min(1).max(200) }),
-  memory_proposed: z.strictObject({ count, hidden: count, consolidator: z.string().min(1).max(64) }),
-  memory_proposal_decided: z.strictObject({ proposalId: IdSchema, decision: z.string().min(1).max(32), action: z.string().min(1).max(64) }),
-  memory_committed: z.strictObject({ sha: CommitShaSchema, entryIds: z.array(z.string().min(1).max(200)).max(500) }),
-  memory_consolidate_skipped: z.strictObject({ reason: z.string().min(1).max(64) }),
+  /** Ba event ghi nhớ chỉ có mã và số đếm, không có chữ của ghi nhớ (ADR-043). `batchId`: lần tạo PR bài học (`memory_batches`). */
+  /** `extra`: số ghi nhớ bị bỏ vì session đã đủ (F15 R34), lúc đó `count` có thể là 0. `stepRunId` vắng = không do bước nào. */
+  memory_noted: z.strictObject({ count, by: z.enum(MEMORY_NOTE_ORIGINS), extra: count.positive().optional(), sawLessons: z.literal(true).optional(), stepRunId: IdSchema.optional() }),
+  memory_lessons_chosen: z.strictObject({ batchId: IdSchema.optional(), chosen: count, dropped: count }),
+  memory_committed: z.strictObject({ sha: CommitShaSchema, entryIds: z.array(z.string().min(1).max(200)).max(500), batchId: IdSchema.optional() }),
+  memory_consolidate_skipped: z.strictObject({ reason: z.string().min(1).max(64), stepRunId: IdSchema.optional() }),
   trust_required: TrustRequiredPayloadSchema,
   /**
    * `project.trust` ghi `commandsHash`; `workflow.trust` ghi `workflow` (T-05-09). Mỗi event đúng một phần, để tin cậy một
    * workflow không bị đọc thành đã tin cậy lệnh. Danh sách prompt có thể quá 8 KB (R2) nên chỉ ghi số file và `filesHash`
-   * (`workflowFilesHashInput`); nội dung xem lại được ở `configSha`. Workflow của người dùng chỉ ghi ở đây khi có file lệnh của repo
-   * được tin cậy cùng lúc (`file` dưới `workflows/`), luôn kèm `workflow_saved`. `commands`: số file lệnh, vắng = không có (T-05-14).
+   * (`workflowFilesHashInput`); nội dung xem lại được ở `configSha`. Workflow của người dùng chỉ ghi ở đây khi có file của repo
+   * được tin cậy cùng lúc (`file` dưới `workflows/`), luôn kèm `workflow_saved`. `commands`, `roles`: số file lệnh, số file
+   * hướng dẫn của vai trò; vắng = không có (T-05-14, T-12-66).
    */
   trust_granted: z.union([
     z.strictObject({ projectId: IdSchema, commandsHash: hex64, configSha: CommitShaSchema.nullable() }),
@@ -72,7 +79,7 @@ export const DOMAIN_EVENT_PAYLOAD_SCHEMAS = {
       configSha: CommitShaSchema,
       workflow: z.strictObject({
         id: WorkflowIdSchema, file: z.union([WorkflowTrustPathSchema, UserWorkflowPathSchema]), hash: hex64, prompts: count.max(WORKFLOW_LIMITS.maxSteps),
-        commands: count.max(WORKFLOW_LIMITS.maxSteps).optional(), filesHash: hex64,
+        commands: count.max(WORKFLOW_LIMITS.maxSteps).optional(), roles: count.max(ROLES_YAML_MAX).optional(), filesHash: hex64,
       }),
     }),
   ]),
@@ -85,8 +92,7 @@ export const DOMAIN_EVENT_PAYLOAD_SCHEMAS = {
     stepRunId: IdSchema, trigger: z.enum(['auto', 'manual']), preTokens: count, postTokens: count.nullable(), durationMs: count.nullable(),
   }),
   attachments_sent: AttachmentsSentPayloadSchema,
-  /** `attachments`: file đính kèm (F18 R19). T-18-12 thêm loại này vào `CLEANUP_KINDS` cùng lúc với phần dọn. */
-  data_cleanup: z.strictObject({ kind: z.enum([...CLEANUP_KINDS, 'attachments']), items: count, bytes: count }),
+  data_cleanup: z.strictObject({ kind: z.enum(CLEANUP_KINDS), items: count, bytes: count }),
   key_rotated: z.strictObject({ fromKeyId: AuditKeyIdSchema, toKeyId: AuditKeyIdSchema, proof: hex64 }),
   key_reset: z.strictObject({ lostKeyId: AuditKeyIdSchema, toKeyId: AuditKeyIdSchema, reason: z.string().min(1).max(500) }),
   budget_changed: z.strictObject({ from: BudgetSchema, to: BudgetSchema, reason: z.enum(['ask', 'resume']) }),

@@ -19,7 +19,7 @@ import { customRolesOf } from './custom-role-model.ts';
 import { useDraftStore } from '../../shell/drafts.ts';
 import { assignmentToSave } from './agent-model.ts';
 import { CustomRolePanel, customRoleDraftKey, customRoleName } from './CustomRoles.tsx';
-import { useRoleMutations, useUpdateSettings } from './hooks.ts';
+import { useProviders, useRoleMutations, useUpdateSettings } from './hooks.ts';
 import { ProjectRolesView } from './ProjectRolesView.tsx';
 import { ProviderList } from './ProviderList.tsx';
 import { ReviewerOptions, type ReviewerPatch } from './ReviewerOptions.tsx';
@@ -155,7 +155,7 @@ function BaseRolePanel({ row, view, base, ...p }: PanelProps & { row: RoleRow; v
 export function AgentSettings({ view }: { view: AgentView }) {
   const { t } = useTranslation('f12');
   const engine = useEngine();
-  const providers = useQuery({ queryKey: ['providers.status', {}], queryFn: () => engine.call('providers.status', {}) });
+  const providers = useProviders();
   // `overriddenBy` xét mọi project; project đổi ghi đè → `project.update` làm mới khoá `roles.list` (projects/hooks.ts).
   const roles = useQuery({ queryKey: ['roles.list', {}], queryFn: () => engine.call('roles.list', {}) });
   const base = useBaseRoles(view);

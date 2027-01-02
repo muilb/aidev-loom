@@ -5,13 +5,13 @@
 import { isAgentStep, type Db, type WorkflowStep, type WorkspaceInfo } from '@aidev/contracts';
 import type { KernelServices } from '../services.ts';
 import { recordedHead } from '../session/resume.ts';
-import type { SessionWorktreePort } from '../session/runtime.ts';
+import type { SessionWorktreePort } from '../session/worktree-port.ts';
 import { resumeChain, type StepRunRow } from './step-runs.ts';
 import { type FileStates, pendingStates } from './workspace.ts';
 
 interface Deps { services: KernelServices; port: SessionWorktreePort; ws: WorkspaceInfo }
 
-const pendingNow = ({ services, port, ws }: Deps, sr: StepRunRow): Promise<FileStates> => pendingStates(port, ws, recordedHead(services.db, sr.sessionId));
+const pendingNow = ({ services, port, ws }: Deps, sr: StepRunRow): Promise<FileStates> => pendingStates(port, ws, recordedHead(services.db, sr.sessionId, ws));
 
 /**
  * Ghi mốc trước khi bước agent `workspace-write` chạy. Không đọc được worktree → không có mốc, bước vẫn chạy (bước tự báo

@@ -4,7 +4,7 @@ import {
   API_VERSION, type EngineInitParsed, EngineInitSchema, type EngineStatus, MainControlSchema, redactSecrets,
 } from '@aidev/contracts';
 import { e2eDeps } from './e2e-deps.ts';
-import { type Engine, type EngineOptions, startEngine } from './engine.ts';
+import { type Engine, type EngineOptions, keepOldData, startEngine } from './engine.ts';
 import { createProviders } from './providers.ts';
 import { safeMessage } from './router.ts';
 import { type StationKeyChannel, type StationKeyPort, stationKeyChannel } from './station-key.ts';
@@ -27,6 +27,8 @@ export interface UtilityOptions {
   /** Ghi đè tuỳ chọn engine (test: `dbFile: ':memory:'`, timers giả). */
   engine?: Partial<Omit<EngineOptions, 'aidevHome' | 'keyring'>>;
   now?: () => number;
+  /** Thay việc chép dữ liệu cũ (test). */
+  keepOldData?: typeof keepOldData;
   /** Nhận cổng khoá trạm sau `init` (test). */
   onStationKey?: (port: StationKeyPort) => void;
 }
@@ -59,6 +61,15 @@ async function runtimeDeps(
   return { providers, git, workflowsDir, systemLanguages: init.systemLanguages, ...(init.appVersion ? { appVersion: init.appVersion } : {}), ...(jevFetch ? { jevFetch } : {}) };
 }
 
+/**
+ * Báo main ngay trước khi chép dữ liệu cũ (F16 R32). Việc chép và nâng chặn cả tiến trình này, nên main tự đếm 2 giây; nhường một lượt
+ * để thông điệp đi hẳn trước khi bị chặn.
+ */
+async function copyStarted(parent: ParentPortLike): Promise<void> {
+  parent.postMessage({ type: 'copying_old_data' });
+  await new Promise<void>((resolve) => setImmediate(resolve));
+}
+
 /** Chạy engine theo giao thức parentPort. Trả về hàm lấy engine hiện tại (test). */
 export function runUtilityProcess(parent: ParentPortLike, opts: UtilityOptions = {}): () => Engine | null {
   const onError = opts.onError ?? (() => {});
@@ -80,15 +91,17 @@ export function runUtilityProcess(parent: ParentPortLike, opts: UtilityOptions =
     const { aidevHome, keyring, forkedAt } = parsed.data;
     stationKey = stationKeyChannel(parsed.data.stationKey, (m) => parent.postMessage(m));
     opts.onStationKey?.(stationKey);
+    let kept: Awaited<ReturnType<typeof keepOldData>>;
     try {
       const deps = await runtimeDeps(parsed.data, opts.engine, onError, () => engine);
+      kept = await (opts.keepOldData ?? keepOldData)({ ...opts.engine, aidevHome, onError, onCopyStart: () => copyStarted(parent) });
       engine = startEngine({ ...opts.engine, ...deps, aidevHome, keyring, stationKey, onError });
     } catch (err) {
       return fatal(err);
     }
     engine.connect(electronPortTransport(port));
     const startupMs = Math.max(0, Math.round(now() - forkedAt));
-    parent.postMessage({ type: 'ready', apiVersion: API_VERSION, pid: process.pid, startupMs, audit: engine.audit() });
+    parent.postMessage({ type: 'ready', apiVersion: API_VERSION, pid: process.pid, startupMs, audit: engine.audit(), ...(kept === 'failed' ? { oldDataNotKept: true as const } : {}) });
   }
 
   function control(data: unknown): void {

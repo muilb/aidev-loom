@@ -2,7 +2,7 @@
 // khi F17 §6 cho phép gửi trường đó.
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { BoardSnapshotSchema, CardLogSchema, JoinInputSchema, STATION_COMMANDS, StationChangeSchema, StationRequestSchema } from '../../src/index.ts';
+import { BoardSnapshotSchema, CardLogSchema, JoinInputSchema, SprintNotesSchema, STATION_COMMANDS, STATION_NOTE_COMMANDS, StationChangeSchema, StationNoteLogSchema, StationNoteRequestSchema, StationRequestSchema } from '../../src/index.ts';
 
 type Json = Record<string, unknown>;
 const isObject = (v: unknown): v is Json => typeof v === 'object' && v !== null;
@@ -33,7 +33,7 @@ const PROGRESS = ['branch', 'checks', 'commit', 'step', 'waitingApproval'];
 const SENT: Record<keyof typeof STATION_COMMANDS, string[]> = {
   'project.create': ['key', 'name', 'repoUrl'],
   'card.create': ['projectId', 'draft', ...DRAFT],
-  'card.update': ['cardId', 'expectedRev', 'draft', ...DRAFT],
+  'card.update': ['cardId', 'expectedRev', 'suggested', 'draft', ...DRAFT],
   'card.order': ['cardId', 'afterId'],
   'card.comment': ['cardId', 'text'],
   'card.move': ['cardId', 'expectedRev', 'to'],
@@ -46,19 +46,34 @@ const SENT: Record<keyof typeof STATION_COMMANDS, string[]> = {
   'sprint.close': ['sprintId', 'toBacklog', 'toNext', 'next', ...SPRINT.map((f) => `next.${f}`)],
 };
 
+const CONTENT = ['content', ...['next', 'outcome', 'paths', 'tags', 'title', 'what', 'why'].map((f) => `content.${f}`)];
+const SENT_NOTES: Record<keyof typeof STATION_NOTE_COMMANDS, string[]> = {
+  'note.add': ['noteId', 'sprintId', 'cardId', 'origin', 'commit', 'prUrl', 'stop', 'stop.stepId', 'stop.reason', 'stop.loops', ...CONTENT],
+  'note.save': ['noteId', 'expectedRev', 'lesson', 'lesson.id', 'lesson.type', 'lesson.summary', 'lesson.source', 'lesson.target', 'lesson.target.action', 'lesson.target.id', ...CONTENT],
+  'note.want': ['noteId', 'want'],
+  'notes.decide': ['sprintId', 'chosen', 'chosen.noteId', 'chosen.rev', 'chosen.merged', 'chosen.merged.noteId', 'chosen.merged.rev', 'dropped', 'dropped.noteId', 'dropped.rev'],
+  'lessons.begin': ['noteIds'],
+  'lessons.end': ['noteIds', 'prUrl'],
+};
+
 describe('INV-23: trường app gửi tới trạm', () => {
   it.each(Object.entries(STATION_COMMANDS))('%s chỉ có các trường đã khai báo, mọi object đều kín', (name, schema) => {
     expect(scan(schema)).toEqual({ fields: [...SENT[name as keyof typeof SENT]].sort(), open: [] });
   });
 
+  it.each(Object.entries(STATION_NOTE_COMMANDS))('ghi nhớ: %s chỉ có các trường đã khai báo, không có mã session hay finding (F15 R37)', (name, schema) => {
+    expect(scan(schema)).toEqual({ fields: [...SENT_NOTES[name as keyof typeof SENT_NOTES]].sort(), open: [] });
+  });
+
   it('tham gia trạm chỉ gửi mã mời và tên máy; vỏ lệnh chỉ có ba trường', () => {
     expect(scan(JoinInputSchema)).toEqual({ fields: ['code', 'deviceName'], open: [] });
+    expect(scan(StationNoteRequestSchema)).toEqual({ fields: ['commandId', 'input', 'name'], open: [] });
     expect(scan(StationRequestSchema)).toEqual({ fields: ['commandId', 'input', 'name'], open: [] });
   });
 });
 
 it('INV-24: mã giữ và khoá máy không có trong dữ liệu mọi máy cùng đọc', () => {
-  const read = [BoardSnapshotSchema, StationChangeSchema, CardLogSchema].flatMap((s) => scan(s).fields);
+  const read = [BoardSnapshotSchema, StationChangeSchema, CardLogSchema, SprintNotesSchema, StationNoteLogSchema].flatMap((s) => scan(s).fields);
   expect(read).toContain('cards.claim.deviceId');
   expect(read.filter((f) => /token|key$/i.test(f))).toEqual(['project.key']);
 });

@@ -1,6 +1,7 @@
+import { ProjectConfigOutputSchema } from '@aidev/contracts';
 import type { KernelRouter } from '@aidev/kernel';
 import { describe, expect, it, vi } from 'vitest';
-import { type ConfigDoc, type ConfigGitPort, type TeamProjectRef, projectConfig, readProjectGuards, registerConfigHandlers } from '../src/index.ts';
+import { type ConfigDoc, type ConfigGitPort, ConfigIssues, parseRoles, type TeamProjectRef, projectConfig, readProjectGuards, registerConfigHandlers } from '../src/index.ts';
 
 const TEAM = 'a'.repeat(40);
 const LOCAL = 'b'.repeat(40);
@@ -114,6 +115,21 @@ describe('service-config — project.config (Q3 của plan F12, AC-12-13 engine;
     expect(out.teamConstraints).toMatchObject({ requires: null, teamConfigSha: TEAM });
   });
 
+  it('T-12-81: trả policy đang áp và lỗi của ba file ràng buộc, mỗi lỗi kèm đúng file và bản; đọc được hết → problems rỗng', async () => {
+    const bad = { sha: TEAM, docs: { '.aidev/project.yaml': { schema: 'aidev/project@9' }, '.aidev/policy.yaml': { schema: 'aidev/policy@1', protected_paths: 'x' }, ...guards({ name: 'thiếu run' }) } };
+    const ok = { sha: LOCAL, docs: { '.aidev/policy.yaml': { schema: 'aidev/policy@1', protected_paths: ['infra/**'] } } };
+    const read = (team: typeof bad | typeof ok) => projectConfig({ git: fakeGit({ 'origin/main': team, main: ok }), project: () => project }, 'p1');
+    const out = await read(bad);
+    expect(out.problems?.map((p) => [p.source, p.file, p.reason])).toEqual([['team', '.aidev/project.yaml', 'unsupported_major'], ['team', '.aidev/policy.yaml', 'invalid'], ['team', '.aidev/guards.yaml', 'invalid']]);
+    expect(out.policy?.protected_paths).toContain('infra/**');
+    expect(ProjectConfigOutputSchema.safeParse(out).success).toBe(true);
+    expect((await read(ok)).problems).toEqual([]);
+    // Quá nhiều guard sai cũng không vượt trần và không che lỗi của hai file kia.
+    const many = await read({ sha: TEAM, docs: { ...bad.docs, ...guards(...Array.from({ length: 64 }, (_, i) => ({ name: `sai ${i}` }))) } });
+    expect(ProjectConfigOutputSchema.safeParse(many).success).toBe(true);
+    expect(many.problems?.slice(0, 2).map((p) => p.file)).toEqual(['.aidev/project.yaml', '.aidev/policy.yaml']);
+  });
+
   it('roles.yaml major lạ → bỏ cả file với lỗi "cần aidev hỗ trợ"; project không có → not_found', async () => {
     const git = fakeGit({ 'origin/main': { sha: TEAM, docs: { '.aidev/roles.yaml': { schema: 'aidev/roles@9', roles: {} } } } });
     const out = await projectConfig({ git, project: () => ({ ...project, lastFetchAt: 1 }) }, 'p1');
@@ -141,6 +157,30 @@ describe('service-config — project.config (Q3 của plan F12, AC-12-13 engine;
     expect(out.roles.errors).toEqual([expect.objectContaining({ file: '.aidev/roles.yaml', path: expect.stringMatching(/^\/roles\/empty\/label/) })]);
   });
 
+  it('AC-12-49: instructions khai sai → lỗi chỉ đúng mục, vai trò khác vẫn đọc được; mục sai bất kỳ mà có khai instructions đều vào rejected', () => {
+    const issues = new ConfigIssues();
+    const role = { base: 'reviewer', label: 'x' };
+    const many = Object.fromEntries(Array.from({ length: 47 }, (_, i) => [`r${i}`, role]));
+    const { items, rejected } = parseRoles({ sha: TEAM, present: true, data: { schema: 'aidev/roles@1', roles: {
+      tot: { ...role, instructions: 'roles/tot.md' }, 'sai-file': { ...role, instructions: '../x.md' }, 'sai-chuoi': { ...role, chain: [], instructions: 'roles/a.md' }, 'khong-khai': { ...role, chain: [] },
+      ...many, 'thu-52': { ...role, instructions: 'roles/a.md' },
+    } } }, issues);
+    expect(items.slice(0, 2)).toEqual([{ id: 'tot', ...role, instructions: 'roles/tot.md' }, { id: 'r0', ...role }]);
+    expect(rejected).toEqual(['sai-file', 'sai-chuoi', 'thu-52']);
+    expect(issues.errors.map((e) => e.path)).toEqual(['/roles/sai-file/instructions', '/roles/sai-chuoi/chain', '/roles/khong-khai/chain', '/roles']);
+  });
+
+  it.each<[string, unknown, true | undefined]>([
+    ['YAML hỏng', undefined, true], ['schema mới hơn app', { schema: 'aidev/roles@9', roles: {} }, true], ['roles không phải bảng', { schema: 'aidev/roles@1', roles: [] }, true],
+    ['một mục sai', { schema: 'aidev/roles@1', roles: { x: {} } }, undefined],
+  ])('T-12-67: %s → unreadable: %s', (_n, data, want) => {
+    expect(parseRoles({ sha: TEAM, present: true, data }, new ConfigIssues()).unreadable).toBe(want);
+  });
+
+  it('T-12-67: không có file → không phải lỗi', () => {
+    expect(parseRoles({ sha: TEAM, present: false, data: undefined }, new ConfigIssues())).toEqual({ items: [], rejected: [] });
+  });
+
   it('registerConfigHandlers: không có cổng → không đăng ký; có cổng → project.config', () => {
     const router = { services: {}, handle: vi.fn(), publish: vi.fn() } as unknown as KernelRouter;
     registerConfigHandlers(router);
@@ -166,6 +206,14 @@ describe('service-config — `pr` của project.config (F10 R6b, R6e, §6; T-10-
     expect(await prOf(at({ host: 'gitlab', create }))).toEqual({ host: 'gitlab', resolvedHost: 'gitlab', method: 'command', create });
     // R6: lệnh của project đứng trước `gh`, kể cả khi remote là GitHub.
     expect(await prOf(at({ create }))).toEqual({ host: 'auto', resolvedHost: 'github', method: 'command', create });
+  });
+
+  it('AC-10-68: pr.env → tên kèm có hay chưa có trên máy, không có giá trị; không biết thì coi như chưa có', async () => {
+    const docs = { '.aidev/project.yaml': { schema: 'aidev/project@1', pr: { create: ['glab'], env: ['GITLAB_TOKEN', 'CI_JOB'] } } };
+    const git = fakeGit({ 'origin/main': { sha: TEAM, docs: {} }, main: { sha: LOCAL, docs } });
+    const read = async (envPresent?: (name: string) => boolean) => (await projectConfig({ git, project: () => project, envPresent }, 'p')).pr?.env;
+    expect(await read((n) => n === 'GITLAB_TOKEN')).toEqual([{ name: 'GITLAB_TOKEN', present: true }, { name: 'CI_JOB', present: false }]);
+    expect(await read()).toEqual([{ name: 'GITLAB_TOKEN', present: false }, { name: 'CI_JOB', present: false }]);
   });
 
   it('không phải ràng buộc: lấy nguyên khối ở commit cấu hình, không hợp với bản nhóm', async () => {

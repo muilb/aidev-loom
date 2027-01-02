@@ -1,10 +1,11 @@
 // Cửa sổ của app: cửa sổ chính, cửa sổ project (F16 R23), cửa sổ phụ của session (R12). Kích thước tối thiểu 720 × 480
 // (F16 AC-16-09); lúc hiện và phóng to theo show-when-ready.ts (R30).
-import { BrowserWindow } from 'electron';
+import { BrowserWindow, ipcMain } from 'electron';
 import { secureWebPreferences } from './hardening.ts';
 import type { Log } from './log.ts';
 import { APP_ENTRY_URL } from './renderer-protocol.ts';
 import { showWhenReady } from './show-when-ready.ts';
+import { markWindow } from './startup-marks.ts';
 import { MAIN_WINDOW_TITLE } from './work-windows.ts';
 
 /** Cửa sổ làm việc (chính, project; R27): mở phóng to (R30), `width` × `height` là cỡ khi người dùng bỏ phóng to. */
@@ -38,7 +39,9 @@ function createWindow(preload: string, isPackaged: boolean, w: AppWindow): Brows
 }
 
 export function createMainWindow(preload: string, isPackaged: boolean, log: Log): BrowserWindow {
+  log('window:create');
   const win = createWindow(preload, isPackaged, { ...WORK_WINDOW, url: APP_ENTRY_URL, title: MAIN_WINDOW_TITLE });
+  markWindow(win, ipcMain, log);
   win.once('ready-to-show', () => log('window:ready-to-show', {}));
   win.webContents.on('did-fail-load', (_e, code, desc) => log('window:did-fail-load', { code, desc }));
   return win;

@@ -52,6 +52,8 @@ export const ReviewStepWithSchema = z.strictObject({
   /** File tiêu chí đi kèm prompt, tính từ thư mục workflow như `prompt_file`. */
   criteria_file: InsidePathSchema.optional(),
   memory: StepMemorySchema.optional(),
+  /** Kèm quy tắc của nhóm (`CLAUDE.md` ở `origin/<branch base>`) cho mọi reviewer, như bước `agent` (R1d). */
+  project_instructions: z.boolean().optional(),
   threshold: ReviewThresholdSchema.default({ max_critical: 0, max_major: 0 }),
 });
 export type ReviewStepWith = z.infer<typeof ReviewStepWithSchema>;
@@ -145,12 +147,14 @@ export interface ReviewMerge {
 }
 
 /**
- * Phần đọc git và finding cho bước `review`; `engine-host` nối. Mọi nội dung đọc ở `checkedSha`, không đọc file chưa commit
+ * Phần đọc git và finding cho bước `review`, và phần đọc diff cho `changes` của bước `agent`; `engine-host` nối. Mọi nội dung đọc ở `checkedSha`, không đọc file chưa commit
  * (AC-07-14), và đã che khoá.
  */
 export interface ReviewGateway {
-  /** `checkedSha`: HEAD lúc bước bắt đầu. `round`: commit trước và sau bước sửa gần nhất, `null` ở vòng đầu. */
-  target(): Promise<{ checkedSha: string; baseSha: string; round: { from: string; to: string } | null }>;
+  /** `checkedSha`: HEAD lúc bước bắt đầu. `round`: commit trước và sau bước sửa gần nhất, `null` ở vòng đầu. `changed`: có file nào khác giữa `baseSha` và `checkedSha` không, tính cả file nhạy cảm và file nhị phân (R1e). */
+  target(): Promise<{ checkedSha: string; baseSha: string; changed: boolean; round: { from: string; to: string } | null }>;
+  /** Commit mà lần chạy trước gần nhất của bước `agent` này đã đưa vào prompt (`changes` trong output, F06 R19); chưa có → null. */
+  seen(): string | null;
   /** Diff cắt theo `maxChars`; file nhạy cảm chỉ có tên. `unseen`: các file bị cắt, có khi `truncated`. */
   diff(from: string, to: string, maxChars: number, signal?: AbortSignalLike): Promise<{ text: string; truncated: boolean; unseen?: ReviewUnseen }>;
   /** File khớp mẫu, trong phạm vi đọc của project. `text: null`: hết `maxChars` hoặc không phải chữ. `dropped`: file nhạy cảm bị bỏ. */
@@ -158,7 +162,7 @@ export interface ReviewGateway {
     files: readonly { path: string; text: string | null; chars: number }[];
     dropped: readonly string[];
   }>;
-  /** Finding `open` / `reopened` mà bước này đã báo ở các lần trước, có `id`. */
+  /** Finding `open` / `reopened` mà bước này đã báo ở các lần trước, có `id`, nặng trước. Bước `agent` có `fail_when` cũng dùng (F06 R20). */
   open(): readonly Finding[];
   /** `same`: cặp trong `unsure` của lần gọi trước mà nay biết là một (T-07-18) → gộp vào một finding, tính ngưỡng một lần. */
   merge(reports: readonly ReviewReport[], threshold: ReviewThreshold, same?: ReviewMerge['unsure']): ReviewMerge;

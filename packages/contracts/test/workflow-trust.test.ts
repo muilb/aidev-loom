@@ -406,6 +406,28 @@ describe('T-05-14 lệnh của repo mà prompt gọi trực tiếp', () => {
   });
 });
 
+describe('T-12-66 file hướng dẫn của vai trò (F12 R6d)', () => {
+  const path = '.aidev/roles/db.md';
+  const role = { role: 'db', instructions: 'roles/db.md', status: 'complete', path, sha256: H, text: 'chữ', bytes: utf8Bytes('chữ'), trust: 'new', lastCommit };
+  const using = (roles: unknown[], role = 'db') => ({ ...info, workflow: { ...info.workflow, steps: [...info.workflow.steps, { id: 'db', uses: 'agent', with: { role, profile: 'read-only', prompt: 'xem' } }] }, state: 'untrusted', roles });
+  const valid = (v: unknown) => ok(WorkflowTrustInfoSchema, v);
+
+  it('AC-12-48 (một phần: contract): chỉ vai trò workflow có dùng, mỗi vai trò một mục, có commit; chưa tin cậy thì cả màn chưa tin cậy; vào danh sách gửi lại', () => {
+    expect(valid(using([role]))).toBe(true);
+    expect(valid({ ...using([role]), state: 'trusted' })).toBe(false);
+    for (const bad of [using([role, role]), using([role], 'khac'), using([{ ...role, lastCommit: null }]), using([{ ...role, path: '.aidev/workflows/db.md' }]), using([{ ...role, bytes: 1 }])]) expect(valid(bad)).toBe(false);
+    const list = workflowTrustFiles(parse(using([role])));
+    expect(list?.at(-1)).toEqual({ kind: 'role', path, sha256: H });
+    expect(ok(ENGINE_COMMANDS['workflow.trust'].input, { projectId: PID, id: 'fix', configSha: SHA, files: list })).toBe(true);
+    expect(workflowTrustFiles(parse(using([{ role: 'db', instructions: 'roles/db.md', status: 'unreadable', problem: 'missing' }])))).toBeNull();
+  });
+
+  it('INV-21 (một phần: contract): đường dẫn phải đúng loại', () => {
+    const file = (kind: string, p: string) => ok(WorkflowTrustFileSchema, { kind, path: p, sha256: H });
+    expect([file('role', path), file('prompt', path), file('role', '.aidev/workflows/a.md'), file('role', '.aidev/roles/a.txt'), file('role', '.aidev/roles/../a.md')]).toEqual([true, false, false, false, false]);
+  });
+});
+
 describe('T-05-25 xác nhận workflow của người dùng sửa ngoài app (F05 R2b)', () => {
   const view = ENGINE_QUERIES['workflow.trustInfo'];
   const { input: trustInput } = ENGINE_COMMANDS['workflow.trust'];

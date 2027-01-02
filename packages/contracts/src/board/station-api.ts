@@ -2,7 +2,7 @@
 // thêm một loại dữ liệu rời máy (INV-23), phải có trong F17 §6 và trong danh sách ở `station-fields.test.ts`.
 import { z } from 'zod';
 import { IdSchema } from '../common.ts';
-import { CardDraftSchema, CardReasonSchema, CardSchema, PrUrlInputSchema, SprintDraftSchema } from './card.ts';
+import { CardDraftSchema, CardReasonSchema, CardSchema, PrUrlInputSchema, SprintDraftSchema, SuggestedCriteriaSchema } from './card.ts';
 import { MOVE_REFUSALS, READY_GAPS } from './moves.ts';
 import {
   ClaimProgressSchema, ProjectKeySchema, RepoUrlSchema, SeqSchema, STATION_LIMITS, StationMemberSchema, StationNameSchema,
@@ -10,7 +10,8 @@ import {
 
 /**
  * Phiên bản kết nối. Tăng khi đổi bất kỳ schema nào ở đây hoặc ở `station-view.ts`. Thêm tham số vào đường dẫn thì không phải
- * tăng, nếu trạm cũ bỏ qua tham số đó mà app vẫn chạy đúng.
+ * tăng, nếu trạm cũ bỏ qua tham số đó mà app vẫn chạy đúng. Thêm trường không bắt buộc vào một lệnh cũng vậy, nếu trạm cũ từ chối
+ * (`invalid_input`) thì app gửi lại không kèm trường đó.
  */
 export const STATION_PROTOCOL = 1;
 /** App gửi phiên bản của mình ở header này trong mọi yêu cầu; khoá máy đi ở `Authorization: Bearer`. */
@@ -31,7 +32,10 @@ export const STATION_PATHS = {
 } as const;
 
 /** `hello` không kín: trạm bản mới có thêm trường thì app cũ vẫn đọc được phiên bản để nói rõ bên nào cần cập nhật (R33). */
-export const StationHelloSchema = z.object({ protocol: z.number().int().positive(), name: StationNameSchema, version: z.string().min(1).max(64) });
+export const StationHelloSchema = z.object({ protocol: z.number().int().positive(), name: StationNameSchema, version: z.string().min(1).max(64),
+  /** Phần trạm có thêm mà không đổi phiên bản kết nối (`STATION_NOTES_FEATURE`). Vắng = trạm cũ. */
+  features: z.array(z.string().max(40)).max(50).optional(),
+});
 export type StationHello = z.infer<typeof StationHelloSchema>;
 /** Bên cần cập nhật khi lệch phiên bản; `null` = khớp. */
 export function outdatedSide(stationProtocol: number, appProtocol: number = STATION_PROTOCOL): 'app' | 'station' | null {
@@ -61,7 +65,8 @@ const claim = { claimToken: ClaimTokenSchema };
 export const STATION_COMMANDS = {
   'project.create': z.strictObject({ key: ProjectKeySchema, name: StationNameSchema, repoUrl: RepoUrlSchema.nullable() }),
   'card.create': z.strictObject({ projectId: IdSchema, draft: CardDraftSchema }),
-  'card.update': z.strictObject({ ...card, ...rev, draft: CardDraftSchema }),
+  /** `suggested`: dòng nào trong `draft.criteria` lấy từ gợi ý của AI (R49); trạm từ chối dòng không có ở đó. Trạm cũ chưa biết trường này. */
+  'card.update': z.strictObject({ ...card, ...rev, draft: CardDraftSchema, suggested: SuggestedCriteriaSchema.optional() }),
   /** Đặt ngay sau thẻ `afterId` cùng cột; `null` = lên đầu cột. Không đổi số bản. */
   'card.order': z.strictObject({ ...card, afterId: IdSchema.nullable() }),
   'card.comment': z.strictObject({ ...card, text: z.string().trim().min(1).max(STATION_LIMITS.comment) }),

@@ -5,6 +5,7 @@ import { IdSchema } from '../common.ts';
 import { DRAFT_LIMITS, DraftIndexSchema, DraftSourceSchema } from './draft.ts';
 import { CertFingerprintSchema, Sha256Schema } from './settings.ts';
 
+const count = z.number().int().nonnegative();
 const card = { projectId: IdSchema, cardId: IdSchema };
 
 export const STATION_CHANGES = ['cert_confirmed', 'joined', 'left', 'revoked', 'project_linked', 'project_unlinked'] as const;
@@ -25,4 +26,8 @@ export const BOARD_EVENT_PAYLOAD_SCHEMAS = {
   board_drafts_sent: z.strictObject({ projectId: IdSchema, source: DraftSourceSchema, items: z.array(z.tuple([DraftIndexSchema, IdSchema])).min(1).max(DRAFT_LIMITS.file) }),
   /** Trạm đã tạo thẻ; `number` là số việc, ví dụ 21 của `WS-21`. */
   board_draft_created: z.strictObject({ ...card, source: DraftSourceSchema, index: DraftIndexSchema, commandId: IdSchema, number: z.number().int().positive() }),
+  /** Trạm đã nhận ghi nhớ của máy này (R50). `actor`: `system` = app tự gửi, `user` = người dùng bấm. */
+  board_notes_sent: z.strictObject({ count: z.number().int().positive() }),
+  /** Trạm đã nhận lần chốt ghi nhớ của sprint (R52); `chosen` gồm cả các ghi nhớ gộp vào bài học. */
+  board_lessons_chosen: z.strictObject({ sprintId: IdSchema, chosen: count, dropped: count }),
 } as const;

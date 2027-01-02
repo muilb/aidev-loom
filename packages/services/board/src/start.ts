@@ -1,6 +1,6 @@
 // "Bắt đầu" thẻ dùng agent (F17 R6, R7, R15, R16; INV-21, INV-22, INV-24): so đúng bản đã nhận, xin trạm giữ thẻ, rồi mới tạo
 // session. Tạo session lỗi thì trả thẻ lại kèm lý do.
-import { ApiFailure, type ApiInput, type BoardCard, type BoardSnapshot, type Card, cardAgentRequest, cardTokens, checkMove } from '@aidev/contracts';
+import { ApiFailure, apiError, type ApiInput, type BoardCard, type BoardSnapshot, type Card, cardAgentRequest, cardTokens, checkMove } from '@aidev/contracts';
 import type { Claim, Claims, Links, Outbox, Track } from '@aidev/service-board-claims';
 import { boardFail, refusedMove } from '@aidev/service-station-link';
 import type { Accept, AcceptedWork } from './accept.ts';
@@ -30,16 +30,18 @@ export function createStart({ events }: BoardServices, deps: BoardDeps, { links,
     if (!move.ok) throw refusedMove(move.refusal);
     if (work === null) throw refusedMove('not_accepted');
     if (work.blocked !== null) throw boardFail('conflict', 'not_accepted', { blocked: work.blocked });
+    if (work.prBlock !== null) throw boardFail('conflict', work.prBlock);
+    // Chắc chắn không tạo được session thì báo ngay, không giữ thẻ rồi trả lại. Lần sửa tách từ session trước thì `session.fork` tự kiểm ở bản của nó.
+    if (!work.agentReady && work.forkFrom === null) throw new ApiFailure(apiError('validation_failed', 'Máy này thiếu agent cho một bước của workflow', { reason: 'agent_unavailable' }));
     return work;
   }
 
-  async function sessionInput(projectId: string, card: Card, work: AcceptedWork): Promise<NewSession> {
+  function sessionInput(projectId: string, card: Card, work: AcceptedWork): NewSession {
     const tokens = card.size && cardTokens(card.size, deps.sessions.tokenCap());
     if (tokens === null) throw refusedMove('not_ready');
-    const approvePlan = card.size === 'M' && (await deps.sessions.hasPlanApproval(projectId, card.workflow, work.forkFrom));
     return {
       projectId, workflowId: card.workflow, title: card.title, request: cardAgentRequest(card, { fromBase: work.fromBase }),
-      params: approvePlan ? { approvePlan: true } : {}, budget: { tokens }, expectedWorkflow: work.workflow,
+      params: work.params, budget: { tokens }, expectedWorkflow: work.workflow,
     };
   }
 
@@ -58,14 +60,14 @@ export function createStart({ events }: BoardServices, deps: BoardDeps, { links,
   return async function start(at: ApiInput<'board.card.start'>, found: BoardCard, b: BoardSnapshot, by: Starter): Promise<{ sessionId: string }> {
     const { projectId, cardId } = at;
     const work = await acceptedWork(projectId, b, found);
-    const input = await sessionInput(projectId, found.card, work);
+    const input = sessionInput(projectId, found.card, work);
     // Số bản này là bản đã so ở trên: thẻ vừa bị sửa thì trạm từ chối, nên agent không bao giờ nhận chữ chưa được nhận.
     const claim = await claims.take(at, input.request ?? '', () => returned(projectId, cardId, b.epoch));
     const { token } = claim;
-    links.open({ token, projectId, cardId });
+    links.open({ token, projectId, cardId, sprintId: found.card.sprintId });
     let sessionId: string;
     try {
-      sessionId = await deps.sessions.create(input, work.forkFrom);
+      sessionId = await deps.sessions.create(input, work.forkFrom, work.continues);
     } catch (err) {
       giveBack(claim, projectId, cardId, err);
       throw err;

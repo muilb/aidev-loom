@@ -5,7 +5,7 @@
 import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, readSync, realpathSync } from 'node:fs';
 import { mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { type Answer, DECISION_STATE_CHARS, type DecisionGetOutput, type DecisionRecord, IdSchema } from '@aidev/contracts';
+import { type Answer, DECISION_STATE_CHARS, type DecisionGetOutput, type DecisionRecord, IdSchema, type StepGatewayAt } from '@aidev/contracts';
 import type { KernelServices } from '@aidev/kernel';
 import type { DecisionPorts, DecisionStateAt } from '@aidev/service-decisions';
 
@@ -18,6 +18,15 @@ const MEMO_SQL = `SELECT d.answer_json AS answer, d.model, d.state_path AS state
     AND d.question_hash = ? AND d.state_hash = ?
     AND d.answer_json IS NOT NULL AND d.error_code IS NULL AND d.source <> 'human'
   ORDER BY d.id`;
+
+// Có câu trả lời nào `MEMO_SQL` có thể trả cho bước này không; không đọc nội dung câu trả lời.
+const ANSWERED_SQL = `SELECT 1 FROM decisions d JOIN step_runs r ON r.id = d.step_run_id
+  WHERE d.session_id = ? AND r.step_id = (SELECT step_id FROM step_runs WHERE id = ?)
+    AND d.answer_json IS NOT NULL AND d.error_code IS NULL AND d.source <> 'human' LIMIT 1`;
+
+/** Bước này đã từng được trả lời: hỏi lại có thể dùng câu cũ, không cần khoá hay lượt (F14 R18). */
+export const answeredBefore = ({ db }: Pick<KernelServices, 'db'>, { sessionId, stepRunId }: StepGatewayAt): boolean =>
+  db.prepare(ANSWERED_SQL).get(sessionId, stepRunId) !== undefined;
 
 const ESCALATED_SQL = `SELECT session_id AS sessionId, step_run_id AS stepRunId, point, question_key AS questionKey,
     question_hash AS questionHash, question_json AS question, state_hash AS stateHash, truncated, option_seed AS optionSeed,

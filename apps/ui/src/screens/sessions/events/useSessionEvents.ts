@@ -4,9 +4,10 @@
 // không làm trang sau trùng hay sót event. Event đến trong lúc đang tải được giữ tạm rồi gộp sau khi tải xong,
 // vì kết quả tải (đọc DB trước khi event đó ghi) sẽ đè lên cache.
 import type { ApiOutput, DomainEventView, Id } from '@aidev/contracts';
-import { useInfiniteQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
+import { hashKey, useInfiniteQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
+import { whileOpenPages } from '../../../engine/while-open.ts';
 
 /** Số event mỗi trang (engine cho tối đa 500). */
 export const EVENTS_PAGE = 200;
@@ -47,25 +48,26 @@ export function useSessionEvents(sessionId: Id, enabled: boolean) {
     });
   }, [engine, qc, sessionId]);
 
-  const q = useInfiniteQuery({
+  // Theo trạng thái thật của cache, không theo `isFetching` của lần vẽ: effect của một lần vẽ có thể chạy sau khi lượt tải kế đã bắt đầu. Bỏ
+  // event khỏi hàng chờ lúc đó thì kết quả tải đè mất nó.
+  useEffect(() => {
+    const cache = qc.getQueryCache();
+    const hash = hashKey(eventsKey(sessionId));
+    return cache.subscribe(({ type, query }) => {
+      if (type !== 'updated' || query.queryHash !== hash || query.state.fetchStatus === 'fetching' || pending.current.size === 0) return;
+      const live = [...pending.current.values()];
+      pending.current.clear();
+      qc.setQueryData<EventsData>(eventsKey(sessionId), (d) => prependLive(d, live));
+    });
+  }, [qc, sessionId]);
+
+  return useInfiniteQuery({
     queryKey: eventsKey(sessionId),
     enabled,
     initialPageParam: null as string | null,
-    queryFn: async ({ pageParam }) => engine.call('session.events', { sessionId, order: 'desc', limit: EVENTS_PAGE, ...(pageParam === null ? {} : { cursor: pageParam }) }),
+    // Query mount lúc tab còn đóng (`enabled: false`); mở tab thì cũng đọc lại.
+    ...whileOpenPages((cursor) => engine.call('session.events', { sessionId, order: 'desc', limit: EVENTS_PAGE, ...(cursor === null ? {} : { cursor }) })),
     getNextPageParam: (last) => last.nextCursor,
     select: (d): readonly DomainEventView[] => d.pages.flatMap((p) => p.items),
-    // Event chỉ được gộp khi màn session đang mở: quay lại session đã xem thì cache cũ thiếu event ở giữa. Query mount lúc
-    // tab còn đóng (`enabled: false`), nên `refetchOnMount` không đủ; `staleTime: 0` để lúc mở tab luôn tải lại.
-    staleTime: 0,
   });
-
-  const { isFetching, dataUpdatedAt } = q;
-  useEffect(() => {
-    if (isFetching || pending.current.size === 0) return;
-    const live = [...pending.current.values()];
-    pending.current.clear();
-    qc.setQueryData<EventsData>(eventsKey(sessionId), (d) => prependLive(d, live));
-  }, [isFetching, dataUpdatedAt, qc, sessionId]);
-
-  return q;
 }

@@ -45,7 +45,7 @@ async function implement(): Promise<Run> {
     remote: true,
     decisionProvider: createFakeDecisionProvider({ byQuestion: { scope_drift: { p: 0.9 } } }),
     files: (root) => checksYaml({ unit: { run: tool(root, 'unit', CHECK)(), timeout: 60 } }),
-    say: (t) => (t.step === 'plan' ? { text: `${MARK.planText} ${PLAN}` } : { text: `${MARK.codeText} ${LONG}`, tools: t.attempt === 1 ? codeTools : [] }),
+    say: (t) => (t.step === 'ghi-nho' ? { text: 'không có gì đáng ghi', structured: { notes: [] } } : t.step === 'plan' ? { text: `${MARK.planText} ${PLAN}` } : { text: `${MARK.codeText} ${LONG}`, tools: t.attempt === 1 ? codeTools : [] }),
     agent: (t): Record<string, string> | undefined => {
       if (t.step !== 'code') return undefined;
       if (t.attempt === 1) return { 'a.ts': `export const a = '${MARK.fileBody}';\n` };
@@ -113,15 +113,15 @@ describe('nhật ký của một phiên implement trọn vẹn (T-13-12, F13 R1,
   it('phiên đi đúng đường đã định tới lúc tạo PR, mỗi việc có event của nó', { timeout: 240_000 }, async () => {
     run = await implement();
     expect(run.outcome).toBe('succeeded');
-    expect(run.turns).toEqual(['plan:1', 'plan:2', 'code:1', 'code:2']);
+    expect(run.turns).toEqual(['plan:1', 'plan:2', 'code:1', 'code:2', 'ghi-nho:1']);
     expect(list(of('step_started'), 'stepId', 'attempt', 'cause')).toEqual([
       'plan 1 start', 'approve-plan 1 start', 'plan 2 request_changes', 'approve-plan 2 start', 'code 1 start', 'commit 1 start', 'test 1 start',
-      'code 2 goto', 'commit 2 start', 'test 2 start', 'approve 1 start', 'policy 1 start', 'pr 1 start',
+      'code 2 goto', 'commit 2 start', 'test 2 start', 'approve 1 start', 'policy 1 start', 'pr 1 start', 'ghi-nho 1 start',
     ]);
     expect(list(of('step_finished'), 'stepId', 'state').filter((v) => !v.endsWith(' passed'))).toEqual(['approve-plan failed', 'test failed']);
     expect(of('step_finished')).toHaveLength(of('step_started').length);
     expect(list(of('loop_iteration'), 'fromStep', 'toStep', 'cause')).toEqual(['approve-plan plan request_changes', 'test code goto']);
-    expect(of('agent_turn').map((r) => r.actor)).toEqual(['agent:planner', 'agent:planner', 'agent:implementer', 'agent:implementer']);
+    expect(of('agent_turn').map((r) => r.actor)).toEqual(['agent:planner', 'agent:planner', 'agent:implementer', 'agent:implementer', 'agent:assistant']);
     expect(list(of('tool_blocked'), 'tool', 'rule')).toEqual(['Bash shell']);
     expect(list(of('decision_made'), 'point', 'label')).toEqual(['approval.scope_drift yes']);
     expect(list(of('approval_decided'), 'kind', 'decision')).toEqual(['plan request_changes', 'plan approve', 'changes approve', 'policy_override override']);

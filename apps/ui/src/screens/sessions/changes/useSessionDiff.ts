@@ -1,15 +1,20 @@
 // `session.diff` (F03 R5): danh sách file `base..HEAD` và hunk của từng file (tải khi bung). Làm mới theo event
 // `agent_turn` / `step_finished` / `workspace_created` của topic `session:<id>` (không poll; NFR-03 một đăng ký).
 import type { DiffFileView, DomainEventType, Id } from '@aidev/contracts';
-import { useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { reread } from '../../../engine/reread.ts';
+import { whileOpen } from '../../../engine/while-open.ts';
 
 export const DIFF_REFRESH_EVENTS: ReadonlySet<DomainEventType> = new Set(['agent_turn', 'step_finished', 'workspace_created']);
 
+/** Commit của một vòng (F03 R12); vắng = cả session, `base..HEAD`. */
+export interface DiffRange { iteration: number; from: string; to: string }
+const commitsOf = (r?: DiffRange) => (r ? { from: r.from, to: r.to } : {});
+
 export const diffKey = (sessionId: Id) => ['session.diff', { sessionId }] as const;
-const fileKey = (sessionId: Id, file: string) => ['session.diff', { sessionId, file }] as const;
+const fileKey = (sessionId: Id, file: string, range?: DiffRange) => ['session.diff', { sessionId, file, ...commitsOf(range) }] as const;
 
 /** Mọi khoá `session.diff` của session (danh sách, từng file, thẻ duyệt). */
 const ofSession = (sessionId: Id) => (key: QueryKey) =>
@@ -37,12 +42,23 @@ export function useSessionDiff(sessionId: Id, enabled: boolean) {
   return useQuery<DiffList>({
     queryKey: diffKey(sessionId),
     enabled,
-    queryFn: async () => {
+    ...whileOpen(async () => {
       const out = await engine.call('session.diff', { sessionId });
       return 'files' in out ? out : { files: [], moreFiles: 0 };
-    },
-    // Event chỉ đến khi màn session đang mở; quay lại session đã xem thì cache có thể cũ (`staleTime: Infinity`).
-    refetchOnMount: 'always',
+    }),
+  });
+}
+
+/** Danh sách file của một vòng. Hai commit cố định nên không cần nghe event; vòng có commit mới thì khoá đổi, danh sách cũ còn hiện tới khi đọc xong. */
+export function useRangeDiff(sessionId: Id, range: DiffRange) {
+  const engine = useEngine();
+  return useQuery<DiffList>({
+    queryKey: ['session.diff', { sessionId, ...commitsOf(range) }],
+    placeholderData: keepPreviousData,
+    ...whileOpen(async () => {
+      const out = await engine.call('session.diff', { sessionId, ...commitsOf(range) });
+      return 'files' in out ? out : { files: [], moreFiles: 0 };
+    }),
   });
 }
 
@@ -52,14 +68,13 @@ export interface FileHunks {
   binary: boolean;
 }
 
-export function useFileHunks(sessionId: Id, file: string) {
+export function useFileHunks(sessionId: Id, file: string, range?: DiffRange) {
   const engine = useEngine();
   return useQuery<FileHunks>({
-    queryKey: fileKey(sessionId, file),
-    queryFn: async () => {
-      const out = await engine.call('session.diff', { sessionId, file });
+    queryKey: fileKey(sessionId, file, range),
+    ...whileOpen(async () => {
+      const out = await engine.call('session.diff', { sessionId, file, ...commitsOf(range) });
       return 'file' in out ? out.file : { hunks: '', truncated: false, binary: false };
-    },
-    refetchOnMount: 'always',
+    }),
   });
 }

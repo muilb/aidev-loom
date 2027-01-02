@@ -88,7 +88,15 @@ Nhìn một session là biết: đang ở bước nào, agent đang làm gì, c�
   - lý do mở vòng (review X trượt / check Y trượt / người yêu cầu sửa);
   - findings đưa cho agent;
   - commit `head_before → head_after`, nút "Diff vòng này";
-  - kết quả: số finding mới / đã xử lý / còn mở / bị bỏ qua.
+  - kết quả: số finding mới / đã xử lý / mở lại / còn mở / bị bỏ qua.
+    - Số của một vòng là **lúc vòng đó kết thúc** (vòng mới nhất: lúc đang xem). Việc xảy ra về sau không đổi số của vòng cũ: bỏ qua ở vòng 3 thì vòng 1, 2 vẫn ghi còn mở; đóng ở vòng 2 rồi mở lại ở vòng 3 thì vòng 2 vẫn ghi đã xử lý.
+    - "Còn mở" gồm cả finding mang từ vòng trước sang. "Mở lại" là một phần của "còn mở". Finding đã gộp vào finding khác thì không tính.
+    - Vòng chỉ tính là đã kiểm khi **mọi** bước kiểm đã bắt đầu trong vòng (`check`, `review`, bước có `fail_when`; ít nhất một) đều có một lần chạy xong; bước bị bỏ qua thì không tính. Còn lại ghi "chưa kiểm lại": `test` đã qua mà `review` còn chạy hay hỏng là chưa kiểm lại. Đã biết vấn đề nào thì vẫn ghi số, thêm "chưa kiểm lại" ở cuối, ví dụ "3 mới · 3 còn mở · chưa kiểm lại". "Không có vấn đề" chỉ ghi khi đã kiểm xong hết. Một lệnh trong bước `check` chưa chạy xong thì cả bước là chưa xong. Hết giờ, mất mạng, lỗi môi trường, không có gì để xem là chưa chạy xong; đã có một lần xong thì lần chạy lại bị huỷ không làm mất số.
+    - Giới hạn: bước có `fail_when` mà danh sách finding quá dài, phải cắt bớt (F06 R20), thì một vòng **cũ** có thể ghi đã xử lý, rồi mở lại, một finding thật ra vẫn mở, nên số "mở lại" của vòng cũ có thể dư. Vòng mới nhất luôn khớp danh sách ở tab Kiểm tra.
+  - Vòng mở vì người yêu cầu sửa: hiện lời người đó ghi.
+  - Bật công tắc thì xoá bộ lọc theo bước (R2). Session mới có một vòng thì không hiện công tắc.
+  - Mới nhất trước, mỗi lúc mở một vòng; các khối cao tối đa 40 % cửa sổ rồi cuộn. Danh sách vấn đề dài thì hiện năm dòng đầu và nút xem thêm. Trạng thái cạnh từng vấn đề đã đưa cho agent là trạng thái lúc đang xem, nên ghi rõ "hiện giờ: …" để không lẫn với số của vòng. `↺ n/max` nằm ở vòng mới nhất có bước đích.
+  - "Diff vòng này" mở tab Thay đổi với đúng commit của vòng, có dòng nói đang xem vòng nào và nút về mọi thay đổi. Vòng còn chạy mà có commit mới thì diff tự đổi theo.
 
   Số lần goto đã dùng trên `max_attempts` của từng cặp bước hiện cạnh bước đích (ví dụ `code ↺ 2/3`: đã quay lại 2 lần, còn 1).
 - R13. **Tab Kiểm tra › Findings**: bảng finding của session (không phải từng lần chạy).
@@ -136,7 +144,7 @@ Khung chính hẹp hơn 1 100 px, thẻ thành thanh:
 Khi `queued`, dòng trạng thái là: `◌ queued · Chờ slot (2/2 đang chạy)   [Huỷ]`.
 
 ## 6. Dữ liệu và API
-- Query `session.get`, `session.steps`, `session.iterations`, `session.findings({id, state?, cursor})`, `session.transcript({id, stepRunId?, cursor, limit≤200})` (trang mới nhất kèm `live`: khối đang viết và tin chưa chạy, R4d), `session.diff({id, file?})`, `session.checks`, `session.memoryUsage({id, stepRunId?, cursor})` (R14, Owner chốt 2026-12-17), `session.events({cursor, order: asc | desc})`.
+- Query `session.get`, `session.steps`, `session.iterations({sessionId, cursor})` (từng vòng, mới nhất trước, R12), `session.findings({id, state?, cursor})`, `session.transcript({id, stepRunId?, cursor, limit≤200})` (trang mới nhất kèm `live`: khối đang viết và tin chưa chạy, R4d), `session.diff({id, file?})`, `session.checks`, `session.memoryUsage({id, stepRunId?, cursor})` (R14, Owner chốt 2026-12-17), `session.events({cursor, order: asc | desc})`.
 - `SessionDetail` có hai trường tuỳ chọn (02 §11). Vắng = engine chưa biết, UI giữ cách cũ (nút về "Tạm dừng"; tìm approval trong `approvals.pending`):
   - `pausePending`: chờ tạm dừng ở ranh giới bước (R1). Chỉ engine đang chạy session biết; session ở executor khác trả `false`.
   - `pendingApprovalId`: approval đang chờ (R3). `null` khi không chờ người hoặc đã có quyết định; vắng khi engine không có `ReviewPort`.

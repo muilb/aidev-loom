@@ -1,5 +1,5 @@
 # F09 — Người tham gia: `approval` và `input`
-Trạng thái: approved (Owner duyệt 2026-12-09; §6 thêm query `approval.get`, Owner chốt 2026-12-17; §7 "Theo phase": AC-09-13 sang Phase 3, Owner chốt 2026-12-23 (Q-F09-3); thêm R15, R16, AC-09-14–17 kiểu nút Duyệt và kết quả check cũ, Owner chốt 2026-12-28 (issue #447), chờ Owner duyệt câu chữ khi merge PR)   Phase: 2   Liên quan: 02 §9, INV-05, INV-10, INV-15, F03, F08, F14
+Trạng thái: approved (Owner duyệt 2026-12-09; §6 thêm query `approval.get`, Owner chốt 2026-12-17; §7 "Theo phase": AC-09-13 sang Phase 3, Owner chốt 2026-12-23 (Q-F09-3); thêm R15, R16, AC-09-14–17 kiểu nút Duyệt và kết quả check cũ, Owner chốt 2026-12-28 (issue #447), chờ Owner duyệt câu chữ khi merge PR; R14, AC-09-13 bỏ khối memory, Owner chốt 2027-01-01 (ADR-043))   Phase: 2   Liên quan: 02 §9, INV-05, INV-10, INV-15, F03, F08, F14
 
 ## 1. Mục tiêu
 Người dùng quyết định ở những điểm workflow khai báo; quyết định chỉ có thể đến từ người, qua UI.
@@ -38,6 +38,7 @@ Người dùng quyết định ở những điểm workflow khai báo; quyết �
 - R9. Hai cửa sổ cùng quyết định một approval → cái sau nhận `conflict`.
 - R10. **Gợi ý phạm vi (Jev, phase 2)**: thẻ duyệt có `show: [diff]` và project bật Jev → engine hỏi điểm `approval.scope_drift` (F14 R13) khi tạo approval.
   - Kết quả hiện một dòng trên thẻ: `p ≥ 0.7` → "Có thể vượt phạm vi task", `p ≤ 0.3` → "Đúng phạm vi", còn lại không hiện.
+  - Jev đang bật mà đọc thay đổi quá hạn → dòng đó ghi "Không có gợi ý phạm vi: đọc thay đổi quá 5 giây" (T-09-20, Owner đồng ý 2027-01-02). Jev tắt, chỉ ghi lại, hết lượt, chưa có khoá, hay đọc lỗi → không hiện gì.
   - Chỉ để người duyệt chú ý. **Không** chặn, không chọn sẵn, không đổi nút (INV-15).
 - R11. **Quyết định lên người** (`decide` với `on_uncertain: human`, F14 R7): thẻ input với một nút cho mỗi phương án.
   - Thanh xác suất của Jev hiện bên cạnh làm gợi ý, **không chọn sẵn**.
@@ -49,11 +50,7 @@ Người dùng quyết định ở những điểm workflow khai báo; quyết �
   - Cả hai chỉ qua command UI (INV-10) và ghi event `finding_dismissed` / `finding_reopened` với `actor=user`.
   - Session đang `failed: stuck` có thể resume ngay sau khi bỏ qua.
 - R13. **Trạng thái base** (F10 R5b): thẻ duyệt có `show: [diff]` hiện một dòng khi base đã tiến: "Base đã tiến N commit" và, nếu có, "xung đột: <file>…" (tối đa 5 file, còn lại "và K file khác"). Chỉ để người duyệt biết; không chặn, không đổi nút. Thẻ ở dạng thanh cũng hiện dòng này (F03 R3b).
-- R14. **Memory đề xuất** (F15 R37–R38, phase 3): thẻ có `show: [memory]` hiện các đề xuất memory của session.
-  - Mỗi đề xuất: Chấp nhận / Sửa / Bỏ, và hành động (mục mới / cập nhật / thay thế / đánh dấu deprecated) — chọn sẵn theo `memory.same` nếu Jev chắc, người đổi được.
-  - Đề xuất bị `memory.worth_keeping` ẩn nằm trong dòng "N đề xuất đã ẩn", mở ra được.
-  - Quyết định memory độc lập với quyết định Duyệt / Từ chối thay đổi code; chỉ qua command UI (INV-10, INV-20).
-  - Session không có đề xuất nào → khối memory không hiện.
+- R14. **Không có memory trên thẻ duyệt.** Bài học được chọn khi đóng sprint hoặc ở màn Memory (F15 R38, F17 R52), không theo từng session. `show: [memory]` trong workflow cũ vẫn hợp lệ nhưng không hiện gì.
 - R15. **Kiểu nút Duyệt**: Duyệt là nút chính khi không có vấn đề nào dưới đây. Có ít nhất một → Duyệt thành nút thường và thẻ có dòng lý do ngay cạnh các nút (ví dụ "unit trượt · 2 finding lớn mở"); bấm một lý do → mở đúng chỗ xem nó.
   - Vấn đề: check trượt, gồm cả kết quả ở commit cũ (R16); vi phạm policy; finding `critical` / `major` ở trạng thái `open` hoặc `reopened`.
   - Chỉ đổi cách hiện: không chặn, không thêm hộp xác nhận, phím `A` vẫn dùng được.
@@ -94,13 +91,13 @@ Phím `A`/`C`/`R` chỉ hoạt động khi thẻ đang được focus (tránh du
 - AC-09-10: Bỏ qua finding không ghi lý do → bị từ chối; ghi lý do → finding `dismissed`, event `finding_dismissed` có `actor=user`, vòng sau feedback không chứa finding đó.
 - AC-09-11: Không có đường nào từ process agent gọi `finding.dismiss` (cùng test với AC-09-04).
 - AC-09-12: Base tiến 2 commit có xung đột ở `a.ts` → thẻ hiện dòng base kèm `a.ts`; approval vẫn `pending`, các nút không đổi.
-- AC-09-13: Thẻ `show: [diff, memory]` có 2 đề xuất; Chấp nhận 1, Bỏ 1, rồi Duyệt → có đúng một commit memory chứa đề xuất được chấp nhận, trước bước `policy`.
+- AC-09-13: Thẻ `show: [diff, memory]` → hiện diff, không có khối memory, không báo lỗi; Duyệt không tạo commit memory nào.
 - AC-09-14: Thẻ có check đạt ở đúng `headSha`, không còn finding `critical` / `major` mở → Duyệt là nút chính. Lần lượt có một check trượt, một vi phạm policy, một finding `major` mở → Duyệt là nút thường, có dòng lý do; bấm Duyệt hoặc phím `A` khi focus ở thẻ → duyệt được ngay, không có hộp xác nhận.
 - AC-09-15: Workflow có bước `lint` trượt vẫn chạy tiếp rồi bước `test` đạt → thẻ hiện cả hai, lý do nêu `lint` trượt.
 - AC-09-16: Check đạt ở commit cũ hơn `headSha` → thẻ không hiện ✓ cho check đó, ghi cả hai commit, Duyệt là nút thường.
 - AC-09-17: Chỉ có cảnh báo của Jev hoặc base đã tiến → Duyệt vẫn là nút chính. Finding `major` bị bỏ qua (R12) → không còn trong lý do; mở lại → có lại.
 
-**Theo phase** (trace-check strict theo phase, 03 §2): Phase 2: AC 01–12. Phase 3: AC 13 (cần đề xuất và commit memory của F15, Phase 3; Q-F09-3), 14–17.
+**Theo phase** (trace-check strict theo phase, 03 §2): Phase 2: AC 01–12. Phase 3: AC 13 (Q-F09-3), 14–17.
 
 ## 8. Câu hỏi mở
 - (Đã chốt khi duyệt) Thông báo OS: mặc định bật cho approval (và input của workflow), tắt cho chat (R1).

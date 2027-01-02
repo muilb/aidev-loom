@@ -47,6 +47,12 @@ describe('contracts/review — `with` của bước review (T-07-01)', () => {
     expect(ReviewStepWithSchema.safeParse(w).success).toBe(false);
   });
 
+  it('R1d: project_instructions là true hoặc false, vắng = không kèm quy tắc của nhóm', () => {
+    expect(ReviewStepWithSchema.parse({ project_instructions: true })).toMatchObject({ project_instructions: true });
+    expect(ReviewStepWithSchema.parse({})).not.toHaveProperty('project_instructions');
+    expect(ReviewStepWithSchema.safeParse({ project_instructions: 'CLAUDE.md' }).success).toBe(false);
+  });
+
   it('R5: parallel là true hoặc false, vắng = chạy lần lượt', () => {
     expect([{}, { parallel: false }, { parallel: true }].map((w) => ReviewStepWithSchema.parse(w).parallel)).toEqual([false, false, true]);
     expect(ReviewStepWithSchema.safeParse({ parallel: 'true' }).success).toBe(false);

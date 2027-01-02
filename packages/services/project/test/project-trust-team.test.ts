@@ -26,11 +26,12 @@ async function setup(local: Record<string, unknown>, team: Record<string, unknow
   env = kernelEnv();
   const refs = new Map<string, { sha: string; docs: Record<string, unknown> }>();
   let broken: boolean | 'once' = false;
+  let cutFiles = false;
   const at = (ref: string) => refs.get(ref) ?? [...refs.values()].find((r) => r.sha === ref);
   const config: ConfigGitPort = {
     async read(_root, ref) {
       const r = at(ref);
-      return r ? { configSha: r.sha, files: Object.keys(r.docs), documents: Object.entries(r.docs).map(([p, data]) => ({ path: p, data })) } : null;
+      return r ? { configSha: r.sha, files: cutFiles ? [] : Object.keys(r.docs), configFiles: Object.keys(r.docs).map((p) => ({ path: p })), documents: Object.entries(r.docs).map(([p, data]) => ({ path: p, data })) } : null;
     },
     async readDoc(_root, ref, file) {
       if (broken && ref === TEAM) {
@@ -60,6 +61,8 @@ async function setup(local: Record<string, unknown>, team: Record<string, unknow
   return {
     refs, set, reg, projectId, info,
     breakGit: (on: boolean | 'once') => void (broken = on),
+    /** `.aidev/` quá 500 file: danh sách `files` bị cắt, không còn tên file cấu hình. */
+    cutFileList: () => void (cutFiles = true),
     trust: async () => {
       const { configSha, commandsHash } = await info();
       return env.call('project.trust', { projectId, configSha, commandsHash });
@@ -107,6 +110,18 @@ describe('service-project — tin cậy lệnh guard của bản nhóm (T-12-50)
     expect(t.required()).toHaveLength(1);
   });
 
+  it('AC-10-26, INV-21: đồng đội đổi `pr.create` trên origin → cần tin cậy lại, có lệnh cũ và mới; chưa tin cậy lại thì không tạo được session', async () => {
+    const prYaml = (...create: string[]) => ({ '.aidev/project.yaml': { schema: 'aidev/project@1', pr: { create } } });
+    const t = await setup(prYaml('glab', 'cu'), prYaml('glab', 'cu'), true);
+    const prCmd = (run: string): TrustCommand => ({ kind: 'pr.create', name: 'pr.create', run, file: '.aidev/project.yaml' });
+    expect((await t.info()).commands).toEqual([prCmd('glab cu')]);
+    await t.trust();
+    expect(await t.check()).toBeNull();
+    t.set(TEAM, 'd', prYaml('glab', 'moi'));
+    expect(await t.info()).toMatchObject({ state: 'needs_retrust', diff: { added: [], removed: [], changed: [{ before: prCmd('glab cu'), after: prCmd('glab moi'), lastCommit: { author: 'Mai' } }] } });
+    expect(await t.check()).toMatchObject({ code: 'trust_required' });
+  });
+
   it('INV-21: không đọc được bản nhóm (git lỗi / file hỏng) → chưa tin cậy ở mọi chỗ, không event; đọc lại được, lệnh như cũ → đã tin cậy', async () => {
     const t = await setup(CHECKS, guards(['nhom', 'n.js']));
     await t.trust();
@@ -147,6 +162,8 @@ describe('service-project — tin cậy lệnh guard của bản nhóm (T-12-50)
     expect(await env.callError('project.trust', { projectId: t.projectId, configSha, commandsHash })).toMatchObject({ code: 'conflict', reason: 'team_ref_missing' });
     expect(await t.state()).toBe('untrusted');
     t.set(TEAM, 'b', { ...CHECKS, [GUARDS]: undefined });
+    expect(await env.callError('project.trustInfo', { projectId: t.projectId })).toMatchObject({ reason: 'team_config_invalid' });
+    t.cutFileList();
     expect(await env.callError('project.trustInfo', { projectId: t.projectId })).toMatchObject({ reason: 'team_config_invalid' });
   });
 });

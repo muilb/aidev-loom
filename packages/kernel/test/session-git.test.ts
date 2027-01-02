@@ -85,9 +85,9 @@ describe('kernel/session — git của session.get và topic sessions (T-03-08)'
     expect(t.lastNode()).toEqual({ branch, prUrl: null });
     expect(t.lastDetail()?.git).toEqual(git);
     const conflicts = ['a.ts', 'b.ts', 'c.ts', 'd.ts', 'e.ts', 'f.ts', 'g.ts'];
-    releasePr({ status: 'passed', output: { kind: 'pr', url: PR, pushedSha: SHA, baseStatus: { aheadBy: 3, conflicts } } });
+    releasePr({ status: 'passed', output: { kind: 'pr', url: PR, pushedSha: SHA, baseStatus: { aheadBy: 3, conflicts, omitted: 10 } } });
     const releaseNext = await t.until('sau');
-    const done = { ...git, prUrl: PR, pushedSha: SHA, baseStatus: { aheadBy: 3, conflicts: conflicts.slice(0, 5), moreConflicts: 2 } };
+    const done = { ...git, prUrl: PR, pushedSha: SHA, baseStatus: { aheadBy: 3, conflicts: conflicts.slice(0, 5), moreConflicts: 12 } };
     expect(await t.git()).toEqual(done);
     expect(t.ch.row(t.id).state).toBe('running');
     expect(t.lastNode()).toEqual({ branch, prUrl: PR });

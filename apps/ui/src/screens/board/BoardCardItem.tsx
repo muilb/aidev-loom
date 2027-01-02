@@ -6,6 +6,7 @@ import type { CardLocal } from './card-model.ts';
 import { CardTile } from './CardTile.tsx';
 import type { MoveTarget } from './model.ts';
 import { MoveMenu } from './MoveMenu.tsx';
+import type { CardFeedback } from './useCardFeedback.ts';
 
 /** Giữ nguyên suốt đời của bảng; bên trong luôn gọi bản mới nhất. */
 export interface CardActions {
@@ -22,7 +23,10 @@ export interface BoardCardItemProps {
   assignee: string | null;
   reviewer: string | null;
   local: CardLocal | undefined;
+  feedback: CardFeedback | undefined;
   opened: boolean;
+  /** Lệnh chuyển thẻ này chưa xong. */
+  saving: boolean;
   hasOpenSprint: boolean;
   /** Mình trên trạm. */
   me: string | null;
@@ -55,6 +59,7 @@ export const BoardCardItem = memo(function BoardCardItem({ row, code, hasOpenSpr
           me={me}
           steps={{ up, down }}
           disabled={readOnly}
+          locked={shown.saving}
           onMove={(to) => actions.moveTo(row, to)}
           onReorder={(afterId) => actions.reorder(row, afterId)}
         />

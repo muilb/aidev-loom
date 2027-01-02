@@ -2,16 +2,17 @@
 // `project.deleteRemoteBranches`. Lõi chọn mục theo R9; việc git (gỡ worktree, `ls-remote`, `gh`, push xoá) qua cổng
 // `CleanupPort` do engine-host nối bằng `adapters/git`. Không bao giờ liệt kê / xoá ngoài namespace `aidev/<user>/*`.
 import {
-  apiError, type ApiErrorCode, ApiFailure, type ApiInput, type ApiOutput, CLEANUP_DEFAULT_DAYS, CLEANUP_LIMITS, isOwnBranch, type RemoteBranch, type RemoteBranchDeleteError,
+  apiError, type ApiErrorCode, ApiFailure, type ApiInput, type ApiOutput, CLEANUP_DEFAULT_DAYS, CLEANUP_LIMITS, type CleanupExpectedItem, isOwnCleanupBranch, isOwnMemoryBranch, type RemoteBranch, type RemoteBranchDeleteError,
   type RemoteBranchDeleteResult, WorkspaceInfoSchema,
 } from '@aidev/contracts';
 import type { KernelServices } from '@aidev/kernel';
+import { type HalfWorktreePort, halfWorktrees, removeHalf } from './half.ts';
 
 /** Phần của bản ghi project mà dọn dẹp cần; `service-project` truyền nguyên dòng của nó. */
 export interface CleanupProject {
   id: string;
   path: string;
-  meta: { settings: { namespace: string | null } };
+  meta: { baseBranch: string | null; settings: { namespace: string | null } };
 }
 
 const cleanupFail = (code: ApiErrorCode, message: string, extra: Parameters<typeof apiError>[2] = {}) =>
@@ -20,7 +21,7 @@ const cleanupFail = (code: ApiErrorCode, message: string, extra: Parameters<type
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Cổng git của dọn dẹp; engine-host nối bằng `adapters/git` (dùng chung `RepoMutex`, `gh` tuyệt đối). */
-export interface CleanupPort {
+export interface CleanupPort extends HalfWorktreePort {
   /** Namespace `<user>` của dev (F10 R1), như tiền kiểm workspace; null = không xác định. */
   namespace(req: { repo: string; configured: string | null }): Promise<string | null>;
   /** Thư mục worktree còn trên đĩa không, và dung lượng (null = không đo được). */
@@ -62,6 +63,10 @@ export function sessionWorkspaces(services: Pick<KernelServices, 'db'>, projectI
   return out;
 }
 
+type Item = ApiOutput<'project.cleanupWorktrees'>['items'][number];
+/** Mục người dùng đã xem và mục vừa liệt kê là một khi mọi phần này giống nhau: session chạy lại rồi kết thúc thì `endedAt` đã khác. */
+const itemKey = (i: CleanupExpectedItem): string => JSON.stringify([i.sessionId, i.path, i.branch, i.endedAt, i.unfinished ?? null]);
+
 const errorText = (err: unknown): string => {
   const reason = (err as { reason?: unknown } | null)?.reason;
   const message = err instanceof Error ? err.message : String(err);
@@ -79,6 +84,7 @@ async function requireUser(port: CleanupPort, row: CleanupProject): Promise<stri
 /**
  * R9: worktree của session đã kết thúc quá N ngày, thư mục còn trên đĩa. Bỏ session `failed` còn `resumable` (tiếp tục
  * được thì cần worktree). `dryRun: false` gỡ đúng các mục trả về, từng mục một; lỗi của mục ghi vào `error`.
+ * Có `expected` thì chỉ xét các mục đó, theo đúng thứ tự gửi lên; mục nào không còn như lúc xem thì trả `changed`, không gỡ.
  */
 export async function cleanupWorktrees(
   services: Pick<KernelServices, 'db' | 'now'>,
@@ -87,10 +93,16 @@ export async function cleanupWorktrees(
   input: ApiInput<'project.cleanupWorktrees'>,
 ): Promise<ApiOutput<'project.cleanupWorktrees'>> {
   const cutoff = services.now() - input.olderThanDays * DAY_MS;
-  const items: ApiOutput<'project.cleanupWorktrees'>['items'] = [];
-  let truncated = false;
+  const wanted = input.expected && new Set(input.expected.map(itemKey));
+  const isWanted = (i: CleanupExpectedItem): boolean => wanted?.has(itemKey(i)) ?? true;
+  const unfinished = await halfWorktrees(services, port, row);
+  const half = new Set(unfinished.map((i) => i.sessionId));
+  const halves = unfinished.filter(isWanted);
+  let items = halves.slice(0, CLEANUP_LIMITS.maxItems);
+  let truncated = halves.length > items.length;
   for (const s of sessionWorkspaces(services, row.id)) {
-    if (s.endedAt === null || s.endedAt >= cutoff || s.resumable) continue;
+    if (s.endedAt === null || s.endedAt >= cutoff || s.resumable || half.has(s.sessionId)) continue;
+    if (!isWanted({ sessionId: s.sessionId, path: s.path, branch: s.branch, endedAt: s.endedAt })) continue;
     const size = await port.worktreeSize(s.path);
     if (!size.exists) continue;
     if (items.length >= CLEANUP_LIMITS.maxItems) {
@@ -99,11 +111,19 @@ export async function cleanupWorktrees(
     }
     items.push({ sessionId: s.sessionId, path: s.path, branch: s.branch, endedAt: s.endedAt, sizeBytes: size.sizeBytes, removed: false });
   }
+  if (input.expected) {
+    const now = new Map(items.map((i) => [itemKey(i), i]));
+    items = input.expected.map((e): Item => now.get(itemKey(e)) ?? { ...e, sizeBytes: null, removed: false, changed: true });
+  }
   if (!input.dryRun) {
     for (const item of items) {
+      if (item.changed) continue;
       try {
-        await port.removeWorktree({ repo: row.path, path: item.path });
-        item.removed = true;
+        if (item.unfinished) Object.assign(item, await removeHalf(services, port, row, item));
+        else {
+          await port.removeWorktree({ repo: row.path, path: item.path });
+          item.removed = true;
+        }
       } catch (err) {
         item.error = errorText(err);
       }
@@ -119,7 +139,7 @@ interface Candidate extends RemoteBranch {
   blocked: RemoteBranchDeleteError | null;
 }
 
-/** Ghép branch trên remote với session và áp R9: PR merged / closed, hoặc không PR + session kết thúc quá N ngày. */
+/** Ghép branch trên remote với session và áp R9: PR merged / closed, hoặc không PR + session kết thúc quá N ngày. Branch bài học: chỉ PR merged. Branch base của project: không bao giờ. */
 function candidates(services: Pick<KernelServices, 'db' | 'now'>, row: CleanupProject, user: string, remote: RemoteBranch[], days: number): Candidate[] {
   const cutoff = services.now() - days * DAY_MS;
   const bySession = new Map<string, SessionWs>();
@@ -129,15 +149,17 @@ function candidates(services: Pick<KernelServices, 'db' | 'now'>, row: CleanupPr
     if (prev === undefined || s.endedAt === null || (prev.endedAt !== null && s.endedAt > prev.endedAt)) bySession.set(s.branch, s);
   }
   return remote
-    .filter((b) => isOwnBranch(b.branch, user))
+    .filter((b) => isOwnCleanupBranch(b.branch, user))
     .map((b) => {
       const s = bySession.get(b.branch);
       const sessionId = s?.sessionId ?? null;
       const sessionEndedAt = s?.endedAt ?? null;
       let blocked: RemoteBranchDeleteError | null = null;
-      if (s !== undefined && s.endedAt === null) blocked = 'session_active';
+      if (b.branch === row.meta.baseBranch) blocked = 'base_branch';
+      else if (s !== undefined && s.endedAt === null) blocked = 'session_active';
       else if (b.pr === 'open') blocked = 'pr_open';
       else if (b.pr === 'unknown') blocked = 'pr_unknown';
+      else if (b.pr === 'closed' && isOwnMemoryBranch(b.branch, user)) blocked = 'too_recent';
       else if (b.pr === 'none' && (sessionEndedAt === null || sessionEndedAt >= cutoff)) blocked = 'too_recent';
       return { ...b, sessionId, sessionEndedAt, blocked };
     });
@@ -171,7 +193,7 @@ export async function deleteRemoteBranches(
   input: ApiInput<'project.deleteRemoteBranches'>,
 ): Promise<ApiOutput<'project.deleteRemoteBranches'>> {
   const user = await requireUser(port, row);
-  const outside = input.branches.filter((b) => !isOwnBranch(b, user));
+  const outside = input.branches.filter((b) => !isOwnCleanupBranch(b, user));
   if (outside.length > 0) {
     throw cleanupFail('invalid_input', `Chỉ xoá được aidev/${user}/… của chính dev (F10 R9)`, {
       reason: 'namespace_violation',
@@ -197,7 +219,11 @@ export async function deleteRemoteBranches(
     }
   }
   if (toDelete.length > 0) {
-    const res = await port.deleteRemoteBranches({ repo: row.path, user, branches: toDelete, expectedShas });
+    const res = await port.deleteRemoteBranches({ repo: row.path, user, branches: toDelete, expectedShas }).catch((err: unknown) => {
+      // `origin` khác địa chỉ project đã ghi nhận (F10 R5): không xoá gì; màn hình nói lý do và cách đi tiếp.
+      if ((err as { reason?: unknown } | null)?.reason !== 'remote_changed') throw err;
+      throw cleanupFail('conflict', err instanceof Error ? err.message.slice(0, 2000) : 'remote_changed', { reason: 'remote_changed' });
+    });
     deleted.push(...res.deleted);
     failed.push(...res.failed);
   }

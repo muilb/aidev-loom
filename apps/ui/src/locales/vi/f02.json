@@ -18,6 +18,7 @@
     "empty": "Không có workflow khớp.",
     "steps": "{{count}} bước",
     "overridden": "ghi đè",
+    "replacesBuiltIn": "Đang dùng bản của bạn, thay cho bản có sẵn",
     "missing": "Không tìm thấy workflow {{id}}. Hãy chọn workflow khác."
   },
   "source": {
@@ -54,6 +55,7 @@
     "agents": "Agent",
     "agent": "{{role}}: {{provider}} / {{model}}",
     "agentNone": "{{role}}: không có agent dùng được",
+    "reviewer": "reviewer {{n}} của bước {{step}} ({{role}})",
     "skipped": "bỏ qua {{provider}} / {{model}}: {{reason}}",
     "budget": "Budget",
     "isolation": "Cô lập",
@@ -87,7 +89,7 @@
     "trustRequired": "Project cần tin cậy lại trước khi chạy.",
     "needsProject": "Workflow này cần một project.",
     "invalid": "Chưa nhập đủ thông tin.",
-    "agentUnresolved": "Không có agent dùng được cho vai trò: {{roles}}.",
+    "agentUnresolved": "Không có agent dùng được cho vai trò: {{roles}}. Vào Settings › Agent để chọn agent khác cho vai trò đó, hoặc đăng nhập agent đang dùng.",
     "budget": "Budget vượt trần hoặc không hợp lệ (xem mục Budget).",
     "base": "Base chưa hợp lệ (xem mục Base).",
     "untrusted": "Project chưa được tin cậy, chưa chạy được workflow có bước check.",
@@ -96,7 +98,15 @@
     "openTrust": "Mở màn tin cậy",
     "workflowUntrusted": "Workflow của project chưa được tin cậy đúng nội dung này. Xem và tin cậy trước khi chạy.",
     "workflowUnconfirmed": "Workflow của bạn khác bản app lưu hay bạn xác nhận gần nhất. Xem và tin cậy trước khi chạy.",
-    "openWorkflowTrust": "Xem và tin cậy workflow"
+    "openWorkflowTrust": "Xem và tin cậy workflow",
+    "attachmentsReading": "Đang đọc file đính kèm.",
+    "attachments": "Có file đính kèm chưa gửi được (xem ở ô file).",
+    "imageUnsupported": "Model {{model}} của vai trò {{role}} không nhận ảnh. Hãy bỏ ảnh ra hoặc đổi model.",
+    "prMissing": "Chưa chọn PR.",
+    "prUnreadable": "Chưa đọc được PR (xem mục Bắt đầu từ).",
+    "prTooLong": "Nội dung từ PR quá dài (xem mục Nội dung từ PR).",
+    "prFiles": "PR đổi quá nhiều file để app hiện đủ, nên không chạy được code của PR. Hãy chọn workflow khác.",
+    "prChecks": "Cần đồng ý cho chạy code của PR (xem mục Bắt đầu từ)."
   },
   "actions": {
     "cancel": "Huỷ",
@@ -107,16 +117,24 @@
   "error": {
     "load": "Không tải được dữ liệu (mã {{code}}).",
     "create": "Không tạo được session (mã {{code}}).",
+    "agents": "Không tạo được session vì không có agent dùng được cho:",
+    "agentsFix": "Vào Settings › Agent để chọn agent khác cho vai trò đó, hoặc đăng nhập agent đang dùng.",
+    "reviewer": "reviewer {{n}} của bước {{step}}",
+    "role": "vai trò {{role}}",
+    "withoutReview": "Muốn chạy ngay thì chọn workflow không có bước review.",
     "checksMissing": "Workflow này có bước kiểm tra, nhưng commit cấu hình của repo chưa có .aidev/checks.yaml.",
     "openChecks": "Mở tab Checks",
     "openSecurity": "Mở Settings › Bảo mật",
     "reason": {
       "base_unavailable": "Không xác định được commit base. Kiểm tra branch base của project, kết nối tới remote, hoặc chọn branch local.",
       "namespace_missing": "Không xác định được tên người dùng cho branch aidev/<user>/. Đăng nhập gh, đặt git config user.email hoặc namespace của project.",
+      "namespace_taken": "Repo có sẵn branch tên “{{branch}}” nên git không tạo được branch cho session. Đổi tên branch đó rồi thử lại.",
+      "namespace_taken_remote": "Remote có sẵn branch tên “{{branch}}” nên không đẩy được branch của session. Nhờ người quản lý repo đổi tên branch đó rồi thử lại.",
       "worktree_broken": "Git không dùng được repo này vì thư mục “{{dir}}” do một lần tạo worktree bị ngắt để lại. Tắt các chương trình git đang chạy, xoá đúng thư mục đó rồi thử lại.",
-      "worktree_recent": "Có lần tạo worktree chưa xong trong repo này. Chờ một phút rồi thử lại.",
+      "worktree_recent": "Có lần tạo worktree chưa xong trong repo này, ở thư mục “{{dir}}”. Chờ một phút rồi thử lại.",
       "lfs_missing": "Repo dùng Git LFS nhưng máy chưa cài git lfs.",
-      "constraints_invalid": "File ràng buộc nhóm trong .aidev/ không hợp lệ. Sửa file, commit rồi thử lại."
+      "constraints_invalid": "File ràng buộc nhóm trong .aidev/ không hợp lệ. Sửa file, commit rồi thử lại.",
+      "team_rules_unreadable": "Không đọc được quy tắc hoặc skill của nhóm (CLAUDE.md, .claude/skills) ở branch base. Vào Projects › Tổng quan bấm Fetch lại hoặc chọn lại branch base. Vẫn lỗi thì nhờ người quản lý repo kiểm các file này."
     },
     "workflowChanged": "Workflow ở base vừa đổi so với bản bạn đã xem. Xem trước đã tải lại bản mới; xem lại rồi bấm Bắt đầu."
   },
@@ -153,7 +171,11 @@
   "notice": {
     "stale": "Base có thể cũ: lần fetch gần nhất lỗi hoặc chưa fetch branch này. App sẽ fetch lại khi tạo session.",
     "aidevUncommitted": ".aidev/ có thay đổi chưa commit hoặc chưa có trong base. Session dùng cấu hình ở commit base, không dùng bản đó.",
+    "findingsNotUsed": "Bước {{step}}: khoá findings trong output_schema khác khuôn của app, nên bước sửa nhận nguyên câu trả lời thay vì từng lỗi.",
+    "notesNotUsed": "Bước {{step}}: khoá notes trong output_schema khác khuôn ghi nhớ tạm của app nên sẽ không được lưu.",
+    "changesNotCommitted": "Bước {{step}}: changes chỉ gồm phần đã commit, nhưng sau bước {{after}} chưa có git.commit nên phần vừa sửa có thể không nằm trong prompt.",
     "prWithoutApproval": "Bước {{step}} mở PR, nhưng có thể không có bước duyệt (approval) nào chạy trước nó.",
+    "stepWithoutAgent": "Bước {{step}} sẽ bị bỏ qua vì chưa có agent cho vai trò {{role}}. Các bước khác vẫn chạy. Muốn chạy bước này thì chọn agent ở Settings › Agent.",
     "maxTurns": "Bước {{step}}: {{provider}} không áp được giới hạn số lượt (max_turns). Bước vẫn chạy, nhưng không bị giới hạn số lượt.",
     "decideLabel": "Bước {{step}}: điều kiện when so với nhãn \"{{label}}\", nhưng bước decide {{decide}} không có nhãn này. Kiểm tra lại tên nhãn.",
     "sanitized": "{{count}} file trong .claude/ sẽ bị làm sạch hoặc bỏ khi chép cho session:",
@@ -167,7 +189,7 @@
     "noProviders": "Không cho dùng provider nào",
     "minReadScope": "Agent chỉ đọc trong worktree",
     "allowUnscopedProviders": "Không dùng provider không giới hạn được phạm vi đọc",
-    "memoryProposals": "Không tạo đề xuất memory"
+    "memoryProposals": "Không ghi nhớ tạm"
   },
   "version": {
     "label": "Bản sẽ chạy: {{source}}",
@@ -176,5 +198,22 @@
   "pending": {
     "creating": "Đang tạo session…",
     "project": "App đang kiểm tra project và lấy bản mới nhất của branch base nếu cần. Bạn có thể mở màn khác, session vẫn được tạo."
+  },
+  "suggest": {
+    "ask": "Ngừng gõ {{seconds, number}} giây, app gửi ô Yêu cầu cùng id, tên, mô tả các workflow đã tin cậy tới Jev ({{host}}) để gợi ý. Khoá và mật khẩu nhận ra được sẽ được che.",
+    "sent": "Đã gửi {{count}}/{{max}} lần.",
+    "full": "Đã gửi {{max}}/{{max}} lần, không gửi thêm cho tới khi mở lại hộp này.",
+    "dayFull": "Hôm nay đã hỏi Jev đủ {{max}} lần, không gợi ý thêm.",
+    "chat": "Đang chọn Chat: không gửi gì tới Jev. Chọn workflow khác để được gợi ý.",
+    "teamDenied": "Nhóm không cho project này dùng Jev, nên không gửi gì tới Jev.",
+    "noKey": "Máy này chưa có khoá Jev nên không gửi gì. Xem cách đặt khoá ở Settings › Jev.",
+    "tooFew": "Project này có dưới {{min}} workflow để gợi ý, nên không gửi gì tới Jev.",
+    "tooMany": "Project này có hơn {{max}} workflow, quá nhiều để gợi ý, nên không gửi gì tới Jev.",
+    "disabled": "Gợi ý đang tắt ở project hoặc do nhóm, nên không gửi gì tới Jev.",
+    "shadow": "Jev đang chỉ ghi lại nên không gợi ý, không gửi gì.",
+    "turnOff": "Tắt gợi ý",
+    "off": "Đã tắt gợi ý cho project này. Bật lại ở Projects › Agent › Jev.",
+    "offFailed": "Chưa lưu được lựa chọn tắt gợi ý (mã {{code}}). Hộp này không gửi gì thêm; bấm lại để lưu.",
+    "chip": "Gợi ý: {{title}} ({{p}})"
   }
 }

@@ -5,7 +5,7 @@
 // `failed: approval_rejected` (không đụng worktree, AC-09-03).
 // Approval `policy_override` (T-08-08): override → `passed` với output `PolicyStepOutput`, reject → `failed: policy_violation`.
 import { PolicyOverrideApprovalPayloadSchema, type Db, type Finding, type HumanGateway, type HumanOutcome, type StepResult, type WorkflowStep } from '@aidev/contracts';
-import type { Emit } from '../events/index.ts';
+import type { Emit } from '@aidev/event-log';
 import { gotoStep, settleStep } from '../runner/flow.ts';
 import { runReviewWrite, type FindingsPort, type ReviewWrite } from '../runner/findings.ts';
 import { emitPolicyResult } from '../runner/result-events.ts';

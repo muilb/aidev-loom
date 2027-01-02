@@ -71,7 +71,7 @@ afterEach(() => {
   for (const h of homes.splice(0)) fs.rmSync(h, { recursive: true, force: true });
 });
 
-function start(opts: { init?: Partial<EngineInit> | 'bad'; saveStationKey?: (key: string | null) => Promise<StationKeyOutcome> } = {}) {
+function start(opts: { dbFile?: string; init?: Partial<EngineInit> | 'bad'; saveStationKey?: (key: string | null) => Promise<StationKeyOutcome> } = {}) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev link '));
   homes.push(home);
   const sent: unknown[] = [];
@@ -82,7 +82,7 @@ function start(opts: { init?: Partial<EngineInit> | 'bad'; saveStationKey?: (key
   const link = linkEngine(proc.child, ports.main, log, { saveStationKey: opts.saveStationKey });
   let stationKey: StationKeyPort | undefined;
   const current = runUtilityProcess(proc.parent, {
-    engine: { dbFile: ':memory:' }, exit: (code) => proc.child.exit(code), onStationKey: (p) => (stationKey = p),
+    engine: { dbFile: opts.dbFile ?? ':memory:' }, exit: (code) => proc.child.exit(code), onStationKey: (p) => (stationKey = p),
   });
   const init: EngineInit = {
     type: 'init', aidevHome: path.join(home, 'dữ liệu'), isPackaged: false, resourcesPath: home, forkedAt: Date.now(), keyring: null,
@@ -139,6 +139,23 @@ describe('T-16-02 — main ⇄ engine-host (contracts/engine-wire.ts)', () => {
     await expect(link.call('ping', {})).rejects.toMatchObject({ error: { code: 'internal', reason: ENGINE_UNAVAILABLE } });
     expect(events.some(([e, d]) => e === 'engine:fatal' && d['code'] === 'invalid_init')).toBe(true);
     await expect(link.stop()).resolves.toBeUndefined();
+  });
+
+  it('AC-16-29: dữ liệu do bản app mới hơn ghi → closed `data_too_new`, file dữ liệu không đổi', async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'aidev moi hon '));
+    homes.push(home);
+    const dbFile = path.join(home, 'aidev.db');
+    const newer = start({ dbFile });
+    await newer.link.ready;
+    newer.engine()?.services.db.prepare('UPDATE schema_meta SET version = 9999').run();
+    await newer.link.stop();
+    const before = fs.readFileSync(dbFile);
+    const { link, events, proc } = start({ dbFile });
+    await expect(link.closed).resolves.toBe('data_too_new');
+    expect(link.state()).toBe('failed');
+    expect(events.find(([e]) => e === 'engine:fatal')?.[1]).toMatchObject({ code: 'store_schema_too_new' });
+    expect(proc.child.kill).toHaveBeenCalled();
+    expect(fs.readFileSync(dbFile).equals(before)).toBe(true);
   });
 
   it('T-16-02: stop → shutdown → engine báo stopped và thoát 0; engine thoát bất ngờ → failed', async () => {
@@ -215,5 +232,54 @@ describe('T-16-02 — main ⇄ engine-host (contracts/engine-wire.ts)', () => {
     expect(port.current()).toBeNull();
     expect(asked).toEqual([STATION_KEY, STATION_KEY, null]);
     await a.link.stop();
+  });
+});
+
+describe('F16 R32 — main tự đếm giờ khi engine chép dữ liệu cũ', () => {
+  /** Engine giả chỉ gửi trạng thái: lúc chép, engine thật bị chặn nên không gửi gì thêm cho tới `ready`. */
+  function copying() {
+    const proc = processPair();
+    const events: string[] = [];
+    const link = linkEngine(proc.child, portPair([]).main, (e) => void events.push(e)); // mặc định 2 giây (F16 R32)
+    let shown = false;
+    void link.copying.then(() => (shown = true));
+    const status = async (m: unknown) => (proc.parent.postMessage(m as never), await vi.advanceTimersByTimeAsync(0));
+    return { proc, link, events, status, shown: () => shown };
+  }
+  const READY = { type: 'ready', apiVersion: API_VERSION, pid: 1, startupMs: 1, audit: 'ok' };
+
+  it('bắt đầu chép, quá 2 giây chưa ready → báo đang chép, dù engine không gửi thêm gì', async () => {
+    vi.useFakeTimers();
+    try {
+      const t = copying();
+      await t.status({ type: 'copying_old_data' });
+      await vi.advanceTimersByTimeAsync(1999);
+      expect(t.shown()).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect([t.shown(), t.events]).toEqual([true, ['engine:copy-started', 'engine:copying-old-data']]);
+      await t.status(READY);
+      expect(t.link.state()).toBe('ready');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('ready trong 2 giây, hay engine thoát → không báo', async () => {
+    vi.useFakeTimers();
+    try {
+      const fast = copying();
+      await fast.status({ type: 'copying_old_data' });
+      await vi.advanceTimersByTimeAsync(1500);
+      await fast.status(READY);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(fast.shown()).toBe(false);
+      const died = copying();
+      await died.status({ type: 'copying_old_data' });
+      died.proc.child.exit(1);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(died.shown()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

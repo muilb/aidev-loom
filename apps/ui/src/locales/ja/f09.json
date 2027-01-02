@@ -16,6 +16,7 @@
     "jev": "Jev:",
     "jevDrift": "タスクの範囲を超えている可能性があります ({{p}})",
     "jevInScope": "範囲内です ({{p}})",
+    "jevLate": "範囲のヒントなし：変更の読み取りが {{seconds, number}} 秒を超えました",
     "base": "ベースが {{count}} コミット進んでいます",
     "conflicts": "競合: {{files}}",
     "moreFiles": "ほか {{count}} ファイル"

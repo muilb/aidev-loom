@@ -3,7 +3,8 @@
 import type { CHECK_RESULT_STATUSES, CheckResultView } from '@aidev/contracts';
 import { useTranslation } from 'react-i18next';
 import { formatElapsed } from '../screens/sessions/common/useNow.ts';
-import { visibleCode, visibleName } from '../screens/sessions/common/visibleText.ts';
+import { Severity } from './Severity.tsx';
+import { visibleCode, visibleName } from './visibleText.ts';
 import './check-row.css';
 
 type CheckStatus = (typeof CHECK_RESULT_STATUSES)[number];
@@ -16,7 +17,7 @@ function checkSymbol(r: Pick<CheckResultView, 'status' | 'cached'>): string {
 }
 
 /** `file:line` của finding; thiếu dòng → chỉ file; không file → null. */
-function findingLocation(f: { file: string | null; line: number | null }): string | null {
+export function findingLocation(f: { file: string | null; line: number | null }): string | null {
   if (f.file === null) return null;
   const file = visibleName(f.file);
   return f.line === null ? file : `${file}:${f.line}`;
@@ -52,7 +53,7 @@ export function CheckRow({ r }: { r: CheckResultView }) {
           <tbody>
             {r.findings.map((f, i) => (
               <tr key={i}>
-                <td className={`ck-sev ck-sev-${f.severity}`}>{t(`checks.severity.${f.severity}`)}</td>
+                <Severity as="td" level={f.severity} />
                 <td className="ck-loc">{findingLocation(f) === null ? '—' : <code><bdi>{findingLocation(f)}</bdi></code>}</td>
                 <td className="ck-msg">{visibleCode(f.message)}</td>
               </tr>

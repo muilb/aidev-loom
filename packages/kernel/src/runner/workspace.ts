@@ -1,10 +1,11 @@
 // Worktree của session (F10 R1, §6; T-10-08): khi session `running` lần đầu, tạo worktree từ đúng `baseSha` đã chốt lúc
 // tạo (`workspace_pin_json`), rồi ghi `workspace_json` + event `workspace_created` cùng transaction (INV-03). Có
 // `workspace_json` nghĩa là có worktree; lần chạy sau (resume) dùng lại. `ctx.workspace` dựng từ `workspace_json`.
-import { WorkspaceInfoSchema, WorkspacePinSchema, type WorkspaceInfo } from '@aidev/contracts';
+import { redactSecrets, WorkspaceInfoSchema, WorkspacePinSchema, pinStartSha, type WorkspaceInfo } from '@aidev/contracts';
 import type { KernelServices } from '../services.ts';
 import { readSnapshotBrief, type SessionRow } from '../session/repo.ts';
-import type { KernelRuntime, SessionWorktreePort } from '../session/runtime.ts';
+import type { KernelRuntime } from '../session/runtime.ts';
+import type { SessionWorktreePort } from '../session/worktree-port.ts';
 import { transition } from '../session/transition.ts';
 import type { SessionWorkspace } from './step-type.ts';
 
@@ -46,7 +47,8 @@ export async function ensureWorkspace(
     const workflowId = readSnapshotBrief(services.db, row.snapshot).workflowId;
     const wt = await rt.worktrees.create({ repo: project.path, sessionId: row.id, seq: row.seq, title: row.title, workflowId, pin, signal });
     // Worktree phải ở đúng commit đã chốt lúc tạo session (Q-F10-1, AC-10-15): không lấy base mới hơn khi chạy.
-    if (wt.headSha !== pin.baseSha) throw new WorkspaceFailure(`worktree ở ${wt.headSha}, không phải base đã chốt ${pin.baseSha}`);
+    const start = pinStartSha(pin);
+    if (wt.headSha !== start) throw new WorkspaceFailure(`worktree ở ${wt.headSha}, không phải commit đã chốt ${start}`);
     durationMs = wt.durationMs;
     info = WorkspaceInfoSchema.parse({
       path: wt.path, gitDir: wt.gitDir, branch: wt.branch, baseSha: pin.baseSha, baseBranch: pin.baseBranch, baseRef: pin.baseRef,
@@ -70,7 +72,7 @@ export async function ensureWorkspace(
     emit({
       type: 'workspace_created', actor: 'system', sessionId: row.id,
       payload: {
-        path: info.path, branch: info.branch, baseSha: info.baseSha, baseBranch: info.baseBranch, baseRef: info.baseRef,
+        path: redactSecrets(info.path), branch: info.branch, baseSha: info.baseSha, baseBranch: info.baseBranch, baseRef: info.baseRef,
         ...(info.fetchStale ? { fetchStale: true } : {}), durationMs,
       },
     });
@@ -94,9 +96,9 @@ async function statesSince(port: SessionWorktreePort, info: WorkspaceInfo, baseS
   return Object.fromEntries((await port.changedFiles(req)).map((f) => [f, '']));
 }
 
-/** File chưa commit: đổi so với `lastHead` = commit cuối engine đã ghi nhận (02 §2.5), null = chưa có (dùng `baseSha`). */
-export const pendingStates = async (port: SessionWorktreePort, info: WorkspaceInfo, lastHead: string | null): Promise<FileStates> =>
-  statesSince(port, info, lastHead ?? info.baseSha);
+/** File chưa commit: đổi so với `lastHead` = commit cuối engine đã ghi nhận (02 §2.5). */
+export const pendingStates = async (port: SessionWorktreePort, info: WorkspaceInfo, lastHead: string): Promise<FileStates> =>
+  statesSince(port, info, lastHead);
 
 /** `ctx.workspace` từ `workspace_json`; `pendingFiles` do người gọi dựng (việc dở thuộc về từng bước, `step-files.ts`). */
 export function workspaceHandle(port: SessionWorktreePort, info: WorkspaceInfo, pendingFiles: () => Promise<readonly string[]>): SessionWorkspace {
@@ -107,6 +109,7 @@ export function workspaceHandle(port: SessionWorktreePort, info: WorkspaceInfo, 
     head: () => port.readHead(pinned(info)),
     changedFiles: () => port.changedFiles({ ...pinned(info), baseSha: info.baseSha }),
     pendingFiles,
+    changedSince: (sha) => port.changedFiles({ ...pinned(info), baseSha: sha }),
     fileStates: () => statesSince(port, info, info.baseSha),
   };
 }

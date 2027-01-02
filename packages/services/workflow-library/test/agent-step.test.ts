@@ -58,7 +58,7 @@ describe('lúc nạp (T-06-33)', () => {
 });
 
 describe('slash command theo plugin snapshot (AC-06-02, T-06-33)', () => {
-  const plugin = { name: 'repo', commands: ['hello', 'a:b'] };
+  const plugin = { name: 'repo', commands: ['hello', 'a:b'], skills: [] };
   it.each([
     ['/hello x', false], [' /a:b', false], ['/repo:hello', false], ['/etc/hosts là gì', false], ['chạy /khong-co', false], ['/{{params.cmd}} x', false], ['/hello {{params.x}}', false],
     ['/khong-co', true], ['/HELLO', true], ['/khac:hello', true], ['/repo:khong-co', true], ['\n/khong-co a', true],
@@ -126,6 +126,8 @@ describe('slash command theo plugin snapshot (AC-06-02, T-06-33)', () => {
   it('workflowNeedsPlugin: skills, project_instructions, prompt `/…`', () => {
     for (const w of [{ skills: 'all' }, { skills: ['x'] }, { project_instructions: true }, { prompt: ' /x' }]) expect(workflowNeedsPlugin(parse([step('a', w)]))).toBe(true);
     for (const w of [{}, { skills: 'off' }, { project_instructions: false }]) expect(workflowNeedsPlugin(parse([step('a', w)]))).toBe(false);
+    const review = (w: object) => workflowNeedsPlugin(parse([{ id: 'soat', uses: 'review', with: w }]));
+    expect([review({ project_instructions: true }), review({ project_instructions: false }), review({})]).toEqual([true, false, false]);
   });
 });
 

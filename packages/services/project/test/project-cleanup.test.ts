@@ -14,6 +14,7 @@ afterEach(() => {
 });
 
 const A = path.resolve('D:/repos/web-shop');
+const B = path.resolve('D:/repos/khac');
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = 1_700_000_000_000;
 const SHA1 = '1'.repeat(40);
@@ -26,6 +27,9 @@ function fakeCleanup() {
     missing: new Set<string>(),
     dirty: new Set<string>(),
     remote: [] as RemoteBranch[],
+    halves: [] as { sessionId: string; path: string; branch: string; startedAt: number }[],
+    foreign: new Map<string, string>(),
+    beforeRemoveHalf: () => {},
     calls: [] as string[],
     deleteReqs: [] as { branches: readonly string[]; expectedShas: Readonly<Record<string, string>> }[],
   };
@@ -35,6 +39,15 @@ function fakeCleanup() {
     async removeWorktree({ path: p }) {
       state.calls.push(`remove ${p}`);
       if (state.dirty.has(p)) throw Object.assign(new Error('còn thay đổi'), { reason: 'dirty_tree' });
+    },
+    listHalfWorktrees: async () => state.halves,
+    async removeHalfWorktree({ path: p, idle }) {
+      state.beforeRemoveHalf();
+      if (!idle()) return { state: 'busy' };
+      const name = state.foreign.get(p);
+      if (name !== undefined) return { state: 'foreign', foreign: { reason: 'file', path: name } };
+      state.calls.push(`half ${p}`);
+      return { state: 'removed' };
     },
     listRemoteBranches: async ({ user }) => state.remote.filter((b) => b.branch.startsWith(`aidev/${user}/`)),
     async deleteRemoteBranches({ branches, expectedShas }): Promise<RemoteBranchDeleteResult> {
@@ -50,6 +63,7 @@ async function setup(withCleanup = true) {
   env.db.exec('ALTER TABLE sessions ADD COLUMN workspace_json TEXT');
   const repo = fakeRepo();
   repo.add(A);
+  repo.add(B);
   const c = fakeCleanup();
   registerProjectHandlers(env.router, withCleanup ? { repo, cleanup: c.port } : { repo });
   const project = (await env.call('project.register', { path: A })).project;
@@ -95,6 +109,50 @@ describe('service-project — project.cleanupWorktrees (F10 R9)', () => {
       [dirty, false, 'dirty_tree: còn thay đổi'],
     ]);
     expect(t.state.calls).toEqual([`remove ${old}`, `remove ${dirty}`]);
+  });
+
+  it('T-10-44: thư mục tạo dở của session đã kết thúc hoặc không còn trong dữ liệu → liệt kê không cần đủ N ngày, ghi rõ `unfinished`; gỡ theo phép kiểm riêng', async () => {
+    const t = await setup();
+    const half = (n: number, at = path.join('D:/aidev/worktrees', sid(n))) => (t.state.halves.push({ sessionId: sid(n), path: at, branch: `aidev/dev/${n}-a`, startedAt: NOW - 5 }), at);
+    const recent = half(1, addSession(1, t.project.id, 'aidev/dev/1-a', 1, { resumable: true }));
+    const both = half(2, addSession(2, t.project.id, 'aidev/dev/2-a', 40)); // đủ N ngày: chỉ một dòng
+    half(3, addSession(3, t.project.id, 'aidev/dev/3-a', null)); // đang chạy
+    const gone = half(4);
+    const other = (await env.call('project.register', { path: B })).project;
+    half(5, addSession(5, other.id, 'aidev/dev/5-a', 40)); // của project khác
+    const wiped = half(6);
+    t.state.missing.add(wiped); // thư mục đã xoá, git còn branch
+    const list = async (dryRun: boolean) => (await env.call('project.cleanupWorktrees', { projectId: t.project.id, olderThanDays: 30, dryRun })).items;
+
+    expect((await list(true)).map((i) => [i.path, i.unfinished, i.endedAt])).toEqual([
+      [recent, 'session_ended', NOW - DAY], [both, 'session_ended', NOW - 40 * DAY], [gone, 'session_gone', NOW - 5], [wiped, 'session_gone', NOW - 5],
+    ]);
+    expect(t.state.calls).toEqual([]);
+
+    t.state.foreign.set(both, 'ghi chú.md');
+    // Session 1 được chạy lại ngay sau khi liệt kê.
+    t.state.beforeRemoveHalf = () => env.db.prepare('UPDATE sessions SET ended_at = NULL WHERE id = ?').run(sid(1));
+    expect((await list(false)).map((i) => [i.path, i.removed, i.error, i.foreign])).toEqual([
+      [recent, false, 'session_active', undefined], [both, false, undefined, { reason: 'file', path: 'ghi chú.md' }], [gone, true, undefined, undefined], [wiped, true, undefined, undefined],
+    ]);
+    expect(t.state.calls).toEqual([`half ${gone}`, `half ${wiped}`]);
+  });
+
+  it('T-10-44: gửi kèm danh sách đã xem → chỉ gỡ đúng các mục đó; mục đã đổi hoặc không còn thì báo, không gỡ', async () => {
+    const t = await setup();
+    const a = addSession(1, t.project.id, 'aidev/dev/1-a', 40);
+    addSession(2, t.project.id, 'aidev/dev/2-a', 40);
+    const c = addSession(3, t.project.id, 'aidev/dev/3-a', 40);
+    const run = (dryRun: boolean, expected?: object[]) =>
+      env.call('project.cleanupWorktrees', { projectId: t.project.id, olderThanDays: 30, dryRun, ...(expected && { expected }) } as never) as Promise<{ items: { sessionId: string; path: string; branch: string; endedAt: number; removed: boolean; changed?: true }[] }>;
+    const seen = (await run(true)).items.map(({ sessionId, path: p, branch, endedAt }) => ({ sessionId, path: p, branch, endedAt }));
+    expect(seen).toHaveLength(3);
+    addSession(4, t.project.id, 'aidev/dev/4-a', 40); // đủ điều kiện sau lúc xem
+    env.db.prepare('UPDATE sessions SET ended_at = ? WHERE id = ?').run(NOW - 35 * DAY, sid(2)); // chạy lại rồi kết thúc
+    t.state.missing.add(c); // người dùng tự xoá thư mục
+    expect((await run(false, seen)).items.map((i) => [i.sessionId, i.removed, i.changed])).toEqual([[sid(1), true, undefined], [sid(2), false, true], [sid(3), false, true]]);
+    expect(t.state.calls).toEqual([`remove ${a}`]);
+    expect((await run(false, [])).items).toEqual([]);
   });
 
   it('chưa nối cổng dọn dẹp → unsupported; project không có → not_found', async () => {
@@ -151,6 +209,37 @@ describe('service-project — branch trên remote (F10 R9, AC-10-19)', () => {
     // Không xác định được namespace → từ chối, không đọc remote.
     t.state.user = null;
     expect(await env.callError('project.remoteBranches', { projectId: t.project.id })).toMatchObject({ reason: 'namespace_missing' });
+  });
+
+  it('T-10-75, AC-10-19: branch bài học chỉ vào danh sách khi PR đã gộp; PR mở, đã đóng, không có PR, không đọc được thì không, và không xoá được', async () => {
+    const t = await setup();
+    const states = ['merged', 'open', 'closed', 'none', 'unknown'] as const;
+    t.state.remote = [...states.map((pr, i) => remote(`aidev/dev/memory-${i + 1}`, pr)), remote('aidev/dev/memory-abc', 'merged'), remote('aidev/dev/memory-1-x', 'merged'), remote('aidev/other/memory-1', 'merged')];
+    const out = await env.call('project.remoteBranches', { projectId: t.project.id, olderThanDays: 1 });
+    expect(out.items).toEqual([{ branch: 'aidev/dev/memory-1', sha: SHA1, pr: 'merged', sessionId: null, sessionEndedAt: null }]);
+
+    const branches = states.map((_, i) => `aidev/dev/memory-${i + 1}`);
+    const done = await env.call('project.deleteRemoteBranches', { projectId: t.project.id, branches });
+    expect([done.deleted, done.failed.map((f) => f.branch)]).toEqual([['aidev/dev/memory-1'], branches.slice(1)]);
+    for (const b of ['aidev/dev/memory-abc', 'aidev/dev/memory-1-x', 'aidev/other/memory-1']) {
+      expect(await env.callError('project.deleteRemoteBranches', { projectId: t.project.id, branches: [b] })).toMatchObject({ code: 'invalid_input' });
+    }
+    expect(t.state.deleteReqs.map((r) => r.branches)).toEqual([['aidev/dev/memory-1']]);
+  });
+
+  it('T-10-76, AC-10-19: branch đang là base của project thì không hiện và không xoá được, dù tên khớp và PR đã gộp; đổi base rồi thì như branch khác', async () => {
+    const t = await seeded();
+    t.state.remote.push(remote('aidev/dev/memory-1', 'merged'));
+    const list = async () => (await env.call('project.remoteBranches', { projectId: t.project.id })).items.map((i) => i.branch);
+    const all = await list();
+    for (const base of ['aidev/dev/1-merged', 'aidev/dev/3-none-old', 'aidev/dev/memory-1']) {
+      await env.call('project.update', { projectId: t.project.id, baseBranch: base });
+      expect(await list()).toEqual(all.filter((b) => b !== base));
+      expect(await env.call('project.deleteRemoteBranches', { projectId: t.project.id, branches: [base] })).toEqual({ deleted: [], failed: [{ branch: base, error: 'base_branch' }] });
+    }
+    expect(t.state.deleteReqs).toEqual([]);
+    await env.call('project.update', { projectId: t.project.id, baseBranch: 'main' });
+    expect(await list()).toEqual(all);
   });
 
   it('AC-10-19: xoá — ngoài namespace → namespace_violation, không xoá gì; engine kiểm lại R9 và truyền sha đã liệt kê', async () => {

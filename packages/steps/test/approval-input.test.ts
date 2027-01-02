@@ -7,7 +7,7 @@ import {
 import type { SessionWorkspace, StepContext } from '@aidev/kernel';
 import { describe, expect, it } from 'vitest';
 import { NO_GATEWAYS } from './helpers/gateways.ts';
-import { approvalKindOf, approvalStep, BUILTIN_STEP_TYPES, inputStep } from '../src/index.ts';
+import { approvalKindOf, approvalStep, BUILTIN_STEP_TYPES, inputStep, type ScopeDiffPort } from '../src/index.ts';
 
 const HEAD = 'c'.repeat(40);
 const DEC = '01JFDEC0000000000000000001';
@@ -24,7 +24,7 @@ interface Opts {
   baseStatus?: () => Promise<unknown>;
   ask?: (req: DecisionAsk) => Promise<DecisionOutcome>;
   /** null = engine chưa nối cổng đọc diff. */
-  diff?: (() => Promise<string>) | null;
+  diff?: (() => ReturnType<ScopeDiffPort>) | null;
 }
 
 function setup<C>(config: C, o: Opts = {}) {
@@ -123,6 +123,14 @@ describe('steps/approval (T-09-06)', () => {
     }
   });
 
+  it('T-14-19: cổng trả null (Jev tắt) → vẫn hỏi để có dòng `disabled`, không kèm diff; Jev vừa được bật mà trả lời → không dùng câu trả lời đó', async () => {
+    const ask = (): Promise<DecisionOutcome> => Promise.resolve({ kind: 'decided', label: 'yes', source: 'jev', decisionId: DEC, answer: { type: 'noul', p: 0.9 } });
+    const { c, calls } = setup(approval({ show: ['diff'] }), { ask, diff: () => Promise.resolve(null) });
+    expect(await approvalStep.run(c)).toEqual(WAIT('approval'));
+    expect(calls.ask.map((a) => a.state.map((s) => s.title))).toEqual([['Task']]);
+    expect(calls.approval).toMatchObject([{ payload: { scopeDrift: null } }]);
+  });
+
   it('AC-09-08 (engine, một phần), INV-15: decide giả trả scope_drift 0.9 → chỉ vào payload; câu hỏi noul ngưỡng 0.7, diff là dữ liệu không tin cậy', async () => {
     const ask = (): Promise<DecisionOutcome> => Promise.resolve({ kind: 'decided', label: 'yes', source: 'jev', decisionId: DEC, answer: { type: 'noul', p: 0.9 } });
     const { c, calls } = setup(approval({ show: ['diff'] }), { ask });
@@ -164,6 +172,14 @@ describe('steps/approval (T-09-06)', () => {
       expect(calls.ask).toEqual([]);
       expect(calls.approval).toMatchObject([{ kind: 'changes', payload: { scopeDrift: null } }]);
     }
+  });
+
+  it('T-09-20: đọc diff quá hạn → không hỏi Jev, payload có hạn đã quá, bước vẫn chờ', async () => {
+    const { c, calls } = setup(approval({ show: ['diff'] }), { diff: () => Promise.resolve({ lateMs: 5000 }) });
+    expect(await approvalStep.run(c)).toEqual(WAIT('approval'));
+    expect(calls.ask).toEqual([]);
+    expect(calls.approval).toMatchObject([{ kind: 'changes', payload: { scopeDrift: null, scopeDiffLateMs: 5000 } }]);
+    assertPayload(calls.approval[0]);
   });
 
   it('contract: huỷ trước khi gửi → failed interrupted, không tạo approval; worktree lỗi → workspace_error', async () => {

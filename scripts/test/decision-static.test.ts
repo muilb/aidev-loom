@@ -4,18 +4,21 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cruise, type ICruiseResult } from 'dependency-cruiser';
-import type ts from 'typescript';
+import ts from 'typescript';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-  AC_14_25_OPEN, checkAuthority, checkScopeDrift, createStaticProgram, DECISIONS_TABLE_FILES, SCOPE_DRIFT_FILES, type Violation,
+  AC_14_25_OPEN, checkAuthority, checkScopeDrift, createStaticProgram, DECISIONS_TABLE_FILES, DECISIONS_TABLE_SQL, oneLine, SCOPE_DRIFT_FILES, type Violation,
 } from '../decision-static.ts';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const DECIDER = 'packages/kernel/src/decider/index.ts';
 const GATEWAY = 'packages/services/decisions/src/gateway.ts';
 const HANDLERS = 'packages/services/decisions/src/handlers.ts';
+const SUGGEST = 'packages/services/workflow-suggest/src/index.ts';
 const DECIDE = 'packages/steps/src/decide/index.ts';
 const POLICY = 'packages/steps/src/policy/index.ts';
+const ASK_YES = 'packages/steps/src/review/ask-yes.ts';
+const LIFECYCLE = 'packages/services/findings/src/lifecycle.ts';
 const read = (f: string): string => fs.readFileSync(path.join(root, f), 'utf8');
 const brief = (v: readonly Violation[]): string[] => v.map((x) => `${x.file}: ${x.rule} ${x.what}`);
 const line = (v: Violation): string => `${v.file}:${v.line} ${v.rule} ${v.what}`;
@@ -30,13 +33,14 @@ const BAD: Record<string, [code: string, expected: string[]]> = {
     `import { raiseBudget as r1, applyBudget } from '../budget/index.ts';
 import { harmless } from '../session/harmless.ts';
 import * as everything from '../budget/index.ts';
-export * from '../guard/index.ts';
+export * from '@aidev/guard';
+export { createToolGuard as quiet } from '../index.ts';
 export const bad1 = (s: KernelServices) => [r1, applyBudget, everything, s.events, s['bus']];
 export const bad2 = (s: KernelServices) => s.db.prepare("UPDATE approvals SET decision = 'approve'").run();
 export const viaReexport = harmless;`,
     [
       `reference ${BUDGET}#raiseBudget`, `reference ${BUDGET}#applyBudget`, `reference ${BUDGET}#(cả module)`,
-      'reference packages/kernel/src/guard/index.ts#(cả module)', 'reference packages/kernel/src/services.ts#KernelServices.events',
+      'reference packages/guard/src/index.ts#(cả module)', 'reference packages/guard/src/index.ts#createToolGuard', 'reference packages/kernel/src/services.ts#KernelServices.events',
       'reference packages/kernel/src/services.ts#KernelServices.bus', "sql UPDATE approvals SET decision = 'approve'",
     ],
   ],
@@ -62,12 +66,40 @@ export function bad5(router: KernelRouter, sql: string) {
       'reference packages/contracts/src/store.ts#DbStatement.run', 'reference packages/contracts/src/store.ts#Db.exec',
     ],
   ],
+  [SUGGEST]: [
+    `export function bad10(router: KernelRouter) {
+  router.handle('session.create', (() => null) as never);
+  router.handle('decision.test', (() => null) as never);
+  router.services.db.prepare("INSERT INTO decisions VALUES (1)").run();
+  return [router.services.events, router.services.bus];
+}`,
+    [
+      "api-name 'session.create'", "api-name 'decision.test'", 'sql INSERT INTO decisions VALUES (1)', 'reference packages/contracts/src/store.ts#DbStatement.run',
+      'reference packages/kernel/src/services.ts#KernelServices.events', 'reference packages/kernel/src/services.ts#KernelServices.bus',
+    ],
+  ],
   [DECIDE]: [
     `export const bad6 = (ctx: StepContext<DecideWith>) => {
   const { requestApproval: rename } = ctx.human;
   return [rename, ctx['git'], (ctx as unknown as { readScope: string[] }).readScope];
 };`,
     [`reference ${HUMAN}`, 'reference packages/contracts/src/step.ts#StepContextPorts.git', 'cast packages/kernel/src/runner/step-type.ts#StepContext'],
+  ],
+  [ASK_YES]: [
+    `import { applyHuman } from '@aidev/kernel';
+export const bad8 = (ctx: StepContext<unknown>) => {
+  const { requestApproval: rename } = ctx.human;
+  return [applyHuman, rename, ctx['git'], ctx.review, (ctx as unknown as { readScope: string[] }).readScope];
+};`,
+    [
+      'reference packages/kernel/src/human/apply.ts#applyHuman', `reference ${HUMAN}`, 'reference packages/contracts/src/step.ts#StepContextPorts.git',
+      'reference packages/contracts/src/step.ts#StepContextPorts.review', 'cast packages/kernel/src/runner/step-type.ts#StepContext',
+    ],
+  ],
+  // Phần khác của bước `review` không được hỏi thẳng.
+  'packages/steps/src/review/same.ts': [
+    "export const bad9 = (ctx: Pick<StepContext<unknown>, 'decide'>) => ctx.decide.ask;",
+    ['caller packages/contracts/src/decide.ts#DecisionGateway.ask'],
   ],
   [POLICY]: [
     "export const bad7 = (ctx: { decide: import('@aidev/contracts').DecisionGateway }) => { const { ask: q } = ctx.decide; return q; };",
@@ -86,9 +118,20 @@ describe('INV-15 — AC-14-10: code quyết định Jev không tham chiếu API 
     found = checkAuthority(root, createStaticProgram(root, overlay, program));
   }, 120_000);
 
-  it('AC-14-10, INV-15: kernel/decider, service-decisions, steps/decide chỉ dùng API trong danh sách cho phép; chỉ hai bước được hỏi Jev', () => {
+  it('AC-14-10, INV-15: kernel/decider, service-decisions, steps/decide chỉ dùng API trong danh sách cho phép; chỉ bước decide, approval, review được hỏi Jev', () => {
     expect(checkAuthority(root, program).map(line)).toEqual([]);
   }, 60_000);
+
+  it('INV-15: bước review chỉ hỏi được đúng hai điểm của nó', () => {
+    const file = program.getSourceFile(path.join(root, ASK_YES).replaceAll('\\', '/'));
+    const ask = file?.statements.find((s): s is ts.InterfaceDeclaration => ts.isInterfaceDeclaration(s) && s.name.text === 'YesAsk');
+    if (!ask) throw new Error('không thấy YesAsk');
+    const checker = program.getTypeChecker();
+    const prop = checker.getPropertyOfType(checker.getTypeAtLocation(ask), 'point');
+    const point = prop && checker.getTypeOfSymbolAtLocation(prop, ask);
+    const points = point?.isUnion() ? point.types.map((x) => checker.typeToString(x)) : [];
+    expect(points.sort()).toEqual(['"review.finding_resolved"', '"review.same_finding"']);
+  });
 
   it.each(Object.entries(BAD).filter(([, [, expected]]) => expected.length > 0))('ca vi phạm ở %s bị bắt', (file, [, expected]) => {
     const got = brief(found);
@@ -96,7 +139,7 @@ describe('INV-15 — AC-14-10: code quyết định Jev không tham chiếu API 
   });
 
   it('export lại dưới tên khác vẫn bị bắt ở nơi dùng', () => {
-    const lines = read(DECIDER).split('\n').length + 7; // dòng `viaReexport` của ca vi phạm
+    const lines = read(DECIDER).split('\n').length + 8; // dòng `viaReexport` của ca vi phạm
     expect(found.filter((v) => v.file === DECIDER && v.line === lines).map((v) => v.what)).toEqual([`${BUDGET}#raiseBudget`]);
   });
 
@@ -115,6 +158,18 @@ describe('INV-15 — AC-14-25: kết quả approval.scope_drift chỉ tới th�
 
   it('danh sách không có file thừa', () => {
     for (const f of [...Object.keys(SCOPE_DRIFT_FILES), ...Object.keys(DECISIONS_TABLE_FILES)]) expect(fs.existsSync(path.join(root, f)), f).toBe(true);
+    for (const [f, sql] of Object.entries(DECISIONS_TABLE_SQL)) expect(oneLine(read(f)), f).toContain(sql);
+  });
+
+  it.each([
+    ['bỏ khoá điểm', (s: string) => s.replace(" AND point = 'review.finding_resolved'", '')],
+    ['đổi sang điểm khác', (s: string) => s.replace("point = 'review.finding_resolved'", "point = 'review.same_finding'")],
+    ['ghi trạng thái khác', (s: string) => s.replace("SET state = 'marked_resolved'", "SET state = 'resolved'")],
+    ['thêm câu khác', (s: string) => `${s}\nexport const more = 'SELECT label FROM decisions WHERE step_run_id = ?';`],
+  ])('lifecycle của finding chỉ được đúng một câu đọc bảng decisions: %s → bị bắt', (_, change) => {
+    const text = change(read(LIFECYCLE));
+    expect(text).not.toBe(read(LIFECYCLE));
+    expect(checkScopeDrift(root, new Map([[LIFECYCLE, text]])).filter((v) => v.file === LIFECYCLE).map((v) => v.rule)).toEqual(['decisions-table']);
   });
 
   it('ca vi phạm bị bắt: đọc payload, điểm, bảng decisions, export đổi tên; comment thì không', () => {
@@ -144,13 +199,17 @@ describe('INV-15 — luật dependency-cruiser', () => {
 
   it('mỗi luật bắt đúng ca vi phạm và bỏ qua ca hợp lệ', async () => {
     const files: Record<string, string> = {
-      'packages/kernel/src/guard/index.ts': 'export const g = 1;',
+      'packages/guard/src/index.ts': 'export const g = 1;',
+      'packages/kernel/src/index.ts': "export * from '../../guard/src/index.ts';",
       'packages/kernel/src/budget/index.ts': 'export const b = 1;',
-      'packages/kernel/src/decider/index.ts': "import { b } from '../budget/index.ts'; import { g } from '../guard/index.ts'; export default [b, g];",
+      'packages/kernel/src/decider/index.ts': "import { b } from '../budget/index.ts'; import { g } from '../../../guard/src/index.ts'; import { g as g2 } from '../index.ts'; export default [b, g, g2];",
       'packages/services/decisions/src/x.ts': "import fs from 'node:fs'; import { createHash } from 'node:crypto'; export default [fs, createHash];",
       'packages/steps/src/approval/index.ts': 'export const a = 1;',
       'packages/steps/src/decide/index.ts': "import { p } from '../policy/index.ts'; export default p;",
       'packages/steps/src/policy/index.ts': "import type { a } from '../approval/index.ts'; export const p = 1; export type A = typeof a;",
+      'packages/steps/src/review/ask-yes.ts': "import fs from 'node:fs'; import { p } from '../policy/index.ts'; export default [fs, p];",
+      // Phần còn lại của bước review không hỏi Jev nên không bị hai luật này giữ.
+      'packages/steps/src/review/index.ts': "import fs from 'node:fs'; import { p } from '../policy/index.ts'; export default [fs, p];",
       'packages/steps/src/index.ts': "export * from './approval/index.ts'; export * from './decide/index.ts';",
     };
     for (const [f, text] of Object.entries(files)) {
@@ -163,9 +222,12 @@ describe('INV-15 — luật dependency-cruiser', () => {
     const { output } = await cruise(['packages'], { baseDir: tmp, validate: true, ruleSet: { forbidden } as never, tsPreCompilationDeps: true });
     expect((output as ICruiseResult).summary.violations.map((v) => `${v.rule.name}: ${v.from} → ${v.to}`).sort()).toEqual([
       'approval-step-only-index: packages/steps/src/policy/index.ts → packages/steps/src/approval/index.ts',
-      'decider-only-ledger: packages/kernel/src/decider/index.ts → packages/kernel/src/guard/index.ts',
+      'decider-only-ledger: packages/kernel/src/decider/index.ts → packages/guard/src/index.ts',
+      'decider-only-ledger: packages/kernel/src/decider/index.ts → packages/kernel/src/index.ts',
       'decision-no-node-core: packages/services/decisions/src/x.ts → fs',
+      'decision-no-node-core: packages/steps/src/review/ask-yes.ts → fs',
       'steps-decide-isolated: packages/steps/src/decide/index.ts → packages/steps/src/policy/index.ts',
+      'steps-decide-isolated: packages/steps/src/review/ask-yes.ts → packages/steps/src/policy/index.ts',
     ]);
   }, 60_000);
 });

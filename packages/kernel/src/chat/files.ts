@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { ApiFailure, apiError, type ApiParsedInput } from '@aidev/contracts';
-import { createToolGuard } from '../guard/index.ts';
+import { createToolGuard } from '@aidev/guard';
 import { currentReadScope } from '../session/read-scope.ts';
 import type { KernelRuntime } from '../session/runtime.ts';
 

@@ -1,11 +1,11 @@
 // Ghi đè chuỗi agent theo vai trò cho project (F12 R6b, AC-12-29; T-12-29): dùng lại editor của Settings › Agent (T-12-08). Vai trò
 // gốc và vai trò tuỳ chỉnh đều ghi đè được; lưu qua `project.update` (merge-patch, chỉ vai trò vừa sửa; `null` = bỏ ghi đè),
 // không đụng cài đặt app. Mỗi vai trò lưu riêng nên lỗi hiện ngay dưới vai trò đó và giữ nguyên các dòng đang sửa.
-import { roleLabelText, type Project, type ProviderStatus, type RoleListItem, type RolesListOutput, type TeamConstraints } from '@aidev/contracts';
-import { useQuery, type UseQueryResult } from '@tanstack/react-query';
+import { roleLabelText, type Project, type ProjectConfigOutput, type ProviderStatus, type RoleListItem, type RolesListOutput } from '@aidev/contracts';
+import type { UseQueryResult } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { useEngine } from '../../engine/EngineProvider.tsx';
 import { visibleName } from '../sessions/common/visibleText.ts';
+import { useProviders } from '../settings/hooks.ts';
 import { RoleChainEditor } from '../settings/RoleChainEditor.tsx';
 import { useProjectCommand } from './hooks.ts';
 import { LoadNotice } from './LoadNotice.tsx';
@@ -56,18 +56,17 @@ function RoleOverride({ project, role, items, providers, allowed }: ChainProps) 
   );
 }
 
-export function AgentChains({ project, roles, team }: { project: Project; roles: UseQueryResult<RolesListOutput>; team: TeamConstraints | undefined }) {
+export function AgentChains({ project, roles, config }: { project: Project; roles: UseQueryResult<RolesListOutput>; config: ProjectConfigOutput | undefined }) {
   const { t } = useTranslation('f12');
-  const engine = useEngine();
-  const providers = useQuery({ queryKey: ['providers.status', {}], queryFn: () => engine.call('providers.status', {}) });
-  const allowed = team?.restrict.providers;
+  const providers = useProviders();
+  const allowed = config?.teamConstraints.restrict.providers;
   if (!roles.data || !providers.data) return <LoadNotice queries={[roles, providers]} />;
   const { items } = roles.data;
   return (
     <>
       <LoadNotice queries={[roles, providers]} />
-      {team && (
-        <TeamLocked team={team} item="providers">
+      {config && (
+        <TeamLocked config={config} item="providers">
           {allowed?.length ? t('projects.team.value.providers', { list: allowed.join(', ') }) : t('projects.team.value.noProvider')}
         </TeamLocked>
       )}

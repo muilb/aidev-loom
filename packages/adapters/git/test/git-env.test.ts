@@ -40,6 +40,15 @@ describe('createGitClient: env theo lệnh', () => {
     expect(env).toEqual([all, all, all, net, net, net, net, all, net]);
   });
 
+  it('T-10-49: git luôn viết tiếng Anh, kể cả lệnh có biến riêng hoặc đã ghim', async () => {
+    const { runner, calls } = recorder();
+    const git = createGitClient({ runner, gitPath: 'C:\\git.exe', emptyHooksDir: 'C:\\h' });
+    await git.run('C:\\r', ['status']);
+    await git.run('C:\\r', ['status'], { env: { GIT_INDEX_FILE: 'i' } });
+    await pinGit(git, 'C:\\wt', 'C:\\gd', 'C:\\common').run('C:\\r', ['status']);
+    expect(calls.map((c) => c.setEnv)).toEqual([{ LC_MESSAGES: 'C' }, { LC_MESSAGES: 'C', GIT_INDEX_FILE: 'i' }, { LC_MESSAGES: 'C', GIT_COMMON_DIR: 'C:\\common' }]);
+  });
+
   it('F10 R2: không có biến nào → không đặt passEnv', async () => {
     const { runner, calls } = recorder();
     const git = createGitClient({ runner, gitPath: 'C:\\git.exe', emptyHooksDir: 'C:\\h', networkPassEnv: ['GIT_ASKPASS'] });

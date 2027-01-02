@@ -1,5 +1,6 @@
 // Kế hoạch dạng Markdown để dán cho nhóm bàn (F17 R37; T-17-79), hàm thuần. Tiêu đề thẻ, tên người, tên sprint do người khác viết: mọi chữ
 // đó phải ra đúng là chữ, không thành định dạng, link hay nhắc tên ở nơi dán.
+import { codeSpan } from '@aidev/contracts';
 import { visibleName } from '../../sessions/common/visibleText.ts';
 
 /** `-`, `+`, `1.` ở đầu dòng mở danh sách. */
@@ -7,13 +8,6 @@ const LIST_MARK = /^(\d*)([-+.)])(?=\s|$)/;
 const SPECIAL = /[\\`*_[\]<>#~|&$]/g;
 /** GitHub tự biến địa chỉ, `@tên`, `#số` thành link cả khi có dấu `\` đứng trước; chỉ khung code chặn được. */
 const LINKABLE = /:\/\/|www\.|@|#\d|gh-\d/i;
-
-/** Khung code dài hơn mọi dãy dấu ` bên trong. */
-function codeSpan(text: string): string {
-  const fence = '`'.repeat(Math.max(0, ...[...text.matchAll(/`+/g)].map((m) => m[0].length)) + 1);
-  const pad = text.startsWith('`') || text.endsWith('`') ? ' ' : '';
-  return `${fence}${pad}${text}${pad}${fence}`;
-}
 
 /** Một dòng chữ thường. Ký tự vô hình hiện ra như trên màn. */
 export function plainMarkdown(text: string): string {

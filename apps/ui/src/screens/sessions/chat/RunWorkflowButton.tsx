@@ -2,13 +2,14 @@
 // của chat, ô yêu cầu điền sẵn tin nhắn cuối của agent (sửa được), người dùng chọn workflow. Chat giữ nguyên:
 // chỉ đọc transcript, không gửi command nào cho chat.
 import { TRANSCRIPT_PAGE_MAX, type SessionDetail } from '@aidev/contracts';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNewSessionDialog } from '../../../dialogs/new-session/index.ts';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { lastAgentMessage } from './runWorkflow.ts';
 
-export function RunWorkflowButton({ session }: { session: SessionDetail }) {
+/** `children`: nút khác đứng trước, cùng nhóm ở cuối dòng. */
+export function RunWorkflowButton({ session, children }: { session: SessionDetail; children?: ReactNode }) {
   const { t } = useTranslation('f04');
   const engine = useEngine();
   const dialog = useNewSessionDialog();
@@ -25,12 +26,15 @@ export function RunWorkflowButton({ session }: { session: SessionDetail }) {
     } finally {
       setBusy(false);
     }
-    dialog.open({ projectId: session.projectId, ...(request ? { request } : {}) });
+    dialog.open({ projectId: session.projectId, ...(request ? { request } : {}), ...(session.attachments ? { chatFiles: session.attachments } : {}) });
   };
 
   return (
-    <button type="button" className="sh-btn ch-run" disabled={busy} onClick={() => void run()}>
-      {t('runWorkflow')}
-    </button>
+    <span className="ch-run">
+      {children}
+      <button type="button" className="sh-btn" disabled={busy} onClick={() => void run()}>
+        {t('runWorkflow')}
+      </button>
+    </span>
   );
 }

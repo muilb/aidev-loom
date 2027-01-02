@@ -1,6 +1,6 @@
 # 01 — Kiến trúc hệ thống aidev v2
 
-> Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09 (trong chat review); sửa §2, §5.1, §6.3 theo spike Phase 0 (ADR-002, 004, 006, 007) Owner duyệt cùng ngày; đợt 2 sửa §3.3, §6.4, §8, §8.1 (B10, B11, B13, F1, H1, H2; ADR-001, 005, 009) Owner duyệt cùng ngày; §3 thêm `adapters/store` theo kế hoạch Phase 1, Owner duyệt cùng ngày. §3, §5.1 và kiểm CI memory theo F15 mới (ADR-011) Owner duyệt cùng ngày khi duyệt F15; §4 thêm bridge desktop `window.aidev.audit` Owner duyệt 2026-12-10; §3.2 trần `kernel` Phase 1 theo ADR-012, §3.3 `auth.loginHintKey` + `loginCommand`, §4 một bộ tên trạng thái khoá audit, §11 lệnh `diagnostics.export` Owner duyệt cùng ngày. §5.1 thêm `logs/main-YYYYMMDD.log` (gói chẩn đoán gồm cả log này, B2 chạy thử Phase 1) Owner duyệt 2026-12-14 khi merge PR sửa B2. §3, §3.1, §3.2, §3.3 (nơi khai báo vai trò gốc) theo ADR-013 (tách `kernel` thành lõi + package dịch vụ, ngân sách LOC theo từng package) Owner duyệt ADR 2026-12-15; sửa đổi có hiệu lực khi Owner merge PR #146 cùng PR tách `kernel`. §3, §3.1, §3.2, §3.4 (sơ đồ Decider) theo ADR-014 (trần lõi 6 000 cố định, thêm 4 package dịch vụ `decisions`, `audit`, `review`, `config` và trần mới của package dịch vụ) Owner duyệt ADR 2026-12-15; sửa đổi có hiệu lực khi Owner merge PR #152. §3.2 theo ADR-015 (trần lõi 7 000, bundle renderer 1,5 MiB) Owner duyệt 2026-12-21 trong chat Claude Code; bảng cuối (dòng headless: CLI không duyệt / tin cậy) theo Q5-F06-5 sửa cùng ngày. §3.2 trần lõi 9 000 theo ADR-017, Owner chọn 2026-12-24, duyệt khi merge PR. §3, §3.1, §3.2 package `memory-retrieval` theo ADR-018, Owner đồng ý hướng 2026-12-24, duyệt khi merge PR. §6.1, §6.3 thêm tin cậy workflow theo nội dung (INV-21, F05 plan §11), Owner chốt hướng 2026-12-22, duyệt khi merge PR của T-05-09. §6.5 `verify` so với điểm tách nhánh, lỗi lint memory có sẵn chỉ cảnh báo khi PR không chạm kho memory, Owner chốt 2026-12-23 (T-15-21), duyệt khi merge PR. §2, §4 main tự mở lại engine khi engine thoát giữa chừng và báo mọi cửa sổ qua bridge `window.aidev.engine` (T-04-35, F16 R29), Owner chốt 2026-12-27, duyệt khi merge PR. §1, §2, §3, §3.1, §3.2, §5.1, §6.1, §6.5 theo ADR-019 và F17 (bảng việc nhóm), Owner chọn hướng 2026-12-27, duyệt 2026-12-29 (PR #746). §3.2 trần `board` và `apps/station` theo plan F17, chờ Owner duyệt khi merge PR. §3, §3.1, §3.2 package `station-link` theo ADR-023, chờ Owner duyệt khi merge PR. §3.2 bundle renderer 1,75 MiB theo ADR-021, Owner chọn 2026-12-29 (báo qua #748), duyệt khi merge PR. §3, §3.1, §3.2 package `project-cleanup` theo ADR-022, chờ Owner duyệt khi merge PR. §3, §3.1, §3.2 package `station-board` theo ADR-025, chờ Owner duyệt khi merge PR. §5.1 thêm `model-lists.json` (T-16-62), chờ Owner duyệt khi merge PR. §3.3 `capabilities.prSource` (F10 R20), chờ Owner duyệt khi gộp PR. Mọi lựa chọn công nghệ đánh dấu *(spike Sx)* chỉ được chốt sau khi spike tương ứng có kết luận và ADR.
+> Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09 (trong chat review); sửa §2, §5.1, §6.3 theo spike Phase 0 (ADR-002, 004, 006, 007) Owner duyệt cùng ngày; đợt 2 sửa §3.3, §6.4, §8, §8.1 (B10, B11, B13, F1, H1, H2; ADR-001, 005, 009) Owner duyệt cùng ngày; §3 thêm `adapters/store` theo kế hoạch Phase 1, Owner duyệt cùng ngày. §3, §5.1 và kiểm CI memory theo F15 mới (ADR-011) Owner duyệt cùng ngày khi duyệt F15; §4 thêm bridge desktop `window.aidev.audit` Owner duyệt 2026-12-10; §3.2 trần `kernel` Phase 1 theo ADR-012, §3.3 `auth.loginHintKey` + `loginCommand`, §4 một bộ tên trạng thái khoá audit, §11 lệnh `diagnostics.export` Owner duyệt cùng ngày. §5.1 thêm `logs/main-YYYYMMDD.log` (gói chẩn đoán gồm cả log này, B2 chạy thử Phase 1) Owner duyệt 2026-12-14 khi merge PR sửa B2. §3, §3.1, §3.2, §3.3 (nơi khai báo vai trò gốc) theo ADR-013 (tách `kernel` thành lõi + package dịch vụ, ngân sách LOC theo từng package) Owner duyệt ADR 2026-12-15; sửa đổi có hiệu lực khi Owner merge PR #146 cùng PR tách `kernel`. §3, §3.1, §3.2, §3.4 (sơ đồ Decider) theo ADR-014 (trần lõi 6 000 cố định, thêm 4 package dịch vụ `decisions`, `audit`, `review`, `config` và trần mới của package dịch vụ) Owner duyệt ADR 2026-12-15; sửa đổi có hiệu lực khi Owner merge PR #152. §3.2 theo ADR-015 (trần lõi 7 000, bundle renderer 1,5 MiB) Owner duyệt 2026-12-21 trong chat Claude Code; bảng cuối (dòng headless: CLI không duyệt / tin cậy) theo Q5-F06-5 sửa cùng ngày. §3.2 trần lõi 9 000 theo ADR-017, Owner chọn 2026-12-24, duyệt khi merge PR. §3, §3.1, §3.2 package `memory-retrieval` theo ADR-018, Owner đồng ý hướng 2026-12-24, duyệt khi merge PR. §6.1, §6.3 thêm tin cậy workflow theo nội dung (INV-21, F05 plan §11), Owner chốt hướng 2026-12-22, duyệt khi merge PR của T-05-09. §6.5 `verify` so với điểm tách nhánh, lỗi lint memory có sẵn chỉ cảnh báo khi PR không chạm kho memory, Owner chốt 2026-12-23 (T-15-21), duyệt khi merge PR. §2, §4 main tự mở lại engine khi engine thoát giữa chừng và báo mọi cửa sổ qua bridge `window.aidev.engine` (T-04-35, F16 R29), Owner chốt 2026-12-27, duyệt khi merge PR. §1, §2, §3, §3.1, §3.2, §5.1, §6.1, §6.5 theo ADR-019 và F17 (bảng việc nhóm), Owner chọn hướng 2026-12-27, duyệt 2026-12-29 (PR #746). §3.2 trần `board` và `apps/station` theo plan F17, chờ Owner duyệt khi merge PR. §3, §3.1, §3.2 package `station-link` theo ADR-023, chờ Owner duyệt khi merge PR. §3.2 bundle renderer 1,75 MiB theo ADR-021, Owner chọn 2026-12-29 (báo qua #748), duyệt khi merge PR. §3, §3.1, §3.2 package `project-cleanup` theo ADR-022, chờ Owner duyệt khi merge PR. §3, §3.1, §3.2 package `station-board` theo ADR-025, chờ Owner duyệt khi merge PR. §5.1 thêm `model-lists.json` (T-16-62), chờ Owner duyệt khi merge PR. §3.3 `capabilities.prSource` (F10 R20), chờ Owner duyệt khi gộp PR. §3.2 trần bundle renderer đếm riêng code và chữ của từng ngôn ngữ, nới tổng 40 960 byte (1,6 %), theo ADR-048, Owner đồng ý 2027-01-02 (báo qua #748). Mọi lựa chọn công nghệ đánh dấu *(spike Sx)* chỉ được chốt sau khi spike tương ứng có kết luận và ADR.
 
 ## 1. Bối cảnh (C4 mức 1)
 
@@ -17,7 +17,7 @@
 
 - Một người dùng, một máy **Windows 10/11 x64**. Không có server trung tâm. Nhóm muốn có bảng việc chung thì tự chạy thêm một **trạm tin** (F17, ADR-019); không có trạm app vẫn đủ tính năng. Yêu cầu có sẵn: Git for Windows (git, Git Bash).
 - Xác thực model dùng phiên đăng nhập sẵn có của Claude Code / Codex CLI hoặc API key trong biến môi trường. App không tự làm OAuth, không lưu token.
-- **Jev** (TypeSafe) là model *quyết định*: engine gọi HTTP trực tiếp (không qua process agent), khoá `TYPESAFE_API_KEY` từ env. Ngoài Model API của agent và git / PR, chỉ có hai đường dữ liệu project rời máy, đều mặc định tắt: Jev, bật theo project (F14 R9, INV-17), và trạm tin, chỉ gửi các trường của thẻ việc, khi người dùng nối trạm và ghép project (F17 §6, INV-23).
+- **Jev** (TypeSafe) là model *quyết định*: engine gọi HTTP trực tiếp (không qua process agent), khoá `TYPESAFE_API_KEY` từ env. Ngoài Model API của agent và git / PR, chỉ có hai đường dữ liệu project rời máy, đều mặc định tắt: Jev, bật theo project (F14 R9, INV-17), và trạm tin, chỉ gửi các trường của thẻ việc và ghi nhớ tạm, khi người dùng nối trạm và ghép project (F17 §6, INV-23).
 
 ## 2. Process (C4 mức 2)
 
@@ -65,34 +65,51 @@
 ```
 packages/
   contracts/        schema zod + type + hàm thuần dùng chung (UI và engine)
-  kernel/           lõi `@aidev/kernel` (ADR-013): event bus + store events, session, workflow runner, scheduler, guard / policy, budget, recover, chat ghi trạng thái (`chat.setAgent`, `project.files`, đăng ký bằng `registerChatHandlers`); API công khai chỉ qua `@aidev/kernel` (gồm hàm thuần `failInfo`), helper test qua `@aidev/kernel/testing`; Phase 2 thêm runner đầy đủ, phần lõi của Decider (registry decision provider, cổng `DecisionGateway`, ghi `decisions` + event trong transaction) và của approval (cổng `HumanGateway`, áp quyết định trong một transaction), port cho package dịch vụ (ADR-014 §2)
+  event-log/        ghi event, nối và kiểm chuỗi băm, event bus; nằm dưới lõi, chỉ lõi import, tên công khai xuất lại qua `@aidev/kernel`, helper test qua `@aidev/event-log/testing` (ADR-038)
+  guard/            phần quyết định agent được chạy tool nào, đọc được đường dẫn nào; nằm dưới lõi, chỉ lõi import, tên công khai xuất lại qua `@aidev/kernel` (ADR-038)
+  kernel/           lõi `@aidev/kernel` (ADR-013): session, workflow runner, scheduler, policy, budget, recover, chat ghi trạng thái (`chat.setAgent`, `project.files`, đăng ký bằng `registerChatHandlers`); API công khai chỉ qua `@aidev/kernel` (gồm hàm thuần `failInfo`), helper test qua `@aidev/kernel/testing`; Phase 2 thêm runner đầy đủ, phần lõi của Decider (registry decision provider, cổng `DecisionGateway`, ghi `decisions` + event trong transaction) và của approval (cổng `HumanGateway`, áp quyết định trong một transaction), port cho package dịch vụ (ADR-014 §2)
   services/         package dịch vụ `@aidev/service-<tên>` (ADR-013, ADR-014), chỉ dùng API công khai của lõi
     settings/         cài đặt app (Phase 2: policy, budget, Jev)
     project/          project, kiểm repo, sức khoẻ (Phase 2: cổng tạo session dùng tin cậy và ràng buộc nhóm của `service-config`)
     project-cleanup/  dọn worktree và branch remote của project (F10 R9), tách từ `project` (ADR-022)
+    workspace-precheck/ tiền kiểm git lúc tạo session: chốt base, namespace, `git lfs` (F10 R1, R18), tách từ `project` (ADR-041)
     project-checks/   tab Checks: xem check, tên check trong workflow, Self-test (F08 R6, R7), tách từ `project` và `config` (ADR-029)
     checks-detect/    bộ dò của đề xuất `checks.yaml` (F08 R13): mỗi hệ một hàm thuần, chỉ phụ thuộc `contracts` (ADR-029)
     agents/           resolve agent theo vai trò (§3.3)
     workflow-catalog/ danh mục workflow built-in / project
     diagnostics/      gói chẩn đoán, che secret (§11)
     views/            read model cho UI: cây session (`views/tree`), `chat.list` (đăng ký bằng `registerChatListHandlers`), phần query của màn Audit; chỉ ghi cột hiển thị `title` / `pinned` / `archived`. Không ghi file, không đọc / che secret, không xoá dữ liệu, không ghi event (F13 R4, R6, R9 ở `service-audit`, ADR-014) — điều kiện để ở mức 1 (ADR-013 §2, §5)
+    session-views/    read model của màn session (ADR-035): dải bước, tab Thay đổi, tab Kiểm tra, dòng Memory, lý do dừng vì cấu hình git; tóm tắt session cho bước `agent` (F06 R21); chỉ đọc, cùng điều kiện mức 1 như `views/`
+    session-rounds/   từng vòng của session (F03 R12): vì sao mở vòng, vấn đề đã đưa cho agent, commit, kết quả; chỉ query; tách từ `session-views` (ADR-044)
     memory/           (Phase 2, F15) nguồn memory, lint, cấu hình, snapshot, query của màn Memory; Phase 3 thêm phần ghi vào — cài đặt interface memory của ADR-011
     memory-retrieval/ (F15, ADR-018; tạo ở ba PR chuyển) phần truy xuất tách từ `memory/`: index, chiến lược, nhãn "cần xác minh", `Packer`, `select`, thử truy xuất; chỉ phụ thuộc `contracts`
     decisions/        (Phase 2, F14) dựng state, bảng điểm built-in, điều phối Decider 02 §5b, `decisions.list` / `decisions.status` (ADR-014)
-    audit/            (Phase 2, F13) xác minh chuỗi, xuất JSONL đã che secret, giữ và dọn dữ liệu (ADR-014)
+    workflow-suggest/ (Phase 3, F02 R10) gợi ý workflow bằng Jev khi chưa có session: điều kiện, trần số lần, bản ghi; ghi DB qua port (ADR-045)
+    audit/            (Phase 2, F13) xác minh chuỗi, xuất JSONL đã che secret, bộ chạy job nền (ADR-014)
+    data-cleanup/     giữ và dọn dữ liệu, nén nền khi rảnh (F13 R9), tách từ `audit` (ADR-042)
     review/           (Phase 2, F09, F06) approval theo loại, hết hạn (ADR-014)
     findings/         (Phase 2, F06, F07, F09) vòng đời finding 02 §10.3, feedback cho bước đích, `session.findings`; tách từ `review` (ADR-027)
     workflow-library/ (Phase 3, F05) workflow của người dùng: nguồn `user`, đọc YAML, kiểm lỗi có số dòng, lưu, xuất (ADR-028)
     workflow-dry-run/ (Phase 3, F05) chạy thử workflow: kịch bản, bước giả, cách đọc kết quả; runner chạy qua port; tách từ `workflow-library` (ADR-028)
-    config/           (Phase 2, F08, F10, F12) đọc `.aidev/` ở commit cấu hình, ràng buộc nhóm, tin cậy lệnh INV-21, plugin snapshot; đọc git qua port (ADR-014)
+    workflow-kit/     (Phase 3, F05) nhập kit nhiều workflow dạng YAML: kiểm cả bộ, chép dòng được chọn; đọc, ghi đĩa qua port; tách từ `workflow-library` (ADR-037)
+    repo-outline/     (Phase 3, F05) mục lục lệnh, skill, tài liệu của repo ở commit cấu hình và những thứ chúng dựa vào, cho "Soạn workflow"; đọc git qua port (ADR-040)
+    memory-notes/     (Phase 3, F15) ghi nhớ tạm và bài học: lưu ghi nhớ của session, xem trước và tạo PR; git đi qua port (ADR-043)
+    memory-lessons/   (Phase 3, F15) từ bài học đã chọn thành đúng nội dung các file của kho; hàm thuần (ADR-047)
+    memory-assist/    (Phase 3, F15) gợi ý ở màn chọn bài học: nhờ AI gom nhóm; gọi AI qua port (ADR-046)
+    config/           (Phase 2, F08, F10, F12) đọc `.aidev/` ở commit cấu hình, ràng buộc nhóm, plugin snapshot; đọc git qua port (ADR-014)
+    config-trust/     (Phase 3, F08, F12) tin cậy lệnh khai trong `.aidev/` (INV-21), cổng đọc git dùng chung; tách từ `config` (ADR-034)
     board/            (Phase 3, F17) nối trạm tin, bản sao bảng việc để xem, nhận và bắt đầu thẻ (ADR-019)
     station-link/     (Phase 3, F17) gọi trạm: ghim chứng chỉ, gửi lệnh, nghe thay đổi, trạng thái nối; tách từ `board` (ADR-023)
     board-take/       (Phase 3, F17) máy tự lấy thẻ đã nhận, lý do chờ, tạm dừng, dừng hết; tách từ `board` (ADR-024)
   station-board/    (Phase 3, F17) bảng việc của trạm tin: DB, luật ghi thẻ, thành viên và máy; chỉ `apps/station` dùng, tách từ đó (ADR-025)
     board-claims/     (Phase 3, F17) thẻ máy này đang giữ, theo dõi session, hàng chờ gửi trạm; tách từ `board` (ADR-026)
+    board-notes/      (Phase 3, F17) gửi ghi nhớ tạm lên trạm: điều kiện tự gửi, hàng chờ riêng (ADR-043)
     board-plan/       (Phase 3, F17) lập sprint: bản nháp kế hoạch trên máy người lập, đưa nhiều thẻ sang "Sẵn sàng" (ADR-031)
+    board-drafts/     (Phase 3, F17) tạo nhiều thẻ từ danh sách nháp, đi tiếp được sau khi dừng (ADR-033)
     pr-feedback/      (Phase 3, F10) góp ý trên PR GitHub: lưu lần đọc, lịch đọc; đọc GitHub qua port (ADR-030)
     pr-fix/           (Phase 3, F10) giao agent sửa theo góp ý, điều kiện và tóm tắt lần sửa; góp ý đã lưu qua port (ADR-030)
+    pr-review/        (Phase 3, F10) bắt đầu session từ một PR đang mở: nguồn đã che khoá, luật chọn workflow; GitHub, thẻ và đính kèm qua port (ADR-036)
+    attachments/      (Phase 3, F18) ảnh và file chữ đính kèm: nhận, kiểm loại và giới hạn, che khoá, giữ và dọn; lõi hỏi qua port (ADR-032)
   steps/            step type built-in: agent, review, check, approval, input, git-commit, git-pr, fanout, decide
   providers/
     provider-claude/  Claude Agent SDK  (package DUY NHẤT import @anthropic-ai/claude-agent-sdk)
@@ -119,18 +136,19 @@ workflows/          workflow built-in (YAML) + prompt mẫu
 ### 3.1 Quy tắc phụ thuộc (kiểm bằng dependency-cruiser trong CI)
 
 ```
-contracts  ◀── kernel (lõi) ◀── services/* ◀── engine-host ◀── apps/cli
-    ▲              ▲   ▲                            ▲
-    │              │   └── steps ───────────────────┤
-    │              └── adapters/*, providers/* ─────┘
+contracts  ◀── guard, event-log ◀── kernel (lõi) ◀── services/* ◀── engine-host ◀── apps/cli
+    ▲                                   ▲   ▲                            ▲
+    │                                   │   └── steps ───────────────────┤
+    │                                   └── adapters/*, providers/* ─────┘
     └──────────── apps/ui (CHỈ contracts) ;  apps/desktop (contracts + engine-host launcher)
 ```
 
 - `contracts` không phụ thuộc gì (ngoài zod).
 - `kernel` không import adapter / provider cụ thể; chỉ biết interface (`AgentProvider`, `DecisionProvider`, `Workspace`, `ProcessRunner`, `IsolationProvider`, `MemorySource`, `MemoryIndex`, `RetrievalStrategy`, `Consolidator`) khai báo trong `contracts`/`kernel`. Interface memory khai báo ở đây; bản cài đặt nằm ở `services/memory` và `services/memory-retrieval` (ADR-013 §2, ADR-018).
+- `guard` và `event-log` **chỉ** import `contracts`, không import nhau. Ngoài lõi và test của chính gói, không ai import thẳng `@aidev/guard`, `@aidev/event-log`; nơi khác lấy các tên đó qua `@aidev/kernel` (ADR-038).
 - `kernel` không import `services/*` (cả test). Lõi gọi tới phần dịch vụ chỉ qua port do `engine-host` nối lúc khởi động.
-- `services/*` chỉ import API công khai `@aidev/kernel` (không import sâu vào file nội bộ của lõi), `contracts` và package dịch vụ được phép: `service-agents` → `service-settings`; `service-workflow-catalog` → `service-agents`; `service-workflow-library` → `service-workflow-catalog`, `service-agents`, `service-settings` (ADR-028; hai package sau cho Xem trước, T-05-34); `service-workflow-dry-run` → `service-workflow-library` (ADR-028); `service-diagnostics` → `service-settings`; `service-views` → `service-project`; `service-memory` → `service-memory-retrieval`; `service-memory-retrieval` không phụ thuộc lõi hay package dịch vụ nào (ADR-018); `service-project` → `service-config`, `service-project-checks`, `service-project-cleanup`; `service-project-checks` → `service-checks-detect`, `service-config`; `service-checks-detect` không phụ thuộc package dịch vụ nào (ADR-029); `service-project-cleanup` không phụ thuộc package dịch vụ nào (ADR-022); `service-audit` → `service-views`, `service-settings`, `service-diagnostics`; `service-config` → `service-settings` (đọc git qua port do `engine-host` nối); `service-decisions`, `service-review` không phụ thuộc package dịch vụ nào (ADR-014 §2); `service-findings` cũng vậy (ADR-027); `service-board` → `service-station-link`, `service-board-claims`, `service-board-take`, `service-board-plan`; `service-board-take` → `service-station-link` (ADR-024); `service-board-claims` → `service-station-link` (ADR-026); `service-board-plan` → `service-station-link` (ADR-031); `service-station-link` không phụ thuộc package dịch vụ nào (ADR-019 §2, ADR-023); `service-pr-feedback`, `service-pr-fix` không phụ thuộc package dịch vụ nào (ADR-030). Không import `steps`, `engine-host`, `adapters`, `providers`, `apps`.
-- Entry `@aidev/kernel/testing` (helper test dùng chung của lõi) chỉ file test được import (quy tắc `kernel-testing-only-in-tests`); test của `services/*` được dùng entry này (ADR-013 §3, bước 5).
+- `services/*` chỉ import API công khai `@aidev/kernel` (không import sâu vào file nội bộ của lõi), `contracts` và package dịch vụ được phép: `service-agents` → `service-settings`; `service-workflow-catalog` → `service-agents`; `service-workflow-library` → `service-workflow-catalog`, `service-agents`, `service-settings` (ADR-028; hai package sau cho Xem trước, T-05-34); `service-workflow-dry-run` → `service-workflow-library` (ADR-028); `service-workflow-kit` → `service-workflow-library` (ADR-037); `service-repo-outline` không phụ thuộc package dịch vụ nào (ADR-040); `service-diagnostics` → `service-settings`; `service-views` → `service-project`; `service-session-views` không import package dịch vụ nào (ADR-035); `service-memory` → `service-memory-retrieval`; `service-memory-retrieval` không phụ thuộc lõi hay package dịch vụ nào (ADR-018); `service-memory-notes` → `service-memory`, `service-memory-lessons` (ADR-043); `service-memory-lessons` → `service-memory`, `service-memory-retrieval` (ADR-047); `service-memory-assist` → `service-memory-notes` (ADR-046); `service-project` → `service-config`, `service-project-checks`, `service-project-cleanup`, `service-workspace-precheck`; `service-project-checks` → `service-checks-detect`, `service-config`; `service-checks-detect` không phụ thuộc package dịch vụ nào (ADR-029); `service-project-cleanup` không phụ thuộc package dịch vụ nào (ADR-022); `service-workspace-precheck` cũng vậy (ADR-041); `service-audit` → `service-views`, `service-diagnostics`; `service-data-cleanup` → `service-audit`, `service-settings` (ADR-042); `service-config` → `service-settings`, `service-config-trust` (đọc git qua port do `engine-host` nối); `service-config-trust` không phụ thuộc lõi hay package dịch vụ nào (ADR-034); `service-decisions`, `service-review` không phụ thuộc package dịch vụ nào (ADR-014 §2); `service-workflow-suggest` → `service-decisions` (ADR-045); `service-findings` cũng vậy (ADR-027); `service-board` → `service-station-link`, `service-board-claims`, `service-board-notes`, `service-board-take`, `service-board-plan`, `service-board-drafts`; `service-board-take` → `service-station-link` (ADR-024); `service-board-claims` → `service-station-link` (ADR-026); `service-board-notes` → `service-station-link` (ADR-043); `service-board-plan` → `service-station-link` (ADR-031); `service-board-drafts` → `service-board-plan`, `service-station-link` (ADR-033); `service-station-link` không phụ thuộc package dịch vụ nào (ADR-019 §2, ADR-023); `service-pr-feedback`, `service-pr-fix`, `service-attachments` không phụ thuộc package dịch vụ nào (ADR-030). Không import `steps`, `engine-host`, `adapters`, `providers`, `apps`.
+- Entry `@aidev/kernel/testing` (helper test dùng chung của lõi) chỉ file test được import (quy tắc `kernel-testing-only-in-tests`, canh cả `@aidev/event-log/testing`); test của `services/*` được dùng entry này (ADR-013 §3, bước 5).
 - `steps`, `adapters/*`, `providers/*` chỉ biết lõi, không import `services/*`.
 - `apps/station` **chỉ** import `contracts`, `adapters/store` và `station-board`; không lõi, package dịch vụ, provider hay SDK AI. Không phần nào khác import `apps/station` (ADR-019 §2).
 - `station-board` **chỉ** import `contracts` và `adapters/store`, không gọi mạng. Chỉ `apps/station` import nó (ADR-025).
@@ -145,15 +163,17 @@ contracts  ◀── kernel (lõi) ◀── services/* ◀── engine-host �
 |---|---|
 | Một file `.ts/.tsx` | 400 dòng (không tính test) |
 | Một hàm | 80 dòng |
-| Package `kernel` (lõi) | 9 000 dòng, không gắn với phase (ADR-017) |
-| Package dịch vụ `services/*` | `project` 1 600, `project-cleanup` 300 (ADR-022), `project-checks` 800, `checks-detect` 400 (ADR-029), `views` 1 400, `agents` 1 000, `workflow-catalog` 1 000, `diagnostics` 600, `settings` 500, `memory` 3 000 (ADR-016), `memory-retrieval` 2 400 (ADR-018), `decisions` 900, `audit` 1 000, `review` 400 và `findings` 800 (ADR-027), `config` 1 200 (ADR-014 §4); `workflow-library` 1 000 và `workflow-dry-run` 300 (ADR-028); `board` 1 600 (ADR-026), `station-link` 1 000 (ADR-023), `board-take` 500 (ADR-024), `board-claims` 600 (ADR-026), `board-plan` 500 (ADR-031), `pr-feedback` 600, `pr-fix` 400 (ADR-030) |
+| Package `kernel` (lõi) | 8 000 dòng, không gắn với phase (ADR-038) |
+| Package `guard` | 1 200 dòng (ADR-038) |
+| Package `event-log` | 800 dòng (ADR-038) |
+| Package dịch vụ `services/*` | `project` 1 600, `project-cleanup` 300 (ADR-022), `workspace-precheck` 300 (ADR-041), `project-checks` 800, `checks-detect` 400 (ADR-029), `views` 1 000 và `session-views` 800 (ADR-035), `session-rounds` 400 (ADR-044), `agents` 1 000, `workflow-catalog` 1 000, `diagnostics` 600, `settings` 500, `memory` 3 000 (ADR-016), `memory-retrieval` 2 400 (ADR-018), `decisions` 900, `workflow-suggest` 300 (ADR-045), `audit` 1 000, `data-cleanup` 700 (ADR-042), `review` 400 và `findings` 800 (ADR-027), `config` 1 200 (ADR-014 §4) và `config-trust` 600 (ADR-034); `workflow-library` 1 000 và `workflow-dry-run` 300 (ADR-028), `workflow-kit` 300 (ADR-037), `repo-outline` 400 (ADR-040), `memory-notes` 1 400 (ADR-043), `memory-assist` 400 (ADR-046), `memory-lessons` 620 (ADR-047); `board` 1 600 (ADR-026), `station-link` 1 000 (ADR-023), `board-take` 500 (ADR-024), `board-claims` 600 (ADR-026), `board-notes` 400 (ADR-043), `board-plan` 500 (ADR-031), `board-drafts` 400 (ADR-033), `pr-feedback` 600, `pr-fix` 400 (ADR-030), `pr-review` 600 (ADR-036), `attachments` 700 (ADR-032) |
 | `station-board` | 1 200 dòng (ADR-025) |
 | `apps/station` | 1 600 dòng (ADR-025) |
 | Một step type | 300 dòng |
 | Component React | 250 dòng |
-| Bundle renderer (JS + CSS trong `apps/ui/dist`) | 2,25 MiB (ADR-028) |
+| Bundle renderer (JS + CSS trong `apps/ui/dist`) | Code (mọi thứ trừ chữ dịch) 2 176 KiB; chữ tiếng Việt 184 KiB; chữ tiếng Nhật 240 KiB; ngôn ngữ chưa khai trần → fail (ADR-048). Phần nạp lúc mở app 1,5 MiB (ADR-039) |
 
-Ngân sách package (ADR-013 §4, bảng trần theo ADR-014 §4, trần lõi theo ADR-017): `scripts/size-check.ts` đếm từng package theo bảng `PACKAGE_LOC_BUDGETS`; vượt trần → fail. Thư mục dưới `packages/services/` không có trong bảng → fail (package mới thêm trần trong cùng PR tạo nó). Đạt 90 % trần → cảnh báo, không fail. Không nâng trần nào khi chưa có ADR. Mỗi `plan.md` chạm lõi ghi số dòng dự kiến thêm vào lõi; nếu tổng dự kiến của lõi vượt 8 100 (mức cảnh báo 90 %), plan đó đề xuất tách tiếp hoặc ADR nâng trần, quyết ở bước plan (ADR-017).
+Ngân sách package (ADR-013 §4, bảng trần theo ADR-014 §4, trần lõi theo ADR-038): `scripts/size-check.ts` đếm từng package theo bảng `PACKAGE_LOC_BUDGETS`; vượt trần → fail. Thư mục dưới `packages/services/` không có trong bảng → fail (package mới thêm trần trong cùng PR tạo nó). Đạt 90 % trần → cảnh báo, không fail. Không nâng trần nào khi chưa có ADR. Mỗi `plan.md` chạm lõi ghi số dòng dự kiến thêm vào lõi; nếu tổng dự kiến của lõi vượt 7 200 (mức cảnh báo 90 %), plan đó đề xuất tách tiếp hoặc ADR nâng trần, quyết ở bước plan (ADR-038).
 
 ### 3.3 Kiến trúc provider và model (Q3)
 
@@ -342,7 +362,7 @@ Chi tiết ở F14 §4.4.
   - Trạng thái khoá chỉ đổi lúc khởi động hoặc khi người dùng thao tác, nên UI đọc `state()` khi mở app và sau mỗi thao tác; không có topic riêng.
   - **Một bộ tên duy nhất** `ok | no_safe_storage | active_key_lost` (kiểu `AuditKeyStatus` trong `contracts`) cho cả bridge lẫn kênh điều khiển main ⇄ engine; không có bộ tên nội bộ thứ hai cần ánh xạ. Trường hợp ADR-007 gọi là `unavailable` mang tên `no_safe_storage`.
 - `window.aidev.engine` cho kết nối tới engine (§2 ý 2, F16 R29); engine không tự báo được cái chết của chính nó nên đây không phải topic của `EngineApi`:
-  - `state()` → `EngineConnection` (kiểu trong `contracts`, một bộ tên cho main, preload và UI): `{state: 'starting' | 'ready' | 'down' | 'stopped', generation, cause?, restarting?}`. `generation` tăng mỗi lần main mở engine mới; `cause` (`exited` | `fatal`) và `restarting` chỉ có khi `down`;
+  - `state()` → `EngineConnection` (kiểu trong `contracts`, một bộ tên cho main, preload và UI): `{state: 'starting' | 'ready' | 'down' | 'stopped', generation, cause?, restarting?, problem?}`. `generation` tăng mỗi lần main mở engine mới; `cause` (`exited` | `fatal`) và `restarting` chỉ có khi `down`; `problem: 'data_too_new'` khi dữ liệu do bản app mới hơn ghi (F16 R29), main không tự mở lại;
   - `onState(cb)`: main đẩy cho **mọi** cửa sổ mỗi lần trạng thái đổi; trả hàm huỷ;
   - `restart()`: nút "Thử lại", chỉ có tác dụng khi `down` và `restarting: false`.
 - Một kết nối subscribe cho cả app; UI lọc theo topic (bài học PoC: mỗi panel tự mở SSE).
@@ -355,16 +375,20 @@ Chi tiết ở F14 §4.4.
 <AIDEV_HOME>/                      (mặc định: thư mục userData của Electron; đổi được bằng AIDEV_HOME —
                                     khi đó userData = <AIDEV_HOME>/electron, để `Local State` đi cùng khoá)
   aidev.db                         SQLite (WAL): trạng thái + event miền
+  backup/aidev-v<N>-<giờ UTC>.db   bản chép `aidev.db` trước khi nâng cấu trúc; giữ tối đa ba bản, xoá sau 30 ngày (F16 R32)
   engine.lock                      khoá một engine mỗi thư mục (F16 R22); file rỗng, xoá khi không có engine chạy cũng không sao
   audit-keys.json                  keyring HMAC, từng khoá mã hoá bằng safeStorage (ADR-007);
                                     chép sang user/máy khác thì không kiểm được MAC của dữ liệu cũ
   model-lists.json                 danh sách model đã đọc của từng provider, kèm lúc đọc và mã băm tài khoản (F12 R6); xoá được
   station-key.json                 (F17) khoá của máy để nối trạm tin, mã hoá bằng safeStorage như keyring audit
+  tmp/attachments/                 (F18) bản nháp đính kèm chưa gửi; xoá hết khi mở app
   sessions/<sessionId>/
+     inputs/                       (F18) ảnh, file chữ đã gửi; tên file là mã băm
      transcript/<stepRunId>-<turn>.jsonl   stream agent nguyên văn (đã che secret)
      artifacts/…                   output của step (diff, báo cáo check, findings)
      decisions/<decisionId>.json   state đã gửi tới Jev (đã che secret)
   worktrees/<sessionId>/           git worktree của session
+  pr-command/pr-*/                 (F10 R6e) bản sạch tạm cho lệnh tạo PR có `pr.env`; xoá khi lệnh xong
   logs/main-YYYYMMDD.log           log kỹ thuật của main (JSON lines); Phase 1 gồm cả stdout / stderr của engine
   logs/engine-YYYYMMDD.log         log kỹ thuật của engine (xoay vòng)
 ```
@@ -387,7 +411,7 @@ Chi tiết ở F14 §4.4.
 | `memory_units` + `memory_fts` + `memory_links` | Cache index của các nguồn memory theo phiên bản (dựng lại được, không phải nguồn sự thật) |
 | `memory_usage` | Mục memory nào được chèn / được đọc ở step run nào, theo chiến lược nào (`active` / `shadow`), vì sao, ≈ bao nhiêu token |
 | `memory_eval_runs` | Kết quả eval chiến lược memory trên dataset của project |
-| `memory_proposals` + `memory_commits` | Đề xuất memory từ agent, quyết định của người, commit memory do engine tạo (căn cứ cho ngoại lệ policy) |
+| `memory_notes` + `memory_batches` + `memory_commits` | Ghi nhớ tạm trên máy này, từng lần chốt bài học, commit memory do engine tạo (căn cứ cho ngoại lệ policy) |
 | `personal_memory` | Ghi chú cá nhân, chỉ trên máy này |
 | `leases` | Khóa "một executor mỗi session" |
 | `settings` | Cấu hình app |
@@ -437,7 +461,7 @@ Chi tiết ở F14 §4.4.
 | Secret lọt vào log | Che secret ở adapter trước khi ghi transcript/event; danh sách pattern mở rộng | Secret dạng lạ |
 | Code / dữ liệu project rời máy qua Jev | Tắt mặc định, bật theo project có xác nhận; state do engine dựng (không đọc ngoài `readScope`), che secret, giới hạn kích thước (INV-17) | Code trong state được gửi tới TypeSafe / AIML theo điều khoản của dịch vụ đó |
 | Agent cài chỉ thị vào diff/output để lái quyết định Jev ("this finding is resolved") | Jev chỉ chọn nhãn; điểm built-in khi không chắc chọn hướng an toàn; verdict review, check, policy, duyệt của người vẫn là cổng cuối; Jev không có quyền (INV-15) | Một vòng review có thể bỏ sót finding bị đánh dấu "đã xử lý" sai → reviewer vẫn đọc toàn diff ở vòng sau |
-| Prompt injection lưu lâu dài qua memory (một mục độc hại được đưa vào prompt của mọi session về sau) | Agent không ghi được memory (protected path + ngoại lệ chỉ cho commit memory của engine khớp nội dung đã duyệt); người duyệt đề xuất + review PR; khung dữ liệu, chống đóng khung sớm; chỉ đưa `summary` ngắn, thân mục agent phải tự đọc (INV-20) | Người duyệt và người review cùng bỏ sót → nhãn "có thể mâu thuẫn" (Jev), màn Memory lọc mục mới, quy tắc review PR có thay đổi `.aidev/memory/` |
+| Prompt injection lưu lâu dài qua memory (một mục độc hại được đưa vào prompt của mọi session về sau) | Agent không ghi được memory (protected path + ngoại lệ chỉ cho commit memory của engine khớp nội dung đã duyệt); người xem trước và chốt bài học + review PR; ghi nhớ tạm chưa chốt không vào prompt; khung dữ liệu, chống đóng khung sớm; chỉ đưa `summary` ngắn, thân mục agent phải tự đọc (INV-20) | Người duyệt và người review cùng bỏ sót → nhãn "có thể mâu thuẫn" (Jev), màn Memory lọc mục mới, quy tắc review PR có thay đổi `.aidev/memory/` |
 | Dev sửa `.aidev/policy.yaml` / `guards.yaml` trên branch của mình để nới quy tắc nhóm | Ràng buộc = hợp của bản nhóm (`origin/<base>`) và bản local (02 §3.9); `aidev-cli verify` trong CI dùng policy ở **base** của PR | Dev sửa chính app trên máy mình → chỉ CI chặn được |
 | Đồng đội (hoặc tài khoản bị chiếm) commit check / guard chạy lệnh độc hại trên máy người khác | Tin cậy lại khi lệnh đổi, hiện diff lệnh + tác giả commit (INV-21, F12 R2b) | Dev bấm tin cậy mà không đọc |
 | Workflow, `prompt_file` hoặc file lệnh trong repo điều khiển agent theo ý người viết | Session chỉ chạy đúng nội dung dev đã tin cậy trên máy này (INV-21, F12 R2d); màn tin cậy hiện các bước, profile, toàn văn prompt và file lệnh, commit, tác giả; lưu ý khi PR không có bước duyệt; `policy` vẫn tự chèn trước `git.pr` (INV-08) | Dev bấm tin cậy mà không đọc; skill và CLAUDE.md mà workflow bật được làm sạch (ADR-004) nhưng chưa nằm trong tập tin cậy |
@@ -479,7 +503,7 @@ Engine:
 ```
 
 ### 7.2 Khôi phục sau crash
-Engine khởi động → mọi session `running` có lease của executor cũ → `interrupted` (state `failed`, reason `interrupted`, `resumable = true`). Không tự chạy lại. Người dùng bấm Resume → chạy lại **từ đầu bước đang dở** (bước phải idempotent hoặc khai báo `resumable: false`).
+Engine khởi động → mọi session `running` có lease của executor cũ → `interrupted` (state `failed`, reason `interrupted`, `resumable = true`). Chỉ còn bước phụ (`on_fail: ignore`) mà mọi bước chính đã xong thì session vẫn `succeeded` (02 §3.7). Không tự chạy lại. Người dùng bấm Resume → chạy lại **từ đầu bước đang dở** (bước phải idempotent hoặc khai báo `resumable: false`).
 
 Quy tắc trên chỉ đúng khi engine cũ đã chết, nên mỗi `AIDEV_HOME` chỉ có một engine: engine lấy khoá `engine.lock` trước khi mở DB, không lấy được thì không khởi động (F16 R22).
 

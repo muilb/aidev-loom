@@ -174,12 +174,12 @@ describe('Báo cáo usage (T-13-17)', () => {
     ]);
   });
 
-  it('AC-15-30: Memory — phần chèn, đọc và tỉ lệ ghi "ước lượng"; consolidator và Jev ghi "đo chính xác"', async () => {
+  it('AC-15-30: Memory — phần chèn, đọc và tỉ lệ ghi "ước lượng"; ghi nhớ tạm và Jev ghi "đo chính xác"', async () => {
     await setup({ data: { turns: [turn()], memory: { injectTokensEst: 18_400, readTokensEst: 5200, consolidateTokens: 700, decisionTokens: 3900, shareOfBudgetTokens: 0.0004 } } });
     expect(cells(await table('Memory'))).toEqual([
       ['Memory chèn vào prompt', '18.400', 'ước lượng'],
       ['Agent đọc file memory', '5.200', 'ước lượng'],
-      ['Consolidator', '700', 'đo chính xác'],
+      ['Ghi nhớ tạm', '700', 'đo chính xác'],
       ['Jev cho memory (điểm memory.*)', '3.900', 'đo chính xác'],
       ['Tỉ lệ trên tổng token tính vào budget', '< 0,1%', 'ước lượng'],
     ]);
@@ -237,6 +237,19 @@ describe('Báo cáo usage (T-13-17)', () => {
     await t.user.click(screen.getByRole('button', { name: 'Danh sách event' }));
     await t.user.click(screen.getByRole('button', { name: 'Báo cáo usage' }));
     await waitFor(async () => expect(cells(await table())[0]?.[1]).toBe('3'));
+    expect(t.calls()).toHaveLength(2);
+  });
+
+  it('F13 R7: chạy thêm một lượt ở màn khác rồi quay lại màn Audit → báo cáo hiện số mới; đang ở màn khác thì không đọc', async () => {
+    let turns = [turn()];
+    const t = await setup({ over: { 'usage.report': (input) => createFakeUsageReport({ turns })['usage.report'](input) } });
+    expect(cells(await table())[0]?.[1]).toBe('1');
+    const nav = within(screen.getByRole('navigation'));
+    await t.user.click(nav.getByRole('button', { name: 'Projects' }));
+    turns = [turn(), turn()];
+    expect(t.calls()).toHaveLength(1);
+    await t.user.click(nav.getByRole('button', { name: 'Audit' }));
+    await waitFor(async () => expect(cells(await table())[0]?.[1]).toBe('2'));
     expect(t.calls()).toHaveLength(2);
   });
 

@@ -21,11 +21,6 @@ export function callUsage(events: readonly AgentEvent[]): TurnUsage {
   return turnUsage(events.filter((e) => !(e.type === 'usage' && e.scope === 'session_total')));
 }
 
-/** "cache N %" của thẻ lượt (F06 R14): `cacheRead / input` (`input` đã gồm cache, 02 §5); lượt không có input → null. */
-export function cachePercent(u: Pick<TurnUsage['total'], 'input' | 'cacheRead'>): number | null {
-  return u.input > 0 ? Math.round((u.cacheRead / u.input) * 100) : null;
-}
-
 const BASELINE_SQL = `SELECT COALESCE(SUM(t.input_tokens), 0) AS input, COALESCE(SUM(t.output_tokens), 0) AS output,
     COALESCE(SUM(t.cache_read), 0) AS cacheRead, COALESCE(SUM(t.cache_write), 0) AS cacheWrite, SUM(t.cost_usd_estimate) AS cost
   FROM agent_turns t JOIN step_runs r ON r.id = t.step_run_id

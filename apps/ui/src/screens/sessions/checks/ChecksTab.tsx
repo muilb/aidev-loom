@@ -1,7 +1,7 @@
 // Tab Kiểm tra của màn session (F03 R6, F08 §5; T-03-19): mỗi lần chạy check / policy (một step run) là một khối —
 // từng check ✓ / ✕ / ⟳ cache, thời lượng, summary, findings (file:line, mức độ), đuôi output bung được; khối policy
-// là bảng vi phạm. Lần chạy cũ của một bước thu thành một dòng, bấm để mở (T-03-35). Danh sách đến từ `useSessionChecks` ở `SessionView` (lọc theo bước chọn ở dải bước).
-import type { CheckRunView, PolicyStepOutput } from '@aidev/contracts';
+// là bảng vi phạm, khối review là các thẻ reviewer (F07 §5). Lần chạy cũ của một bước thu thành một dòng, bấm để mở (T-03-35). Danh sách đến từ `useSessionChecks` ở `SessionView` (lọc theo bước chọn ở dải bước).
+import type { CheckRunView, PolicyStepOutput, ReviewRunView, SessionDetail } from '@aidev/contracts';
 import type { UseInfiniteQueryResult } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -10,7 +10,8 @@ import { toApiError } from '../../../engine/transport.ts';
 import { formatElapsed } from '../common/useNow.ts';
 import { STEP_SYMBOL } from '../steps/model.ts';
 import { visibleCode, visibleName } from '../common/visibleText.ts';
-import { latestRuns } from './model.ts';
+import { latestRuns, mergeRuns, type AnyRun } from './model.ts';
+import { ReviewBody, type OpenDiff } from './ReviewCards.tsx';
 
 const short = (sha: string) => sha.slice(0, 7);
 
@@ -49,8 +50,11 @@ function PolicyBody({ out }: { out: PolicyStepOutput }) {
   );
 }
 
-function RunBody({ run }: { run: CheckRunView }) {
+type FromPr = SessionDetail['fromPr'];
+
+function RunBody({ run, diff, fromPr }: { run: AnyRun; diff: OpenDiff; fromPr: FromPr }) {
   const { t } = useTranslation('f03');
+  if (run.uses === 'review') return <ReviewBody run={run} diff={diff} fromPr={fromPr} />;
   if (run.output === null) return <p className="ck-note">{t('checks.noOutput')}</p>;
   if (run.uses !== 'check') return <PolicyBody out={run.output} />;
   return (
@@ -63,7 +67,7 @@ function RunBody({ run }: { run: CheckRunView }) {
 }
 
 /** `latest` = lần mới nhất của bước: luôn mở. Lần cũ thu thành một dòng; đang đọc mà có lần mới thì cũng thu lại. */
-function RunBlock({ run, latest }: { run: CheckRunView; latest: boolean }) {
+function RunBlock({ run, latest, diff, fromPr }: { run: AnyRun; latest: boolean; diff: OpenDiff; fromPr: FromPr }) {
   const { t } = useTranslation('f03');
   const [open, setOpen] = useState(false);
   const bodyId = useId();
@@ -75,8 +79,8 @@ function RunBlock({ run, latest }: { run: CheckRunView; latest: boolean }) {
         {STEP_SYMBOL[run.state]}
       </span>{' '}
       {heading}
-      <span className="visually-hidden">: {t(`steps.state.${run.state}`)}</span>
-      {run.auto && <span className="ck-tag">{t('steps.auto')}</span>}
+      <span className="visually-hidden">: {run.uses === 'review' && run.cutOff ? t('steps.noResult') : t(`steps.state.${run.state}`)}</span>
+      {run.uses !== 'review' && run.auto && <span className="ck-tag">{t('steps.auto')}</span>}
       {duration !== null && <span className="ck-meta">{duration}</span>}
       {run.output !== null && <span className="ck-meta">{t('checks.checkedSha', { sha: short(run.output.checkedSha) })}</span>}
     </>
@@ -94,33 +98,49 @@ function RunBlock({ run, latest }: { run: CheckRunView; latest: boolean }) {
       </h3>
       {(latest || open) && (
         <div id={bodyId} className="ck-body">
-          <RunBody run={run} />
+          <RunBody run={run} diff={diff} fromPr={fromPr} />
         </div>
       )}
     </section>
   );
 }
 
-export function ChecksTab({ q, filtered }: { q: UseInfiniteQueryResult<readonly CheckRunView[]>; filtered: boolean }) {
+export interface ChecksTabProps {
+  q: UseInfiniteQueryResult<readonly CheckRunView[]>;
+  reviews: UseInfiniteQueryResult<readonly ReviewRunView[]>;
+  filtered: boolean;
+  diff: OpenDiff;
+  /** Session bắt đầu từ PR: cách ghi kết quả review khác (F10 R20). */
+  fromPr?: FromPr;
+}
+
+export function ChecksTab({ q, reviews, filtered, diff, fromPr }: ChecksTabProps) {
   const { t } = useTranslation('f03');
-  const error = q.error ? (
+  // Engine chưa có `session.reviews` → không có gì để nói, tab như trước.
+  const failed = q.error ?? (reviews.error && toApiError(reviews.error).code !== 'unsupported' ? reviews.error : null);
+  const error = failed ? (
     <p className="ck-error" role="alert">
-      {t('checks.loadFailed', { code: toApiError(q.error).code })}
+      {t('checks.loadFailed', { code: toApiError(failed).code })}
     </p>
   ) : null;
   // Dữ liệu tạm của bộ lọc cũ không được hiện như kết quả của bộ lọc mới, kể cả khi tải bộ lọc mới lỗi.
-  if (!q.data || q.isPlaceholderData) return error ?? <p role="status">{t('common:status.loading')}</p>;
-  const latest = latestRuns(q.data);
+  if (!q.data || q.isPlaceholderData || reviews.isPending || reviews.isPlaceholderData) return error ?? <p role="status">{t('common:status.loading')}</p>;
+  const runs = mergeRuns({ items: q.data, more: q.hasNextPage }, { items: reviews.data ?? [], more: reviews.hasNextPage });
+  const latest = latestRuns(runs);
+  const loadMore = () => {
+    if (q.hasNextPage) void q.fetchNextPage();
+    if (reviews.hasNextPage) void reviews.fetchNextPage();
+  };
   // Làm mới lỗi mà đã có dữ liệu: giữ kết quả cũ, báo lỗi phía trên như tab Thay đổi / Sự kiện.
   return (
     <div className="ck">
       {error}
-      {q.data.length === 0 && <p className="ck-note">{t(filtered ? 'checks.emptyStep' : 'checks.empty')}</p>}
-      {q.data.map((run) => (
-        <RunBlock key={run.stepRunId} run={run} latest={latest.has(run.stepRunId)} />
+      {runs.length === 0 && <p className="ck-note">{t(filtered ? 'checks.emptyStep' : 'checks.empty')}</p>}
+      {runs.map((run) => (
+        <RunBlock key={run.stepRunId} run={run} latest={latest.has(run.stepRunId)} diff={diff} fromPr={fromPr} />
       ))}
-      {q.hasNextPage && (
-        <button type="button" className="ck-more" disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>
+      {(q.hasNextPage || reviews.hasNextPage) && (
+        <button type="button" className="ck-more" disabled={q.isFetchingNextPage || reviews.isFetchingNextPage} onClick={loadMore}>
           {t('checks.loadMore')}
         </button>
       )}

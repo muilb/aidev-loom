@@ -68,6 +68,19 @@ describe('engine-host: lưu và xoá workflow của người dùng (T-05-22)', (
     expect((await e.create('cua-toi')).error?.code).toBe('trust_required');
   });
 
+  it('AC-05-21, F05 R12: bỏ bước duyệt trước `git.pr` rồi lưu → vẫn lưu được, kèm lưu ý pr_without_approval', async () => {
+    const e = await boot();
+    const duyet = '  - { id: duyet, uses: approval, with: { title: Duyệt } }\n';
+    const yaml = `${flow('co-pr', 'Có PR').replace('workspace: none', 'workspace: worktree')}  - { id: kiem, uses: check, with: { checks: [unit] } }\n${duyet}  - { id: pr, uses: git.pr }\n`;
+    const v1 = await e.save(yaml);
+    const bare = yaml.replace(duyet, '');
+    const v2 = await e.save(bare, A, v1.hash);
+    expect(e.read('co-pr.yaml')).toBe(bare);
+    expect(await e.source('co-pr')).toMatchObject({ yaml: bare, hash: v2.hash });
+    const notes = async (text: string) => (await e.ok<{ issues: { severity: string; code: string }[] }>('query', 'workflow.validate', { yaml: text, prompts: A })).issues.filter((i) => i.code === 'pr_without_approval');
+    expect([await notes(yaml), await notes(bare)]).toMatchObject([[], [{ severity: 'warning' }]]);
+  });
+
   it('AC-05-04, F05 R8: lưu đè bản đã mở; session đã tạo giữ bản cũ; hash cũ không lưu được nữa', async () => {
     const e = await boot();
     const v1 = await e.save(flow('sua', 'Một'));
@@ -111,7 +124,9 @@ describe('engine-host: lưu và xoá workflow của người dùng (T-05-22)', (
     expect(await e.failSave(flow('x1', 'X'), [])).toMatchObject({ reason: 'prompts_mismatch', details: { missing: 'prompts/a.md' } });
     expect(await e.failSave(flow('x1', 'X'), [...A, { path: 'prompts/b.md', text: '' }])).toMatchObject({ reason: 'prompts_mismatch', details: { extra: 'prompts/b.md' } });
     expect(await e.failSave(flow('con', 'X'))).toMatchObject({ reason: 'workflow_invalid', fieldErrors: { id: 'reserved_id' } });
-    expect(await e.failSave(flow('chat', 'X'))).toMatchObject({ reason: 'workflow_invalid' });
+    // `chat` là của app; `policy` cấp workflow thì app chưa làm theo, nên không nhận để người dùng khỏi tưởng nó có tác dụng.
+    expect(await e.failSave(flow('chat', 'X'))).toMatchObject({ code: 'validation_failed', reason: 'workflow_invalid', message: expect.stringContaining('dành riêng') as string });
+    expect(await e.failSave(flow('x1', 'X').replace('steps:', 'policy: nghiem\nsteps:'))).toMatchObject({ code: 'validation_failed', reason: 'workflow_invalid', message: expect.stringContaining('policy') as string });
     expect(e.files()).toEqual([]);
   });
 
@@ -180,6 +195,11 @@ describe('engine-host: lưu và xoá workflow của người dùng (T-05-22)', (
     fs.rmSync(path.join(out, 'mot.yaml'));
     expect((await run(out)).error).toMatchObject({ code: 'conflict', reason: 'export_file_exists', details: { file: 'prompts/a.md' } });
     expect(fs.existsSync(path.join(out, 'mot.yaml'))).toBe(false);
+    // AC-05-36: cùng tên khác đuôi cũng là đã có.
+    const yml = tempHome();
+    fs.writeFileSync(path.join(yml, 'mot.yml'), 'cu');
+    expect((await run(yml)).error).toMatchObject({ code: 'conflict', reason: 'export_file_exists', details: { file: 'mot.yml' } });
+    expect(fs.readdirSync(yml)).toEqual(['mot.yml']);
     const other = tempHome();
     expect(await run(other, 'demo', 'built-in')).toMatchObject({ ok: true });
     expect(fs.readFileSync(path.join(other, 'demo.yaml'), 'utf8')).toBe(flow('demo', 'Gốc'));

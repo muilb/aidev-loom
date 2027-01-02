@@ -1,24 +1,21 @@
-// @aidev/service-config — config: đọc `.aidev/` ở commit cấu hình, tin cậy lệnh INV-21, plugin snapshot.
+// @aidev/service-config — config: đọc `.aidev/` ở commit cấu hình, ràng buộc nhóm, plugin snapshot.
 // Khung do T-06-44 tạo (ADR-014 §2, §4: trần `size-check` 1 200 dòng, mức rủi ro 2). Task sau chỉ thêm code vào package này,
 // không tạo lại khung; `engine-host` chỉ đăng ký handler khi task của feature chủ cần.
 import type { KernelRouter } from '@aidev/kernel';
 import { type ProjectConfigDeps, projectConfig } from './project-config.ts';
 
-// Tin cậy lệnh + tin cậy lại (F12 R2, R2b; INV-21; T-12-15). `service-project` lưu trạng thái, gọi các hàm này.
-export type { ConfigDoc, ConfigGitPort, ConfigReader, ConfigSnapshot, TrustLastCommit } from './git-port.ts';
-export { argvText, configRef, extractCommands, prCommand, remoteRef, reviewOf, trustDiff } from './trust-commands.ts';
-// Tên branch base hợp lệ (review #261: tên như `main~1` là biểu thức git, đọc ra commit khác).
-export { InvalidBranchNameError, assertBranchName, isBranchName } from './branch-name.ts';
-export type { ConfigRefInput, TrustReview } from './trust-commands.ts';
-export { commandsHash, sortCommands } from './trust-hash.ts';
-export { retrust, trustInfoDiff } from './retrust.ts';
-// INV-21 lúc chạy (F08 R1c; T-08-12): so lại từng lệnh với tập đã tin cậy của snapshot trước khi chạy.
-export { UntrustedCommandError, checkCommands, createRuntimeTrust, guardCommand, trustedChecksRunner } from './runtime-trust.ts';
-export type { RuntimeTrust, TrustedOf } from './runtime-trust.ts';
+// Tin cậy lệnh (INV-21) nằm ở `service-config-trust` (ADR-034); xuất lại đủ để nơi đang dùng không phải đổi.
+export type {
+  ConfigDoc, ConfigGitPort, ConfigReader, ConfigRefInput, ConfigSnapshot, RetrustResult, RuntimeTrust, TrustLastCommit, TrustRecord, TrustReview, TrustedOf,
+} from '@aidev/service-config-trust';
+export {
+  CHECKS_YAML, GUARDS_YAML, InvalidBranchNameError, UntrustedCommandError, argvText, assertBranchName, checkCommands, commandsHash, configRef,
+  createRuntimeTrust, extractCommands, guardCommand, isBranchName, prCommand, remoteRef, retrust, reviewOf, sortCommands, trustDiff, trustInfoDiff,
+  trustedChecksRunner,
+} from '@aidev/service-config-trust';
 // Phần snapshot của session do service-config cung cấp (T-08-12): ràng buộc nhóm, policy đã hợp, tập lệnh đã tin cậy.
 export { sessionConfigSources } from './session-snapshot.ts';
 export type { SessionConfigDeps, SessionConfigSources } from './session-snapshot.ts';
-export type { RetrustResult, TrustRecord } from './retrust.ts';
 // Ràng buộc nhóm `.aidev/project.yaml` (F12 R2c; T-12-16).
 export { PROJECT_YAML, configHealthOf, createTeamConstraints, readTeamConstraints, readTeamDoc, settingsConflicts, teamRef } from './team.ts';
 export type { ReadTeamOptions } from './team.ts';
@@ -31,12 +28,12 @@ export type { PluginChange, PluginChangeKind, PluginEntry, PluginSnapshot, Plugi
 
 // guards.yaml, roles.yaml và query `project.config` (F12 R6c, R17; T-12-17).
 export {
-  ConfigIssues, GUARDS_YAML, ROLES_YAML, mergeGuards, parseGuards, parseRoles, projectConfig, readProjectGuards,
+  ConfigIssues, ROLES_YAML, mergeGuards, parseGuards, parseRoles, projectConfig, readProjectGuards,
 } from './project-config.ts';
 export type { ProjectConfigDeps } from './project-config.ts';
 
 // checks.yaml, policy.yaml (F08; T-08-06).
-export { CHECKS_YAML, POLICY_YAML, parseChecks, readChecks, readPolicy } from './checks-policy.ts';
+export { POLICY_YAML, parseChecks, readChecks, readPolicy } from './checks-policy.ts';
 export type { ChecksRead, PolicyRead } from './checks-policy.ts';
 
 /**

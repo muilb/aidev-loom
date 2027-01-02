@@ -4,8 +4,10 @@ import { ApiFailure, apiError, type ApiOutput, type ApiParsedInput, type AuditEv
 import { FAKE_PROJECT_IDS } from '../../projects/fake.ts';
 import { FAKE_PR, registerFakePrFeedback, type PrFeedbackHandlerHost } from '../../pr-feedback/fake.ts';
 import { SAMPLE_DECISIONS } from '../../settings/fake-jev.ts';
-import { fakeGit } from './diff.ts';
+import { fakeImplementChecks, registerFakeChecks, type ChecksHandlerHost } from './checks.ts';
+import { fakeGit, fakeImplementDiff, registerFakeDiff, type DiffHandlerHost } from './diff.ts';
 import { fakeEvent, registerFakeEvents, type EventsHandlerHost } from './events.ts';
+import { fakeReviewer, fakeReviewFinding, fakeReviewRun, registerFakeReviews, type ReviewsHandlerHost } from './reviews.ts';
 import { fakeSession } from './sessions.ts';
 import { fakeStep, registerFakeSteps, type StepsHandlerHost } from './steps.ts';
 import { fakeId, fakeTranscript, registerFakeTranscript, type TranscriptHandlerHost } from './transcript.ts';
@@ -65,6 +67,14 @@ const STEPS = [
   fakeStep('pr', { uses: 'git.pr' }),
 ];
 
+const REVIEW = fakeReviewRun(7, [
+  fakeReviewer(1, [
+    fakeReviewFinding(1, 'Chưa có validate email theo yêu cầu.', { file: null, line: null }), fakeReviewFinding(2, 'Biểu thức cho qua email thiếu tên miền cấp cao.', { file: 'src/validate/email.ts' }),
+    fakeReviewFinding(3, 'Tên biến khó hiểu.', { file: 'src/khac.ts', severity: 'minor', state: 'dismissed' }),
+  ]),
+  fakeReviewer(2, [], { provider: 'codex', model: 'gpt-x' }),
+], {}, [{ kind: 'text', chars: 1200, inlined: true }, { kind: 'file', path: 'docs/yeu-cau.md', chars: 4300, inlined: true }, { kind: 'file', path: 'docs/lich-su.md', chars: 91_000, inlined: false }]);
+
 /** Id event tính chung mọi session (như bảng `events`): đánh số tiếp sau event mẫu của màn Audit (`audit/fake.ts`). */
 const FIRST_EVENT_ID = 11;
 const EVENTS: readonly DomainEventView[] = [
@@ -79,7 +89,7 @@ interface TreeHandlerHost {
   handle<N extends 'session.tree' | 'session.get'>(name: N, fn: (input: ApiParsedInput<N>) => ApiOutput<N>): void;
 }
 
-export function registerDevSession(engine: TreeHandlerHost & TranscriptHandlerHost & StepsHandlerHost & EventsHandlerHost & PrFeedbackHandlerHost): void {
+export function registerDevSession(engine: TreeHandlerHost & TranscriptHandlerHost & StepsHandlerHost & EventsHandlerHost & PrFeedbackHandlerHost & ChecksHandlerHost & ReviewsHandlerHost & DiffHandlerHost): void {
   const of = <T>(v: T): Map<Id, T> => new Map([[SESSION.id, v]]);
   engine.handle('session.tree', () =>
     fakeTree({ projects: [{ project: { id: FAKE_PROJECT_IDS.webShop, name: 'web-shop', path: 'D:\\repos\\web shop' }, roots: [fakeNode(1, { id: SESSION.id, title: SESSION.title, state: SESSION.state })] }] }),
@@ -91,5 +101,8 @@ export function registerDevSession(engine: TreeHandlerHost & TranscriptHandlerHo
   registerFakeTranscript(engine, of(fakeTranscript(SESSION.id, 1)));
   registerFakeSteps(engine, of(STEPS));
   registerFakeEvents(engine, of([...EVENTS]));
+  registerFakeChecks(engine, of(fakeImplementChecks()));
+  registerFakeReviews(engine, of([REVIEW]));
+  registerFakeDiff(engine, of(fakeImplementDiff()));
   registerFakePrFeedback(engine, SESSION);
 }

@@ -14,11 +14,23 @@ describe('EngineConnection (01 §4, F16 R29)', () => {
     expect(EngineConnectionSchema.safeParse({ state: 'ready', generation: 1, restarting: true }).success).toBe(false);
   });
 
+  it('AC-16-29: problem chỉ đi cùng fatal đã thôi mở lại', () => {
+    const given = { state: 'down', generation: 1, cause: 'fatal', restarting: false, problem: 'data_too_new' };
+    expect(EngineConnectionSchema.safeParse(given).success).toBe(true);
+    for (const bad of [{ restarting: true }, { cause: 'exited' }, { problem: 'other' }]) expect(EngineConnectionSchema.safeParse({ ...given, ...bad }).success).toBe(false);
+    expect(EngineConnectionSchema.safeParse({ state: 'ready', generation: 1, problem: 'data_too_new' }).success).toBe(false);
+  });
+
   it('generation từ 1, số nguyên; trường lạ bị từ chối', () => {
     expect(EngineConnectionSchema.safeParse({ state: 'ready', generation: 0 }).success).toBe(false);
     expect(EngineConnectionSchema.safeParse({ state: 'ready', generation: 1.5 }).success).toBe(false);
     expect(EngineConnectionSchema.safeParse({ state: 'ready', generation: 1, pid: 42 }).success).toBe(false);
     expect(EngineConnectionSchema.safeParse({ state: 'gone', generation: 1 }).success).toBe(false);
+  });
+
+  it('AC-16-31: `oldDataNotKeptAt` chỉ có khi `ready`', () => {
+    const ok = (c: object): boolean => EngineConnectionSchema.safeParse({ generation: 1, oldDataNotKeptAt: 5, ...c }).success;
+    expect([ok({ state: 'ready' }), ok({ state: 'starting' }), ok({ state: 'down', cause: 'exited', restarting: true })]).toEqual([true, false, false]);
   });
 
   it('lần mở đầu chưa phải ngắt, mở lại thì là; engine_unavailable là reason hợp lệ của internal (02 §13)', () => {

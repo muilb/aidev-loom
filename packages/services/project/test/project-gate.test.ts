@@ -89,7 +89,7 @@ describe('service-project — cổng tạo session theo project (T-12-18)', () =
     // T-10-33: file còn có khoá bản app này chưa biết → vẫn báo cần cập nhật app, không báo file sai.
     const next = await setup({ ...CHECKS, '.aidev/project.yaml': { schema: 'aidev/project@1', requires: '>=99.0', bogus: {} } });
     expect(errorOf(await next.gate.check({ projectId: next.a.project.id, entry: entry(wf(AGENT)), writes: false, pin: null }))).toMatchObject({
-      reason: 'requires_unmet', requires: { range: '>=99.0', satisfied: false }, problems: [{ file: '.aidev/project.yaml', reason: 'invalid' }],
+      reason: 'requires_unmet', requires: { range: '>=99.0', satisfied: false }, problems: [{ file: '.aidev/project.yaml', reason: 'unsupported_major' }],
     });
   });
 
@@ -102,6 +102,17 @@ describe('service-project — cổng tạo session theo project (T-12-18)', () =
     const bad = await setup({ ...CHECKS, '.aidev/guards.yaml': { schema: 'aidev/guards@1', guards: [{ name: 'x' }] } });
     const err = errorOf(await bad.gate.check({ projectId: bad.a.project.id, entry: entry(wf(AGENT)), writes: false, pin: null }));
     expect(err).toMatchObject({ code: 'validation_failed', reason: 'constraints_invalid', problems: [{ file: '.aidev/guards.yaml', reason: 'invalid' }] });
+  });
+
+  it.each<[string, object]>([
+    ['create.1', { create: ['node', '{title}'] }], ['create.2', { create: ['node', 'pr.mjs', '-{title}'] }], ['create.1', { create: ['node', '{base}:{branch}'] }],
+    ['create.1', { create: ['node', '--to={nhanh}'] }], ['create.0', { create: ['{title}', 'x'] }],
+    ['new_url', { host: 'other', new_url: 'http://git.example.test/new?from={branch}' }], ['new_url', { host: 'other', new_url: '{web}/new?from={nhanh}' }],
+  ])('AC-10-21, AC-10-28: pr.%s sai (%j) → không tạo được session, lỗi nêu đúng vị trí', async (at, pr) => {
+    const bad = await setup({ ...CHECKS, '.aidev/project.yaml': { schema: 'aidev/project@1', pr } });
+    expect(errorOf(await bad.gate.check({ projectId: bad.a.project.id, entry: entry(wf(AGENT)), writes: false, pin: null }))).toMatchObject({
+      code: 'validation_failed', reason: 'constraints_invalid', problems: [{ file: '.aidev/project.yaml', reason: 'invalid', message: expect.stringContaining(`pr.${at}: `) }],
+    });
   });
 
   it('đổi base sang branch chưa có origin/<base> sau khi đã fetch base cũ → base mới chưa fetch, không chặn vì ref nhóm mất', async () => {
@@ -127,7 +138,7 @@ describe('service-project — cổng tạo session theo project (T-12-18)', () =
     const me = { name: 'Dev', email: 'dev@example.invalid' };
     const reads: string[] = [];
     let next: () => Promise<typeof me | null> = async () => me;
-    const gate = createProjectGate(env.services, { config: cfg.port, appVersion: '2.1.0', repo: { identity: (root) => (reads.push(root), next()) } });
+    const gate = createProjectGate(env.services, { config: cfg.port, appVersion: '2.1.0', repo: { remote: () => Promise.resolve(null), identity: (root) => (reads.push(root), next()) } });
     const check = async (writes: boolean) => errorOf(await gate.check({ projectId: a.project.id, entry: entry(wf(AGENT)), writes, pin: null }));
     expect(await check(true)).toBeNull();
     expect(reads).toEqual([A]);
@@ -158,4 +169,17 @@ describe('service-project — cổng tạo session theo project (T-12-18)', () =
     const { gate } = await setup();
     expect(errorOf(await gate.check({ projectId: '01J00000000000000000000000', entry: entry(wf(AGENT)), writes: false, pin: null }))).toMatchObject({ code: 'not_found' });
   });
+});
+
+it('T-12-77, INV-21: đồng đội đổi nhiều lệnh, event quá 8 KB → tạo session vẫn trả trust_required kèm diff đủ', async () => {
+  const { gate, cfg, a, trust } = await setup();
+  await trust(a);
+  const checks = Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`goi-${i}`, { run: `pnpm --filter ./packages/module-${i} ${'x'.repeat(200)}` }]));
+  cfg.set(A, { '.aidev/checks.yaml': { schema: 'aidev/checks@1', checks } }, 'b'.repeat(40));
+  const err = errorOf(await gate.check({ projectId: a.project.id, entry: entry(wf(AGENT)), writes: false, pin: null }));
+  expect(err).toMatchObject({ code: 'trust_required' });
+  expect(err?.trust?.added).toHaveLength(50);
+  const events = env.events.filter((e) => e.type === 'trust_required');
+  expect(events).toHaveLength(1);
+  expect((events[0]?.payload as { omitted?: number }).omitted).toBeGreaterThan(0);
 });

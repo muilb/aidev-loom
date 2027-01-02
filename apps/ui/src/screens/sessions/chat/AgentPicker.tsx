@@ -8,9 +8,9 @@ import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEngine } from '../../../engine/EngineProvider.tsx';
 import { tKey } from '../../../i18n/keys.ts';
-import { useProjects } from '../../projects/hooks.ts';
-import { useSettings } from '../../settings/hooks.ts';
-import { agentOptions, chatLimits, chatResolution, optionValue } from './agentOptions.ts';
+import { useProjectConfig, useProjects } from '../../projects/hooks.ts';
+import { useProviders, useSettings } from '../../settings/hooks.ts';
+import { agentOptions, chatLimits, chatResolution, optionValue, readingModels } from './agentOptions.ts';
 import type { AgentSwitch, AgentSwitchStatus } from './useAgentSwitch.ts';
 
 const REASON: Record<ResolveSkipReason, string> = Object.fromEntries(
@@ -45,7 +45,7 @@ export function AgentPicker({ session, agentSwitch }: { session: SessionDetail; 
     queryKey: ['agents.resolve', projectId ?? null],
     queryFn: () => engine.call('agents.resolve', projectId ? { projectId } : {}),
   });
-  const providers = useQuery({ queryKey: ['providers.status'], queryFn: () => engine.call('providers.status', {}) });
+  const providers = useProviders();
   const limits = useChatLimits(projectId);
   const options = agentOptions(chatResolution(resolve.data?.roles ?? []), providers.data?.items ?? [], session.agent, limits, refused);
   const shown = status.kind === 'switching' ? status.to : session.agent;
@@ -74,6 +74,7 @@ export function AgentPicker({ session, agentSwitch }: { session: SessionDetail; 
               : t('agent.optionDisabled', { provider: o.provider, model: o.model, reason: t(REASON[o.disabledReason]) })}
           </option>
         ))}
+        {readingModels(providers.data?.items ?? []) && <option disabled>{t('agent.reading')}</option>}
       </select>
       <SwitchHint id={hintId} status={status} />
     </span>
@@ -83,12 +84,7 @@ export function AgentPicker({ session, agentSwitch }: { session: SessionDetail; 
 /** Ràng buộc nhóm + phạm vi đọc của project hiện tại (cùng dữ liệu tab Bảo mật dùng); chưa tải xong → không khoá theo nó. */
 function useChatLimits(projectId: string | undefined) {
   const app = useSettings().data?.security.readScope;
-  const engine = useEngine();
   const project = useProjects().data?.items.find((i) => i.project.id === projectId)?.project;
-  const config = useQuery({
-    queryKey: ['project.config', { projectId }],
-    queryFn: () => engine.call('project.config', { projectId: projectId ?? '' }),
-    enabled: projectId !== undefined,
-  }).data;
+  const config = useProjectConfig(projectId).data;
   return chatLimits(projectId !== undefined, app, project?.settings, config);
 }

@@ -86,7 +86,13 @@
     "label": "Kết nối engine",
     "restarting": "Engine đã dừng — đang chạy lại…",
     "gaveUp": "Không chạy lại được engine.",
+    "dataTooNew": "Dữ liệu trên máy này do bản aidev mới hơn ghi nên bản đang chạy không mở được. Hãy cập nhật aidev rồi mở lại. Dữ liệu không bị thay đổi.",
     "retry": "Thử lại"
+  },
+  "oldData": {
+    "label": "Bản sao dữ liệu cũ",
+    "notKept": "Ổ đĩa không đủ chỗ hoặc không ghi được, nên lần cập nhật này aidev không giữ được bản sao dữ liệu cũ. App vẫn dùng bình thường, nhưng bạn không quay lại được bản aidev trước.",
+    "dismiss": "Đóng thông báo"
   },
   "auditKey": {
     "engineDown": "Engine đang không chạy, thử lại sau.",

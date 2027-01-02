@@ -18,7 +18,7 @@ const md = (id: string, o: { type?: string; title?: string; summary?: string; pa
     `tags: ${JSON.stringify(o.tags ?? [])}`, 'status: active', 'supersedes: []', 'sources: [{ pr: 1 }]', '---', o.body ?? '', ''].join('\n');
 
 const git = (cwd: string, ...args: string[]) =>
-  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', '-c', 'maintenance.auto=false', ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 
 function write(root: string, files: Record<string, string>): void {
   for (const [f, body] of Object.entries(files)) {
@@ -134,10 +134,13 @@ describe('engine-host: memory.eval.run (T-15-15)', () => {
   });
 
   it('F15 R51: mục bị cắt vì hết trần không tính là đã chọn (đúng những mục vào khối)', async () => {
-    // Trần mức `lean` = 2 % của 200 000 token; 150 mục cùng `paths`, mỗi mục ~200 ký tự tóm tắt thì không vừa.
-    const N = 150;
-    const many = Object.fromEntries(Array.from({ length: N }, (_, i) => [`${MEM}auth-${i}.md`, md(`auth-${i}`, { title: `Refresh token ${i} ${'x'.repeat(60)}`, summary: `${'refresh token '.repeat(13)}${i}`, paths: ['src/auth/**'], tags: ['auth'] })]));
-    const rows: MemoryEvalRow[] = [{ request: 'Sửa lỗi refresh token', files: ['src/auth/token.ts'], expected: Array.from({ length: N }, (_, i) => `auth-${i}`) }];
+    // Trần mức `lean` = 2 % của 200 000 token. Mỗi mục là một file và một object git phải ghi, chậm trên máy Windows bận, nên mỗi dòng của
+    // khối được làm dài hết cỡ (mã mục, tóm tắt chữ Nhật): khoảng 30 mục là chạm trần. Giữ N chỉ lớn hơn vừa đủ.
+    const N = 40;
+    const ids = Array.from({ length: N }, (_, i) => `auth-${i}-`.padEnd(60, 'refresh-token-'));
+    const summary = 'refresh token '.padEnd(200, '認証情報の更新');
+    const many = Object.fromEntries(ids.map((id, i) => [`${MEM}${id}.md`, md(id, { title: `Refresh token ${i}`, summary, paths: ['src/auth/**'], tags: ['auth'] })]));
+    const rows: MemoryEvalRow[] = [{ request: 'Sửa lỗi refresh token', files: ['src/auth/token.ts'], expected: ids }];
     const e = await boot({ ...many, [`${EVALS}a.jsonl`]: jsonl(rows) });
     const items = (await e.tryRetrieve({ request: rows[0]?.request, files: rows[0]?.files, strategies: ['score@1'], level: 'lean' })).results[0]?.items ?? [];
     expect(items.some((i) => i.cut) && items.some((i) => !i.cut)).toBe(true);
@@ -152,12 +155,12 @@ describe('engine-host: memory.eval.run (T-15-15)', () => {
     expect((await e.run({ strategies: ['score@1'] })).rows).toBe(5);
   });
 
-  it.skipIf(process.platform === 'win32')('F15 R50: thư mục dataset trên máy là symlink ra ngoài repo → không đọc', async () => {
+  it('F15 R50: thư mục dataset trên máy là symlink ra ngoài repo → không đọc', async () => {
     const e = await boot(KHO);
     const outside = tempHome('aidev ngoai ');
     write(outside, { 'x.jsonl': jsonl(ROWS) });
     fs.mkdirSync(path.join(e.root, '.aidev/evals'), { recursive: true });
-    fs.symlinkSync(outside, path.join(e.root, EVALS.slice(0, -1)));
+    fs.symlinkSync(outside, path.join(e.root, EVALS.slice(0, -1)), 'junction');
     expect(await e.refused({ strategies: ['score@1'] })).toMatchObject({ code: 'not_found', reason: 'dataset_not_found' });
   });
 

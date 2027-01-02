@@ -1,0 +1,33 @@
+/* Dòng của một khối app đọc được trong câu trả lời: thẻ nháp (F17 §5), workflow nháp (F05 R12). Màu chỉ từ CSS variables. */
+.dr-block {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-block: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.dr-block-broken {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.dr-block-broken > p,
+.dr-block-broken > ul {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.wf-block-missing {
+  flex-basis: 100%;
+}
+
+.wf-block-missing > p,
+.wf-block-missing > ul {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

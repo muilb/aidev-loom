@@ -5,6 +5,7 @@ import path from 'node:path';
 import type { Db } from '@aidev/adapter-store';
 import { StationNameSchema } from '@aidev/contracts';
 import { openStationStore } from '@aidev/station-board';
+import { openWithCopy, type UpgradeReport } from '../backup/snapshot.ts';
 import { type StationCert, certFingerprint, createStationCert } from '../cert/index.ts';
 import { isPrivateAddress } from './address.ts';
 import { assertPrivate, makePrivateDir } from './private-path.ts';
@@ -145,13 +146,13 @@ function readConfig(dir: string): StationConfig {
 /** Không mở DB, vì cần nhất khi DB đã hỏng hoặc mất. */
 export const readBackupDir = (dir: string): string => backupDirOf(dir, readConfig(dir));
 
-export function openHome(dir: string, now: number): StationHome {
+export function openHome(dir: string, now: number, onUpgrade: UpgradeReport = () => undefined): StationHome {
   const config = readConfig(dir);
   const { db } = files(dir);
   const home = { config, cert: readCert(dir), backupDir: backupDirOf(dir, config) };
   // Không tự tạo DB mới: một trạm trống trông như mọi thẻ đã mất.
   if (!fs.existsSync(db)) throw new SetupError('db_missing');
-  return { ...home, db: openStationStore(db, now) };
+  return { ...home, db: openWithCopy(db, home.backupDir, now, onUpgrade) };
 }
 
 /** Tạo lại chứng chỉ (R2b): mọi app phải xác nhận dấu mới, khoá của từng máy giữ nguyên. */

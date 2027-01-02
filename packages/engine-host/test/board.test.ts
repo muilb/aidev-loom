@@ -49,15 +49,18 @@ it.each([
   ['untrusted', 'check', 'not_required', 'project_untrusted'], ['untrusted', 'agent', 'not_required', null],
 ])('AC-17-06: project %s, bước %s, workflow %s → %s', async (project, uses, trust, blocked) => {
   const workflow = { source: 'project', hash: 'a'.repeat(64) };
-  let login = true;
+  let agent: object = { selected: {} };
   const port = workflowPort((raw) => {
     const { id, name } = raw as { id: string; name: string };
-    const output = name === 'projects.list' ? { items: [{ project: { id: 'p', trust: { state: project } } }] } : { workflow: { ...workflow, configSha: null }, trust, steps: [{ uses }], agents: [{ selected: login ? {} : null }] };
+    const output = name === 'projects.list' ? { items: [{ project: { id: 'p', trust: { state: project } } }] } : { workflow: { ...workflow, configSha: null }, trust, steps: [{ uses }], agents: [{ selected: {} }, agent] };
     return Promise.resolve({ apiVersion: 1, id, ok: true, output } as never);
   });
-  expect(await port('p', 'fix', null)).toEqual({ version: workflow, blocked, agentReady: true });
-  login = false;
-  expect(await port('p', 'fix', null)).toEqual({ version: workflow, blocked, agentReady: false });
+  expect(await port('p', 'fix', null, 'S')).toEqual({ version: workflow, blocked, params: {}, agentReady: true });
+  agent = { selected: null };
+  expect(await port('p', 'fix', null, 'S')).toEqual({ version: workflow, blocked, params: {}, agentReady: false });
+  // T-06-70: vai trò chỉ dùng ở bước bỏ qua được thì thẻ vẫn tự chạy, như `session.create`.
+  agent = { selected: null, optional: true };
+  expect(await port('p', 'fix', null, 'S')).toEqual({ version: workflow, blocked, params: {}, agentReady: true });
 });
 
 it('R11: nhiều chỗ hỏi cùng lúc → dùng chung lần tra, mỗi ref đọc một lần; workflow đổi giữa chừng thì ai hỏi sau đó cũng thấy bản mới', async () => {
@@ -72,10 +75,10 @@ it('R11: nhiều chỗ hỏi cùng lúc → dùng chung lần tra, mỗi ref đ�
     if (name === 'workflow.preview') await new Promise<void>((go) => looks.push(go));
     return { apiVersion: 1, id, ok: true, output } as never;
   });
-  const first = port('p', 'fix', null);
+  const first = port('p', 'fix', null, 'S');
   await vi.waitFor(() => expect(looks).toHaveLength(1));
   hash = 'b'.repeat(64);
-  const later = [port('p', 'fix', null), port('p', 'fix', null), port('p', 'fix', null)];
+  const later = [port('p', 'fix', null, 'S'), port('p', 'fix', null, 'S'), port('p', 'fix', null, 'S')];
   looks[0]?.();
   expect(await first).toMatchObject({ version: { hash: 'a'.repeat(64) } });
   await vi.waitFor(() => expect(looks).toHaveLength(2));
@@ -84,7 +87,7 @@ it('R11: nhiều chỗ hỏi cùng lúc → dùng chung lần tra, mỗi ref đ�
   expect([looks.length, reads]).toEqual([2, 2]);
 
   hash = 'c'.repeat(64);
-  const last = port('p', 'fix', null);
+  const last = port('p', 'fix', null, 'S');
   await vi.waitFor(() => expect(looks).toHaveLength(3));
   looks[2]?.();
   expect(await last).toMatchObject({ version: { hash: 'c'.repeat(64) } });
@@ -125,26 +128,26 @@ function slowGitPort(takes: { ms: number }, commands: number) {
 describe('T-17-70: một lần tra workflow quá 30 giây', () => {
   beforeEach(() => void vi.useFakeTimers());
   afterEach(() => void vi.useRealTimers());
-  const unreadable = { version: null, blocked: 'workflow_invalid', agentReady: false };
+  const unreadable = { version: null, blocked: 'workflow_invalid', params: {}, agentReady: false };
 
   it('một lệnh git đứng → báo không đọc được; hỏi lại thì tra lại từ đầu, không chờ lệnh cũ', async () => {
     const takes = { ms: 3_600_000 };
     const { port, ran } = slowGitPort(takes, 1);
     let first: unknown;
-    void port('p', 'fix', null).then((v) => (first = v));
+    void port('p', 'fix', null, 'S').then((v) => (first = v));
     await vi.advanceTimersByTimeAsync(29_000);
     expect([first, ran.reads]).toEqual([undefined, 1]);
     await vi.advanceTimersByTimeAsync(1100);
     expect(first).toEqual(unreadable);
     takes.ms = 0;
-    expect(await port('p', 'fix', null)).toMatchObject({ version: { source: 'built-in' } });
+    expect(await port('p', 'fix', null, 'S')).toMatchObject({ version: { source: 'built-in' } });
     expect([ran.reads, vi.getTimerCount()]).toEqual([2, 0]);
   });
 
   it('hai lệnh git, mỗi lệnh 20 giây, không lệnh nào quá hạn → vẫn báo không đọc được ở giây 30, không chờ tới giây 40', async () => {
     const { port } = slowGitPort({ ms: 20_000 }, 2);
     let first: unknown;
-    void port('p', 'fix', null).then((v) => (first = v));
+    void port('p', 'fix', null, 'S').then((v) => (first = v));
     await vi.advanceTimersByTimeAsync(29_900);
     expect(first).toBeUndefined();
     await vi.advanceTimersByTimeAsync(200);
@@ -159,19 +162,21 @@ it('bản workflow lấy từ engine thật giống bản `workflow.preview` tr�
   const port = workflowPort(engine.dispatch);
   const seen = await engine.dispatch({ apiVersion: 1, id: 'x', kind: 'query', name: 'workflow.preview', input: { id: 'implement', projectId: P } });
   const { workflow } = (seen as unknown as { output: { workflow: { source: string; hash: string } } }).output;
-  expect(await port(P, 'implement', null)).toMatchObject({ version: { source: 'built-in', hash: workflow.hash } });
-  expect(await port(P, 'khong-co', null)).toEqual({ version: null, blocked: 'workflow_missing', agentReady: false });
+  expect(await port(P, 'implement', null, 'S')).toMatchObject({ version: { source: 'built-in', hash: workflow.hash } });
+  expect(await port(P, 'khong-co', null, 'S')).toEqual({ version: null, blocked: 'workflow_missing', params: {}, agentReady: false });
 });
 
-it('AC-17-22: cổng tạo session đọc tham số duyệt plan từ `implement` thật; lỗi của `session.create` giữ nguyên mã', async () => {
+it('AC-17-22: tham số duyệt plan của thẻ đọc từ `implement` thật; lỗi của `session.create` giữ nguyên mã', async () => {
   const P = '01J0000000000000000000000P';
   engine = startEngine({ aidevHome: joinedHome(), keyring: TEST_KEYRING });
   engine.services.db.prepare('INSERT INTO projects (id, name, path, created_at) VALUES (?, ?, ?, 0)').run(P, 'p', '/p');
+  const flow = workflowPort(engine.dispatch);
+  const params = async (id: string, size: 'S' | 'M') => ((await flow(P, id, null, size)) as { params: object }).params;
+  expect([await params('implement', 'M'), await params('implement', 'S'), await params('chat', 'M')]).toEqual([{ approvePlan: true }, {}, {}]);
+  expect(await flow(P, 'khong-co', null, 'M')).toMatchObject({ version: null, blocked: 'workflow_missing' });
   const port = sessionPort(engine.dispatch, () => 1, { ids: () => [], stopStarting: () => undefined });
-  expect([await port.hasPlanApproval(P, 'implement', null), await port.hasPlanApproval(P, 'chat', null)]).toEqual([true, false]);
-  await expect(port.hasPlanApproval(P, 'khong-co', null)).rejects.toMatchObject({ error: { reason: 'workflow_not_found' } });
   const expectedWorkflow = { source: 'built-in' as const, hash: '0'.repeat(64) };
-  await expect(port.create({ workflowId: 'chat', projectId: P, title: 'Việc', request: 'x', expectedWorkflow }, null)).rejects.toMatchObject({ error: { code: 'conflict', reason: 'workflow_changed' } });
+  await expect(port.create({ workflowId: 'chat', projectId: P, title: 'Việc', request: 'x', expectedWorkflow }, null, null)).rejects.toMatchObject({ error: { code: 'conflict', reason: 'workflow_changed' } });
 });
 
 it('AC-17-09, AC-17-45: "Dừng hết" trên engine thật huỷ session từ thẻ và session sửa theo góp ý đang chạy, đang xếp hàng; giữ session chờ duyệt và session khác', async () => {
@@ -223,13 +228,22 @@ it('R23: lần sửa → xem bản workflow ở commit của session trước v�
     seen.push([name, input]);
     return Promise.resolve({ apiVersion: 1, id, ok: true, output: replies[name] } as never);
   };
-  expect(await workflowPort(dispatch)('p', 'implement', 'S1')).toEqual({ version: { source: 'project', hash: 'f'.repeat(64) }, blocked: 'workflow_untrusted', agentReady: false });
+  expect(await workflowPort(dispatch)('p', 'implement', 'S1', 'M')).toEqual({ version: { source: 'project', hash: 'f'.repeat(64) }, blocked: 'workflow_untrusted', params: { approvePlan: true }, agentReady: false });
   const port = sessionPort(dispatch, () => 1, { ids: () => [], stopStarting: () => undefined });
-  expect(await port.hasPlanApproval('p', 'implement', 'S1')).toBe(true);
+  // Agent được xét với đúng tham số của thẻ.
+  expect(seen.find(([name]) => name === 'workflow.preview')?.[1]).toEqual({ id: 'implement', projectId: 'p', params: { approvePlan: true } });
+  // Lần sửa của thẻ cỡ S không có tham số nào; tham số trùng tên mà không phải kiểu đúng / sai thì không gửi, kể cả thẻ cỡ M.
+  const paramsOf = async (size: 'S' | 'M') => ((await workflowPort(dispatch)('p', 'implement', 'S1', size)) as { params: object }).params;
+  expect(await paramsOf('S')).toEqual({});
+  workflow.params.approvePlan.type = 'string';
+  expect(await paramsOf('M')).toEqual({});
+  seen.splice(0, seen.length, ...seen.slice(0, 1));
   const input = { workflowId: 'implement', title: 'Việc', request: 'x', params: {}, budget: { tokens: 5 }, expectedWorkflow: { source: 'project' as const, hash: 'f'.repeat(64) } };
-  expect(await port.create({ projectId: 'p', ...input }, 'S1')).toBe('S2');
+  expect(await port.create({ projectId: 'p', ...input }, 'S1', null)).toBe('S2');
+  // Sửa tiếp trong PR đang review không đi qua lệnh của màn hình (F10 R8b); máy chưa nối phần đó thì báo, không âm thầm mở PR mới.
+  await expect(port.create({ projectId: 'p', ...input }, 'S1', { prUrl: 'https://github.com/a/b/pull/1', branch: 'aidev/an/1', sha: 'a'.repeat(40) })).rejects.toMatchObject({ error: { code: 'unsupported' } });
   expect(seen.filter(([name]) => name !== 'workflow.preview')).toEqual([
-    ['workflow.trustInfo', { projectId: 'p', id: 'implement', forkFrom: 'S1' }], ['workflow.trustInfo', { projectId: 'p', id: 'implement', forkFrom: 'S1' }],
+    ['workflow.trustInfo', { projectId: 'p', id: 'implement', forkFrom: 'S1' }],
     ['session.fork', { sessionId: 'S1', ...input }],
   ]);
 });
@@ -242,7 +256,7 @@ it.each([['workflow_not_found', null], ['state', 'not_ready'], ['workflow_invali
       const output = name === 'workflow.get' ? { workflow: { steps: [{ uses: 'agent' }] }, source: 'built-in', hash: 'b'.repeat(64) } : name === 'workflow.preview' ? { agents: [] } : { items: [{ project: { id: 'p', trust: { state: 'trusted' } } }] };
       return Promise.resolve({ apiVersion: 1, id, ok: true, output } as never);
     });
-    expect(await port('p', 'implement', 'S1')).toEqual(blocked === 'fork_lost' ? blocked : { version: blocked === null ? { source: 'built-in', hash: 'b'.repeat(64) } : null, blocked, agentReady: blocked === null });
+    expect(await port('p', 'implement', 'S1', 'S')).toEqual(blocked === 'fork_lost' ? blocked : { version: blocked === null ? { source: 'built-in', hash: 'b'.repeat(64) } : null, blocked, params: {}, agentReady: blocked === null });
   });
 
 describe('T-17-54: ghép project trên engine và DB thật (R3, AC-17-24)', () => {

@@ -42,7 +42,7 @@ const SHELL_REASONS = new Set(['no_shell', 'no_worktree', 'worktree_missing', 'w
 function ActionError({ error }: { error: ApiError }) {
   const { t } = useTranslation('f01');
   return (
-    <p className="st-error" role="alert">
+    <p className="st-list-error" role="alert">
       {error.reason && SHELL_REASONS.has(error.reason) ? t(`menu.error.${error.reason}`) : t('actionFailed', { code: error.code })}
     </p>
   );

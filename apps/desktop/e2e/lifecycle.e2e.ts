@@ -9,7 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { _electron as electron, expect, test } from '@playwright/test';
 import type { ElectronApplication, Page } from '@playwright/test';
-import { call, cleanupTmp, launch as launchPackaged, prepare, repoWithRemote, stepItems, stepStates, tmp } from './packaged.ts';
+import { call, cleanupTmp, launch as launchPackaged, prepare, reopen, repoWithRemote, stepItems, stepStates, tmp } from './packaged.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const EXE = process.env['AIDEV_E2E_EXE'] ?? path.join(ROOT, 'release', 'e2e', 'win-unpacked', 'aidev.exe');
@@ -215,8 +215,7 @@ test('AC-12-43: còn bản nháp chưa lưu → Thoát thì hỏi; Ở lại →
   const { app, win } = await launchPackaged({ AIDEV_HOME: home });
   try {
     await call(win, 'settings.update', { general: { language: 'vi' } });
-    await win.reload();
-    await expect(win.locator('html')).toHaveAttribute('lang', 'vi');
+    await reopen(win, 'vi');
     const answer = (r: number) =>
       app.evaluate(({ dialog }, response) => {
         const g = globalThis as unknown as { __boxes?: string[][] };
@@ -257,6 +256,7 @@ test('AC-12-43: còn bản nháp chưa lưu → Thoát thì hỏi; Ở lại →
 
 const FAKE_SCRIPT = `schema: aidev/fake-script@1
 steps:
+  ghi-nho: { text: "không có gì đáng ghi", structured: { notes: [] } }
   plan:
     - text: "Plan E2E: sửa a.ts"
   code:

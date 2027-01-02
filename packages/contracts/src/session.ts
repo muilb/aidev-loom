@@ -52,9 +52,17 @@ export const STEP_RUN_REASONS = [
   'dirty_tree',
   /** F08 R11: HEAD lúc `git.pr` có commit chưa qua check. */
   'unchecked_commit',
+  /** Bước `on_fail: ignore` bị bỏ qua vì lúc tạo session không có agent nào dùng được cho vai trò của nó (02 §7.2). */
+  'no_agent',
 ] as const;
 export const StepRunReasonSchema = z.enum(STEP_RUN_REASONS);
 export type StepRunReason = z.infer<typeof StepRunReasonSchema>;
+
+/** Vì sao bước tự chấm (`review`, `agent` có `fail_when`) hỏng mà không có kết quả (F07 R3b): hết giờ, mất mạng, tiến trình AI chết. */
+export const CutOffSchema = z.enum(['timeout', 'network', 'died']);
+export type CutOff = z.infer<typeof CutOffSchema>;
+/** Hai trường chung của `session.steps` và `session.reviews`: `cutOff` chỉ có ở lần chạy hỏng mà không có kết quả; `rerun` = lần này chạy lại vì lần trước như vậy. */
+export const JUDGE_NOTE = { cutOff: CutOffSchema.optional(), rerun: z.literal(true).optional() };
 
 /** Trạng thái step run (02 §2.3). */
 export const STEP_RUN_STATES = ['pending', 'running', 'passed', 'failed', 'skipped', 'cancelled'] as const;

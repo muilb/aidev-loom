@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { PrUrlInputSchema } from './board/card.ts';
 import { IdSchema } from './common.ts';
 import { type FindingSeverity, FindingSeveritySchema } from './finding.ts';
-import { redactSecrets } from './redact.ts';
+import { prReviewLabel, prReviewText } from './pr-review-text.ts';
 import type { Locale } from './settings.ts';
 
 /** R21: vượt thì không đăng, app không tự cắt. `totalChars` tính phần chung cộng mọi nhận xét gắn dòng. */
@@ -25,74 +25,8 @@ export const prReviewMarker = (postId: string): string => `<!-- aidev-review:${p
  */
 export const prReviewMarkerId = (body: string): string | null => MARKER_LINE.exec(body.trimEnd().split('\n').at(-1)?.trim() ?? '')?.[1] ?? null;
 
-/** Chữ người dùng có dạng dòng mã thì làm mất hiệu lực, để phần chung chỉ có đúng một dòng mã. */
-const disarmMarkers = (text: string): string => text.replace(/(<!--\s*aidev-review)\s*:/g, '$1 :');
-
-const FENCE = /^ {0,3}(`{3,}|~{3,})/;
-/** Đoạn mã trong dòng: hai dãy dấu mã dài bằng nhau. Chỉ tìm trong một đoạn văn, vì đoạn mã không kéo dài qua dòng trống. */
-const CODE = /(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/g;
-/**
- * `@` viết thẳng hoặc viết bằng mã ký tự, GitHub đều coi là nhắc người. Đứng sau chữ hoặc số thì là email, để nguyên. Tên viết liền nhau
- * (`@a@b`) lấy cả chuỗi: bọc riêng tên đầu thì tên sau thành một lời nhắc mới.
- */
-const MENTION = /(?<![\p{L}\p{N}])(@|&#0*64;|&#[xX]0*40;|&commat;)([A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\/[A-Za-z0-9][A-Za-z0-9._-]*)?(?:(?:@|&#0*64;|&#[xX]0*40;|&commat;)[A-Za-z0-9][A-Za-z0-9-]*)*)/gu;
-/** Ký tự ẩn (WORD JOINER) chèn giữa `@` và tên ở chỗ hàm coi là mã. */
-export const MENTION_BREAK = '\u2060';
-/**
- * Chỗ hàm coi là mã: không thêm dấu mã, chỉ tách `@` khỏi tên bằng ký tự ẩn. GitHub ngắt khối mã ở nhiều chỗ hàm này không đoán được (danh
- * sách, bảng, tiêu đề, trích dẫn), nên đoán sai cũng không nhắc ai.
- */
-const breakMentions = (code: string): string => code.replace(MENTION, `$1${MENTION_BREAK}$2`);
-
-/** Một đoạn văn ngoài khối mã: bọc `@tên` bằng dãy dấu mã dài hơn mọi dấu mã lẻ trong đoạn, để dấu lẻ không ghép được với dấu vừa thêm. */
-function quoteParagraph(text: string): string {
-  const spans = [...text.matchAll(CODE)];
-  const plain: string[] = [];
-  let from = 0;
-  for (const span of spans) {
-    plain.push(text.slice(from, span.index));
-    from = span.index + span[0].length;
-  }
-  plain.push(text.slice(from));
-  const stray = Math.max(0, ...plain.flatMap((part) => [...part.matchAll(/`+/g)].map((run) => run[0].length)));
-  const tick = '`'.repeat(stray + 1);
-  return plain.map((part, i) => part.replace(MENTION, `${tick}@$2${tick}`) + breakMentions(spans[i]?.[0] ?? '')).join('');
-}
-
-/**
- * Không để GitHub nhắc ai (R21, AC-10-62). `@tên` ở chữ thường được đặt trong dấu mã. `@tên` ở chỗ hàm coi là đoạn mã hoặc khối mã được
- * tách bằng {@link MENTION_BREAK}. Email không bị đụng. Bản xem trước hiện đúng chữ đã đổi này.
- */
-export function quoteMentions(text: string): string {
-  const out: string[] = [];
-  let paragraph: string[] = [];
-  let fence: string | null = null;
-  const flush = () => {
-    if (paragraph.length > 0) out.push(quoteParagraph(paragraph.join('\n')));
-    paragraph = [];
-  };
-  for (const line of text.split('\n')) {
-    const mark = FENCE.exec(line)?.[1];
-    if (fence !== null) {
-      out.push(breakMentions(line));
-      if (mark?.startsWith(fence) && line.trim() === mark) fence = null;
-    } else if (mark !== undefined) {
-      flush();
-      out.push(breakMentions(line));
-      fence = mark;
-    } else if (line.trim() === '') {
-      flush();
-      out.push(line);
-    } else {
-      paragraph.push(line);
-    }
-  }
-  flush();
-  return out.join('\n');
-}
-
-/** Chữ người dùng gõ → chữ sẽ gửi: che khoá trước, rồi mới bọc `@tên`. */
-export const prReviewText = (text: string): string => quoteMentions(disarmMarkers(redactSecrets(text))).trim();
+/** Phần chung của một bản do app đăng, bỏ dòng mã; bản khác thì để nguyên. */
+export const withoutPrReviewMarker = (body: string): string => (prReviewMarkerId(body) === null ? body : body.trimEnd().split('\n').slice(0, -1).join('\n').trimEnd());
 
 /** Các khoảng dòng (bản mới, tính cả hai đầu) mà PR đổi ở mỗi file: chỉ những dòng này GitHub nhận nhận xét gắn dòng (R22). */
 export const PrDiffLinesSchema = z.record(z.string().min(1).max(1024), z.array(z.tuple([z.number().int().positive(), z.number().int().positive()])).max(2000));
@@ -127,7 +61,8 @@ export interface PrReviewPost {
   moved: string[];
 }
 
-const where = ({ file, line }: Pick<PrReviewItem, 'file' | 'line'>): string => (file === null ? '' : `\`${file}${line === null ? '' : `:${line}`}\` `);
+/** File gắn dòng thì dùng tên gốc (`path`), vì GitHub so với tên trong PR; nhãn ở phần chung thì được làm sạch. */
+const where = ({ file, line }: Pick<PrReviewItem, 'file' | 'line'>): string => (file === null ? '' : `${prReviewLabel(file, line)} `);
 
 /** Soạn đúng một bản review (R22). Không cắt, không bỏ mục nào: kiểm trần bằng {@link prReviewPostProblems}. */
 export function composePrReview({ items, summary, account, locale, postId, diff }: PrReviewComposeInput): PrReviewPost {

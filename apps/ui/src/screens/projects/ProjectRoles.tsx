@@ -1,12 +1,11 @@
 // Vai trò của project (F12 R6c; T-12-29), chỉ xem: đọc từ `.aidev/roles.yaml` ở commit cấu hình qua `roles.list({projectId})`. Nhãn
 // "project"; trùng id với vai trò cấp app → thêm nhãn "ghi đè". File có thay đổi chưa commit → cảnh báo. Mục sai hiện kèm lý do.
 // Nhãn và mô tả do người trong nhóm viết → hiện ký tự vô hình thành dạng thấy được.
-import { roleLabelText, type ProjectConfigOutput, type RoleConfigError, type RoleListItem, type RolesListOutput } from '@aidev/contracts';
+import { CONFIG_FILES, roleLabelText, type RoleConfigError, type RoleListItem, type RolesListOutput } from '@aidev/contracts';
 import { useTranslation } from 'react-i18next';
 import { visibleName } from '../sessions/common/visibleText.ts';
-import { Uncommitted } from './ProjectRules.tsx';
-import { ROLES_FILE } from './roles-model.ts';
-import { fileState } from './security-model.ts';
+import { type ConfigFiles, configFileView } from './config-file-model.ts';
+import { ConfigFileNotes } from './ConfigFileNotes.tsx';
 
 function RoleRow({ role }: { role: RoleListItem }) {
   const { t, i18n } = useTranslation('f12');
@@ -19,6 +18,11 @@ function RoleRow({ role }: { role: RoleListItem }) {
           {role.overridesApp && <span className="pj-tag">{t('projects.agent.roles.tag.overrides')}</span>}
         </span>
         {role.description && <p className="pj-hint">{visibleName(role.description)}</p>}
+        {role.instructions && (
+          <p className="pj-hint">
+            {t('projects.agent.roles.instructions')} <code>{visibleName(`.aidev/${role.instructions}`)}</code>
+          </p>
+        )}
       </th>
       <td>{t(`agentSettings.role.${role.base}`)}</td>
       <td>
@@ -50,14 +54,15 @@ export function RoleErrors({ errors }: { errors: readonly RoleConfigError[] }) {
   );
 }
 
-export function ProjectRoles({ list, files }: { list: RolesListOutput; files: ProjectConfigOutput['files'] | undefined }) {
+export function ProjectRoles({ list, config }: { list: RolesListOutput; config: ConfigFiles | undefined }) {
   const { t } = useTranslation('f12');
   const items = list.items.filter((i) => i.source === 'project');
   // `roles.list` chỉ gắn cờ trên vai trò đã có; file mới tạo chưa commit thì chỉ `project.config` biết.
-  const uncommitted = items.some((i) => i.uncommitted) || fileState(files ?? [], ROLES_FILE) === 'uncommitted';
+  const { path, uncommitted } = configFileView(config, CONFIG_FILES.roles);
+  const flagged = uncommitted.length === 0 && items.some((i) => i.uncommitted);
   return (
     <>
-      <Uncommitted files={uncommitted ? [{ path: ROLES_FILE, uncommitted }] : []} path={ROLES_FILE} />
+      <ConfigFileNotes config={flagged ? { ...config, files: [{ path, uncommitted: true }] } : config} file={CONFIG_FILES.roles} />
       {items.length === 0 ? (
         <p>{t('projects.agent.roles.empty')}</p>
       ) : (

@@ -1,5 +1,6 @@
 // Cổng i18n (01 §8, NFR-10, AC-12-09 phần CI; T-12-11).
 // Tệp ngôn ngữ theo namespace: `apps/ui/src/locales/<lang>/<ns>.json`, ns = `common` hoặc `fNN` (feature).
+// Chữ của phần nạp sau ở `<lang>/later/<ns>.json`, cùng namespace với tệp chính nhưng không trùng khoá cấp một.
 // Kiểm:
 //  1. Mọi ngôn ngữ có cùng tập namespace và cùng tập khoá; không giá trị rỗng; cùng biến nội suy `{{x}}`.
 //  2. Mọi khoá dùng trong UI (`t('ns:khoá')`, `tKey('ns:khoá')`, `i18nKey="…"`) tồn tại ở mọi ngôn ngữ.
@@ -16,6 +17,7 @@ export const LOCALES = ['vi', 'ja'] as const;
 export const LOCALE_DIR = 'apps/ui/src/locales';
 export const UI_SRC = 'apps/ui/src';
 export const DEFAULT_NS = 'common';
+const LATER = 'later';
 export const NS_PATTERN = /^(common|f\d{2})$/;
 
 type Json = string | number | boolean | null | Json[] | { [k: string]: Json };
@@ -36,7 +38,7 @@ export interface Catalog {
   keys: Map<string, string>;
 }
 
-/** Đọc `<dir>/<lang>/*.json` của mọi ngôn ngữ; lỗi định dạng / tên namespace / tệp kiểu cũ đưa vào `errors`. */
+/** Đọc `<dir>/<lang>/*.json` và `<dir>/<lang>/later/*.json` của mọi ngôn ngữ; lỗi định dạng / tên namespace / tệp kiểu cũ đưa vào `errors`. */
 export function loadCatalogs(localeDir: string, langs: readonly string[] = LOCALES): { catalogs: Record<string, Catalog>; errors: string[] } {
   const errors: string[] = [];
   const catalogs: Record<string, Catalog> = {};
@@ -51,8 +53,11 @@ export function loadCatalogs(localeDir: string, langs: readonly string[] = LOCAL
       errors.push(`Thiếu thư mục ngôn ngữ ${lang}/`);
       continue;
     }
-    for (const file of fs.readdirSync(dir).filter((f) => f.endsWith('.json')).sort()) {
-      const ns = file.slice(0, -'.json'.length);
+    const later = path.join(dir, LATER);
+    const files = [...fs.readdirSync(dir), ...(fs.existsSync(later) ? fs.readdirSync(later).map((f) => `${LATER}/${f}`) : [])];
+    const tops = new Set<string>();
+    for (const file of files.filter((f) => f.endsWith('.json')).sort()) {
+      const ns = path.basename(file, '.json');
       if (!NS_PATTERN.test(ns)) errors.push(`Namespace "${ns}" (${lang}/${file}) không đúng mẫu common | fNN`);
       let data: Json;
       try {
@@ -62,6 +67,10 @@ export function loadCatalogs(localeDir: string, langs: readonly string[] = LOCAL
         continue;
       }
       cat.namespaces.add(ns);
+      for (const top of Object.keys(data ?? {})) {
+        if (tops.has(`${ns}:${top}`)) errors.push(`Khoá cấp một "${ns}:${top}" có ở cả tệp chính và tệp nạp sau của ${lang}`);
+        tops.add(`${ns}:${top}`);
+      }
       for (const [k, v] of flatten(data)) if (k !== '') cat.keys.set(`${ns}:${k}`, v);
     }
   }

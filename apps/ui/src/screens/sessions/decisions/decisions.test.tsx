@@ -310,6 +310,7 @@ describe('Câu hỏi, xác suất mọi phương án, state đã gửi (F03 R11,
     ['unreadable', 'Không đọc được file state đã gửi.'],
     ['too_large', 'File state đã gửi dài hơn 100 000 ký tự nên không hiện.'],
     ['not_sent', 'Lần này không gửi state tới Jev.'],
+    ['not_kept', 'Đã gửi tới Jev, app không lưu nội dung.'],
   ] as const)('không đọc được state (%s) → câu báo, không có khối state', async (why, text) => {
     const d = full();
     const { card, user } = await openCard({ records: [d], states: { [d.id]: { state: null, stateUnavailable: why } } });

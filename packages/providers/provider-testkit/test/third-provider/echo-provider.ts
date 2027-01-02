@@ -20,7 +20,7 @@ export const ECHO_MANIFEST: ProviderManifest = {
 };
 
 export const ECHO_MODELS: ModelInfo[] = [
-  { id: 'echo-1', alias: 'echo', family: 'echo', capabilities: { structuredOutput: false, effort: [], contextTokens: 8_000 }, costTier: 'low' },
+  { id: 'echo-1', alias: 'echo', family: 'echo', capabilities: { structuredOutput: false, effort: [], contextTokens: 8_000, image: false }, costTier: 'low' },
 ];
 
 /** "Vendor": trả lại prompt từng từ, mỗi từ cách `delayMs`; prompt `!fail <msg>` → lỗi vendor. */

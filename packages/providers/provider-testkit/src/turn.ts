@@ -84,6 +84,7 @@ export function terminalOf(events: readonly AgentEvent[]): AgentEvent | undefine
  * - ít nhất một `usage`; `cacheRead + cacheWrite ≤ input` (quy ước: `input` gồm phần cache);
  * - tối đa MỘT `usage {scope: 'session_total'}`, sau mọi `call` (cuối lượt, 02 §5);
  * - `tool_result` / `tool_blocked` trỏ tới một `tool_call` đã phát;
+ * - có `provider_session` thì `done` mang đúng mã phiên báo sau cùng (F06 R17);
  * - `retryable` khớp mã lỗi; không event nào chứa `secret` (nếu có).
  */
 export function assertTurnInvariants(events: readonly AgentEvent[], secret?: string): void {
@@ -102,11 +103,15 @@ export function assertTurnInvariants(events: readonly AgentEvent[], secret?: str
   assert.ok(totals.length <= 1, `cần tối đa 1 usage session_total, có ${totals.length}`);
   if (totals.length === 1) assert.equal(usages.at(-1)?.scope, 'session_total', 'usage session_total phải đứng sau mọi usage call');
   const calls = new Set<string>();
+  let opened: string | undefined;
   for (const e of events) {
+    if (e.type === 'provider_session') opened = e.sdkSessionId;
     if (e.type === 'tool_call') calls.add(e.id);
     if (e.type === 'tool_result' || e.type === 'tool_blocked') assert.ok(calls.has(e.id), `${e.type} ${e.id} không có tool_call trước`);
     if (e.type === 'error') assert.equal(e.retryable, RETRYABLE_ERROR_CODES.includes(e.code), `retryable sai cho ${e.code}`);
+    if (e.type === 'error' && e.died) assert.ok(e.code === 'internal' && opened !== undefined, '`died` chỉ đi với `internal` của lượt đã mở phiên');
     if (e.type === 'done') assert.ok(e.sdkSessionId.length > 0, 'done thiếu sdkSessionId');
+    if (e.type === 'done' && opened !== undefined) assert.equal(e.sdkSessionId, opened, 'done khác phiên đã báo ở provider_session');
   }
   if (secret) assert.ok(!JSON.stringify(events).includes(secret), 'secret lọt ra event (02 §5: phải che)');
 }

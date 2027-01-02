@@ -3,7 +3,7 @@
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { type AgentErrorCode, type AgentEvent, type AgentRunInput, type AuditKeyring, ENGINE_QUERIES, type MemoryUsageTotals, type ModelInfo, type SessionDetail } from '@aidev/contracts';
+import { type AgentErrorCode, type AgentEvent, type AgentRunInput, type AuditKeyring, ENGINE_QUERIES, type MemoryUsageTotals, type ModelInfo, type SessionDetail, stepOutputSchema } from '@aidev/contracts';
 import { createProviderRegistry } from '@aidev/kernel';
 import { createFakeProvider, FAKE_MODELS, type FakeStep } from '@aidev/provider-fake';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -30,6 +30,8 @@ const REQUEST = 'Sửa lỗi refresh token ở src/auth/token.ts';
 const flow = (id: string, steps: string) => `schema: aidev/workflow@1\nid: ${id}\ntitle: ${id}\ninput: { request: required }\nworkspace: worktree\nsteps:\n${steps}`;
 const step = (id: string, role: string, profile: string, more = '') => `  - id: ${id}\n    uses: agent\n    with: { role: ${role}, profile: ${profile}, prompt: "đề bài ${id}"${more} }\n`;
 const FLOWS = {
+  // Người dùng tự viết: một bước xin ghi nhớ tạm, một bước thường để đối chứng.
+  'ghi-nho.yaml': flow('ghi-nho', `${step('rut', 'assistant', 'none', ', memory: off, notes: true')}${step('mac', 'planner', 'read-only')}`),
   // `cham` trượt thì quay lại `code` (vòng sửa).
   'vong.yaml': flow('vong', `${step('plan', 'planner', 'read-only')}${step('code', 'implementer', 'workspace-write')}${step('cham', 'reviewer', 'read-only')}    on_fail: { goto: code, max_attempts: 3, feedback: none }\n`),
   'muc.yaml': flow('muc', `${step('tat', 'planner', 'read-only', ', memory: off')}${step('sau', 'planner', 'read-only', ', memory: { level: deep }')}${step('mac', 'planner', 'read-only')}`),
@@ -37,7 +39,7 @@ const FLOWS = {
 };
 
 interface Turn { step: string; prompt: string; systemAppend: string | undefined }
-type Plan = (step: string, n: number) => { fail?: AgentErrorCode; hang?: true; files?: Record<string, string>; events?: (cwd: string) => AgentEvent[] };
+type Plan = (step: string, n: number) => { fail?: AgentErrorCode; hang?: true; files?: Record<string, string>; structured?: unknown; events?: (cwd: string) => AgentEvent[] };
 
 function world(store: Record<string, string> = STORE) {
   const root = tempHome('aidev am ');
@@ -56,26 +58,28 @@ function world(store: Record<string, string> = STORE) {
 async function start(w: ReturnType<typeof world>, plan: Plan = () => ({}), models?: ModelInfo[]) {
   const errors: string[] = [];
   const turns: Turn[] = [];
+  const schemas: Record<string, unknown> = {};
   const count: Record<string, number> = {};
   const ref: { engine?: Engine } = {};
   const script = (input: AgentRunInput): FakeStep[] => {
     const id = (ref.engine ? runningAgentStep(ref.engine.services.db, input.cwd)?.stepId : undefined) ?? 'chat';
     const n = (count[id] = (count[id] ?? 0) + 1);
     turns.push({ step: id, prompt: input.prompt, systemAppend: input.systemAppend });
+    schemas[id] = input.outputSchema;
     const p = plan(id, n);
     put(input.cwd, id === 'code' ? (p.files ?? { 'src/auth/token.ts': `export const t = ${randomBytes(4).readUInt32BE()};\n` }) : {});
     const call: AgentEvent = { type: 'usage', scope: 'call', input: 10, output: 0, cacheRead: 0, cacheWrite: 0 };
     if (p.hang) return [{ kind: 'event', event: call }, { kind: 'hang' }];
     if (p.fail) return [{ kind: 'event', event: call }, { kind: 'fail', code: p.fail, message: 'giả' }];
     const before = (p.events?.(input.cwd) ?? []).map((event): FakeStep => ({ kind: 'event', event }));
-    return [...before, { kind: 'event', event: call }, { kind: 'event', event: { type: 'done', sdkSessionId: `sdk-${turns.length}`, finalText: `xong ${id} ${n}` } }];
+    return [...before, { kind: 'event', event: call }, { kind: 'event', event: { type: 'done', sdkSessionId: `sdk-${turns.length}`, finalText: `xong ${id} ${n}`, ...(p.structured === undefined ? {} : { structured: p.structured }) } }];
   };
   const providers = createProviderRegistry();
   providers.register(createFakeProvider({ script, ...(models ? { models } : {}) }));
   fs.mkdirSync(w.home, { recursive: true });
   const real = defaultEngineGit(w.home, (e) => errors.push(String(e)));
   if (!real) throw new Error('không có git');
-  const engine = startEngine({ aidevHome: w.home, keyring: RING, providers, git: { ...real, gh: null }, workflowsDir: w.wf, hiddenWorkflows: [], onError: (e) => errors.push(String(e)) });
+  const engine = startEngine({ aidevHome: w.home, keyring: RING, providers, git: { ...real, gh: null }, workflowsDir: w.wf, onError: (e) => errors.push(String(e)) });
   ref.engine = engine;
   engines.push(engine);
   let seq = 0;
@@ -89,7 +93,7 @@ async function start(w: ReturnType<typeof world>, plan: Plan = () => ({}), model
   const injected = (sessionId: string, stepId: string) => db.prepare(`SELECT r.id AS run, u.unit_id AS unit, u.level, u.reason FROM step_runs r JOIN memory_usage u ON u.step_run_id = r.id
       WHERE r.session_id = ? AND r.step_id = ? AND u.kind = 'injected' AND u.mode = 'active' ORDER BY r.id, u.unit_id`).all<{ run: string; unit: string; level: string; reason: string }>(sessionId, stepId);
   return {
-    errors, turns, call, db, state, injected, engine,
+    errors, turns, schemas, call, db, state, injected, engine,
     of: (id: string) => turns.filter((t) => t.step === id),
     settle: (id: string, want = /succeeded|failed|cancelled/) => expect.poll(() => state(id), { timeout: 20_000, interval: 50 }).toMatch(want),
     async setup() {
@@ -174,6 +178,24 @@ describe('engine-host — bước agent nhận memory của project (T-15-23)', 
     expect(e.injected(id, 'tat')).toEqual([]);
     expect(split(e.of('sau')[0]?.prompt).block).toContain('## Toàn văn\n### [auth-token]\nthân auth-token');
     expect(split(e.of('mac')[0]?.prompt).block).not.toContain('## Toàn văn');
+  });
+
+  it('T-15-33, AC-15-23 (phần khuôn): bước `notes: true`, `memory: off` → đúng một lượt, prompt chỉ có đề bài dù kho, memory cá nhân và session trước đều khớp; AI trả `notes`, app giữ trong output của bước', T, async () => {
+    const note = { outcome: 'failure', title: 'dài '.repeat(40), what: 'a', why: '', next: '', paths: [], tags: [] };
+    const e = await start(world(), (s) => (s === 'rut' ? { structured: { notes: [note] } } : {}));
+    const project = await e.setup();
+    e.db.prepare("INSERT INTO personal_memory (id, project_id, title, summary, body, tags_json, paths_json, created_at, updated_at) VALUES (12, ?, 'Test auth', 'Cần AUTH_MOCK=1', '', '[]', '[\"src/auth/**\"]', 0, 0)").run(project);
+    for (let n = 1; n <= 2; n++) {
+      const id = await e.create(project, 'ghi-nho');
+      await e.settle(id);
+      expect([e.state(id), e.errors]).toEqual(['succeeded', []]);
+      expect(e.of('rut').map((t) => t.prompt)).toEqual(Array(n).fill('đề bài rut'));
+      expect(e.injected(id, 'rut')).toEqual([]);
+      const row = e.db.prepare("SELECT output_json AS o FROM step_runs WHERE session_id = ? AND step_id = 'rut'").get<{ o: string }>(id);
+      expect(JSON.parse(row?.o ?? '{}')).toMatchObject({ structured: { notes: [note] } });
+    }
+    expect(e.schemas['rut']).toEqual(stepOutputSchema({ notes: true }));
+    expect(split(e.of('mac')[1]?.prompt).block).toMatch(/auth-token[\s\S]*Lần trước/);
   });
 
   it('F15 R46: trần theo cửa sổ của đúng model mà bước chạy; mục không vừa bị cắt', T, async () => {

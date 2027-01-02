@@ -9,7 +9,9 @@ import {
   WORKFLOW_CHANGED,
   evalWhen,
   parseWhen,
+  reviewerKey,
   validateSessionInput,
+  type AgentResolution,
   type PreviewBase,
   type PreviewOnFail,
   type SessionBase,
@@ -19,6 +21,7 @@ import {
 } from '@aidev/contracts';
 import type { ApiName, ApiOutput, ApiParsedInput } from '@aidev/contracts';
 import { FIX_TICKET_WORKFLOW } from '@aidev/contracts/testing';
+import { createFakePrs, type FakePrs } from './from-pr/fake.ts';
 
 /** Handler engine giả, cùng dạng `FakeHandler` của dev/fake-engine.ts (khai lại để không tạo vòng import). */
 type FakeHandlers = { [N in ApiName]: (input: ApiParsedInput<N>) => ApiOutput<N> };
@@ -33,6 +36,7 @@ export const FAKE_CHAT_WORKFLOW: WorkflowSummary = {
   input: { request: 'required' },
   params: {},
   workspace: 'none',
+  fromPr: { block: 'no_worktree', checks: false },
   overridden: false,
   effective: true,
 };
@@ -50,6 +54,7 @@ export const FAKE_FIX_TICKET_WORKFLOW: WorkflowSummary = {
   input: { request: 'optional' },
   params: FIX_TICKET_WORKFLOW.params ?? {},
   workspace: 'none',
+  fromPr: { block: 'no_worktree', checks: false },
   overridden: false,
   effective: true,
 };
@@ -59,6 +64,7 @@ export const FAKE_IMPLEMENT_WORKFLOW: WorkflowSummary = {
   id: 'implement',
   title: 'Thực hiện một thay đổi',
   description: 'plan → code → commit → test',
+  fromPr: { block: 'writes_files', checks: true },
   source: 'built-in',
   stepCount: 4,
   input: { request: 'required' },
@@ -79,9 +85,13 @@ export function fakeBase(base: SessionBase | undefined): PreviewBase {
 }
 
 export interface FakeNewSessionOptions {
+  /** PR đang mở của project (T-10-59). */
+  prs?: FakePrs;
   workflows?: WorkflowSummary[];
   /** Vai trò không resolve được (Xem trước, F02 R6) → `selected: null`. */
   unresolvedRoles?: string[];
+  /** Vai trò không resolve được ở trên chỉ dùng ở bước bỏ qua được (T-06-70). */
+  optionalRoles?: boolean;
   /** Bước của Xem trước theo workflow (vắng → `stepCount` bước không điều kiện); `when` tính trên `{params}` (R6). */
   steps?: Partial<Record<string, FakeStep[]>>;
   /** Budget workflow khai trong Xem trước (R6b); vắng → mặc định chat. */
@@ -105,7 +115,7 @@ export interface FakeNewSessionOptions {
 
 export interface FakeNewSessionStore {
   readonly created: SessionDetail[];
-  handlers: Pick<FakeHandlers, 'workflow.list' | 'workflow.preview' | 'session.create'>;
+  handlers: Pick<FakeHandlers, 'pr.open' | 'pr.source' | 'workflow.list' | 'workflow.preview' | 'session.create'>;
 }
 
 const ZERO_USAGE = { tokens: 0, turns: 0, minutes: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 };
@@ -130,6 +140,8 @@ export interface FakeStep {
   onFail?: PreviewOnFail;
   /** Bước tự chèn (02 §3.8 quy tắc 6). */
   auto?: boolean;
+  /** Bước `review`: kết quả chọn agent của từng reviewer, theo thứ tự. */
+  reviewers?: Omit<AgentResolution, 'reviewer'>[];
 }
 
 /** Xem trước giả: bước có `when` tính trên `{params}` (R6), vai trò `assistant` (có thể không resolve), budget, Jev. Dùng chung với màn Workflows. */
@@ -145,8 +157,9 @@ export function fakePreview(wf: WorkflowSummary, { params = {}, projectId, base 
     steps: decl.map((s) => ({ id: s.id, uses: s.uses ?? 'agent', skipped: skipped(s.when), auto: s.auto ?? false, when: s.when ?? null, onFail: s.onFail ?? 'stop' })),
     agents: [
       opts.unresolvedRoles?.includes(role)
-        ? { role, base: 'assistant', selected: null, skipped: [{ ref: { provider: 'claude', model: 'sonnet' }, reason: 'not_logged_in' }], remaining: [] }
+        ? { role, base: 'assistant', selected: null, skipped: [{ ref: { provider: 'claude', model: 'sonnet' }, reason: 'not_logged_in' }], remaining: [], ...(opts.optionalRoles ? { optional: true as const } : {}) }
         : { role, base: 'assistant', selected: { provider: 'claude', model: 'claude-sonnet-5-5' }, skipped: [], remaining: [] },
+      ...decl.flatMap((s) => (s.reviewers ?? []).map((r, i) => ({ ...r, reviewer: reviewerKey(s.id, i) }))),
     ],
     budget: opts.budget ?? { ...DEFAULT_CHAT_BUDGET },
     budgetCap: opts.budgetCap ?? { ...APP_BUDGET_CAP },
@@ -191,6 +204,7 @@ export function createFakeNewSession(opts: FakeNewSessionOptions = {}): FakeNewS
     handlers: {
       'workflow.list': () => ({ items: workflows }),
       'workflow.preview': (input) => fakePreview(find(input.id), input, opts),
+      ...createFakePrs(opts.prs),
       'session.create': (input) => {
         const wf = find(input.workflowId);
         // Thứ tự như engine (T-05-12): so bản đã xem, tin cậy, rồi mới tới tham số.

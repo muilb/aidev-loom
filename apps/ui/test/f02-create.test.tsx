@@ -197,7 +197,7 @@ describe('Mở với nội dung điền sẵn ("Chạy lại", F01 R8, F03 R1)',
     const env = setup();
     await env.open({ projectId: WEB, workflowId: 'da-xoa', request: 'Sửa lỗi' });
     expect(await screen.findByText('Không tìm thấy workflow da-xoa. Hãy chọn workflow khác.')).toBeTruthy();
-    expect(screen.getAllByRole<HTMLInputElement>('radio').some((r) => r.checked)).toBe(false);
+    expect(within(screen.getByRole('group', { name: 'Workflow' })).getAllByRole<HTMLInputElement>('radio').some((r) => r.checked)).toBe(false);
     expect(start().getAttribute('aria-disabled')).toBe('true');
     await env.user.click(screen.getByRole('radio', { name: /Chat/ }));
     expect(screen.queryByText(/Không tìm thấy workflow/)).toBeNull();

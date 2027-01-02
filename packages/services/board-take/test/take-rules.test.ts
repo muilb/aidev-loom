@@ -8,7 +8,7 @@ const now = ({ settings, ...over }: Over = {}): TakeSnapshot => ({
   connection: 'online', unread: false, clock: '10:00', sessions: 0, approvals: 0, failedStreak: 0, tokensToday: 0, ...over, settings: { ...DEFAULT_BOARD_SETTINGS, ...settings },
 });
 const card = (cardId: string, over: Partial<TakeCard> = {}): TakeCard => ({
-  cardId, projectId: 'p1', position: 1, rev: 1, accept: 'accepted', projectTrusted: true, workflowTrusted: true, agentReady: true, ...over,
+  cardId, projectId: 'p1', position: 1, rev: 1, accept: 'accepted', projectTrusted: true, workflowTrusted: true, agentReady: true, pr: null, ...over,
 });
 const TAKEN = { cardId: 'a', waiting: [] };
 
@@ -73,12 +73,18 @@ it('AC-17-37: thẻ bị bỏ qua ở trên cùng → xét thẻ dưới; không
   expect(decideTake(now(), [refused, card('b', { position: 2, agentReady: false })]).waiting).toEqual([{ reason: 'card_refused', value: 1 }, { reason: 'agent_not_ready' }]);
 });
 
+it.each(['fix_running', 'pr_unreadable'] as const)('AC-17-42, AC-17-44: lần sửa phải đợi PR (%s) → nêu lý do, project khác vẫn chạy', (pr) => {
+  const waiting = card('x', { pr });
+  expect(decideTake(now(), [waiting])).toEqual({ cardId: null, waiting: [{ reason: pr }] });
+  expect(decideTake(now(), [waiting, card('a', { projectId: 'p2', position: 2 })])).toEqual(TAKEN);
+});
+
 it('R14: nhiều điều kiện cùng sai → nêu đủ, mỗi lý do một lần, đúng thứ tự hiện và đúng dạng của `board.status`', () => {
   const off = { projectTrusted: false, workflowTrusted: false, agentReady: false };
   const all = now({
     connection: 'offline', clock: '07:00', sessions: 1, approvals: 3, failedStreak: 2, tokensToday: 10_000_000, settings: { paused: true, hours: { from: '08:00', to: '18:00' } },
   });
-  const { cardId, waiting } = decideTake(all, [card('a', off), card('b', { ...off, projectId: 'p2' })]);
+  const { cardId, waiting } = decideTake(all, [card('a', { ...off, pr: 'fix_running' }), card('b', { ...off, projectId: 'p2', pr: 'pr_unreadable' })]);
   expect(cardId).toBeNull();
   expect(waiting.map((w) => w.reason)).toEqual(WAIT_REASONS.filter((r) => !['needs_accept', 'version_mismatch', 'board_unavailable', 'card_refused'].includes(r)));
   expect(BoardStatusSchema.shape.waiting.safeParse(waiting).success).toBe(true);

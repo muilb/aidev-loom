@@ -15,13 +15,13 @@ it('dòng "Chờ" ghi ngay mất kết nối, dù bản sao cũ 10 phút; nối 
   await s.close();
   const env = kernelEnv();
   env.setNow(T0);
-  const e = engine({ address: s.address, cert: s.cert, joined: JOINED, level: 1 }, KEY, env, { get: () => ({ remote: null, linkedId: ID }), linked: () => [LOCAL] }, () => Promise.resolve({ version: FLOW, blocked: null, agentReady: true }));
+  const e = engine({ address: s.address, cert: s.cert, joined: JOINED, level: 1 }, KEY, env, { get: () => ({ remote: null, linkedId: ID }), linked: () => [LOCAL] }, () => Promise.resolve({ version: FLOW, blocked: null, params: {}, agentReady: true }));
   env.db.exec('CREATE TABLE approvals (id TEXT PRIMARY KEY, session_id TEXT, step_run_id TEXT, kind TEXT, state TEXT, payload_json TEXT)');
   // Lần mở trước: đã tải bảng và đã nhận thẻ 1.
   const old = board([card(1, READY)], { sprints });
   const hash = createHash('sha256').update(cardHashInput(card(1, READY).card), 'utf8').digest('hex');
   env.db.prepare('INSERT INTO board_cache VALUES (?, ?, ?, ?, ?)').run(LOCAL, old.epoch, old.seq, JSON.stringify(old), T0 - 600_000);
-  env.db.prepare("INSERT INTO board_accept VALUES (?, ?, ?, ?, ?, 'normal', 1, '01J0000000000000000000000E', 5)").run(card(1).card.id, LOCAL, hash, FLOW.source, FLOW.hash);
+  env.db.prepare("INSERT INTO board_accept VALUES (?, ?, ?, ?, ?, 'normal', 1, '01J0000000000000000000000E', 5, NULL, NULL)").run(card(1).card.id, LOCAL, hash, FLOW.source, FLOW.hash);
   await e.until('offline');
   const waiting = async () => (await env.call('board.status', {})).waiting;
   await vi.waitFor(async () => expect(await waiting()).toEqual([{ reason: 'offline' }]), { timeout: 2000 });

@@ -99,7 +99,7 @@
   color: var(--accent);
 }
 
-.st-actions {
+.st-row-actions {
   display: inline-flex;
   flex: none;
   gap: 6px;
@@ -145,7 +145,7 @@
   padding: var(--space-1) var(--space-2);
 }
 
-.st-error {
+.st-list-error {
   margin: 0;
   padding: var(--space-1) var(--space-2);
   color: var(--danger);

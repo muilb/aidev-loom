@@ -13,6 +13,7 @@ import type { DecisionEval } from '@aidev/engine-host';
 import { ArgsError, parseCliArgs, type ResumeArgs, type RunArgs } from './args.ts';
 import { evalCommand } from './decide-eval.ts';
 import { isMemoryEval, memoryEvalCommand } from './memory-eval.ts';
+import { plain } from './memory-lint.ts';
 
 export interface RunIo {
   out(line: string): void;
@@ -47,20 +48,23 @@ function guidance(e: ApiError): string | null {
   return `${lines.join('; ')}. CLI không có lệnh tin cậy (INV-10): hãy thêm project và chạy workflow này trong app aidev để xem và tin cậy`;
 }
 
+/** Khoá của `fieldErrors` là tên tham số người dùng gõ, nên cũng phải che. */
+const plainFields = (e: Readonly<Record<string, string>>) => Object.fromEntries(Object.entries(e).map(([k, v]) => [plain(k), plain(v)]));
+
 /** Lỗi in ra stderr dạng một dòng JSON `{error, message, fieldErrors?}` (máy đọc được, giống envelope API). */
 function printError(io: RunIo, err: unknown): number {
   if (err instanceof ArgsError) {
-    io.err(JSON.stringify({ error: 'invalid_args', message: err.message }));
+    io.err(JSON.stringify({ error: 'invalid_args', message: plain(err.message) }));
     return EXIT_INPUT;
   }
   if (err instanceof ApiFailure) {
     const { code, message, fieldErrors } = err.error;
     const hint = guidance(err.error);
-    if (hint) io.err(hint);
-    io.err(JSON.stringify({ error: code, message, ...(fieldErrors ? { fieldErrors } : {}) }));
+    if (hint) io.err(plain(hint));
+    io.err(JSON.stringify({ error: code, message: plain(message), ...(fieldErrors ? { fieldErrors: plainFields(fieldErrors) } : {}) }));
     return code === 'invalid_input' || code === 'validation_failed' ? EXIT_INPUT : EXIT_FAILED;
   }
-  io.err(JSON.stringify({ error: 'internal', message: err instanceof Error ? err.message : String(err) }));
+  io.err(JSON.stringify({ error: 'internal', message: plain(err instanceof Error ? err.message : String(err)) }));
   return EXIT_FAILED;
 }
 
@@ -144,7 +148,7 @@ async function runCommand(api: EngineApi, args: RunArgs, io: RunIo): Promise<num
   const { workflow, source, hash } = await api.call('workflow.get', { id: args.workflowId, ...(pid ? { projectId: pid } : {}) });
   const checked = validateSessionInput(workflow, { request: args.request ?? null, params: args.params });
   if (!checked.ok) {
-    io.err(JSON.stringify({ error: checked.code, fieldErrors: checked.fieldErrors }));
+    io.err(JSON.stringify({ error: checked.code, fieldErrors: plainFields(checked.fieldErrors) }));
     return EXIT_INPUT;
   }
   const { session } = await api.call('session.create', {

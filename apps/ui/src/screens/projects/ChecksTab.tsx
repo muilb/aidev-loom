@@ -3,7 +3,7 @@
 // `cache_dirs`, nút Self-test chạy mọi check (hoặc một check) trên HEAD của repo trong worktree tạm (`project.selfTestChecks`).
 // Chỉ xem: muốn đổi check thì sửa file trong repo (app không ghi vào repo). Engine chưa có Self-test (T-08-09) → báo "chưa
 // có ở bản này", không báo lỗi; lệnh ở HEAD chưa tin cậy (`trust_required`) → chỉ tới tab Tổng quan để tin cậy lại.
-import type { CheckDef, Project } from '@aidev/contracts';
+import { type CheckDef, CONFIG_FILES, type Project } from '@aidev/contracts';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -15,9 +15,11 @@ import { ChecksDraft } from './checks-draft/ChecksDraft.tsx';
 import { CacheSettings, CheckOptions } from './checks-draft/CheckSettings.tsx';
 import { RunResults, StopRun } from './checks-draft/RunParts.tsx';
 import { NextSteps } from './checks-draft/SaveSteps.tsx';
+import { configFileView } from './config-file-model.ts';
+import { ConfigFileNotes } from './ConfigFileNotes.tsx';
+import { useProjectConfig } from './hooks.ts';
 import type { ProjectTab } from './model.ts';
 
-const CHECKS_FILE = '.aidev/checks.yaml';
 const short = (sha: string) => sha.slice(0, 7);
 
 function CheckTable({ checks }: { checks: readonly CheckDef[] }) {
@@ -61,6 +63,8 @@ function CheckTable({ checks }: { checks: readonly CheckDef[] }) {
 
 interface SelfTestCardProps {
   project: Project;
+  /** File checks đang dùng. */
+  file: string;
   checks: readonly CheckDef[];
   configSha: string | null;
   onTabChange(tab: ProjectTab): void;
@@ -68,7 +72,7 @@ interface SelfTestCardProps {
 }
 
 /** Thẻ đầu tab: nút Self-test ở hàng tiêu đề, kết quả ngay dưới, rồi tới `children` (bảng check). */
-function SelfTestCard({ project, checks, configSha, onTabChange, children }: SelfTestCardProps) {
+function SelfTestCard({ project, file, checks, configSha, onTabChange, children }: SelfTestCardProps) {
   const { t } = useTranslation('f12');
   const engine = useEngine();
   const status = useRef<HTMLDivElement>(null);
@@ -102,7 +106,7 @@ function SelfTestCard({ project, checks, configSha, onTabChange, children }: Sel
         </div>
       }
     >
-      <p className="sh-hint">{t('projects.checks.selfTestHint', { file: CHECKS_FILE })}</p>
+      <p className="sh-hint">{t('projects.checks.selfTestHint', { file })}</p>
       <div ref={status} tabIndex={-1} aria-live="polite">
         {run.isPending ? (
           <p><span role="status">{t('projects.checks.running')}</span> <StopRun projectId={project.id} /></p>
@@ -142,6 +146,7 @@ export function ChecksTab({ project, onTabChange }: { project: Project; onTabCha
   const { t } = useTranslation('f12');
   const engine = useEngine();
   const input = { projectId: project.id };
+  const config = useProjectConfig(project.id);
   const [saved, setSaved] = useState(false);
   // `checks.yaml` đổi ngoài app (commit mới, Fetch lại) → đọc lại mỗi lần mở tab.
   const q = useQuery({ queryKey: ['project.checks', input], queryFn: () => engine.call('project.checks', input), staleTime: 0 });
@@ -157,12 +162,16 @@ export function ChecksTab({ project, onTabChange }: { project: Project; onTabCha
     );
   }
   const data = q.data;
+  // Ghi tên file ở commit, vì đó là file đang dùng. Commit chưa có (hoặc chưa đọc xong cấu hình) mới lấy file ở thư mục repo.
+  const inUse = configFileView(config.data, CONFIG_FILES.checks).path;
+  const file = data.problem !== 'missing' && config.data ? inUse : (data.workdirFile ?? inUse);
   return (
     <div className="pj-cards">
-      <SelfTestCard project={project} checks={data.checks} configSha={data.configSha} onTabChange={onTabChange}>
+      <SelfTestCard project={project} file={file} checks={data.checks} configSha={data.configSha} onTabChange={onTabChange}>
+        <ConfigFileNotes config={config.data} file={CONFIG_FILES.checks} />
         {data.problem !== null && (
           <div className="pj-warn" role="note">
-            <p>{t(`projects.checks.problem.${data.problem}`, { file: CHECKS_FILE })}</p>
+            <p>{t(`projects.checks.problem.${data.problem}`, { file })}</p>
             {data.message != null && data.message !== '' && (
               <p>
                 <code>{visibleCode(data.message)}</code>
@@ -171,16 +180,16 @@ export function ChecksTab({ project, onTabChange }: { project: Project; onTabCha
           </div>
         )}
         {data.problem === null && data.checks.length === 0 ? (
-          <p>{t('projects.checks.empty', { file: CHECKS_FILE })}</p>
+          <p>{t('projects.checks.empty', { file })}</p>
         ) : data.checks.length > 0 ? (
           <CheckTable checks={data.checks} />
         ) : null}
-        <p className="sh-hint">{t('projects.checks.intro', { file: CHECKS_FILE })}</p>
+        <p className="sh-hint">{t('projects.checks.intro', { file })}</p>
         <p className="sh-hint">
           {t('projects.checks.configCommit')} <code>{data.configSha === null ? t('projects.checks.noCommit') : short(data.configSha)}</code>
         </p>
       </SelfTestCard>
-      {data.problem === 'missing' && data.inWorkdir === true && <NextSteps focus={saved} onOpenOverview={() => onTabChange('overview')} />}
+      {data.problem === 'missing' && data.inWorkdir === true && <NextSteps file={file} focus={saved} onOpenOverview={() => onTabChange('overview')} />}
       <ChecksDraft projectId={project.id} configSha={data.configSha} canPropose={data.problem === 'missing' && data.configSha !== null && data.inWorkdir !== true} onSaved={() => setSaved(true)} />
       {data.problem === null && <Card title={t('projects.checks.cacheTitle')}><CacheSettings file={data} /></Card>}
     </div>

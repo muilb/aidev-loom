@@ -7,7 +7,7 @@ import { PrUrlInputSchema } from './board/card.ts';
 import { type AbortSignalLike, IdSchema } from './common.ts';
 import { EventOmittedSchema } from './event-payloads.ts';
 import { utf8Bytes } from './memory.ts';
-import type { Workspace } from './process.ts';
+import type { ExpectedOrigin, Workspace } from './process.ts';
 import { GitConfigSnapshotSchema, GitDirSchema } from './git-config-snapshot.ts';
 
 /** Tên branch base (không có `refs/heads/`), như `main`, `release/1.2`. */
@@ -66,12 +66,20 @@ export function isOwnBranch(branch: string, user: string): boolean {
   return m !== null && m[1] === user;
 }
 
+/** Branch của PR bài học (F15 R39): không thuộc session nào, nên có dạng riêng. */
+export const MEMORY_BRANCH_RE = /^aidev\/([a-z0-9](?:[a-z0-9-]{0,18}[a-z0-9])?)\/memory-([1-9][0-9]{0,8})$/;
+export const isOwnMemoryBranch = (branch: string, user: string): boolean => MEMORY_BRANCH_RE.exec(branch)?.[1] === user;
+
+/** Branch mà "Dọn branch trên remote" liệt kê và xoá được (R9): của session, hoặc của PR bài học. */
+export const CleanupBranchSchema = z.string().refine((b) => AIDEV_BRANCH_RE.test(b) || MEMORY_BRANCH_RE.test(b));
+export const isOwnCleanupBranch = (branch: string, user: string): boolean => isOwnBranch(branch, user) || isOwnMemoryBranch(branch, user);
+
 // ───────────────────────── `sessions.workspace_json` (F10 §6) ─────────────────────────
 
 /** `baseRef`: `origin/<baseBranch>` (mặc định, sau fetch) hoặc `<baseBranch>` (base local, R1). */
-const BaseRefSchema = z.string().min(1).max(263);
+export const BaseRefSchema = z.string().min(1).max(263);
 /** Thư mục cone mode (R1d). */
-const SparseSchema = z.array(z.string().min(1).max(500)).min(1).max(200);
+export const SparseSchema = z.array(z.string().min(1).max(500)).min(1).max(200);
 
 export const WorkspaceInfoSchema = z.strictObject({
   path: z.string().min(1),
@@ -99,63 +107,6 @@ export const WorkspaceInfoSchema = z.strictObject({
   submodules: z.boolean(),
 });
 export type WorkspaceInfo = z.infer<typeof WorkspaceInfoSchema>;
-
-// ───────────────────────── `sessions.workspace_pin_json` (F10 R1, §6) ─────────────────────────
-
-/** PR được sửa tiếp (R8b): link, branch của PR, commit mà session tách ra. */
-export const PrContinuesSchema = z.strictObject({ prUrl: PrUrlInputSchema, branch: AidevBranchSchema, sha: CommitShaSchema });
-export type PrContinues = z.infer<typeof PrContinuesSchema>;
-
-/** PR mà session bắt đầu từ đó (R17, R18). `configSha`: commit cấu hình, lấy ở branch base của project, không bao giờ từ PR. */
-export const PrStartSchema = z.strictObject({
-  prUrl: PrUrlInputSchema,
-  number: z.number().int().positive(),
-  headSha: CommitShaSchema,
-  targetBranch: BaseBranchSchema,
-  fork: z.boolean(),
-  configSha: CommitShaSchema,
-});
-export type PrStart = z.infer<typeof PrStartSchema>;
-
-/**
- * Workspace chốt lúc tạo session (F10 R1, Owner chốt 2026-12-18, T-10-08): tiền kiểm của `service-project` chốt base
- * (fetch gộp R1c), namespace và `git lfs`; lõi lưu ở `sessions.workspace_pin_json` cùng transaction tạo session, rồi tạo
- * worktree từ đúng `baseSha` này khi session `running` lần đầu và ghi `workspace_json` (chỉ ghi khi worktree đã tạo:
- * có `workspace_json` nghĩa là có worktree). Chưa có worktree nên không có `path`, `branch`, `gitDir`, `gitConfig`.
- * `baseSha` cũng là commit cấu hình của session (02 §3.9), trừ khi có `fromPr`: đọc qua {@link pinConfigSha}.
- */
-export const WorkspacePinSchema = z.strictObject({
-  /** Namespace `<user>` của dev (R1), đã kiểm lúc tạo. */
-  user: BranchUserSchema,
-  baseSha: CommitShaSchema,
-  baseBranch: BaseBranchSchema,
-  baseRef: BaseRefSchema,
-  /** Lần fetch base thành công gần nhất (R1c); vắng khi base local. */
-  fetchedAt: z.number().int().nonnegative().optional(),
-  /** Fetch lần này lỗi, dùng `origin/<b>` đã có (R1c); vắng = fetch được hoặc base local. */
-  fetchStale: z.literal(true).optional(),
-  /** Base dùng LFS (đã kiểm có `git lfs`). */
-  lfs: z.boolean(),
-  submodules: z.boolean(),
-  /** Thư mục cone mode của project lúc tạo (R1d). */
-  sparse: SparseSchema.optional(),
-  /**
-   * Base là branch base mặc định của project theo remote, vừa fetch: trạng thái tin cậy của project đọc ở chính commit
-   * này. `false`: base khác (base local, branch khác base mặc định).
-   */
-  projectBase: z.boolean(),
-  /** Session sửa tiếp một PR đang review (R8b): nơi đẩy lên và commit cuối phải còn đúng lúc đẩy. Vắng = branch riêng của session. */
-  continues: PrContinuesSchema.optional(),
-  /** Session bắt đầu từ một PR: worktree ở `fromPr.headSha`, `baseSha` là điểm rẽ của PR (R18). Session loại này không đẩy gì (R20). */
-  fromPr: PrStartSchema.optional(),
-}).refine((p) => p.fromPr === undefined || p.continues === undefined, { message: 'from_pr_never_pushes', path: ['fromPr'] });
-export type WorkspacePin = z.infer<typeof WorkspacePinSchema>;
-
-/** Commit cấu hình của session (02 §3.9): nơi duy nhất chọn giữa điểm rẽ của PR và branch base của project. */
-export const pinConfigSha = (pin: Pick<WorkspacePin, 'baseSha' | 'fromPr'>): string => pin.fromPr?.configSha ?? pin.baseSha;
-
-/** Commit mà worktree của session bắt đầu từ đó: commit cuối của PR, hoặc base. */
-export const pinStartSha = (pin: Pick<WorkspacePin, 'baseSha' | 'fromPr'>): string => pin.fromPr?.headSha ?? pin.baseSha;
 
 /**
  * Base đã tiến so với `baseSha` (R5b): số commit mới và file xung đột theo `merge-tree`. Adapter cắt danh sách
@@ -192,7 +143,7 @@ export type PrKind = z.infer<typeof PrKindSchema>;
 /** Cách đã cho ra kết quả (F10 R6): `gh`, lệnh của project, hoặc link mở trang tạo PR. */
 export const PR_VIAS = ['gh', 'command', 'link'] as const;
 /** Đã thử `gh` hoặc lệnh của project mà không ra PR; không có `gh` thì không phải lỗi, không ghi. */
-export const PR_FALLBACK_REASONS = ['gh_failed', 'command_failed', 'command_no_url', 'command_timeout', 'untrusted_command'] as const;
+export const PR_FALLBACK_REASONS = ['gh_failed', 'command_failed', 'command_no_url', 'command_timeout', 'untrusted_command', 'remote_changed', 'machine_remote'] as const;
 /** Đếm theo byte UTF-8. Rộng hơn trần của host (64 KB nội dung ở GitHub): output không được làm hỏng bước sau khi đã push. */
 export const PR_CONTENT_LIMITS = { title: 4096, body: 256 * 1024, stderrTail: 2048 } as const;
 const utf8Max = (max: number) => z.string().max(max).refine((s) => utf8Bytes(s) <= max, { message: 'too_many_bytes' });
@@ -204,6 +155,8 @@ export const PrContentSchema = z.strictObject({ title: utf8Max(PR_CONTENT_LIMITS
 export type PrContent = z.infer<typeof PrContentSchema>;
 /** 2 KB cuối của stderr, đã che secret; chỉ khi lệnh của project đã chạy mà lỗi. */
 const commandStderrTail = utf8Max(PR_CONTENT_LIMITS.stderrTail).optional();
+/** Tên biến ở `pr.env` mà máy chưa có lúc lệnh của project lỗi (T-10-52). */
+const missingEnv = z.array(z.string().min(1).max(100)).min(1).max(10).optional();
 /** Trả lời của `session.prContent`: nội dung để sao chép, kèm phần cuối stderr để bấm xem (F10 §5). */
 export const PrContentViewSchema = PrContentSchema.extend({ commandStderrTail });
 export type PrContentView = z.infer<typeof PrContentViewSchema>;
@@ -217,10 +170,11 @@ export const GitPrOutputSchema = z
     baseStatus: BaseStatusSchema.optional(),
     // Từ đây là khoá thêm ở Phase 3 (T-10-23); dữ liệu cũ không có vẫn đọc được.
     via: prVia.optional(),
-    /** `title`, `body`, `fallbackReason`, `commandStderrTail` chỉ có khi `compare`. */
+    /** `title`, `body`, `fallbackReason`, `commandStderrTail`, `missingEnv` chỉ có khi `compare`. */
     ...PrContentSchema.partial().shape,
     fallbackReason: prFallbackReason.optional(),
     commandStderrTail,
+    missingEnv,
     /** SHA-256 của khối app vừa viết trong mô tả PR, để lần sau biết khối còn nguyên (R8b). */
     bodyBlockHash: z.string().regex(/^[0-9a-f]{64}$/).optional(),
     /** Đã đẩy tiếp vào PR cũ; `url` là link PR đó. */
@@ -231,7 +185,7 @@ export const GitPrOutputSchema = z
   // `compare` được vắng `url`: đã push mà không suy được trang web của host (R6c).
   .refine((o) => (o.kind === 'pr' ? o.url !== undefined : o.kind === 'compare' || o.url === undefined), { message: 'url_for_kind', path: ['url'] })
   .refine((o) => o.via === undefined || (o.kind !== 'local' && (o.kind === 'compare') === (o.via === 'link')), { message: 'via_for_kind', path: ['via'] })
-  .refine((o) => o.kind === 'compare' || (o.title ?? o.body ?? o.fallbackReason ?? o.commandStderrTail) === undefined, { message: 'compare_only', path: ['kind'] })
+  .refine((o) => o.kind === 'compare' || (o.title ?? o.body ?? o.fallbackReason ?? o.commandStderrTail ?? o.missingEnv) === undefined, { message: 'compare_only', path: ['kind'] })
   .refine((o) => o.commandStderrTail === undefined || ['command_failed', 'command_no_url', 'command_timeout'].includes(o.fallbackReason ?? ''), {
     message: 'stderr_without_command', path: ['commandStderrTail'],
   })
@@ -244,6 +198,9 @@ export type PrPushBlock = (typeof PR_PUSH_BLOCKS)[number];
 /** Output của lần chạy `git.pr` bị `failed` vì một trong các lý do trên; lần chạy lỗi vì lý do khác không có output này. */
 export const GitPrBlockedOutputSchema = z.strictObject({ pushBlocked: z.enum(PR_PUSH_BLOCKS) });
 export type GitPrBlockedOutput = z.infer<typeof GitPrBlockedOutputSchema>;
+/** Output của lần chạy `git.pr` bị `failed` vì `origin` lúc đẩy khác địa chỉ app đã ghi nhận (`remote_changed`, F10 R5): không đẩy gì. Màn hình hiện cách đi tiếp. */
+export const GitPrRemoteChangedOutputSchema = z.strictObject({ remoteChanged: z.literal(true) });
+export type GitPrRemoteChangedOutput = z.infer<typeof GitPrRemoteChangedOutputSchema>;
 
 // ───────────────────────── Payload event (F13 R1) ─────────────────────────
 
@@ -266,6 +223,7 @@ export const PrCreatedPayloadSchema = z.strictObject({
   baseBranch: BaseBranchSchema,
   via: prVia.optional(),
   fallbackReason: prFallbackReason.optional(),
+  missingEnv,
 });
 export type PrCreatedPayload = z.infer<typeof PrCreatedPayloadSchema>;
 /** Đẩy tiếp vào PR cũ, thay cho `pr_created` (R8b). */
@@ -324,8 +282,9 @@ export interface RemoteBranch {
  * là lý do git trả về (vd `push_rejected`). `branch_moved`: branch trên remote không còn ở sha mong đợi (đã tiến sau
  * khi liệt kê) → không xoá. `pr_open` / `pr_unknown`: PR đang mở / không đọc được trạng thái PR. `session_active`: branch
  * của session chưa kết thúc. `too_recent`: không có PR mà session kết thúc chưa đủ N ngày (hoặc không biết session).
+ * `base_branch`: là branch base của project.
  */
-export const REMOTE_BRANCH_DELETE_ERRORS = ['branch_moved', 'pr_open', 'pr_unknown', 'session_active', 'too_recent'] as const;
+export const REMOTE_BRANCH_DELETE_ERRORS = ['branch_moved', 'pr_open', 'pr_unknown', 'session_active', 'too_recent', 'base_branch'] as const;
 export type RemoteBranchDeleteError = (typeof REMOTE_BRANCH_DELETE_ERRORS)[number];
 
 /** Kết quả xoá branch trên remote theo từng branch (R9); branch đã không còn trên remote tính là đã xoá. */
@@ -389,6 +348,8 @@ export interface GitWorkspacePort extends Workspace {
     branches: readonly string[];
     /** Branch → sha lúc liệt kê (`RemoteBranch.sha`); khoá phải thuộc `branches`. */
     expectedShas?: Readonly<Record<string, string>>;
+    /** Địa chỉ `origin` app đã ghi nhận: khác thì không xoá gì, lỗi `remote_changed` (F10 R5, R9). */
+    expectOrigin?: ExpectedOrigin | undefined;
     signal?: AbortSignalLike;
   }): Promise<RemoteBranchDeleteResult>;
 }

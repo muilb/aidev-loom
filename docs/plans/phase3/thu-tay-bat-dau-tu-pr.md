@@ -80,7 +80,7 @@ Thử với `gh` thật, PR thật và Claude thật. Phần tự động đã c
 ## B. Chạy thật trên PR nhỏ
 
 11. 💲 Bấm **Chọn PR khác** để bỏ link sai. Chọn lại **PR nhỏ** và workflow **Thử xem PR**. Bỏ chọn một bình luận ở **Nội dung từ PR**. Ghi lại vài chữ của bình luận đó rồi bấm **Bắt đầu**.
-    → Session chạy tới khi xong, bằng Claude. Dưới dải bước có dòng "PR #…, xem ở commit …" đúng mã commit cuối, và **PR chưa có commit mới.** Lúc chạy xong, app giữ nguyên tab đang mở. Bấm tab **Kiểm tra**: thẻ reviewer ghi số nhận xét theo mức, ví dụ "1 lớn · 2 nhỏ", hoặc **AI không thấy lỗi**; thẻ không ghi "đạt" hay "không đạt".
+    → Session chạy tới khi xong, bằng Claude. Dưới dải bước có dòng "PR #…, xem ở commit …" đúng mã commit cuối, và **PR chưa có commit mới.** Lúc chạy xong, app giữ nguyên tab đang mở. Bấm tab **Kiểm tra**: thẻ reviewer ghi số nhận xét theo mức, ví dụ "1 lớn · 2 nhỏ", hoặc **AI không có nhận xét nào**; thẻ không ghi "đạt" hay "không đạt".
     → Có nhận xét thì bấm **Sao chép Markdown**, dán vào Notepad: mỗi nhận xét có mức, file, dòng, chữ. Nhận xét chung cho cả PR thì không có file và dòng. Chỉ dán ở Notepad, đừng dán lên GitHub.
 12. Xem file đính kèm của session, tên `pull-request-SO.txt` (`SO` là số PR).
     → Chữ trong file trùng với phần đã xem ở hộp Session mới. Không có bình luận đã bỏ chọn.
@@ -134,7 +134,7 @@ Phần này cần quyền ghi vào `aidev-thu`. Không có thì ghi "chưa thử
     ```
 
 18. **Session mới**, chọn PR vừa mở và workflow **Thử xem PR có kiểm tra**.
-    → **Nội dung từ PR** có góp ý theo dòng, đúng file và số dòng, và câu của review. App ghi **Workflow này sẽ chạy code của PR này trên máy bạn.** `package.json` đứng đầu danh sách và có nhãn **Cần xem kỹ**. Chưa đánh dấu đồng ý thì không bấm **Bắt đầu** được.
+    → **Nội dung từ PR** có góp ý theo dòng, đúng file và số dòng, và câu của review. App ghi **Workflow này sẽ chạy code của PR này trên máy này.** `package.json` đứng đầu danh sách và có nhãn **Cần xem kỹ**. Chưa đánh dấu đồng ý thì không bấm **Bắt đầu** được.
 19. Đánh dấu đồng ý. **Để hộp đang mở**, sang GitHub sửa thêm dòng chú thích của `gia.js` ở nhánh của PR và lưu. Quay lại app, bấm **Bắt đầu**.
     → **PR vừa có commit mới nên chưa tạo session.** Hộp hiện mã commit mới, và phải đồng ý lại.
 20. 💲 Xem lại, đánh dấu đồng ý, bấm **Bắt đầu**.
@@ -152,8 +152,8 @@ Phần này cần quyền ghi vào `aidev-thu`. Không có thì ghi "chưa thử
 
 - PR từ bản fork, PR có submodule hoặc file LFS, PR trên 1 000 file: đã có test tự động với `gh` giả, chưa có PR thật để thử.
 - Dòng "AI có thể chưa xem hết … file" khi phần thay đổi quá dài: đã có test tự động. Thử thật thì tốn nhiều token nên không làm ở đây.
-- Đăng nhận xét lên PR: thuộc phần sau (T-10-64).
-- Workflow có sẵn **Review một PR**: đang ẩn. Bỏ ẩn rồi thì làm lại bước 11 với workflow đó.
+- Đăng nhận xét lên PR: có [bài riêng](thu-tay-dang-nhan-xet-pr.md), làm sau bài này.
+- Workflow có sẵn **Review một PR**: nay đã hiện trong app, được thử ở bước 5 của [bài đăng nhận xét](thu-tay-dang-nhan-xet-pr.md).
 
 ## Kết quả
 

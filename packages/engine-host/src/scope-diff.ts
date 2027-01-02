@@ -1,12 +1,14 @@
 // Diff đã commit của session cho điểm `approval.scope_drift` (T-14-10, F14 R13, F09 R10): danh sách file + patch, đọc bằng
 // `adapters/git` với `gitDir` đã ghim. File nhạy cảm (02 §7.3) chỉ có tên, không có nội dung. Che secret theo mẫu, khung dữ liệu
 // và trần `maxStateChars` do `service-decisions` làm sau; ở đây chỉ chặn trước những gì bộ che đó không nhận ra (khoá PEM).
-import { type GitClient, rangePatch, type RawDiffEntry, readDiff } from '@aidev/adapter-git';
-import { type AbortSignalLike, BUILTIN_SENSITIVE_PATTERNS, type Db, DECISION_STATE_CHARS, REDACTED } from '@aidev/contracts';
-import type { ScopeDiffPort } from '@aidev/steps';
+import { type GitClient, type RangeDiff, type RawDiffEntry, withRangeDiff } from '@aidev/adapter-git';
+import { type AbortSignalLike, type Db, DECISION_STATE_CHARS, REDACTED, type ReviewUnseen } from '@aidev/contracts';
+import { sensitiveRepoPath } from '@aidev/kernel';
+import { hideLfsPointers, type ScopeDiffPort } from '@aidev/steps';
+import { unseenFiles } from './diff-unseen.ts';
 import { pinnedSession } from './policy.ts';
 
-/** Đọc diff quá lâu → bỏ gợi ý, thẻ duyệt không chờ thêm. */
+/** Đọc diff quá lâu → bỏ gợi ý, thẻ duyệt không chờ thêm và nói rõ lý do; ghi một dòng nhật ký. */
 export const SCOPE_DIFF_TIMEOUT_MS = 5000;
 const MAX_LISTED = 200;
 /** File đổi nhiều dòng hơn (lockfile, file sinh) chỉ có tên và số dòng. */
@@ -16,14 +18,9 @@ const MAX_ARG_CHARS = 20_000;
 /** Trần thật áp ở `buildState`; đây chỉ để không chuyển nhiều MB. */
 const MAX_CHARS = 2 * DECISION_STATE_CHARS.max;
 
-const escapeRe = (s: string): string => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&');
-/** `~/.ssh/**`, `~/.npmrc`, `**\/.env*`… → mẫu khớp ở mọi độ sâu trong repo (chặt hơn guard: guard chỉ xét ở home). */
-const SENSITIVE = BUILTIN_SENSITIVE_PATTERNS.filter((p) => !p.startsWith('<')).flatMap((p) => p.replace(/^[^/]+\//, '').split('|')).map((p) => {
-  const tree = p.endsWith('/**');
-  const body = escapeRe(tree ? p.slice(0, -3) : p).replace(/\*/g, '[^/]*');
-  return new RegExp(`(?:^|/)${body}(?:/|$)`, 'i');
-});
-export const isSensitivePath = (path: string): boolean => SENSITIVE.some((re) => re.test(path));
+/** File mẫu không có khoá thật, nhưng diff không cần nội dung của chúng nên vẫn chỉ ghi tên. */
+const SAMPLE = /(?:^|\/)\.env\.(?:example|sample|template)$/i;
+export const isSensitivePath = (path: string): boolean => SAMPLE.test(path) || sensitiveRepoPath(path) !== null;
 
 /** Khoá PEM: `redactSecrets` không có mẫu này. Hunk có thể không chứa dòng BEGIN nên dòng base64 dài cũng bị che. */
 export const dropKeys = (s: string): string =>
@@ -45,11 +42,13 @@ const cap = (s: string, max: number): string => (s.length <= max ? s : s.slice(0
 
 /**
  * Văn bản diff `from..to`: danh sách file rồi patch; rỗng = không có gì đổi. `truncated`: có nội dung đáng lẽ hiện mà không vừa (file bị
- * giấu và file nhị phân thì không tính). Chưa che khoá theo mẫu (`redactSecrets`).
+ * giấu và file nhị phân thì không tính); `unseen`: các file đó. File ở LFS chỉ có câu báo (T-07-24). Chưa che khoá theo mẫu (`redactSecrets`).
  */
-export async function diffText(git: GitClient, dir: string, from: string, to: string, o: { maxChars: number; signal?: AbortSignalLike }): Promise<{ text: string; truncated: boolean }> {
-  const read = o.signal ? { signal: o.signal } : {};
-  const entries = await readDiff(git, dir, from, to, read);
+export async function diffText(git: GitClient, dir: string, from: string, to: string, o: { maxChars: number; signal?: AbortSignalLike }): Promise<{ text: string; truncated: boolean; unseen?: ReviewUnseen }> {
+  return withRangeDiff(git, dir, { from, to }, o.signal ? { signal: o.signal } : {}, (diff) => textOf(diff, o.maxChars));
+}
+
+async function textOf({ entries, patch: read }: RangeDiff, maxChars: number): Promise<{ text: string; truncated: boolean; unseen?: ReviewUnseen }> {
   if (entries.length === 0) return { text: '', truncated: false };
   const more = entries.length > MAX_LISTED ? `\n… +${entries.length - MAX_LISTED} files` : '';
   const list = entries.slice(0, MAX_LISTED).map(line).join('\n') + more;
@@ -67,18 +66,47 @@ export async function diffText(git: GitClient, dir: string, from: string, to: st
     }
     show.push(...paths);
   }
-  const patch = show.length > 0 ? await rangePatch(git, dir, { from, to }, { show, hide }, read) : '';
-  const text = dropKeys(patch ? `${list}\n\n${patch}` : list);
-  return { text: cap(text, o.maxChars), truncated: truncated || patch === null || text.length > o.maxChars };
+  const patch = show.length > 0 ? await read({ show, hide }) : '';
+  const text = dropKeys(patch ? `${list}\n\n${hideLfsPointers(patch)}` : list);
+  const kept = cap(text, maxChars);
+  if (!truncated && patch !== null && kept.length === text.length) return { text, truncated: false };
+  const wanted = entries.filter((e) => !hidden(e) && e.added !== null && e.deleted !== null);
+  const unseen = unseenFiles({ total: entries.length, wanted, shown: new Set(patch === null ? [] : show), text, kept: kept.length });
+  return { text: kept, truncated: true, ...(unseen && { unseen }) };
 }
 
 export const scopeDiffText = async (git: GitClient, dir: string, from: string, to: string, signal: AbortSignal): Promise<string> =>
   (await diffText(git, dir, from, to, { maxChars: MAX_CHARS, signal })).text;
 
-export function scopeDiffPort(db: Db, git: GitClient, sessionId: string): ScopeDiffPort {
+export interface ScopeDiffDeps {
+  onError?: ((err: unknown) => void) | undefined;
+  /** Câu trả lời của Jev có dùng được không; hỏi trước khi chạy git. */
+  willAnswer(): boolean | Promise<boolean>;
+  /** Gợi ý của Jev có lên thẻ không; không thì đọc quá hạn cũng không nói gì trên thẻ (T-09-20). */
+  showsHint(): boolean | Promise<boolean>;
+}
+
+export function scopeDiffPort(db: Db, git: GitClient, sessionId: string, { onError, willAnswer, showsHint }: ScopeDiffDeps): ScopeDiffPort {
   const pinned = pinnedSession(db, git, sessionId);
-  return (from, to, signal) => {
+  return async (from, to, signal) => {
+    // Lỗi khi đọc cài đặt: không đọc diff, lần `ctx.decide.ask` kế tiếp cũng dừng và ghi là lỗi, không ghi là tắt (T-08-39).
+    const on = await Promise.resolve().then(willAnswer).catch((err: unknown) => {
+      // Bản ghi chỉ nói "lỗi". Log của app chỉ in `message`, nên nguyên nhân thật nằm ngay trong câu.
+      onError?.(new Error(`scope-diff: session ${sessionId} không đọc được cài đặt Jev hay ràng buộc nhóm, bỏ gợi ý phạm vi: ${err instanceof Error ? err.message : String(err)}`, { cause: err }));
+      return false;
+    });
+    if (!on) return null;
     const p = pinned();
-    return scopeDiffText(p.git, p.dir, from, to, AbortSignal.any([signal, AbortSignal.timeout(SCOPE_DIFF_TIMEOUT_MS)]));
+    const late = AbortSignal.timeout(SCOPE_DIFF_TIMEOUT_MS);
+    const since = performance.now();
+    try {
+      return await scopeDiffText(p.git, p.dir, from, to, AbortSignal.any([signal, late]));
+    } catch (err) {
+      if (!late.aborted || signal.aborted) throw err;
+      // Không kèm lỗi gốc: câu của git có thể có tên file.
+      onError?.(new Error(`scope-diff: session ${sessionId} đọc diff quá hạn, đã chờ ${Math.round(performance.now() - since)} ms, bỏ gợi ý phạm vi`));
+      if (await Promise.resolve().then(showsHint).catch(() => false)) return { lateMs: SCOPE_DIFF_TIMEOUT_MS };
+      throw err;
+    }
   };
 }
