@@ -94,7 +94,7 @@ Plan: [plan F16, phần Phase 3](../F16-app-shell/plan.md#phase-3--giao-diện-t
 
 ## Phase 5 (làm trước) — app trên Ubuntu (ADR-049)
 
-> Trạng thái: chờ Owner duyệt câu chữ khi merge PR đặc tả (T-16-80). Owner chốt hướng 2027-01-02.
+> Trạng thái: **approved** (Owner chốt hướng và duyệt câu chữ 2027-01-02, PR #1318).
 
 - **Bắt đầu khi** `int/p3-board` đã vào `main` và PR của T-16-80 đã merge. Trước đó không viết code.
 - Mỗi task một PR, tối đa khoảng 400 dòng; lớn hơn thì tách.
@@ -113,7 +113,7 @@ Thứ tự:
 
 | Task | Mô tả | AC / INV | Phụ thuộc | Luồng | Môi trường | Mức | Trạng thái |
 |---|---|---|---|---|---|---|---|
-| T-16-80 | Đặc tả: ADR-049, sửa README, 01, 02, 03, spec F06, F08, F12, F13, F16, và danh sách task. Không có code | ADR-049 | — | Duet | cloud | 2 | đang chờ Owner duyệt câu chữ |
+| T-16-80 | Đặc tả: ADR-049, sửa README, 01, 02, 03, spec F06, F08, F12, F13, F16, và danh sách task. Không có code | ADR-049 | — | Duet | cloud | 2 | đã duyệt câu chữ, chờ gộp sau khi `int/p3-board` vào `main` (#1318) |
 | T-16-81 | Một bảng nền tảng cho khâu đóng gói và nơi tìm Claude, Codex: tên file, thư mục gói, loại gói. Danh sách file của gói Windows không đổi; đóng được gói Linux dạng thư mục và gói qua bước kiểm có sẵn | R33 (một phần) | T-16-80 | — | cloud | 2 | — |
 | T-16-82 | File `.deb`: icon, người phát hành, gói phụ thuộc, hồ sơ AppArmor, cài đè, gỡ. Kiểm trên Ubuntu 24.04 và 26.04 mới cài | R33, AC-16-33 | T-16-81 | — | cloud | 2 | — |
 | T-16-83 | Câu có chữ "Windows" trên màn hình: chọn chữ theo hệ từ một chỗ, hai ngôn ngữ. Bảng câu cũ và câu mới kèm trong PR để Owner duyệt | NFR-10 | T-16-80 | — | cloud | 1 | — |

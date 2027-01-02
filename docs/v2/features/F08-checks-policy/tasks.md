@@ -58,7 +58,7 @@ Mọi AC Phase 3 của F08 (AC-08-12 … AC-08-19) có ít nhất một task ở
 
 ## Phase 5 (làm trước) — app trên Ubuntu (ADR-049)
 
-> Trạng thái: chờ Owner duyệt câu chữ khi merge PR đặc tả. Thứ tự, điều kiện bắt đầu và luật chung ở [F16](../F16-app-shell/tasks.md#phase-5-làm-trước--app-trên-ubuntu-adr-049).
+> Trạng thái: **approved** (Owner duyệt câu chữ 2027-01-02, PR #1318). Thứ tự, điều kiện bắt đầu và luật chung ở [F16](../F16-app-shell/tasks.md#phase-5-làm-trước--app-trên-ubuntu-adr-049).
 
 | Task | Mô tả | AC / INV | Phụ thuộc | Luồng | Môi trường | Mức | Trạng thái |
 |---|---|---|---|---|---|---|---|

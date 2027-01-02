@@ -1,5 +1,5 @@
 # ADR-049 — App desktop chạy trên Ubuntu, khác biệt theo hệ điều hành gom vào một chỗ
-Trạng thái: proposed. Owner chốt hướng 2027-01-02 trong chat Claude Duet ("Đồng ý cả năm", năm điểm ở mục "Owner đã chốt"); chờ Owner duyệt câu chữ khi merge PR      Ngày: 2027-01-02
+Trạng thái: accepted (Owner chốt hướng 2027-01-02 trong chat Claude Duet, "Đồng ý cả năm", năm điểm ở mục "Owner đã chốt"; duyệt câu chữ cùng ngày, PR #1318)      Ngày: 2027-01-02
 
 ADR này mở rộng phạm vi nền tảng của v1 (README P8, §4, Q0; 02 NFR-07). Nó bổ sung phần Linux cho [ADR-006](ADR-006-windows-process-git.md), [ADR-007](ADR-007-audit-hmac-key.md) và [ADR-008](ADR-008-e2e-playwright-electron.md) (E2E trước đây chỉ chạy trên Windows); mọi quyết định về Windows ở ba ADR đó giữ nguyên.
 ADR chỉ chốt quyết định, chưa có code. Code bắt đầu sau khi `int/p3-board` đã vào `main`.

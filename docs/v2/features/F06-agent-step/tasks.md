@@ -91,7 +91,7 @@ Bốn task theo thứ tự. T-06-63 độc lập với T-06-61, T-06-62. Làm sa
 
 ## Phase 5 (làm trước) — app trên Ubuntu (ADR-049)
 
-> Trạng thái: chờ Owner duyệt câu chữ khi merge PR đặc tả. Thứ tự, điều kiện bắt đầu và luật chung ở [F16](../F16-app-shell/tasks.md#phase-5-làm-trước--app-trên-ubuntu-adr-049).
+> Trạng thái: **approved** (Owner duyệt câu chữ 2027-01-02, PR #1318). Thứ tự, điều kiện bắt đầu và luật chung ở [F16](../F16-app-shell/tasks.md#phase-5-làm-trước--app-trên-ubuntu-adr-049).
 
 | Task | Mô tả | AC / INV | Phụ thuộc | Luồng | Môi trường | Mức | Trạng thái |
 |---|---|---|---|---|---|---|---|
