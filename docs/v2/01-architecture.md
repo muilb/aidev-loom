@@ -1,6 +1,6 @@
 # 01 — Kiến trúc hệ thống aidev v2
 
-> Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09 (trong chat review); sửa §2, §5.1, §6.3 theo spike Phase 0 (ADR-002, 004, 006, 007) Owner duyệt cùng ngày; đợt 2 sửa §3.3, §6.4, §8, §8.1 (B10, B11, B13, F1, H1, H2; ADR-001, 005, 009) Owner duyệt cùng ngày; §3 thêm `adapters/store` theo kế hoạch Phase 1, Owner duyệt cùng ngày. §3, §5.1 và kiểm CI memory theo F15 mới (ADR-011) Owner duyệt cùng ngày khi duyệt F15; §4 thêm bridge desktop `window.aidev.audit` Owner duyệt 2026-12-10; §3.2 trần `kernel` Phase 1 theo ADR-012, §3.3 `auth.loginHintKey` + `loginCommand`, §4 một bộ tên trạng thái khoá audit, §11 lệnh `diagnostics.export` Owner duyệt cùng ngày. §5.1 thêm `logs/main-YYYYMMDD.log` (gói chẩn đoán gồm cả log này, B2 chạy thử Phase 1) Owner duyệt 2026-12-14 khi merge PR sửa B2. §3, §3.1, §3.2, §3.3 (nơi khai báo vai trò gốc) theo ADR-013 (tách `kernel` thành lõi + package dịch vụ, ngân sách LOC theo từng package) Owner duyệt ADR 2026-12-15; sửa đổi có hiệu lực khi Owner merge PR #146 cùng PR tách `kernel`. §3, §3.1, §3.2, §3.4 (sơ đồ Decider) theo ADR-014 (trần lõi 6 000 cố định, thêm 4 package dịch vụ `decisions`, `audit`, `review`, `config` và trần mới của package dịch vụ) Owner duyệt ADR 2026-12-15; sửa đổi có hiệu lực khi Owner merge PR #152. §3.2 theo ADR-015 (trần lõi 7 000, bundle renderer 1,5 MiB) Owner duyệt 2026-12-21 trong chat Claude Code; bảng cuối (dòng headless: CLI không duyệt / tin cậy) theo Q5-F06-5 sửa cùng ngày. §3.2 trần lõi 9 000 theo ADR-017, Owner chọn 2026-12-24, duyệt khi merge PR. §3, §3.1, §3.2 package `memory-retrieval` theo ADR-018, Owner đồng ý hướng 2026-12-24, duyệt khi merge PR. §6.1, §6.3 thêm tin cậy workflow theo nội dung (INV-21, F05 plan §11), Owner chốt hướng 2026-12-22, duyệt khi merge PR của T-05-09. §6.5 `verify` so với điểm tách nhánh, lỗi lint memory có sẵn chỉ cảnh báo khi PR không chạm kho memory, Owner chốt 2026-12-23 (T-15-21), duyệt khi merge PR. §2, §4 main tự mở lại engine khi engine thoát giữa chừng và báo mọi cửa sổ qua bridge `window.aidev.engine` (T-04-35, F16 R29), Owner chốt 2026-12-27, duyệt khi merge PR. §1, §2, §3, §3.1, §3.2, §5.1, §6.1, §6.5 theo ADR-019 và F17 (bảng việc nhóm), Owner chọn hướng 2026-12-27, duyệt 2026-12-29 (PR #746). §3.2 trần `board` và `apps/station` theo plan F17, chờ Owner duyệt khi merge PR. §3, §3.1, §3.2 package `station-link` theo ADR-023, chờ Owner duyệt khi merge PR. §3.2 bundle renderer 1,75 MiB theo ADR-021, Owner chọn 2026-12-29 (báo qua #748), duyệt khi merge PR. §3, §3.1, §3.2 package `project-cleanup` theo ADR-022, chờ Owner duyệt khi merge PR. §3, §3.1, §3.2 package `station-board` theo ADR-025, chờ Owner duyệt khi merge PR. §5.1 thêm `model-lists.json` (T-16-62), chờ Owner duyệt khi merge PR. §3.3 `capabilities.prSource` (F10 R20), chờ Owner duyệt khi gộp PR. §3.2 trần bundle renderer đếm riêng code và chữ của từng ngôn ngữ, nới tổng 40 960 byte (1,6 %), theo ADR-048, Owner đồng ý 2027-01-02 (báo qua #748). Mọi lựa chọn công nghệ đánh dấu *(spike Sx)* chỉ được chốt sau khi spike tương ứng có kết luận và ADR.
+> Trạng thái: **APPROVED** — Owner duyệt ngày 2026-12-09 (trong chat review); sửa §2, §5.1, §6.3 theo spike Phase 0 (ADR-002, 004, 006, 007) Owner duyệt cùng ngày; đợt 2 sửa §3.3, §6.4, §8, §8.1 (B10, B11, B13, F1, H1, H2; ADR-001, 005, 009) Owner duyệt cùng ngày; §3 thêm `adapters/store` theo kế hoạch Phase 1, Owner duyệt cùng ngày. §3, §5.1 và kiểm CI memory theo F15 mới (ADR-011) Owner duyệt cùng ngày khi duyệt F15; §4 thêm bridge desktop `window.aidev.audit` Owner duyệt 2026-12-10; §3.2 trần `kernel` Phase 1 theo ADR-012, §3.3 `auth.loginHintKey` + `loginCommand`, §4 một bộ tên trạng thái khoá audit, §11 lệnh `diagnostics.export` Owner duyệt cùng ngày. §5.1 thêm `logs/main-YYYYMMDD.log` (gói chẩn đoán gồm cả log này, B2 chạy thử Phase 1) Owner duyệt 2026-12-14 khi merge PR sửa B2. §3, §3.1, §3.2, §3.3 (nơi khai báo vai trò gốc) theo ADR-013 (tách `kernel` thành lõi + package dịch vụ, ngân sách LOC theo từng package) Owner duyệt ADR 2026-12-15; sửa đổi có hiệu lực khi Owner merge PR #146 cùng PR tách `kernel`. §3, §3.1, §3.2, §3.4 (sơ đồ Decider) theo ADR-014 (trần lõi 6 000 cố định, thêm 4 package dịch vụ `decisions`, `audit`, `review`, `config` và trần mới của package dịch vụ) Owner duyệt ADR 2026-12-15; sửa đổi có hiệu lực khi Owner merge PR #152. §3.2 theo ADR-015 (trần lõi 7 000, bundle renderer 1,5 MiB) Owner duyệt 2026-12-21 trong chat Claude Code; bảng cuối (dòng headless: CLI không duyệt / tin cậy) theo Q5-F06-5 sửa cùng ngày. §3.2 trần lõi 9 000 theo ADR-017, Owner chọn 2026-12-24, duyệt khi merge PR. §3, §3.1, §3.2 package `memory-retrieval` theo ADR-018, Owner đồng ý hướng 2026-12-24, duyệt khi merge PR. §6.1, §6.3 thêm tin cậy workflow theo nội dung (INV-21, F05 plan §11), Owner chốt hướng 2026-12-22, duyệt khi merge PR của T-05-09. §6.5 `verify` so với điểm tách nhánh, lỗi lint memory có sẵn chỉ cảnh báo khi PR không chạm kho memory, Owner chốt 2026-12-23 (T-15-21), duyệt khi merge PR. §2, §4 main tự mở lại engine khi engine thoát giữa chừng và báo mọi cửa sổ qua bridge `window.aidev.engine` (T-04-35, F16 R29), Owner chốt 2026-12-27, duyệt khi merge PR. §1, §2, §3, §3.1, §3.2, §5.1, §6.1, §6.5 theo ADR-019 và F17 (bảng việc nhóm), Owner chọn hướng 2026-12-27, duyệt 2026-12-29 (PR #746). §3.2 trần `board` và `apps/station` theo plan F17, chờ Owner duyệt khi merge PR. §3, §3.1, §3.2 package `station-link` theo ADR-023, chờ Owner duyệt khi merge PR. §3.2 bundle renderer 1,75 MiB theo ADR-021, Owner chọn 2026-12-29 (báo qua #748), duyệt khi merge PR. §3, §3.1, §3.2 package `project-cleanup` theo ADR-022, chờ Owner duyệt khi merge PR. §3, §3.1, §3.2 package `station-board` theo ADR-025, chờ Owner duyệt khi merge PR. §5.1 thêm `model-lists.json` (T-16-62), chờ Owner duyệt khi merge PR. §3.3 `capabilities.prSource` (F10 R20), chờ Owner duyệt khi gộp PR. §3.2 trần bundle renderer đếm riêng code và chữ của từng ngôn ngữ, nới tổng 40 960 byte (1,6 %), theo ADR-048, Owner đồng ý 2027-01-02 (báo qua #748). §1, §3, §3.1, §5.1, §6.2, §6.3, §8 thêm app trên Ubuntu theo ADR-049, Owner chốt hướng và duyệt câu chữ 2027-01-02 (chat Claude Duet). Mọi lựa chọn công nghệ đánh dấu *(spike Sx)* chỉ được chốt sau khi spike tương ứng có kết luận và ADR.
 
 ## 1. Bối cảnh (C4 mức 1)
 
@@ -15,7 +15,7 @@
                           SDK/CLI)     bằng gh)    chỉ engine gọi, bật theo project)
 ```
 
-- Một người dùng, một máy **Windows 10/11 x64**. Không có server trung tâm. Nhóm muốn có bảng việc chung thì tự chạy thêm một **trạm tin** (F17, ADR-019); không có trạm app vẫn đủ tính năng. Yêu cầu có sẵn: Git for Windows (git, Git Bash).
+- Một người dùng, một máy **Windows 10/11 x64** hoặc **Ubuntu 24.04, 26.04 x64** (ADR-049). Không có server trung tâm. Nhóm muốn có bảng việc chung thì tự chạy thêm một **trạm tin** (F17, ADR-019); không có trạm app vẫn đủ tính năng. Yêu cầu có sẵn: Git for Windows (git, Git Bash) trên Windows; git và kho khoá của hệ điều hành trên Ubuntu (02 NFR-07).
 - Xác thực model dùng phiên đăng nhập sẵn có của Claude Code / Codex CLI hoặc API key trong biến môi trường. App không tự làm OAuth, không lưu token.
 - **Jev** (TypeSafe) là model *quyết định*: engine gọi HTTP trực tiếp (không qua process agent), khoá `TYPESAFE_API_KEY` từ env. Ngoài Model API của agent và git / PR, chỉ có hai đường dữ liệu project rời máy, đều mặc định tắt: Jev, bật theo project (F14 R9, INV-17), và trạm tin, chỉ gửi các trường của thẻ việc và ghi nhớ tạm, khi người dùng nối trạm và ghép project (F17 §6, INV-23).
 
@@ -122,7 +122,7 @@ packages/
   adapters/
     git/            worktree, commit, diff, push, PR, khoá repo (execFile, không shell; 02 §14.1)
     store/          SQLite (better-sqlite3), migration, interface hẹp cho kernel (ADR-005)
-    process/        spawn có timeout, kill cây tiến trình (Windows Job Object), env sạch
+    process/        spawn có timeout, kill cây tiến trình, env sạch; một giao diện, bản Windows (Job Object) và bản Linux (ADR-049)
     isolation/      IsolationProvider: mức A (mặc định); chỗ cắm cho mức B/C sau (README §9)
   engine-host/      khởi động engine trong utilityProcess hoặc headless; RPC server trên MessagePort/stdio
 apps/
@@ -155,6 +155,7 @@ contracts  ◀── guard, event-log ◀── kernel (lõi) ◀── services
 - `ui` **chỉ** import `contracts`. Cấm import `kernel`, `steps`, `adapters`, `providers` (chặn bệnh "web chép logic core" của PoC).
 - Chỉ `providers/provider-*` được import SDK vendor. Provider không import lẫn nhau.
 - Chỉ `engine-host` biết danh sách provider cụ thể (nơi đăng ký vào registry) và cài đặt cụ thể của package dịch vụ (registrar, factory).
+- **Khác biệt theo hệ điều hành** nằm sau một giao diện chung, mỗi hệ một file hoặc một bảng (ADR-049). `engine-host` và main hỏi hệ điều hành một lần lúc khởi động rồi truyền xuống; `kernel`, `services/*`, `steps`, `ui` không hỏi `process.platform`. Một luật lint chặn việc hỏi ngoài các chỗ đã định, kèm danh sách chỗ cũ (T-08-40); chỗ cũ chuyển khi có task chạm tới, danh sách chỉ được ngắn đi.
 - Step type và kernel chỉ hỏi Jev qua `Decider` (`ctx.decide`); không ai ngoài `decision-jev` gọi HTTP tới Jev.
 
 ### 3.2 Ngân sách kích thước (lint, CI fail khi vượt)
@@ -393,6 +394,8 @@ Chi tiết ở F14 §4.4.
   logs/engine-YYYYMMDD.log         log kỹ thuật của engine (xoay vòng)
 ```
 
+Thư mục này chỉ tài khoản đang dùng app đọc và ghi được. Trên Linux app tạo và giữ nó ở quyền `0700` (T-13-31).
+
 ### 5.2 Mô hình bảng (rút gọn — đầy đủ ở 02 §10)
 
 | Bảng | Vai trò |
@@ -440,7 +443,7 @@ Chi tiết ở F14 §4.4.
 |---|---|---|
 | L0 — Không có đường tới control plane | IPC only, không cổng TCP; cấu hình session bất biến (snapshot) | Agent không tự duyệt, không đổi luật |
 | L1 — Giới hạn tool + phạm vi đọc | Tool profile theo vai trò; danh sách nhạy cảm built-in; `readScope` (mặc định chỉ worktree); guard hook script của người dùng — tất cả chạy trong hook `PreToolUse` do engine sở hữu (02 §7.3) | Chắc chắn với tool file của Claude; best-effort với Bash/PowerShell; không áp được cho Codex |
-| L2 — Cô lập OS | Do `IsolationProvider` cung cấp. **v1 trên Windows: không có** (mức A, README §9) — sandbox của SDK không giữ được lệnh shell trong thư mục trên Windows. Chỗ cắm cho mức B (user Windows riêng) / C (WSL2, container + `sandbox` của SDK) | Ranh giới bảo mật thật cho Bash — khi có |
+| L2 — Cô lập OS | Do `IsolationProvider` cung cấp. **v1: không có**, trên cả Windows lẫn Ubuntu (mức A, README §9, ADR-049) — sandbox của SDK không giữ được lệnh shell trong thư mục trên Windows. Chỗ cắm cho mức B (user Windows riêng) / C (WSL2, container + `sandbox` của SDK) | Ranh giới bảo mật thật cho Bash — khi có |
 | L3 — Hậu kiểm | Trên diff `base..HEAD` đã commit: đường dẫn bảo vệ, file thực thi/shim mới, cấu hình runner/test, test bị xoá/skip | **Quyết định cuối**; vi phạm → chặn PR, chỉ người override được |
 | L4 — Push an toàn | Engine tự push: ghim SHA đã qua check (HEAD pin), `core.hooksPath` rỗng, env sạch, refspec tường minh | Không chạy hook do agent cài; đẩy đúng commit đã kiểm |
 | L5 — Ghi vết | Event có chuỗi hash + HMAC (khóa trong safeStorage) | Phát hiện sửa log |
@@ -456,7 +459,7 @@ Chi tiết ở F14 §4.4.
 | Agent cài hook git trong repo chính | Worktree dùng `core.hooksPath` riêng; L4 | — |
 | Agent sửa `aidev.db` | L5 phát hiện; mức B/C ngăn | **Mức A: chỉ phát hiện** (DPAPI cùng user giải mã được khoá HMAC) |
 | Repo độc hại (check chạy lệnh tuỳ ý) | Xác nhận khi đăng ký project; check của project hiển thị trước khi chạy lần đầu | Chấp nhận: check của repo là code của repo |
-| Lệnh bị chiếm qua thư mục hiện tại (Windows) | Resolve đường dẫn tuyệt đối của executable qua `PATH` đã lọc; `NoDefaultCurrentDirectoryInExePath=1` cho **cả engine** lẫn process con; shell cố định `%SystemRoot%\System32\cmd.exe /d /v:off /s /c` (02 §6.3, spike S6); L3 phát hiện shim | — |
+| Lệnh bị chiếm qua thư mục hiện tại (Windows) | Resolve đường dẫn tuyệt đối của executable qua `PATH` đã lọc; `NoDefaultCurrentDirectoryInExePath=1` cho **cả engine** lẫn process con; shell cố định `%SystemRoot%\System32\cmd.exe /d /v:off /s /c` (02 §6.3, spike S6); trên Linux cũng resolve tuyệt đối theo `PATH` đã lọc, shell cố định `/bin/sh` (ADR-049); L3 phát hiện shim | — |
 | Repo cài hook / `env` / quyền qua `.claude/settings.json`, hoặc chạy lệnh qua shell nhúng trong slash command / skill (`` !`lệnh` ``, không đi qua hook) | Không nạp settings của repo (`settingSources: []`); command/skill nạp từ snapshot của commit cấu hình, shell nhúng bị bỏ khi dựng snapshot + `disableSkillShellExecution` (02 §7.3, F06 R2, ADR-004) | Plugin/skill ở tầng managed của máy vẫn được nạp; Codex tự nạp `AGENTS.md`, `.agents/skills` của worktree |
 | Secret lọt vào log | Che secret ở adapter trước khi ghi transcript/event; danh sách pattern mở rộng | Secret dạng lạ |
 | Code / dữ liệu project rời máy qua Jev | Tắt mặc định, bật theo project có xác nhận; state do engine dựng (không đọc ngoài `readScope`), che secret, giới hạn kích thước (INV-17) | Code trong state được gửi tới TypeSafe / AIML theo điều khoản của dịch vụ đó |
@@ -517,11 +520,11 @@ Quy tắc trên chỉ đúng khi engine cũ đã chết, nên mỗi `AIDEV_HOME`
 | Editor workflow | CodeMirror 6 với JSON Schema sinh từ zod; engine kiểm lỗi *(ADR-028)* | Gợi ý, validate tức thì → custom workflow dễ; nhẹ hơn Monaco nhiều lần | Monaco + monaco-yaml; form editor (phase sau) |
 | DB | SQLite WAL qua **`better-sqlite3` 13.x** (prebuild N-API, một file `.node` chạy được ở Node lẫn Electron, không rebuild; chỉ adapter store import) | Một file, transaction thật; cùng bản SQLite ở app, CLI và test *(ADR-005)* | `node:sqlite` khi toolchain ≥ Node 24.15 và module lên Stable (ADR mới) |
 | Schema | zod → JSON Schema | Một nguồn cho validate UI, engine, YAML | — |
-| Test | Vitest; Playwright `_electron` cho E2E | Chạy được trên runner Windows của CI | — |
+| Test | Vitest; Playwright `_electron` cho E2E | Chạy được trên runner Windows và Ubuntu của CI | — |
 | Lint | ESLint + dependency-cruiser + `max-lines` | Ép quy tắc 3.1, 3.2 | — |
 | i18n | i18next (+ react-i18next); tệp `vi.json`, `ja.json`; khoá chuỗi tiếng Anh | Phổ biến, hỗ trợ plural/interpolation; kiểm thiếu khoá trong CI | FormatJS |
-| Font | Font hệ thống Windows có glyph Việt + Nhật (Segoe UI + Yu Gothic UI / Meiryo) | Không phải đóng gói font | Noto Sans JP (đóng gói) |
-| Đóng gói | electron-builder, target **Windows NSIS x64** | Bản cài + gỡ chuẩn Windows | electron-forge (Squirrel) |
+| Font | Font hệ thống có glyph Việt + Nhật: Windows dùng Segoe UI + Yu Gothic UI / Meiryo; Ubuntu dùng font mặc định + Noto Sans CJK JP | Không phải đóng gói font | Noto Sans JP (đóng gói) |
+| Đóng gói | electron-builder, target **Windows NSIS x64** và **Ubuntu `.deb` x64** (ADR-049) | Bản cài + gỡ chuẩn của từng hệ; `.deb` cài kèm hồ sơ AppArmor để hộp cát ở §6.4 luôn bật | electron-forge (Squirrel); AppImage, Snap (ADR-049) |
 
 ### 8.1 Desktop hay web localhost (Q1)
 

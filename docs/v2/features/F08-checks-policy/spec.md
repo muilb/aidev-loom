@@ -1,11 +1,11 @@
 # F08 — Step `check` và `policy`
-Trạng thái: approved (Owner duyệt 2026-12-09; AC-08-07 đổi nhãn Dừng → Huỷ, Owner duyệt 2026-12-10; R1c, §6 thêm lỗi `untrusted_command` → `failed: config_error` kèm diff, Owner chốt 2026-12-18, duyệt khi merge PR #282; §6 thêm `ctx.checks.prepare` (định nghĩa check đọc ở commit cấu hình qua engine), Owner chốt 2026-12-18, duyệt khi merge PR #287; §6 thêm `ctx.checks.policy` (`PolicyPort` của contracts, không đổi hành vi; T-08-18), duyệt khi merge PR #611; §4.3 (R12–R16), §5, §6, AC-08-12 đến AC-08-19 và dòng Theo phase (đề xuất `checks.yaml` từ repo, Phase 3), Owner chốt phase 2026-12-25, chốt việc ghi file và chạy thử 2026-12-29 (chat Claude Duet), chờ Owner duyệt câu chữ khi merge PR; R7, R15, §6 thêm nút Dừng (`project.cancelSelfTest`) và `configSha` trong `draft`, Owner chọn 2026-12-30 ở plan Phase 3 (Q-F08-5), duyệt câu chữ khi merge PR của T-08-24; R13 thêm `packageManager` và Bun cho repo Node, chờ Owner duyệt câu chữ khi merge PR của T-08-27)   Phase: 2, 3 (xem dòng Theo phase ở §7)   Liên quan: 02 §6, §8, INV-06, INV-07, INV-08, INV-10, INV-21, ADR-020, spike S6
+Trạng thái: approved (Owner duyệt 2026-12-09; AC-08-07 đổi nhãn Dừng → Huỷ, Owner duyệt 2026-12-10; R1c, §6 thêm lỗi `untrusted_command` → `failed: config_error` kèm diff, Owner chốt 2026-12-18, duyệt khi merge PR #282; §6 thêm `ctx.checks.prepare` (định nghĩa check đọc ở commit cấu hình qua engine), Owner chốt 2026-12-18, duyệt khi merge PR #287; §6 thêm `ctx.checks.policy` (`PolicyPort` của contracts, không đổi hành vi; T-08-18), duyệt khi merge PR #611; §4.3 (R12–R16), §5, §6, AC-08-12 đến AC-08-19 và dòng Theo phase (đề xuất `checks.yaml` từ repo, Phase 3), Owner chốt phase 2026-12-25, chốt việc ghi file và chạy thử 2026-12-29 (chat Claude Duet), chờ Owner duyệt câu chữ khi merge PR; R7, R15, §6 thêm nút Dừng (`project.cancelSelfTest`) và `configSha` trong `draft`, Owner chọn 2026-12-30 ở plan Phase 3 (Q-F08-5), duyệt câu chữ khi merge PR của T-08-24; R13 thêm `packageManager` và Bun cho repo Node, chờ Owner duyệt câu chữ khi merge PR của T-08-27; §4.4 (R17), R13, AC-08-07, AC-08-20 … AC-08-24 lệnh theo hệ điều hành, dọn tiến trình của lần chạy trước (ADR-049), Owner chốt hướng và duyệt câu chữ 2027-01-02 (chat Claude Duet))   Phase: 2, 3, 5 (xem dòng Theo phase ở §7)   Liên quan: 02 §6, §8, INV-06, INV-07, INV-08, INV-10, INV-21, ADR-020, ADR-049, spike S6
 
 ## 1. Mục tiêu
 Kiểm tra tự động **không thể bị agent làm giả**: check chạy trên cây sạch của commit; policy hậu kiểm diff quyết định có được tạo PR hay không.
 
 ## 2. Phạm vi
-- Trong: step `check`, file `.aidev/checks.yaml`, step `policy` (tự chèn trước `git.pr`), file `.aidev/policy.yaml`, cache kết quả, tự kiểm (self-test) check, đề xuất `checks.yaml` cho repo chưa có (§4.3).
+- Trong: step `check`, file `.aidev/checks.yaml`, step `policy` (tự chèn trước `git.pr`), file `.aidev/policy.yaml`, cache kết quả, tự kiểm (self-test) check, đề xuất `checks.yaml` cho repo chưa có (§4.3), lệnh theo hệ điều hành (§4.4).
 - Ngoài: chạy check trong container (phase 5), thư viện check viết sẵn bằng ngôn ngữ khác ngoài Node; app tự commit hay push `checks.yaml`; dùng agent để đoán lệnh; dò trong thư mục con của monorepo.
 
 ## 3. User story
@@ -54,8 +54,8 @@ Repo chưa có `.aidev/checks.yaml` thì workflow có bước `check` không t�
   |---|---|
   | `package.json` | Trình quản lý gói theo lockfile: `pnpm-lock.yaml` → pnpm, `yarn.lock` → yarn, `package-lock.json` / `npm-shrinkwrap.json` → npm, `bun.lock` / `bun.lockb` → Bun; `packageManager` chọn khi lockfile chưa đủ để chọn (gạch đầu dòng dưới bảng). `setup`: `pnpm install --frozen-lockfile` / `yarn install --frozen-lockfile` (có `.yarnrc.yml`, hoặc `packageManager` khai yarn từ 2 trở lên → `yarn install --immutable`) / `npm ci` / `bun install --frozen-lockfile`. Script `test` → check `unit` (`pnpm test`), script `lint`, `typecheck`, `build` → check cùng tên (`pnpm run lint`…); yarn và npm tương tự; Bun chạy mọi script bằng `bun run` (`bun run test`), vì `bun test` là bộ chạy test riêng của Bun. `cache_dirs: [node_modules]`; npm thêm `shared_cache: {npm_config_cache: npm}` |
   | `composer.json` | `setup`: `composer install --no-interaction`; script `test` → `unit` (`composer run-script test`), `lint` → `lint` (`composer run-script lint`); `cache_dirs: [vendor]` |
-  | `pom.xml` | `unit`: `mvn -B test`; có `mvnw.cmd` → `.\mvnw.cmd -B test` |
-  | `gradlew.bat` | `unit`: `.\gradlew.bat test` |
+  | `pom.xml` | `unit`: `mvn -B test`; có `mvnw.cmd` → `.\mvnw.cmd -B test`. Trên máy Linux (Phase 5): có `mvnw` → `sh ./mvnw -B test` |
+  | `gradlew.bat` | `unit`: `.\gradlew.bat test`. Trên máy Linux (Phase 5): có `gradlew` → `sh ./gradlew test` |
   | `*.sln` hoặc `*.slnx` (đúng một file) | `build`: `dotnet build`, `unit`: `dotnet test` |
   | `pyproject.toml` | Có bảng `[tool.pytest.ini_options]` → `unit`: `pytest`; có `[tool.ruff]` → `lint`: `ruff check .`. Có `poetry.lock` → `setup`: `poetry install`, lệnh chạy qua `poetry run` |
   | `go.mod` | `unit`: `go test ./...`, `lint`: `go vet ./...` |
@@ -85,6 +85,14 @@ Repo chưa có `.aidev/checks.yaml` thì workflow có bước `check` không t�
   - Sau khi lưu, tab Checks ghi ba việc còn lại của người dùng: commit file, đưa vào branch base của nhóm (PR), rồi bấm "Fetch lại" ở tab Tổng quan. Khi commit cấu hình đã có file, project chuyển "cần tin cậy lại" (F12 R2b) và người dùng tin cậy như thường.
   - Muốn thử ngay trước khi file vào base của nhóm: commit vào một branch local rồi tạo session với "base local" (F02 R7).
 
+### 4.4 Lệnh theo hệ điều hành (Phase 5)
+- R17. `run` và `setup` nhận một chuỗi, hoặc một bảng theo hệ (02 §6.1). Nhóm dùng lẫn Windows và Ubuntu chỉ cần một file `checks.yaml`.
+  - Lệnh được chọn lúc đọc file, nên mọi quy tắc khác của tài liệu này (R1c, R5, R7, R14, R15) áp cho lệnh đã chọn, không có nhánh riêng theo hệ.
+  - Màn tin cậy (F12 R2) và tab Checks chỉ hiện lệnh của máy này, vì chỉ các lệnh đó chạy ở đây. Đồng đội đổi lệnh của hệ khác thì máy này không phải tin cậy lại.
+  - Check không có lệnh cho hệ này: tab Checks hiện "Không có lệnh cho `<hệ>`", không có kết quả ✓. Session cần check đó không tạo được, lỗi nêu tên check và hệ (R6).
+  - **Đề xuất (R13) mặc định vẫn là dạng một chuỗi**, với lệnh của máy đang mở, nên bản app cũ đọc được. Màn đề xuất có ô "Project dùng cả Windows và Ubuntu", mặc định tắt, và **chỉ hiện khi cả hai hệ đều dò ra lệnh** mà lệnh khác nhau. Bật → đề xuất ghi dạng theo hệ (`windows` và `default`), kèm nhắc đặt `requires` ở `project.yaml` để cả nhóm dùng bản app đọc được dạng này.
+  - Lệnh của Linux gọi script qua `sh`, vì script commit từ Windows thường chưa có quyền chạy. Nhãn "chạy file của repo" (R15) vẫn nhận ra script đó.
+
 ## 5. Giao diện
 - Tab Kiểm tra (F03): mỗi check một dòng (✓/✗/⟳ cache), thời lượng, summary, findings, output tail.
 - Approval policy: bảng vi phạm, mỗi dòng bấm mở diff file.
@@ -113,6 +121,7 @@ Repo chưa có `.aidev/checks.yaml` thì workflow có bước `check` không t�
 - Phần đề xuất (§4.3, Phase 3):
   - `project.checks` trả thêm `inWorkdir: boolean`: thư mục repo đã có `.aidev/checks.yaml` (R12).
   - Query `project.proposeChecks({projectId})` → `{configSha, yaml, sources: [{check, field: setup | run, file, key?}], notes: [mã], recognized: [hệ]}` (R13). Đã có `checks.yaml` ở commit cấu hình → `conflict`.
+  - `project.proposeChecks` thêm `bothOs?: boolean` (R17, Phase 5; vắng = tắt) và trả thêm `osDiffers: boolean`: cả hai hệ đều dò ra lệnh và lệnh khác nhau.
   - Query `project.checkDraft({projectId, yaml})` → `{commands: [{check, field, command, repoFile?, repoScript?: {file, name, text}}], draftHash, errors: [{line, message}], file?: {checks, sharedCache, cacheDirs}}` (R14; `file` cùng dạng với `project.checks`, chỉ có khi có lệnh, để hộp xác nhận hiện đủ thiết lập của từng lệnh và biến môi trường của cache; `repoFile`, `repoScript` cho nhãn ở R15, đọc ở commit cấu hình). `draftHash` = SHA-256 của `yaml`; có `errors` thì `commands` rỗng. Không chạy gì.
   - Command `project.selfTestChecks` thêm `draft?: {yaml, confirmedHash, configSha}` (R15); gửi cùng `checks` → `invalid_input`. `confirmedHash` là `draftHash` của bản mà hộp xác nhận đã hiện; engine tính lại từ `yaml`; `configSha` là commit mà hộp đó đã hiện. Một trong hai khác → `conflict`, không chạy gì. Không có `draft` → như hiện nay.
   - Command `project.cancelSelfTest({projectId})` → `{cancelled}` (nút Dừng của R7, R15; `false` = không có gì đang chạy).
@@ -127,7 +136,7 @@ Repo chưa có `.aidev/checks.yaml` thì workflow có bước `check` không t�
 - AC-08-04: Check exit 2 ba lần → `failed: env_error`, bộ đếm `max_attempts` không tăng.
 - AC-08-05: Check fail với JSON findings → feedback vào bước agent đúng các findings đó (khớp `step_run_feedback`); vòng sau check pass → các finding đó `resolved`.
 - AC-08-06: Sau khi check pass, có commit mới (không qua check) trước `git.pr` → `failed: unchecked_commit`.
-- AC-08-07: Huỷ session khi check đang chạy → toàn bộ cây tiến trình bị kill (Windows: Job Object).
+- AC-08-07: Huỷ session khi check đang chạy → toàn bộ cây tiến trình bị kill (Windows: Job Object; Linux: 02 §6.3, kể cả tiến trình con đã tách ra hoặc mất cha).
 - AC-08-08: Stdout của check in `{"summary":"412 passed"}` nhưng exit 1 → trạng thái fail.
 - AC-08-09: Không có bước nào bỏ được `policy` trước `git.pr` (validate workflow + test kernel).
 - AC-08-10: Hai session cùng project tới check `e2e` (`exclusive: db`) cùng lúc → hai lần chạy không chồng thời gian; check `unit` (không `exclusive`) của hai session vẫn chạy song song; `timeout` của lần chạy sau tính từ lúc bắt đầu chạy thật.
@@ -140,10 +149,16 @@ Repo chưa có `.aidev/checks.yaml` thì workflow có bước `check` không t�
 - AC-08-17: "Lưu vào thư mục repo" → file `.aidev/checks.yaml` trùng từng byte với bản nháp, `git status` chỉ thấy đúng file mới chưa theo dõi, không có commit hay mục stage mới; mở lại tab Checks → thấy ba việc còn lại, không có nút "Đề xuất từ repo". Đã có `.aidev/checks.yaml` chưa commit trong thư mục repo → `conflict`, file cũ nguyên vẹn. `.aidev` là junction trỏ ra ngoài repo → `conflict`, không có file nào được tạo ở đích.
 - AC-08-18: Đưa file vừa lưu vào branch base rồi Fetch lại → project "cần tin cậy lại" với đúng các lệnh đó; tin cậy xong → tạo được session `implement` và bước `check` chạy các check của file.
 - AC-08-19: Bản nháp sai cú pháp YAML ở dòng 3, `timeout: "abc"` ở dòng 5, hoặc có khoá lạ ở dòng 7 → lỗi ghi đúng số dòng đó, nút Chạy thử và Lưu tắt, "Sao chép" vẫn bấm được; sửa xong → hết lỗi, hai nút bật lại.
+- AC-08-20: `unit` khai `run: {windows: A, default: B}` → máy Windows chạy A, máy Ubuntu chạy B; màn tin cậy của mỗi máy chỉ có lệnh của máy đó. File chỉ dùng chuỗi → `commandsHash` giống hệt bản app trước khi có R17, project đã tin cậy không bị hỏi lại.
+- AC-08-21: Check chỉ khai `run: {windows: A}`, mở trên Ubuntu → session có workflow cần check đó không tạo được, lỗi nêu tên check và "linux"; Self-test không tính check đó là đạt. Bảng theo hệ rỗng hoặc có khoá lạ → lỗi schema đúng dòng.
+- AC-08-22: Repo có cả `gradlew` và `gradlew.bat` → đề xuất một chuỗi: `.\gradlew.bat test` trên Windows, `sh ./gradlew test` trên Ubuntu, chạy được cả khi `gradlew` chưa có quyền chạy. Bật "Project dùng cả Windows và Ubuntu" → dạng theo hệ với cả hai lệnh, giống nhau trên hai máy, có lời nhắc `requires`; Chạy thử trên mỗi hệ chạy đúng lệnh của hệ đó. Repo Node, hoặc repo chỉ có `gradlew.bat` hay chỉ có `gradlew` → không có ô này.
+- AC-08-23 (INV-21): Commit cấu hình mới chỉ đổi lệnh của Linux → máy Ubuntu chuyển "cần tin cậy lại" với đúng lệnh đó, chưa tin cậy thì không chạy; máy Windows giữ "đã tin cậy".
+- AC-08-24: Trên Ubuntu, engine tắt đột ngột khi check đang chạy có tiến trình con đã tách ra → mở lại app: các tiến trình đó đã dừng trước khi session nào chạy; tiến trình cùng tên do chương trình khác chạy vẫn còn.
 
-**Theo phase** (trace-check strict theo phase, 03 §2): Phase 2: AC 01–11. Phase 3: AC 12–19.
+**Theo phase** (trace-check strict theo phase, 03 §2): Phase 2: AC 01–11. Phase 3: AC 12–19. Phase 5: AC 20–24.
 
 ## 8. Câu hỏi mở
+- (Owner chốt 2027-01-02) **Lệnh theo hệ:** `checks.yaml` ghi được lệnh riêng cho Windows và Linux, file cũ vẫn chạy (R17, ADR-049).
 - (Owner chốt 2026-12-25) **Phase:** §4.3 thuộc Phase 3 (Q-F08-GEN-1).
 - (Owner chốt 2026-12-29) **Ghi file:** app được ghi `checks.yaml` vào thư mục repo khi người dùng bấm lưu; không ghi đè, không tự commit (Q-F08-GEN-2; R16).
 - (Owner chốt 2026-12-29) **Chạy thử bản nháp:** được, mỗi lần hiện đủ các lệnh để xác nhận trước (Q-F08-GEN-3; R15, ADR-020).
